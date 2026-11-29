@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import PricingPlans from '../PricingPlans';
 import { formatCurrency as formatCurrencyDecimal } from '../../../utils/currency-decimal';
 
@@ -8,6 +8,24 @@ vi.mock('../../../services/stripeService', () => ({
   __esModule: true,
   default: {
     getSubscriptionPlans: vi.fn(() => ([
+      {
+        id: 'free',
+        name: 'No plan',
+        tier: 'free',
+        description: 'An account without a subscription',
+        price: 0,
+        currency: 'usd',
+        interval: 'month',
+        features: [],
+        accounts: -1,
+        transactions: -1,
+        budgets: -1,
+        goals: -1,
+        advancedReports: false,
+        csvExport: false,
+        apiAccess: false,
+        prioritySupport: false,
+      },
       {
         id: 'premium',
         name: 'Premium',
@@ -64,16 +82,16 @@ describe('PricingPlans', () => {
     ).toBeInTheDocument();
   });
 
-  it('applies yearly discount and formatting', () => {
+  it('never offers the no-plan state as a plan', () => {
     render(<PricingPlans currentTier="free" onSelectPlan={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Yearly/ }));
+    expect(screen.queryByText('No plan')).not.toBeInTheDocument();
+  });
 
-    expect(
-      screen.getByText((content) => content.includes('$76.70'))
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Save \$19\.18 per year/)
-    ).toBeInTheDocument();
+  it('promises no yearly price or free trial that checkout does not charge or create', () => {
+    render(<PricingPlans currentTier="free" onSelectPlan={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: /Yearly/ })).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/trial/i);
   });
 });

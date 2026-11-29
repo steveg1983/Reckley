@@ -58,15 +58,16 @@ export default function TermsOfService(): React.JSX.Element {
       <section>
         <h2 className={H2}>Plans and payment</h2>
         <p className={P}>
-          The Free plan costs nothing and has limits on the number of accounts, transactions,
-          budgets and goals. Premium is £7.99 a month and Pro is £15.99 a month, each billed
-          monthly in advance by Stripe until you cancel. Prices include VAT where it applies.
+          There are two plans. Premium is £5 a month; Pro is £8 a month and adds bank feeds
+          and the Claude connection. Each is billed monthly in advance by Stripe until you cancel, and each includes the
+          updates we make to the service while you subscribe. Prices include VAT where it
+          applies.
         </p>
         <ul className={UL}>
           <li className={LI}>You can cancel at any time from the billing page. Access to the paid features continues to the end of the period you have paid for, and no further payment is taken.</li>
           <li className={LI}>Under the Consumer Contracts Regulations you have fourteen days from first subscribing to change your mind and receive a full refund, unless you have used the paid features in that time, in which case we may deduct a proportionate amount.</li>
           <li className={LI}>If we change a price, we tell you at least thirty days before it applies to you, and you may cancel before it does.</li>
-          <li className={LI}>If a payment fails, we tell you and retry; if it keeps failing, your account returns to the Free plan and your data stays where it is.</li>
+          <li className={LI}>If a payment fails, we tell you and retry; if it keeps failing, the subscription ends and your data stays where it is.</li>
         </ul>
         <p className={P}>
           The desktop edition is sold separately, once, under its own licence, and is not a
