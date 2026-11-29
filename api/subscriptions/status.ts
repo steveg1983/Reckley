@@ -4,6 +4,7 @@ import { setCorsHeaders } from '../_lib/cors.js';
 import { getServiceRoleSupabase } from '../_lib/supabase.js';
 import { applyRateLimit } from '../_lib/rate-limit.js';
 import { withSentry } from '../_lib/sentry.js';
+import { isAppTrial, isLiveSubscription } from '../../src/utils/subscriptionLive.js';
 
 interface SubscriptionRow {
   id: string;
@@ -51,9 +52,16 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const row = data as SubscriptionRow | null;
-    const isActive = row && ['active', 'trialing', 'past_due'].includes(row.status);
+    // One rule for what still carries a plan, shared with the browser: the
+    // sign-up trial has nobody to end it, so its end date is read here.
+    const facts = row && {
+      status: row.status,
+      stripeSubscriptionId: row.stripe_subscription_id,
+      trialEnd: row.trial_end
+    };
+    const isActive = facts ? isLiveSubscription(facts, new Date()) : false;
 
-    if (!row || !isActive) {
+    if (!row || !facts || !isActive) {
       return res.status(200).json({
         success: true,
         data: { hasSubscription: false, planType: 'free' }
@@ -71,6 +79,9 @@ async function handler(req: VercelRequest, res: VercelResponse) {
         currentPeriodStart: row.current_period_start,
         currentPeriodEnd: row.current_period_end,
         trialEnd: row.trial_end,
+        // The thirty days given at sign-up: a plan held with nothing paid and
+        // no card on file, so there is no billing to manage yet.
+        isAppTrial: isAppTrial(facts),
         cancelAtPeriodEnd: row.cancel_at_period_end ?? false
       }
     });

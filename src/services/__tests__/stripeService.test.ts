@@ -25,7 +25,7 @@ describe('StripeService (deterministic)', () => {
       locationOrigin: 'https://app.test'
     });
 
-    const result = await StripeService.createCheckoutSession('premium', 'token-abc');
+    const result = await StripeService.createCheckoutSession('premium', 'token-abc', 'year');
 
     expect(result).toEqual({ sessionId: 'sess_123', url: 'https://checkout' });
     expect(fetchSpy).toHaveBeenCalledWith(
@@ -34,6 +34,7 @@ describe('StripeService (deterministic)', () => {
         method: 'POST',
         body: JSON.stringify({
           planType: 'premium',
+          interval: 'year',
           successUrl: 'https://app.test/subscription?success=true',
           cancelUrl: 'https://app.test/subscription'
         })

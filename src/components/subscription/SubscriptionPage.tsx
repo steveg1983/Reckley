@@ -11,10 +11,17 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useUser, useSession } from '@clerk/clerk-react';
 import StripeService from '../../services/stripeService';
-import PricingPlans from './PricingPlans';
+import PricingPlans, { type BillingChoice } from './PricingPlans';
 import BillingDashboard from './BillingDashboard';
 import type { SubscriptionPlan, SubscriptionProduct, UserSubscription } from '../../types/subscription';
 import { ArrowLeftIcon, CheckCircleIcon } from '../icons';
+import { isAppTrial, trialDaysLeft, type SubscriptionFacts } from '../../utils/subscriptionLive';
+
+const trialFactsOf = (subscription: UserSubscription): SubscriptionFacts => ({
+  status: subscription.status,
+  stripeSubscriptionId: subscription.stripeSubscriptionId,
+  trialEnd: subscription.trialEnd
+});
 
 type ViewMode = 'plans' | 'billing' | 'success';
 
@@ -49,8 +56,9 @@ export default function SubscriptionPage({
       const subscription = await StripeService.getCurrentSubscription(token);
       setCurrentSubscription(subscription);
       
-      // If user has a subscription, show billing dashboard by default
-      if (subscription && defaultView === 'plans') {
+      // A bought plan opens on its billing. The sign-up trial has no billing
+      // (nothing paid, no card, no Stripe customer), so it stays on the plans.
+      if (subscription && !isAppTrial(trialFactsOf(subscription)) && defaultView === 'plans') {
         setCurrentView('billing');
       }
     } catch (err) {
@@ -84,7 +92,7 @@ export default function SubscriptionPage({
     getSessionToken();
   }, [isSignedIn, session, loadCurrentSubscription]);
 
-  const handleSelectPlan = async (plan: SubscriptionProduct) => {
+  const handleSelectPlan = async (plan: SubscriptionProduct, interval: BillingChoice = 'month') => {
     setSelectedPlan(plan);
     
     if (plan.tier === 'free') {
@@ -118,7 +126,8 @@ export default function SubscriptionPage({
       
       const { url } = await StripeService.createCheckoutSession(
         plan.tier as 'premium' | 'pro',
-        token
+        token,
+        interval
       );
       
       if (url) {
@@ -146,7 +155,15 @@ export default function SubscriptionPage({
     setSelectedPlan(null);
   };
 
+  const onTrial = currentSubscription !== null && isAppTrial(trialFactsOf(currentSubscription));
+  const trialLeft = onTrial ? trialDaysLeft(currentSubscription?.trialEnd, new Date()) : null;
+
+  // What has been BOUGHT. A trial holds Pro without having bought it, so on
+  // the plans it counts as nothing held: both plans stay choosable.
   const getCurrentTier = (): SubscriptionPlan => {
+    if (onTrial) {
+      return 'free';
+    }
     if (currentSubscription?.tier) {
       return currentSubscription.tier;
     }
@@ -246,6 +263,7 @@ export default function SubscriptionPage({
             <PricingPlans
               currentTier={getCurrentTier()}
               onSelectPlan={handleSelectPlan}
+              trialDaysLeft={trialLeft}
             />
           </>
         );
@@ -295,7 +313,7 @@ export default function SubscriptionPage({
         );
 
       default:
-        return <PricingPlans currentTier={getCurrentTier()} onSelectPlan={handleSelectPlan} />;
+        return <PricingPlans currentTier={getCurrentTier()} onSelectPlan={handleSelectPlan} trialDaysLeft={trialLeft} />;
     }
   };
 

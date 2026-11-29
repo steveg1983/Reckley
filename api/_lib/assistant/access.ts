@@ -17,6 +17,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isLiveSubscription } from '../../../src/utils/subscriptionLive.js';
 
 /** Subscription statuses that still carry the plan, as /api/subscriptions/status reads them. */
 const LIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
@@ -71,7 +72,7 @@ export async function readAssistantAccess(supabase: SupabaseClient, userId: stri
       .maybeSingle(),
     supabase
       .from('subscriptions')
-      .select('tier, status')
+      .select('tier, status, stripe_subscription_id, trial_end')
       .eq('user_id', userId)
       .order('updated_at', { ascending: false })
       .limit(1)
@@ -88,6 +89,15 @@ export async function readAssistantAccess(supabase: SupabaseClient, userId: stri
   if (usage.error) throw new AccessLookupError(`assistant_usage: ${usage.error.message}`);
 
   const row = access.data as AccessFacts['row'];
-  const sub = subscription.data as AccessFacts['subscription'];
-  return decideAccess({ row: row ?? null, subscription: sub ?? null, used: usage.count ?? 0 });
+  const found = subscription.data as
+    | { tier: string; status: string; stripe_subscription_id: string | null; trial_end: string | null }
+    | null;
+  // A sign-up trial whose thirty days are over carries no plan, whatever its
+  // status still says (src/utils/subscriptionLive).
+  const live = found !== null && isLiveSubscription(
+    { status: found.status, stripeSubscriptionId: found.stripe_subscription_id, trialEnd: found.trial_end },
+    now
+  );
+  const sub: AccessFacts['subscription'] = found && live ? { tier: found.tier, status: found.status } : null;
+  return decideAccess({ row: row ?? null, subscription: sub, used: usage.count ?? 0 });
 }

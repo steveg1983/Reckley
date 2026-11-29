@@ -177,8 +177,11 @@ export class StripeService {
     // what a subscription pays for.
     //
     // 'free' stays as the state of an account with no plan. It is not offered
-    // on the pricing grid. A real trial and a read-only state after a plan
-    // ends are the next two steps (owner, same day).
+    // on the pricing grid. A new account starts with thirty days of Pro (the
+    // database writes that row; see utils/subscriptionLive). A read-only state
+    // after a plan ends is the next step (owner, same day).
+    //
+    // `yearlyPrice` is what checkout charges for a year: ten months' money.
     return [
       {
         id: 'free',
@@ -205,6 +208,7 @@ export class StripeService {
         tier: 'premium',
         description: 'Your whole ledger, kept properly, entered and imported by you',
         price: 5,
+        yearlyPrice: 50,
         currency: 'gbp',
         interval: 'month',
         stripePriceId: this.dependencies.premiumPriceId || '',
@@ -233,6 +237,7 @@ export class StripeService {
         tier: 'pro',
         description: 'Everything in Premium, with your banks and Claude connected',
         price: 8,
+        yearlyPrice: 80,
         currency: 'gbp',
         interval: 'month',
         stripePriceId: this.dependencies.proPriceId || '',
@@ -313,7 +318,8 @@ export class StripeService {
    */
   static async createCheckoutSession(
     planType: 'premium' | 'pro',
-    clerkToken: string
+    clerkToken: string,
+    interval: 'month' | 'year' = 'month'
   ): Promise<{ sessionId: string; url: string }> {
     try {
       const fetchFn = this.ensureFetch();
@@ -325,6 +331,7 @@ export class StripeService {
         },
         body: JSON.stringify({
           planType,
+          interval,
           successUrl: `${this.dependencies.locationOrigin}/subscription?success=true`,
           cancelUrl: `${this.dependencies.locationOrigin}/subscription`
         }),

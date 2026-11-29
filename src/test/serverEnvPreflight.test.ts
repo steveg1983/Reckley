@@ -56,6 +56,8 @@ const STRIPE_LIVE: Env = {
   STRIPE_WEBHOOK_SECRET: WEBHOOK,
   STRIPE_PRICE_PREMIUM_MONTHLY: 'price_premium',
   STRIPE_PRICE_PRO_MONTHLY: 'price_pro',
+  STRIPE_PRICE_PREMIUM_YEARLY: 'price_premium_year',
+  STRIPE_PRICE_PRO_YEARLY: 'price_pro_year',
   ...ORIGINS
 };
 
@@ -83,6 +85,8 @@ describe('server-env preflight: Stripe is all or nothing in production', () => {
       'STRIPE_WEBHOOK_SECRET is unset',
       'STRIPE_PRICE_PREMIUM_MONTHLY is unset',
       'STRIPE_PRICE_PRO_MONTHLY is unset',
+      'STRIPE_PRICE_PREMIUM_YEARLY is unset',
+      'STRIPE_PRICE_PRO_YEARLY is unset',
       'BANKING_ALLOWED_ORIGINS is unset'
     ]) {
       expect(out).toContain(gap);

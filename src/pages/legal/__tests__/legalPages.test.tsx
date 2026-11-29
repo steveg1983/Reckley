@@ -67,6 +67,7 @@ describe('the terms of service', () => {
     // Read from the catalogue, so a price change that forgets the Terms fails.
     for (const plan of StripeService.getSubscriptionPlans().filter((p) => p.tier !== 'free')) {
       expect(text).toContain(`${plan.name} is £${plan.price} a month`);
+      expect(text).toContain(`£${plan.yearlyPrice} a year`);
     }
     expect(text).toContain('read-only');
     expect(text).toContain('Claude');

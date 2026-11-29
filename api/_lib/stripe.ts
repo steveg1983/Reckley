@@ -17,24 +17,35 @@ export const getStripe = (): Stripe => {
 };
 
 export type PaidTier = 'premium' | 'pro';
+export type BillingInterval = 'month' | 'year';
+
+/**
+ * The four prices, one per plan per interval (owner, 29 Nov 2026: £5 and £8 a
+ * month, £50 and £80 a year). The yearly pair joined the monthly pair in the
+ * same change that put a yearly price on the pricing screen: the screen that
+ * stood there before showed a yearly figure while checkout billed monthly.
+ */
+const PRICE_ENV: Record<PaidTier, Record<BillingInterval, string>> = {
+  premium: { month: 'STRIPE_PRICE_PREMIUM_MONTHLY', year: 'STRIPE_PRICE_PREMIUM_YEARLY' },
+  pro: { month: 'STRIPE_PRICE_PRO_MONTHLY', year: 'STRIPE_PRICE_PRO_YEARLY' }
+};
 
 /**
  * Server-side price configuration. Prices are NEVER trusted from the client —
- * the client sends only a plan type; the price ID is resolved here.
+ * the client sends only a plan type and an interval; the price ID is resolved
+ * here.
  */
-export const getPriceIdForTier = (tier: PaidTier): string => {
-  switch (tier) {
-    case 'premium':
-      return getRequiredEnv('STRIPE_PRICE_PREMIUM_MONTHLY');
-    case 'pro':
-      return getRequiredEnv('STRIPE_PRICE_PRO_MONTHLY');
-  }
-};
+export const getPriceIdForTier = (tier: PaidTier, interval: BillingInterval = 'month'): string =>
+  getRequiredEnv(PRICE_ENV[tier][interval]);
 
 /** Reverse mapping: price ID → tier, for webhook processing. */
 export const getTierForPriceId = (priceId: string): PaidTier | null => {
-  if (priceId === getOptionalEnv('STRIPE_PRICE_PREMIUM_MONTHLY')) return 'premium';
-  if (priceId === getOptionalEnv('STRIPE_PRICE_PRO_MONTHLY')) return 'pro';
+  for (const tier of ['premium', 'pro'] as const) {
+    for (const interval of ['month', 'year'] as const) {
+      const configured = getOptionalEnv(PRICE_ENV[tier][interval]);
+      if (configured && configured === priceId) return tier;
+    }
+  }
   return null;
 };
 
