@@ -8,6 +8,7 @@ import {
   shouldAutoSync,
 } from '../utils/bankAutoSync';
 import { createScopedLogger } from '../loggers/scopedLogger';
+import { useHoldsPro } from './useHoldsPro';
 
 const logger = createScopedLogger('useAutoBankSync');
 
@@ -26,6 +27,11 @@ const CHECK_INTERVAL_MS = 60_000;
  *
  * Does nothing signed out, and nothing when the mode is 'off' — including no
  * timers.
+ *
+ * Nor for an account KNOWN not to hold Pro (owner, 29 Nov 2026: bank feeds are
+ * Pro). The server would refuse every one of those syncs; asking anyway would
+ * be a refusal an hour, reported as a failed sync. An account whose plan is
+ * not yet known is not held back: the server decides.
  */
 export function useAutoBankSync(): void {
   const { userId, isSignedIn } = useClerkAuth();
@@ -37,6 +43,9 @@ export function useAutoBankSync(): void {
   syncRef.current = syncAllConnections;
   const connectedRef = useRef(connectedCount);
   connectedRef.current = connectedCount;
+  const holdsPro = useHoldsPro();
+  const holdsProRef = useRef(holdsPro);
+  holdsProRef.current = holdsPro;
 
   useEffect(() => {
     if (!isSignedIn || !userId) return;
@@ -45,6 +54,7 @@ export function useAutoBankSync(): void {
       const prefs = loadAutoSyncPrefs(userId);
       if (prefs.mode === 'off') return;
       if (connectedRef.current === 0) return;
+      if (holdsProRef.current === false) return;
       if (!shouldAutoSync(prefs, loadLastAutoSyncRun(userId), new Date())) return;
 
       recordAutoSyncRun(userId, new Date());

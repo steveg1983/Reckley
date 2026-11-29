@@ -29,6 +29,12 @@ interface PricingPlansProps {
   onSelectPlan: (plan: SubscriptionProduct, interval: BillingChoice) => Promise<void> | void;
   /** Days left of the sign-up trial, when the account is in it. */
   trialDaysLeft?: number | null;
+  /**
+   * The plan is held with nothing paid (active, no Stripe subscription). There
+   * is nothing to change to: choosing the other plan would start a payment for
+   * something the account already has more of.
+   */
+  complimentary?: boolean;
   className?: string;
 }
 
@@ -38,6 +44,7 @@ export default function PricingPlans({
   currentTier = 'free', 
   onSelectPlan, 
   trialDaysLeft = null,
+  complimentary = false,
   className = '' 
 }: PricingPlansProps): React.JSX.Element {
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
@@ -156,6 +163,12 @@ export default function PricingPlans({
           </p>
         )}
 
+        {complimentary && (
+          <p role="status" className="text-sm text-gray-700 dark:text-gray-300 mb-8">
+            Your plan is complimentary. There is nothing to pay, and nothing here that needs choosing.
+          </p>
+        )}
+
         <div className="inline-flex items-center bg-gray-100 dark:bg-gray-800 rounded-lg p-1">
           {billingButton('month', 'Monthly')}
           {billingButton('year', 'Yearly')}
@@ -177,7 +190,9 @@ export default function PricingPlans({
             } ${plan.tier === currentTier ? 'ring-2 ring-green-500' : ''}`}
           >
             {/* Popular Badge */}
-            {plan.isPopular && (
+            {/* On the plan already held, "Current" says more than a
+                recommendation could, and the two pills collided. */}
+            {plan.isPopular && plan.tier !== currentTier && (
               <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
                 {/* THE ONE CHIP IN THE APP THAT NEEDS A BORDER. The neutral
                     chip's #f1f3f7 fill is designed to sit on a white card,
@@ -219,7 +234,9 @@ export default function PricingPlans({
                   {renderPrice(plan)}
                 </div>
 
-                {/* Action Button */}
+                {/* Action Button. A complimentary account is offered none
+                    for the plan it does not hold. */}
+                {!(complimentary && plan.tier !== currentTier) && (
                 <button
                   onClick={() => handleSelectPlan(plan)}
                   disabled={plan.tier === currentTier || loadingPlan === plan.id}
@@ -238,6 +255,7 @@ export default function PricingPlans({
                     </>
                   )}
                 </button>
+                )}
               </div>
 
               {/* Features List */}

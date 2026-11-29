@@ -17,7 +17,11 @@
  *   2. A valid token for a person with no ledger → 403, said plainly.
  *   3. A token without the read scope → 403 `insufficient_scope`, with the
  *      scopes this listing wants in the challenge, so Claude can re-consent.
- *   4. Otherwise the SDK handler, built fresh for THIS caller: the port is
+ *   4. An account that does not hold Pro → 403 `plan_required`, in words a
+ *      person can act on. The Claude connection is Pro (owner, 29 Nov 2026).
+ *      A plan that could not be checked is a 503, never a refusal: nobody
+ *      looked, so nothing is claimed about the plan.
+ *   5. Otherwise the SDK handler, built fresh for THIS caller: the port is
  *      scoped to their ledger and the tools to their scopes.
  *
  * ── WHY THE PORT IS BUILT INSIDE THE FACTORY ────────────────────────────────
@@ -46,6 +50,8 @@ export interface McpRouteDeps<Req extends IncomingMessage, Res extends ServerRes
   verify: OAuthVerifier;
   /** The port for a verified caller — scoped to their ledger and nothing else. */
   portFor: (caller: VerifiedCaller) => ReckleyPort;
+  /** Whether the caller's account holds Pro. Throws when it cannot be checked. Omitted in specs that are not about it. */
+  holdsPro?: (caller: VerifiedCaller) => Promise<boolean>;
   /** Returns true after writing a 429 itself; omitted in specs. */
   rateLimit?: (req: Req, res: Res) => Promise<boolean>;
   now?: () => Date;
@@ -132,6 +138,27 @@ export function createMcpRoute<Req extends IncomingMessage & { body?: unknown },
         }
       );
       return;
+    }
+
+    if (deps.holdsPro) {
+      let pro: boolean;
+      try {
+        pro = await deps.holdsPro(outcome);
+      } catch (error) {
+        console.error('[mcp] plan could not be checked', { message: error instanceof Error ? error.message : String(error) });
+        sendJson(res, 503, {
+          error: 'plan_check_failed',
+          message: 'Your Reckley plan could not be checked just now. Nothing about it has changed. Try again in a minute.',
+        });
+        return;
+      }
+      if (!pro) {
+        sendJson(res, 403, {
+          error: 'plan_required',
+          message: 'Connecting Claude is part of the Reckley Pro plan. Choose Pro in Reckley under Subscription, then try again.',
+        });
+        return;
+      }
     }
 
     await node(Object.assign(req, { auth: outcome.authInfo }), res, req.body);

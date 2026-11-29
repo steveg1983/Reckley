@@ -111,6 +111,24 @@ describe('PricingPlans', () => {
     expect(onSelectPlan.mock.calls[0][1]).toBe('year');
   });
 
+  it('a complimentary plan is offered nothing to change to', () => {
+    // The owner's own screen, 29 Nov 2026: complimentary Pro, with a "Change
+    // Plan" button on Premium that would have started a payment. The catalogue
+    // here holds Premium alone, so it is the plan NOT held.
+    render(<PricingPlans currentTier="pro" onSelectPlan={vi.fn()} complimentary />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/complimentary/i);
+    expect(screen.queryByRole('button', { name: /change plan|upgrade|choose|current plan/i })).not.toBeInTheDocument();
+  });
+
+  it('on the plan already held, "Current" stands alone', () => {
+    render(<PricingPlans currentTier="premium" onSelectPlan={vi.fn()} complimentary />);
+
+    expect(screen.getByRole('button', { name: 'Current Plan' })).toBeDisabled();
+    // The recommendation pill collided with it, and said less.
+    expect(screen.queryByText('Recommended')).not.toBeInTheDocument();
+  });
+
   it('says nothing about a trial to an account that is not in one', () => {
     render(<PricingPlans currentTier="free" onSelectPlan={vi.fn()} />);
 

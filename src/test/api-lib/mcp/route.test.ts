@@ -26,6 +26,9 @@ const TOKENS: Record<string, ReturnType<typeof caller> | 'unknown-user'> = {
   'read-token': caller('read-token', [READ_SCOPE]),
   'profile-only': caller('profile-only', ['profile']),
   'no-ledger': 'unknown-user',
+  // The Claude connection is Pro (owner, 29 Nov 2026).
+  'premium-token': caller('premium-token', [READ_SCOPE, WRITE_SCOPE], 'ledger-premium'),
+  'blink-token': caller('blink-token', [READ_SCOPE, WRITE_SCOPE], 'ledger-blink'),
 };
 
 const verify: OAuthVerifier = async (req) => {
@@ -77,6 +80,10 @@ beforeAll(async () => {
   const route = createMcpRoute<IncomingMessage & { body?: unknown }, ServerResponse>({
     listing: 'full',
     verify,
+    holdsPro: async (who) => {
+      if (who.userId === 'ledger-blink') throw new Error('subscriptions: the database did not answer');
+      return who.userId !== 'ledger-premium';
+    },
     portFor: (who) => {
       portsBuiltFor.push(who.userId);
       return fakePort();
@@ -140,6 +147,22 @@ describe('the handshake', () => {
     const challenge = response.headers.get('www-authenticate') ?? '';
     expect(challenge).toContain('error="insufficient_scope"');
     expect(challenge).toContain('scope="reckley:read reckley:write"');
+  });
+
+  it('answers an account without Pro with 403 plan_required, in words, and builds it no port', async () => {
+    const before = portsBuiltFor.length;
+    const response = await post('premium-token');
+    expect(response.status).toBe(403);
+    const body = await response.json() as { error: string; message: string };
+    expect(body.error).toBe('plan_required');
+    expect(body.message).toMatch(/Pro plan/);
+    expect(portsBuiltFor.length).toBe(before);
+  });
+
+  it('a plan that could not be checked is a 503, never a refusal', async () => {
+    const response = await post('blink-token');
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: 'plan_check_failed' });
   });
 
   it('lets a browser client ask first', async () => {

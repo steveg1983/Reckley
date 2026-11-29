@@ -239,6 +239,15 @@ export function useSubscription(): SubscriptionContextType {
   return context;
 }
 
+/**
+ * The same context, or undefined when nothing provides it. For a hook that
+ * must answer "not known" outside the provider (useHoldsPro) where throwing
+ * would take a whole screen down over a question it can do without.
+ */
+export function useOptionalSubscription(): SubscriptionContextType | undefined {
+  return useContext(SubscriptionContext);
+}
+
 // HOC for feature gating components
 interface WithFeatureGateProps {
   feature: keyof FeatureLimits;

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { holdsPro } from './plan.js';
 import { describeSupabaseFailure } from './supabase-failure.js';
 import type { SyncAccountsResponse, SyncTransactionsResponse } from '../../src/types/banking-api.js';
 import { getUserBankConnection, type BankConnectionRow } from './banking-sync.js';
@@ -100,6 +101,12 @@ export interface CloudRefreshDeps {
   listDue: (notSince: Date, limit: number) => Promise<DueConnection[]>;
   /** Record that the bank is about to be asked — BEFORE it is asked. */
   stampAttempt: (connectionId: string, at: Date) => Promise<void>;
+  /**
+   * Whether the owner still holds Pro. Bank feeds are Pro (owner, 29 Nov
+   * 2026): a connection whose owner's plan or trial has ended is left alone,
+   * neither synced nor disconnected, and flows again the hour they hold Pro.
+   */
+  holdsPro: (userId: string) => Promise<boolean>;
   /** The row with its tokens, or null if it is not (any longer) this user's. */
   loadConnection: (userId: string, connectionId: string) => Promise<BankConnectionRow | null>;
   syncAccounts: (userId: string, connection: BankConnectionRow) => Promise<SyncAccountsResponse>;
@@ -211,6 +218,23 @@ const refreshOne = async (deps: CloudRefreshDeps, due: DueConnection): Promise<C
     return { kind: 'skipped' };
   }
 
+  // Asked before the bank is. A plan that could not be checked is not a plan
+  // that has ended: this hour is skipped and nothing is recorded against the
+  // connection, which is due again at the next interval.
+  let pro: boolean;
+  try {
+    pro = await deps.holdsPro(due.user_id);
+  } catch (error) {
+    console.error('[cloud-refresh] plan could not be checked', {
+      connectionId: due.connection_id,
+      message: error instanceof Error ? error.message : String(error)
+    });
+    return { kind: 'skipped' };
+  }
+  if (!pro) {
+    return { kind: 'skipped' };
+  }
+
   let syncType: 'accounts' | 'transactions' = 'accounts';
   try {
     await deps.syncAccounts(due.user_id, connection);
@@ -256,6 +280,7 @@ export const cloudRefreshDeps = (supabase: SupabaseClient): CloudRefreshDeps => 
       throw new Error(`Failed to stamp the refresh attempt: ${describeSupabaseFailure(error, status)}`);
     }
   },
+  holdsPro: (userId) => holdsPro(supabase, userId),
   loadConnection: (userId, connectionId) => getUserBankConnection(supabase, userId, connectionId),
   syncAccounts: (userId, connection) => runAccountSync(supabase, userId, connection),
   syncTransactions: (userId, connection) => runTransactionSync(supabase, userId, connection, {}),
