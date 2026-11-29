@@ -262,7 +262,8 @@ redirect‑origin allow‑list in `api/_lib/cors.ts` both depend on the host:
    which takes days, so it starts first.
 2. **Live product catalogue.** Two products with recurring GBP monthly prices
    matching the catalogue in `services/stripeService.ts`: **Reckley Premium
-   £7.99**, **Reckley Pro £15.99**. The app's plan names and prices come from
+   £5**, **Reckley Pro £8** (owner, 29 Nov 2026: Pro adds bank feeds and the
+   Claude connector; yearly prices of £50 and £80 and a trial are the next steps). The app's plan names and prices come from
    that file; Stripe's product name appears only on hosted Checkout, receipts
    and invoices, and the Customer Portal. Copy the two `price_…` IDs.
 3. **Live Customer Portal configuration** (Settings → Billing → Customer

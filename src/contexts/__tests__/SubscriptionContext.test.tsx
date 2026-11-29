@@ -108,17 +108,16 @@ describe('useUsageLimit', () => {
     localStorage.clear();
   });
 
-  it('resolves a real limit for the free tier', async () => {
-    // The regression this pins: the hook built a `maxAccounts` key, which is
-    // not a FeatureLimits key, so every limit it reported was undefined.
+  it('reports no quota for an account without a plan (owner, 29 Nov 2026)', async () => {
+    // The regression this first pinned: the hook built a `maxAccounts` key, so
+    // every limit was undefined. Free's counts are gone now, so the hook must
+    // report a real, unlimited allowance rather than undefined.
     seedUsage({ accounts: 2 });
 
     await renderProbe('accounts');
 
-    expect(screen.getByTestId('limit')).toHaveTextContent('5');
-    expect(screen.getByTestId('limit')).not.toHaveTextContent('undefined');
-    expect(screen.getByTestId('unlimited')).toHaveTextContent('false');
-    expect(screen.getByTestId('percent')).toHaveTextContent('40');
+    expect(screen.getByTestId('limit')).toHaveTextContent('-1');
+    expect(screen.getByTestId('unlimited')).toHaveTextContent('true');
   });
 
   it.each<Quota>(['accounts', 'transactions', 'budgets', 'goals'])(
@@ -147,22 +146,12 @@ describe('useUsageLimit', () => {
     }
   );
 
-  it('still allows the last item the free plan pays for', async () => {
-    // Four accounts used out of five: the fifth is included in the plan.
-    seedUsage({ accounts: 4 });
+  it('never refuses another item for want of a quota', async () => {
+    seedUsage({ accounts: 5_000 });
 
     await renderProbe('accounts');
 
     expect(screen.getByTestId('can-add')).toHaveTextContent('true');
-  });
-
-  it('refuses to go past the free limit', async () => {
-    seedUsage({ accounts: 5 });
-
-    await renderProbe('accounts');
-
-    expect(screen.getByTestId('can-add')).toHaveTextContent('false');
-    expect(screen.getByTestId('percent')).toHaveTextContent('100');
   });
 });
 
@@ -210,11 +199,15 @@ describe('SubscriptionContext feature access', () => {
     expect(screen.getByTestId('reports')).toHaveTextContent('true');
   });
 
-  it('keeps API access to the pro tier alone', async () => {
+  it('keeps the Claude connector to the pro tier alone', async () => {
     mockState.tier = 'premium';
-
     await renderFeatureProbe();
-
     expect(screen.getByTestId('api')).toHaveTextContent('false');
+  });
+
+  it('gives the pro tier the connector it lists', async () => {
+    mockState.tier = 'pro';
+    await renderFeatureProbe();
+    expect(screen.getByTestId('api')).toHaveTextContent('true');
   });
 });

@@ -162,28 +162,38 @@ export class StripeService {
    * Get subscription plans configuration
    */
   static getSubscriptionPlans(): SubscriptionProduct[] {
+    // ─ EVERY LINE BELOW IS SOMETHING THE APP DOES TODAY ─────────────────────
+    //
+    // Owner's ruling, 29 Nov 2026: two paid tiers, and a list that names only
+    // what exists. The old lists promised "White-label options", "Priority
+    // support", "Advanced forecasting" and "Bill reminders", none of which
+    // existed, and "Custom categories" as a Pro feature that every account
+    // already had. The Free plan's limits (5 accounts, 100 transactions a
+    // month, 3 budgets, 3 goals) were displayed and never enforced anywhere,
+    // and a 100-a-month cap could never have held a Microsoft Money history.
+    //
+    // Pro is the connected tier: bank feeds, which cost money to run per
+    // connection, and the Claude connector (owner, 29 Nov 2026). Both carry every update to the app — part of
+    // what a subscription pays for.
+    //
+    // 'free' stays as the state of an account with no plan. It is not offered
+    // on the pricing grid. A real trial and a read-only state after a plan
+    // ends are the next two steps (owner, same day).
     return [
       {
         id: 'free',
-        name: 'Free',
+        name: 'No plan',
         tier: 'free',
-        description: 'Perfect for getting started with personal finance',
+        description: 'An account without a subscription',
         price: 0,
         currency: 'gbp',
         interval: 'month',
         stripePriceId: '',
-        features: [
-          '5 accounts maximum',
-          '100 transactions per month',
-          '3 budgets',
-          '3 financial goals',
-          'Basic reporting',
-          'Mobile app access'
-        ],
-        accounts: 5,
-        transactions: 100,
-        budgets: 3,
-        goals: 3,
+        features: [],
+        accounts: -1,
+        transactions: -1,
+        budgets: -1,
+        goals: -1,
         advancedReports: false,
         csvExport: false,
         apiAccess: false,
@@ -193,28 +203,22 @@ export class StripeService {
         id: 'premium',
         name: 'Premium',
         tier: 'premium',
-        description: 'Advanced features for serious financial management',
-        price: 7.99,
+        description: 'Your whole ledger, kept properly, entered and imported by you',
+        price: 5,
         currency: 'gbp',
         interval: 'month',
         stripePriceId: this.dependencies.premiumPriceId || '',
         features: [
-          // Each paid plan names what it BUILDS ON (owner, 28 Aug) — Pro
-          // already said "Everything in Premium"; Premium said nothing, so
-          // the ladder read as three unrelated lists.
-          'Everything in Free',
-          'Unlimited accounts',
-          'Unlimited transactions',
-          'Unlimited budgets',
-          'Unlimited goals',
-          'Advanced analytics',
-          'CSV export',
-          'Investment tracking',
-          'Bill reminders',
-          'Email support'
+          'Unlimited accounts and transactions',
+          'Import your Microsoft Money file, investments included',
+          'Import CSV, OFX and QIF files from your bank',
+          'A register with running balances, and reconciling to your statements',
+          'Budgets, reports and net worth',
+          'Investments, with holdings and prices',
+          'Export to CSV and PDF, and back up your data at any time',
+          'Every update to the app, as it ships'
         ],
-        isPopular: true,
-        accounts: -1, // Unlimited
+        accounts: -1,
         transactions: -1,
         budgets: -1,
         goals: -1,
@@ -227,22 +231,18 @@ export class StripeService {
         id: 'pro',
         name: 'Pro',
         tier: 'pro',
-        description: 'Professional-grade tools for power users and businesses',
-        price: 15.99,
+        description: 'Everything in Premium, with your banks and Claude connected',
+        price: 8,
         currency: 'gbp',
         interval: 'month',
         stripePriceId: this.dependencies.proPriceId || '',
         features: [
           'Everything in Premium',
-          'API access',
-          'Custom reports',
-          'Advanced forecasting',
-          'Multi-currency support',
-          'Priority support',
-          'Custom categories',
-          'Bulk operations',
-          'White-label options'
+          'Bank feeds: connect your UK banks through Open Banking',
+          'New transactions arrive by themselves, ready to review',
+          'Connect Claude to your ledger, to ask about your money and file it'
         ],
+        isPopular: true,
         accounts: -1,
         transactions: -1,
         budgets: -1,
@@ -250,7 +250,7 @@ export class StripeService {
         advancedReports: true,
         csvExport: true,
         apiAccess: true,
-        prioritySupport: true
+        prioritySupport: false
       }
     ];
   }

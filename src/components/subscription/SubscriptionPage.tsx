@@ -192,7 +192,7 @@ export default function SubscriptionPage({
     const titles = {
       plans: 'Choose Your Plan',
       billing: 'Billing & Subscription',
-      success: 'Welcome to Premium!'
+      success: `Welcome to ${selectedPlan?.name ?? 'your plan'}`
     };
 
     return (
@@ -246,7 +246,6 @@ export default function SubscriptionPage({
             <PricingPlans
               currentTier={getCurrentTier()}
               onSelectPlan={handleSelectPlan}
-              showFreePlan={true}
             />
           </>
         );
@@ -273,8 +272,7 @@ export default function SubscriptionPage({
             </h2>
             
             <p className="text-gray-600 dark:text-gray-400 mb-8">
-              Welcome to {selectedPlan?.name || 'Premium'}! Your subscription is now active and you have access 
-              to all premium features. You're currently in your 14-day free trial period.
+              {selectedPlan ? `Your ${selectedPlan.name} subscription is active.` : 'Your subscription is active.'}
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
@@ -293,30 +291,6 @@ export default function SubscriptionPage({
               </button>
             </div>
 
-            {/* Features Preview */}
-            <div className="bg-gray-50 dark:bg-gray-700/50 rounded-xl p-6">
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">
-                What's Next?
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                <div className="flex items-center gap-2 text-gray-800 dark:text-gray-200">
-                  <CheckCircleIcon size={16} />
-                  <span>Unlimited accounts & transactions</span>
-                </div>
-                <div className="flex items-center gap-2 text-gray-800 dark:text-gray-200">
-                  <CheckCircleIcon size={16} />
-                  <span>Advanced analytics & reports</span>
-                </div>
-                <div className="flex items-center gap-2 text-gray-800 dark:text-gray-200">
-                  <CheckCircleIcon size={16} />
-                  <span>CSV export functionality</span>
-                </div>
-                <div className="flex items-center gap-2 text-gray-800 dark:text-gray-200">
-                  <CheckCircleIcon size={16} />
-                  <span>Investment portfolio tracking</span>
-                </div>
-              </div>
-            </div>
           </div>
         );
 

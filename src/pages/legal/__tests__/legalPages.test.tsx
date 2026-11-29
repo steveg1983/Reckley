@@ -10,6 +10,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import PrivacyPolicy from '../PrivacyPolicy';
 import TermsOfService from '../TermsOfService';
+import StripeService from '../../../services/stripeService';
 import { LEGAL_LAST_UPDATED, LEGAL_REVIEW_COMPLETE, operatorDetailsComplete } from '../legalIdentity';
 import { getConsent, setConsent } from '../../../utils/consent';
 
@@ -63,8 +64,10 @@ describe('the terms of service', () => {
   it('carry the catalogue’s prices, the read-only bank connection, the connector, and the liability floor the law requires', () => {
     renderAt(<TermsOfService />);
     const text = document.body.textContent ?? '';
-    expect(text).toContain('£7.99');
-    expect(text).toContain('£15.99');
+    // Read from the catalogue, so a price change that forgets the Terms fails.
+    for (const plan of StripeService.getSubscriptionPlans().filter((p) => p.tier !== 'free')) {
+      expect(text).toContain(`${plan.name} is £${plan.price} a month`);
+    }
     expect(text).toContain('read-only');
     expect(text).toContain('Claude');
     expect(text).toContain('death or personal injury');

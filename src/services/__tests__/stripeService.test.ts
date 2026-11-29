@@ -92,35 +92,27 @@ describe('StripeService feature limits', () => {
     StripeService.resetForTesting();
   });
 
-  it('gives each tier its own limits instead of handing everyone the free ones', () => {
-    // The regression this pins: getFeatureLimits read `plan.maxAccounts` etc.,
-    // which no plan ever set, so premium and pro silently received Free's
-    // numbers through the fallbacks.
-    const free = StripeService.getFeatureLimits('free');
-    const premium = StripeService.getFeatureLimits('premium');
-    const pro = StripeService.getFeatureLimits('pro');
-
-    expect(free).toEqual({
-      accounts: 5,
-      transactions: 100,
-      budgets: 3,
-      goals: 3,
-      customReports: 0,
-      apiCalls: 0
-    });
-    expect(premium).not.toEqual(free);
-    expect(pro).not.toEqual(free);
+  it('puts no quota on any plan (owner, 29 Nov 2026)', () => {
+    // Free's 5 accounts / 100 transactions a month / 3 budgets / 3 goals were
+    // displayed and never enforced, and a monthly cap could never have held a
+    // Microsoft Money history. No plan carries a count limit now.
+    for (const tier of ['free', 'premium', 'pro'] as const) {
+      const limits = StripeService.getFeatureLimits(tier);
+      expect([limits.accounts, limits.transactions, limits.budgets, limits.goals]).toEqual([-1, -1, -1, -1]);
+    }
   });
 
-  it.each<'accounts' | 'transactions' | 'budgets' | 'goals'>([
-    'accounts',
-    'transactions',
-    'budgets',
-    'goals'
-  ])('sells the paid tiers unlimited %s', (quota) => {
-    expect(StripeService.getFeatureLimits('premium')[quota]).toBe(-1);
-    expect(StripeService.getFeatureLimits('pro')[quota]).toBe(-1);
-    expect(StripeService.getFeatureLimits('free')[quota]).toBeGreaterThan(0);
+  it('offers two paid plans, with bank feeds and the Claude connector on Pro alone', () => {
+    const plans = StripeService.getSubscriptionPlans();
+    const premium = plans.find((p) => p.tier === 'premium');
+    const pro = plans.find((p) => p.tier === 'pro');
+
+    expect(premium?.price).toBe(5);
+    expect(pro?.price).toBe(8);
+    expect(premium?.features.some((f) => /bank feeds/i.test(f))).toBe(false);
+    expect(pro?.features.some((f) => /bank feeds/i.test(f))).toBe(true);
+    expect(premium?.features.some((f) => /claude/i.test(f))).toBe(false);
+    expect(pro?.features.some((f) => /claude/i.test(f))).toBe(true);
   });
 
   it('reports exactly what each plan declares, so the two cannot drift apart', () => {
@@ -135,14 +127,12 @@ describe('StripeService feature limits', () => {
     }
   });
 
-  it('separates the tiers on capability features too', () => {
-    // Free's advertised "Basic reporting" and Premium's lack of API access are
-    // what make hasFeatureAccess discriminate at all; every tier has *some*
-    // accounts, so the quota keys alone can never tell the tiers apart.
+  it('gives each plan what it lists, and an account with no plan neither', () => {
     expect(StripeService.hasFeatureAccess('free', 'customReports')).toBe(false);
     expect(StripeService.hasFeatureAccess('premium', 'customReports')).toBe(true);
     expect(StripeService.hasFeatureAccess('pro', 'customReports')).toBe(true);
 
+    // The Claude connector is Pro's (owner, 29 Nov 2026).
     expect(StripeService.hasFeatureAccess('free', 'apiCalls')).toBe(false);
     expect(StripeService.hasFeatureAccess('premium', 'apiCalls')).toBe(false);
     expect(StripeService.hasFeatureAccess('pro', 'apiCalls')).toBe(true);
@@ -161,11 +151,6 @@ describe('StripeService feature limits', () => {
     expect(StripeService.isWithinLimits('pro', hugeUsage, 'accounts')).toBe(true);
   });
 
-  it('stops the free tier exactly at its limit', () => {
-    expect(StripeService.isWithinLimits('free', 4, 'accounts')).toBe(true);
-    expect(StripeService.isWithinLimits('free', 5, 'accounts')).toBe(false);
-    expect(StripeService.isWithinLimits('free', 6, 'accounts')).toBe(false);
-  });
 });
 
 describe('StripeService — where the API lives', () => {
