@@ -96,7 +96,11 @@ const STRIPE_SET = [
   ['STRIPE_SECRET_KEY', /^(sk|rk)_(live|test)_/, 'sk_live_/sk_test_ (or rk_)'],
   ['STRIPE_WEBHOOK_SECRET', /^whsec_/, 'whsec_'],
   ['STRIPE_PRICE_PREMIUM_MONTHLY', /^price_/, 'price_'],
-  ['STRIPE_PRICE_PRO_MONTHLY', /^price_/, 'price_']
+  ['STRIPE_PRICE_PRO_MONTHLY', /^price_/, 'price_'],
+  // The pricing screen offers a year at once (29 Nov 2026), so a deployment
+  // that can take a payment must be able to take that one too.
+  ['STRIPE_PRICE_PREMIUM_YEARLY', /^price_/, 'price_'],
+  ['STRIPE_PRICE_PRO_YEARLY', /^price_/, 'price_']
 ];
 
 const ALLOW_LIST = 'BANKING_ALLOWED_ORIGINS';

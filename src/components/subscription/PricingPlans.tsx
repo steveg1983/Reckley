@@ -1,10 +1,14 @@
 /**
  * The two paid plans, side by side (owner's ruling, 29 Nov 2026).
  *
- * Monthly only, for now: a yearly price appears here in the same change that
- * makes checkout charge it. The toggle that stood here before invented a
- * yearly figure in the browser while checkout still billed monthly. The free
- * trial is in the same position: it is said here when checkout creates one.
+ * Monthly or yearly. Each figure is the plan's own, and checkout charges it:
+ * the toggle that stood here before 29 Nov invented a yearly price in the
+ * browser while checkout billed monthly. The saving shown is arithmetic on
+ * the two prices, never a percentage typed in.
+ *
+ * An account in its first thirty days holds Pro on trial, with no card. It is
+ * told how long is left, and may choose either plan: a trial is not a plan
+ * that has been bought, so nothing is marked "current".
  */
 
 import React, { useState, useCallback } from 'react';
@@ -18,19 +22,26 @@ import {
 } from '../icons';
 import { useCurrencyDecimal } from '../../hooks/useCurrencyDecimal';
 import { toDecimal } from '../../utils/decimal';
+import { formatCount } from '../../utils/localeFormat';
 
 interface PricingPlansProps {
   currentTier?: SubscriptionPlan;
-  onSelectPlan: (plan: SubscriptionProduct) => Promise<void> | void;
+  onSelectPlan: (plan: SubscriptionProduct, interval: BillingChoice) => Promise<void> | void;
+  /** Days left of the sign-up trial, when the account is in it. */
+  trialDaysLeft?: number | null;
   className?: string;
 }
+
+export type BillingChoice = 'month' | 'year';
 
 export default function PricingPlans({ 
   currentTier = 'free', 
   onSelectPlan, 
+  trialDaysLeft = null,
   className = '' 
 }: PricingPlansProps): React.JSX.Element {
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const [billing, setBilling] = useState<BillingChoice>('month');
 
   // 'free' is the state of an account with no plan, never an offer.
   const displayPlans = StripeService.getSubscriptionPlans().filter(p => p.tier !== 'free');
@@ -47,7 +58,7 @@ export default function PricingPlans({
 
     setLoadingPlan(plan.id);
     try {
-      await onSelectPlan(plan);
+      await onSelectPlan(plan, billing);
     } catch (error) {
       console.error('Error selecting plan:', error);
     } finally {
@@ -59,6 +70,9 @@ export default function PricingPlans({
     if (plan.tier === currentTier) {
       return 'Current Plan';
     }
+
+    // Nothing held yet (no plan, or only the trial): this is a first choice.
+    if (currentTier === 'free') return `Choose ${plan.name}`;
 
     const isUpgrade = StripeService.isUpgrade(currentTier, plan.tier);
     return isUpgrade ? 'Upgrade' : 'Change Plan';
@@ -79,8 +93,50 @@ export default function PricingPlans({
     return 'bg-white text-gray-900 border border-gray-300 hover:bg-gray-50';
   };
 
-  const formatPlanPrice = (plan: SubscriptionProduct) =>
-    formatCurrency(toDecimal(plan.price), getCurrencyCode(plan.currency));
+  const money = (plan: SubscriptionProduct, amount: number) =>
+    formatCurrency(toDecimal(amount), getCurrencyCode(plan.currency));
+
+  // A plan with no yearly price is shown monthly whatever the toggle says.
+  const yearlyOf = (plan: SubscriptionProduct): number | null =>
+    billing === 'year' && plan.yearlyPrice !== undefined ? plan.yearlyPrice : null;
+
+  const yearlySaving = (plan: SubscriptionProduct, yearly: number) =>
+    toDecimal(plan.price).times(12).minus(yearly);
+
+  const renderPrice = (plan: SubscriptionProduct): React.JSX.Element => {
+    const yearly = yearlyOf(plan);
+    const saving = yearly === null ? null : yearlySaving(plan, yearly);
+    return (
+      <>
+        <div className="text-4xl font-bold text-gray-900 dark:text-white">
+          {money(plan, yearly ?? plan.price)}
+          <span className="text-lg font-normal text-gray-600 dark:text-gray-400">
+            /{yearly !== null ? 'year' : 'month'}
+          </span>
+        </div>
+        {saving !== null && saving.greaterThan(0) && (
+          <div className="text-sm text-green-700 dark:text-green-400 mt-1">
+            Saves {formatCurrency(saving, getCurrencyCode(plan.currency))} a year
+          </div>
+        )}
+      </>
+    );
+  };
+
+  const billingButton = (choice: BillingChoice, label: string) => (
+    <button
+      type="button"
+      aria-pressed={billing === choice}
+      onClick={() => setBilling(choice)}
+      className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+        billing === choice
+          ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm'
+          : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+      }`}
+    >
+      {label}
+    </button>
+  );
 
   return (
     <div className={`max-w-7xl mx-auto ${className}`}>
@@ -89,9 +145,21 @@ export default function PricingPlans({
         <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
           Choose Your Plan
         </h2>
-        <p className="text-lg text-gray-600 dark:text-gray-400">
-          Both plans carry every update to the app. Pro adds your banks.
+        <p className="text-lg text-gray-600 dark:text-gray-400 mb-8">
+          Both plans carry every update to the app. Pro adds your banks and Claude.
         </p>
+
+        {trialDaysLeft !== null && trialDaysLeft > 0 && (
+          <p role="status" className="text-sm text-gray-700 dark:text-gray-300 mb-8">
+            Your free trial has {formatCount(trialDaysLeft)} {trialDaysLeft === 1 ? 'day' : 'days'} left.
+            It includes everything in Pro, and no card is needed until you choose a plan.
+          </p>
+        )}
+
+        <div className="inline-flex items-center bg-gray-100 dark:bg-gray-800 rounded-lg p-1">
+          {billingButton('month', 'Monthly')}
+          {billingButton('year', 'Yearly')}
+        </div>
       </div>
 
       {/* Plans Grid */}
@@ -148,10 +216,7 @@ export default function PricingPlans({
 
                 {/* Price */}
                 <div className="mb-6">
-                  <div className="text-4xl font-bold text-gray-900 dark:text-white">
-                    {formatPlanPrice(plan)}
-                    <span className="text-lg font-normal text-gray-600 dark:text-gray-400">/month</span>
-                  </div>
+                  {renderPrice(plan)}
                 </div>
 
                 {/* Action Button */}

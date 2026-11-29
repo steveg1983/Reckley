@@ -58,10 +58,13 @@ export default function TermsOfService(): React.JSX.Element {
       <section>
         <h2 className={H2}>Plans and payment</h2>
         <p className={P}>
-          There are two plans. Premium is £5 a month; Pro is £8 a month and adds bank feeds
-          and the Claude connection. Each is billed monthly in advance by Stripe until you cancel, and each includes the
-          updates we make to the service while you subscribe. Prices include VAT where it
-          applies.
+          A new account starts with a thirty-day free trial that includes everything in Pro.
+          No card is needed for it, and nothing is charged when it ends: you choose a plan
+          if you want to keep the paid features. There are two plans. Premium is £5 a month
+          or £50 a year; Pro is £8 a month or £80 a year and adds bank feeds and the Claude
+          connection. Each is billed in advance by Stripe, monthly or yearly as you choose,
+          until you cancel, and each includes the updates we make to the service while you
+          subscribe. Prices include VAT where it applies.
         </p>
         <ul className={UL}>
           <li className={LI}>You can cancel at any time from the billing page. Access to the paid features continues to the end of the period you have paid for, and no further payment is taken.</li>

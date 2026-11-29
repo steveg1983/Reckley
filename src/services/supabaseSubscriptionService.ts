@@ -12,6 +12,7 @@
 import { supabase } from '../lib/supabase';
 import { toDecimal, toStorageNumber } from '../utils/decimal';
 import { createScopedLogger } from '../loggers/scopedLogger';
+import { isAppTrial, isLiveSubscription } from '../utils/subscriptionLive';
 import type {
   UserSubscription,
   PaymentMethod,
@@ -65,6 +66,16 @@ export class SupabaseSubscriptionService {
       }
 
       if (!data) return null;
+
+      // A sign-up trial whose thirty days are over carries no plan: nothing
+      // ends our own trial rows, so the end date is read here, by the same
+      // rule the API uses (utils/subscriptionLive).
+      const trialFacts = {
+        status: data.status as string,
+        stripeSubscriptionId: data.stripe_subscription_id as string | null,
+        trialEnd: data.trial_end as string | null
+      };
+      if (isAppTrial(trialFacts) && !isLiveSubscription(trialFacts, new Date())) return null;
 
       return {
         id: data.id,

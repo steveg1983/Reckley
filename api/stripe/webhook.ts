@@ -74,8 +74,18 @@ const syncSubscription = async (subscription: Stripe.Subscription): Promise<void
 
   const item = subscription.items.data[0];
   const priceId = item?.price?.id ?? null;
+  // The price decides the tier. Checkout's own metadata is the fallback, for
+  // a price since replaced in Stripe. A subscription that names neither is
+  // refused: this used to fall through to 'premium', which would have filed
+  // a Pro payment made at an unrecognised price as the cheaper plan and said
+  // nothing. A throw is a failed delivery, which Stripe retries and which is
+  // logged where it can be seen.
+  const metadataTier = subscription.metadata?.tier;
   const tier = (priceId && getTierForPriceId(priceId))
-    ?? (subscription.metadata?.tier === 'pro' ? 'pro' : 'premium');
+    || (metadataTier === 'pro' || metadataTier === 'premium' ? metadataTier : null);
+  if (!tier) {
+    throw new Error(`Subscription ${subscription.id} has a price this deployment does not know (${priceId ?? 'none'})`);
+  }
 
   const status = mapStripeStatus(subscription.status);
   const isEnded = status === 'cancelled' || status === 'incomplete_expired';
@@ -100,12 +110,37 @@ const syncSubscription = async (subscription: Stripe.Subscription): Promise<void
     updated_at: new Date().toISOString()
   };
 
-  // Upsert keyed on the Stripe subscription id.
-  const existing = await supabase
+  // ONE ROW PER ACCOUNT. The table is unique on the account, so a new
+  // subscription must take over whatever row the account already has: the
+  // sign-up trial's, a complimentary one, or the row of a subscription that
+  // was cancelled before this one began. Until 29 Nov 2026 this looked the
+  // row up by Stripe id alone and INSERTED when it found none, which the
+  // unique constraint refuses: the payment would have been taken and the
+  // plan never given. Stripe id first, so a delivery for an older
+  // subscription cannot overwrite the row of the current one.
+  const byStripeId = await supabase
     .from('subscriptions')
     .select('id')
     .eq('stripe_subscription_id', subscription.id)
     .maybeSingle();
+  if (byStripeId.error) throw new Error(`subscriptions lookup failed: ${byStripeId.error.message}`);
+
+  let existing = byStripeId;
+  if (!existing.data) {
+    const byUser = await supabase
+      .from('subscriptions')
+      .select('id, stripe_subscription_id, status')
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (byUser.error) throw new Error(`subscriptions lookup failed: ${byUser.error.message}`);
+    const held = byUser.data as { id: string; stripe_subscription_id: string | null; status: string } | null;
+    // An ended subscription arriving late must not displace a different,
+    // newer one the account now holds.
+    if (held && isEnded && held.stripe_subscription_id && held.stripe_subscription_id !== subscription.id) {
+      return;
+    }
+    existing = byUser;
+  }
 
   if (existing.data) {
     const { error } = await supabase

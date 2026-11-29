@@ -223,9 +223,10 @@ dashboard). What was measured, not assumed:
   `window.location.href = session.url` to Stripe‑hosted Checkout, and the
   billing portal has the same shape. **The three `VITE_STRIPE_*` variables are
   dead wherever they exist** (`.env.example` and the startup env check stopped asking for one on 29 Oct).
-- **The live integration is four server variables**:
+- **The live integration is six server variables**:
   `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PREMIUM_MONTHLY`,
-  `STRIPE_PRICE_PRO_MONTHLY`. The code is mode‑agnostic. Going live is
+  `STRIPE_PRICE_PRO_MONTHLY`, and since 29 Nov `STRIPE_PRICE_PREMIUM_YEARLY`
+  and `STRIPE_PRICE_PRO_YEARLY`. The code is mode‑agnostic. Going live is
   configuration, not a change to the repo.
 - **The build judges them as a set (14 Oct), with the allow‑list below.**
   `scripts/verify-server-env.mjs`: no `STRIPE_SECRET_KEY` builds anywhere with
@@ -260,12 +261,14 @@ redirect‑origin allow‑list in `api/_lib/cors.ts` both depend on the host:
    Business details; 5–22 Latin characters, shortened prefix 2–10, must reflect
    the trading name). Activation complete — payout bank account, identity —
    which takes days, so it starts first.
-2. **Live product catalogue.** Two products with recurring GBP monthly prices
-   matching the catalogue in `services/stripeService.ts`: **Reckley Premium
-   £5**, **Reckley Pro £8** (owner, 29 Nov 2026: Pro adds bank feeds and the
-   Claude connector; yearly prices of £50 and £80 and a trial are the next steps). The app's plan names and prices come from
+2. **Live product catalogue.** Two products, each with a recurring GBP monthly
+   AND yearly price matching the catalogue in `services/stripeService.ts`:
+   **Reckley Premium £5 / £50**, **Reckley Pro £8 / £80** (owner, 29 Nov 2026:
+   Pro adds bank feeds and the Claude connector). The thirty-day trial is the
+   app's own (a `subscriptions` row written at sign-up, migration
+   `20261129160000`); Stripe is given no trial to run. The app's plan names and prices come from
    that file; Stripe's product name appears only on hosted Checkout, receipts
-   and invoices, and the Customer Portal. Copy the two `price_…` IDs.
+   and invoices, and the Customer Portal. Copy the four `price_…` IDs.
 3. **Live Customer Portal configuration** (Settings → Billing → Customer
    portal), saved once. `api/billing/portal.ts` creates portal sessions with no
    explicit configuration, which fails until a live default exists.
@@ -273,7 +276,7 @@ redirect‑origin allow‑list in `api/_lib/cors.ts` both depend on the host:
    exactly the five events `api/stripe/webhook.ts` handles:
    `checkout.session.completed`, `customer.subscription.created`, `.updated`,
    `.deleted`, `invoice.payment_failed`. Copy the signing secret.
-5. **Vercel, Production scope only.** The four variables above → live values,
+5. **Vercel, Production scope only.** The six variables above → live values,
    then redeploy. A production build holding the key without the rest now
    fails, naming each gap, so a half‑finished step 5 stops at the build and
    the deployment already live keeps serving. Never a `VITE_` prefix on any of

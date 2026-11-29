@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import PricingPlans from '../PricingPlans';
 import { formatCurrency as formatCurrencyDecimal } from '../../../utils/currency-decimal';
 
@@ -32,6 +32,7 @@ vi.mock('../../../services/stripeService', () => ({
         tier: 'premium',
         description: 'Advanced features',
         price: 7.99,
+        yearlyPrice: 79,
         currency: 'usd',
         interval: 'month',
         features: [],
@@ -88,10 +89,37 @@ describe('PricingPlans', () => {
     expect(screen.queryByText('No plan')).not.toBeInTheDocument();
   });
 
-  it('promises no yearly price or free trial that checkout does not charge or create', () => {
+  it("shows the plan's own yearly price, and the saving as arithmetic on the two", () => {
     render(<PricingPlans currentTier="free" onSelectPlan={vi.fn()} />);
 
-    expect(screen.queryByRole('button', { name: /Yearly/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Yearly' }));
+
+    expect(screen.getByText((content) => content.includes('$79.00'))).toBeInTheDocument();
+    expect(screen.getByText((content) => content.includes('/year'))).toBeInTheDocument();
+    // 7.99 x 12 = 95.88; less 79 is 16.88.
+    expect(screen.getByText(/Saves \$16\.88 a year/)).toBeInTheDocument();
+  });
+
+  it('hands checkout the interval that is showing', async () => {
+    const onSelectPlan = vi.fn();
+    render(<PricingPlans currentTier="free" onSelectPlan={onSelectPlan} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Yearly' }));
+    fireEvent.click(screen.getByRole('button', { name: /Choose Premium/ }));
+
+    await waitFor(() => expect(onSelectPlan).toHaveBeenCalledTimes(1));
+    expect(onSelectPlan.mock.calls[0][1]).toBe('year');
+  });
+
+  it('says nothing about a trial to an account that is not in one', () => {
+    render(<PricingPlans currentTier="free" onSelectPlan={vi.fn()} />);
+
     expect(document.body.textContent).not.toMatch(/trial/i);
+  });
+
+  it('tells an account in its trial how long is left', () => {
+    render(<PricingPlans currentTier="free" onSelectPlan={vi.fn()} trialDaysLeft={12} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Your free trial has 12 days left');
   });
 });

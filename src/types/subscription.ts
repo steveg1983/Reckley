@@ -53,6 +53,11 @@ export interface SubscriptionProduct {
   tier: SubscriptionPlan;
   description: string;
   price: number;
+  /**
+   * What a year costs when paid for at once. Only what checkout can charge
+   * may be stated here: the server holds a yearly Stripe price per plan.
+   */
+  yearlyPrice?: number;
   currency: string;
   interval: 'month' | 'year';
   stripePriceId?: string;

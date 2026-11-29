@@ -2,12 +2,13 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { AuthError, requireAuth } from '../_lib/auth.js';
 import { setCorsHeaders, isRedirectUrlAllowed } from '../_lib/cors.js';
 import { getServiceRoleSupabase } from '../_lib/supabase.js';
-import { getStripe, getPriceIdForTier, type PaidTier } from '../_lib/stripe.js';
+import { getStripe, getPriceIdForTier, type BillingInterval, type PaidTier } from '../_lib/stripe.js';
 import { applyRateLimit } from '../_lib/rate-limit.js';
 import { withSentry } from '../_lib/sentry.js';
 
 interface CreateCheckoutRequest {
   planType?: string;
+  interval?: string;
   successUrl?: string;
   cancelUrl?: string;
 }
@@ -36,6 +37,12 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     if (!planType) {
       return res.status(400).json({ error: 'planType must be premium or pro', code: 'invalid_request' });
     }
+    // Monthly unless yearly is asked for by name; anything else is refused
+    // rather than quietly billed monthly.
+    if (body.interval !== undefined && body.interval !== 'month' && body.interval !== 'year') {
+      return res.status(400).json({ error: 'interval must be month or year', code: 'invalid_request' });
+    }
+    const interval: BillingInterval = body.interval === 'year' ? 'year' : 'month';
 
     // Redirect URLs must point at our own origins (open-redirect guard).
     const successUrl = typeof body.successUrl === 'string' && isRedirectUrlAllowed(body.successUrl)
@@ -81,7 +88,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       customer: customerId,
-      line_items: [{ price: getPriceIdForTier(planType as PaidTier), quantity: 1 }],
+      line_items: [{ price: getPriceIdForTier(planType as PaidTier, interval), quantity: 1 }],
       success_url: successUrl,
       cancel_url: cancelUrl,
       subscription_data: {
