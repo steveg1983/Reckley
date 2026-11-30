@@ -26,6 +26,8 @@ import { lazyWithRecovery } from '../../utils/lazyWithRecovery';
 import { UserButton } from '@clerk/clerk-react';
 import AskAssistant from '../../components/assistant/AskAssistant';
 import DemoModeIndicator from '../../components/DemoModeIndicator';
+import PlanEndedBanner from '../../components/PlanEndedBanner';
+import { isDemoMode } from '../../utils/demoData';
 import EnhancedNotificationBell from '../../components/EnhancedNotificationBell';
 import GlobalSearchComponent from '../../components/GlobalSearch';
 import { MobileBreadcrumb as MobileBreadcrumbComponent } from '../../components/layout/Breadcrumbs';
@@ -90,7 +92,13 @@ export const BackgroundWork: ChromeOrnament = () => {
 };
 
 /** The yellow "demo mode" banner, and the height it publishes. */
-export const DemoBanner: ChromeOrnament = DemoModeIndicator;
+/**
+ * The one strip above the header. Demo mode has it when demo mode is on (a
+ * demo has no plan to end); otherwise it is where an account whose plan has
+ * ended is told its ledger is read-only. Never both: the layout offsets by one
+ * banner's height.
+ */
+export const DemoBanner: ChromeOrnament = () => (isDemoMode() ? <DemoModeIndicator /> : <PlanEndedBanner />);
 
 /** The phone's back link, which names the account when the path is one. */
 export const MobileBreadcrumb: ChromeOrnament = MobileBreadcrumbComponent;

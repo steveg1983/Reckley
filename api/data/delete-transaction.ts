@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { AuthError, requireAuth } from '../_lib/auth.js';
+import { requirePlan } from '../_lib/plan.js';
 import { setCorsHeaders } from '../_lib/cors.js';
 import { getServiceRoleSupabase } from '../_lib/supabase.js';
 import { withSentry } from '../_lib/sentry.js';
@@ -39,6 +40,10 @@ async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const auth = await requireAuth(req);
+
+    // READ-ONLY WITHOUT A PLAN (owner, 30 Nov 2026). This route writes with
+    // the service role, which the database's own refusal does not see.
+    await requirePlan(getServiceRoleSupabase(), auth.userId);
     const supabase = getServiceRoleSupabase();
     const body = (req.body ?? {}) as DeleteTransactionRequest;
     const transactionId = typeof body.transactionId === 'string' ? body.transactionId.trim() : '';

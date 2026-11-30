@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { useHoldsPro } from '../useHoldsPro';
+import { useHoldsPlan, useHoldsPro } from '../useHoldsPro';
 
 /**
  * NOT KNOWN IS NEVER "NO" (owner, 29 Nov 2026: bank feeds are Pro). A screen
@@ -41,5 +41,28 @@ describe('useHoldsPro', () => {
     expect(renderHook(() => useHoldsPro()).result.current).toBe(false);
     state.value = { tier: 'free', isLoading: false, error: null };
     expect(renderHook(() => useHoldsPro()).result.current).toBe(false);
+  });
+});
+
+describe('useHoldsPlan', () => {
+  beforeEach(() => {
+    state.value = undefined;
+  });
+
+  it('is not known outside the provider, while loading, or when the plan could not be read', () => {
+    expect(renderHook(() => useHoldsPlan()).result.current).toBeNull();
+    state.value = { tier: 'free', isLoading: true, error: null };
+    expect(renderHook(() => useHoldsPlan()).result.current).toBeNull();
+    state.value = { tier: 'free', isLoading: false, error: 'Failed to load subscription information' };
+    expect(renderHook(() => useHoldsPlan()).result.current).toBeNull();
+  });
+
+  it('is yes for Premium and Pro, and no only for a plan known to be none', () => {
+    state.value = { tier: 'premium', isLoading: false, error: null };
+    expect(renderHook(() => useHoldsPlan()).result.current).toBe(true);
+    state.value = { tier: 'pro', isLoading: false, error: null };
+    expect(renderHook(() => useHoldsPlan()).result.current).toBe(true);
+    state.value = { tier: 'free', isLoading: false, error: null };
+    expect(renderHook(() => useHoldsPlan()).result.current).toBe(false);
   });
 });
