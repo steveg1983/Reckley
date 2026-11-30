@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { rc4, sha1, decryptMny, MnyDecryptError } from './mnyDecrypt';
-import { readMnyExport, numberColumn } from './mnyReader';
+import { readMnyExport, numberColumn, moneyTypeOf } from './mnyReader';
 import { transformMsMoneyExport } from './transform';
 
 describe('rc4', () => {
@@ -48,6 +48,30 @@ describe('numberColumn (TRN.szId, the register\'s "Num" column)', () => {
 
   it('passes on whole a value carrying neither flag, not guessing at it', () => {
     expect(numberColumn(' X99 ')).toBe('X99');
+  });
+});
+
+describe('moneyTypeOf (ACCT.at, and olatHint for a bank account)', () => {
+  it('tells a savings account from a current one', () => {
+    expect(moneyTypeOf(0, 1)).toBe('savings');
+    expect(moneyTypeOf(0, 0)).toBe('bank');
+    expect(moneyTypeOf(0, null)).toBe('bank');
+  });
+
+  it('reads the hint in a bank account only', () => {
+    // Every asset account, and cash accounts too, carry the same 1 as a
+    // default nobody chose.
+    expect(moneyTypeOf(3, 1)).toBe('asset');
+    expect(moneyTypeOf(2, 1)).toBe('cash');
+    expect(moneyTypeOf(4, 1)).toBe('liability');
+  });
+
+  it('leaves every other kind as it was, and guesses at nothing unknown', () => {
+    expect(moneyTypeOf(1, 2)).toBe('credit');
+    expect(moneyTypeOf(5, 16)).toBe('investment');
+    expect(moneyTypeOf(6, 0)).toBe('loan');
+    expect(moneyTypeOf(9, 1)).toBe('other');
+    expect(moneyTypeOf(null, null)).toBe('other');
   });
 });
 

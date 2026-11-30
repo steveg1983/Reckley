@@ -59,6 +59,30 @@ const AT_TO_MONEYTYPE: Record<number, MnyAccount['moneyType']> = {
   0: 'bank', 1: 'credit', 2: 'cash', 3: 'asset', 4: 'liability', 5: 'investment', 6: 'loan',
 };
 
+const AT_BANK = 0;
+const OLAT_SAVINGS = 1;
+
+/**
+ * Money's kind of account, from ACCT.at and, for a bank account, ACCT.olatHint.
+ *
+ * Money has ONE super-type for every bank account (at=0). What tells a savings
+ * account from a current one is olatHint, the account kind Money would give a
+ * bank when downloading a statement: 0 current, 1 savings, 2 credit card, 16
+ * investment. Measured 30 Nov 2026 on Microsoft's sample file ("Woodgrove Bank
+ * Savings" is 1, "Woodgrove Bank Checking" is 0) and on a real ledger of 70
+ * bank accounts: nine carry a 1, and every one of the nine has a name of the
+ * savings kind (savings, ISA, deposit, bond, reserve or notice); all 36 that
+ * are the cash side of an investment account carry a 0.
+ *
+ * ONLY in a bank account. The same 1 sits on every asset account and on cash
+ * accounts in both files, where it is a default nobody chose, so outside at=0
+ * the hint is not read at all.
+ */
+export const moneyTypeOf = (at: number | null, olatHint: number | null): MnyAccount['moneyType'] => {
+  if (at === AT_BANK && olatHint === OLAT_SAVINGS) return 'savings';
+  return AT_TO_MONEYTYPE[at ?? -1] ?? 'other';
+};
+
 /**
  * TRN.szId is the register's "Num" column, and it is NOT stored as shown.
  *
@@ -203,7 +227,7 @@ function extractAccounts(
     return {
       id,
       name: str(a.szFull) ?? str(a.szAls) ?? `Account ${id}`,
-      moneyType: AT_TO_MONEYTYPE[num(a.at) ?? -1] ?? 'other',
+      moneyType: moneyTypeOf(num(a.at) ?? null, num(a.olatHint) ?? null),
       // Money pairs every investment account with its "(Cash)" account via
       // ACCT.hacctRel (bidirectional). The transform uses it to nest the cash
       // side inside its investment account.

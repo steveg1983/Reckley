@@ -91,10 +91,19 @@ describe('what the table says comes across', () => {
 });
 
 describe('the rows that have moved', () => {
-  it('no longer says a loan arrives as "other", and still says savings arrive as current', () => {
+  it('no longer says a loan arrives as "other", or that savings arrive as current', () => {
     renderPage();
     expect(screen.queryByText(/arrives as “other”/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Bank and cash accounts all arrive as current accounts, savings included/)).toBeInTheDocument();
+    expect(screen.queryByText(/savings included/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Current and savings accounts, credit cards, loans, assets, liabilities and investment accounts keep their type/)).toBeInTheDocument();
+  });
+
+  it('still says account types come across in part, and names the part that does not', () => {
+    renderPage();
+    // Money's cash accounts are filed as current accounts. Until that changes
+    // the row stays where it is.
+    expect(markOf('Account types')).toBe('·');
+    expect(screen.getByText(/A cash account arrives as a current account\./)).toBeInTheDocument();
   });
 
   it('says where a cheque number lands', () => {

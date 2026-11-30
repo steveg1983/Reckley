@@ -101,6 +101,10 @@ const LEDGER: Record<string, Status> = {
   // (parentAccountId, from Money's own hacctRel) that accountNesting later reads.
   // It totals nothing and decides where no balance is shown.
   'src/services/import/msMoney/transform.ts': 'not-a-placement',
+  // Reads Money's own kinds of account out of the file (ACCT.at, and olatHint
+  // for savings) and names them. It carries the pairing through untouched and
+  // places nothing.
+  'src/services/import/msMoney/mnyReader.ts': 'not-a-placement',
   'src/data/defaultTestData.ts': 'not-a-placement',
   'src/data/newTestData.ts': 'not-a-placement',
   'src/utils/testDataset.ts': 'not-a-placement',

@@ -79,6 +79,18 @@ describe('transformMsMoneyExport — a loan account arrives as a loan', () => {
   });
 });
 
+describe('transformMsMoneyExport — a savings account arrives as savings', () => {
+  it('keeps savings apart from current, and a cash account is still current', () => {
+    const account = (id: number, moneyType: string) =>
+      ({ id, name: `Account ${id}`, moneyType, currencyCode: 'GBP', openingBalance: '0', reconstructedBalance: '0', closed: false, openDate: null, closeDate: null, comment: null });
+    const exp = build({ accounts: [account(20, 'savings'), account(21, 'bank'), account(22, 'cash')], transactions: [] });
+    const { accounts } = transformMsMoneyExport(exp, NOW);
+    expect(accounts.find(a => a.id === 'mny-acct-20')!.type).toBe('savings');
+    expect(accounts.find(a => a.id === 'mny-acct-21')!.type).toBe('current');
+    expect(accounts.find(a => a.id === 'mny-acct-22')!.type).toBe('current');
+  });
+});
+
 describe('transformMsMoneyExport — a cheque number goes in the notes', () => {
   const row = (id: number, accountId: number, ref: string | null, memo: string | null = null, payeeId: number | null = 50) =>
     ({ id, accountId, date: '2020-05-01', amount: '-10.00', categoryId: 201, payeeId, memo, ref, clearedStatus: 0, linkAccountId: null, role: 'standalone' as const });

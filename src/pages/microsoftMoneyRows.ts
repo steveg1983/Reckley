@@ -9,9 +9,11 @@
  * Three marks: '+' comes across, '·' comes across in part, '−' does not. A row
  * moves up only in the same change that makes the importer do it.
  *
- * Moved so far: cheque numbers ('−' to '+') and the loan half of account types
- * (still '·', because bank and cash accounts all arrive as current), both on
- * 30 Nov 2026 in the change that taught the importer to do them.
+ * Moved so far, each in the change that taught the importer to do it (all
+ * 30 Nov 2026): cheque numbers ('−' to '+'); then two halves of account types,
+ * loans and savings. That row is still '·', and for one reason now: Money's
+ * cash accounts arrive as current accounts, because no form here offers a
+ * cash account to file them under.
  */
 
 export type Carried = '+' | '·' | '−';
@@ -34,7 +36,7 @@ export const CARRY_ROWS: ReadonlyArray<CarryRow> = [
   { mark: '+', what: 'Investment accounts', how: 'Each one arrives with its cash account nested inside it.' },
   { mark: '·', what: 'Investment trades and prices', how: 'Buys, sells and price history come in as a second import, in the web edition. Reinvestments and share splits are not read.' },
   { mark: '·', what: 'Payees', how: 'Each payee’s name lands on its transactions. A separate payee list is not built.' },
-  { mark: '·', what: 'Account types', how: 'Credit cards, loans, assets, liabilities and investment accounts keep their type. Bank and cash accounts all arrive as current accounts, savings included. You can change the type afterwards.' },
+  { mark: '·', what: 'Account types', how: 'Current and savings accounts, credit cards, loans, assets, liabilities and investment accounts keep their type. A cash account arrives as a current account.' },
   { mark: '·', what: 'Currencies', how: 'Each account keeps its own currency. Exchange rates are not read from the file.' },
   { mark: '−', what: 'Budgets and scheduled bills', how: 'Not read. You set these up again here.' },
   { mark: '−', what: 'Loan schedules, attachments, saved reports', how: 'Not read.' },
