@@ -71,6 +71,7 @@ function harness(initialDue: DueConnection[], opts: { tickMs?: number } = {}) {
       stamped.push(connectionId);
       remaining = remaining.filter((d) => d.connection_id !== connectionId);
     }),
+    holdsPro: vi.fn(async (_userId: string) => true),
     loadConnection: vi.fn(async (_userId: string, connectionId: string) => rows.get(connectionId) ?? null),
     syncAccounts: vi.fn(async (_userId: string, connection: BankConnectionRow) => {
       calls.push(`accounts:${connection.id}`);
@@ -121,6 +122,29 @@ describe('one connection, the same sync as the button', () => {
     expect(summary.skipped).toBe(1);
     // …and it was still stamped: the interval applies whatever the answer.
     expect(h.stamped).toEqual(['conn-1']);
+  });
+
+  it('a connection whose owner no longer holds Pro is skipped: stamped, and no bank is asked', async () => {
+    const h = harness([due(1)]);
+    vi.mocked(h.deps.holdsPro).mockResolvedValue(false);
+    const summary = await runCloudRefresh(h.deps, { budgetMs: 60_000 });
+
+    expect(summary.skipped).toBe(1);
+    expect(summary.synced).toBe(0);
+    expect(h.stamped).toEqual(['conn-1']);
+    expect(h.calls).not.toContain('accounts:conn-1');
+    expect(h.deps.recordFailure).not.toHaveBeenCalled();
+  });
+
+  it('a plan that could not be checked skips this hour and records nothing against the bank', async () => {
+    const h = harness([due(1)]);
+    vi.mocked(h.deps.holdsPro).mockRejectedValue(new Error('subscriptions: the database did not answer'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const summary = await runCloudRefresh(h.deps, { budgetMs: 60_000 });
+
+    expect(summary.skipped).toBe(1);
+    expect(h.calls).not.toContain('accounts:conn-1');
+    expect(h.deps.recordFailure).not.toHaveBeenCalled();
   });
 
   it('a row no longer the user\'s is skipped rather than synced under the wrong owner', async () => {

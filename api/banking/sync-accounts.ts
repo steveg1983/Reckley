@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { SyncAccountsRequest } from '../../src/types/banking-api.js';
 import { AuthError, requireAuth } from '../_lib/auth.js';
+import { requirePro } from '../_lib/plan.js';
 import { getServiceRoleSupabase } from '../_lib/supabase.js';
 import { setCorsHeaders } from '../_lib/cors.js';
 import { applyRateLimit } from '../_lib/rate-limit.js';
@@ -37,6 +38,9 @@ async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const auth = await requireAuth(req);
     authUserId = auth.userId;
+    // BANK FEEDS ARE PRO (owner, 29 Nov 2026). Asked before any bank is
+    // spoken to, so an account without Pro costs the provider nothing.
+    await requirePro(getServiceRoleSupabase(), auth.userId, 'Bank feeds');
     const supabase = getServiceRoleSupabase();
     const body = req.body as SyncAccountsRequest | undefined;
     if (!body || typeof body.connectionId !== 'string' || !body.connectionId.trim()) {

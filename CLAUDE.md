@@ -203,6 +203,32 @@ inside `index.html`, and `design-system/brandIdentity.ts`. Then
 - **Reaches people only when shipped:** the iOS icon and splash need a new
   TestFlight build; the desktop icon needs a desktop release.
 
+### Plans are held to on the server (2026‑11‑30)
+
+Two plans (owner, 29 Nov): Premium is the ledger, Pro adds bank feeds and the
+Claude connection. Until 30 Nov only the pricing screen knew that.
+
+- **One rule for "still carries its plan"**: `src/utils/subscriptionLive.ts`.
+  **One reader of which plan**: `api/_lib/plan.ts` (`requirePro`, `holdsPro`).
+  Pro is held three ways and the gate treats them alike: bought, complimentary
+  (active, no Stripe subscription) and the thirty‑day sign‑up trial.
+- **What is gated**: the six bank‑feed endpoints that speak to a bank
+  (`create-link-token`, `exchange-token`, `discover-accounts`, `link-accounts`,
+  `sync-accounts`, `sync-transactions`), the hourly cloud refresh (a connection
+  whose owner lacks Pro is skipped, never disconnected), and both connector
+  routes (`403 plan_required`). **Listing and disconnecting a bank stay open**:
+  a person must always be able to see and remove a connection.
+- **A plan that could not be checked is never "no plan."** The endpoints answer
+  `503 plan_check_failed`, the cron skips the hour and records nothing against
+  the bank, and the browser's `useHoldsPro()` answers `null`, which holds
+  nothing back.
+- **The plans desk**: `npm run plans:desk` (127.0.0.1:8378), the licence desk's
+  twin. Gives complimentary Pro, sets a trial of N days, removes a plan it
+  gave; refuses anything paid through Stripe. Its record is
+  `~/Documents/WealthTracker-signing/plans-ledger.jsonl`, never the repo.
+- **Not built yet**: read‑only when a plan ends. Today an account with no plan
+  loses bank feeds and the connector and nothing else.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 Stripe has never taken a real payment. The owner has never run a transaction,

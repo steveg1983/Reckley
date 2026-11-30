@@ -21,12 +21,6 @@ import { formatCurrency as formatCurrencyDecimal } from '../utils/currency-decim
 import type {
   SubscriptionPlan,
   UserSubscription,
-  CreateSubscriptionRequest,
-  CreateSubscriptionResponse,
-  UpdateSubscriptionRequest,
-  SubscriptionPreview,
-  PaymentMethod,
-  BillingHistory,
   FeatureLimits,
   SubscriptionProduct
 } from '../types/subscription';
@@ -351,78 +345,6 @@ export class StripeService {
   }
 
   /**
-   * Create a new subscription (Legacy method for compatibility)
-   */
-  static async createSubscription(
-    _request: CreateSubscriptionRequest
-  ): Promise<CreateSubscriptionResponse> {
-    // This method is not used anymore - we use createCheckoutSession instead
-    throw new Error('Use createCheckoutSession instead');
-  }
-
-  /**
-   * Update an existing subscription
-   */
-  static async updateSubscription(
-    subscriptionId: string,
-    request: UpdateSubscriptionRequest
-  ): Promise<UserSubscription> {
-    try {
-      const fetchFn = this.ensureFetch();
-      const response = await fetchFn(this.resolveUrl(`/api/subscriptions/${subscriptionId}`), {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(request),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to update subscription: ${response.statusText}`);
-      }
-
-      return await response.json();
-    } catch (error) {
-      this.dependencies.logger.error('Error updating subscription:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Cancel a subscription
-   */
-  static async cancelSubscription(
-    subscriptionId: string,
-    cancelAtPeriodEnd: boolean = true
-  ): Promise<UserSubscription> {
-    return this.updateSubscription(subscriptionId, { cancelAtPeriodEnd });
-  }
-
-  /**
-   * Get subscription preview for plan change
-   */
-  static async getSubscriptionPreview(
-    subscriptionId: string,
-    newPriceId: string
-  ): Promise<SubscriptionPreview> {
-    try {
-      const fetchFn = this.ensureFetch();
-      const response = await fetchFn(
-        this.resolveUrl(`/api/subscriptions/${subscriptionId}/preview?priceId=${encodeURIComponent(newPriceId)}`)
-      );
-
-      if (!response.ok) {
-        throw new Error(`Failed to get subscription preview: ${response.statusText}`);
-      }
-
-      return await response.json();
-    } catch (error) {
-      this.dependencies.logger.error('Error getting subscription preview:', error);
-      throw error;
-    }
-  }
-
-  /**
    * Get user's current subscription
    */
   static async getCurrentSubscription(clerkToken?: string): Promise<UserSubscription | null> {
@@ -471,88 +393,6 @@ export class StripeService {
       return null;
     } catch (error) {
       this.dependencies.logger.error('Error getting current subscription:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Get billing history
-   */
-  static async getBillingHistory(): Promise<BillingHistory> {
-    try {
-      const fetchFn = this.ensureFetch();
-      const response = await fetchFn(this.resolveUrl('/api/billing/history'));
-
-      if (!response.ok) {
-        throw new Error(`Failed to get billing history: ${response.statusText}`);
-      }
-
-      return await response.json();
-    } catch (error) {
-      this.dependencies.logger.error('Error getting billing history:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Add a new payment method
-   */
-  static async addPaymentMethod(paymentMethodId: string): Promise<PaymentMethod> {
-    try {
-      const fetchFn = this.ensureFetch();
-      const response = await fetchFn(this.resolveUrl('/api/billing/payment-methods'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ paymentMethodId }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to add payment method: ${response.statusText}`);
-      }
-
-      return await response.json();
-    } catch (error) {
-      this.dependencies.logger.error('Error adding payment method:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Set default payment method
-   */
-  static async setDefaultPaymentMethod(paymentMethodId: string): Promise<void> {
-    try {
-      const fetchFn = this.ensureFetch();
-      const response = await fetchFn(this.resolveUrl(`/api/billing/payment-methods/${paymentMethodId}/default`), {
-        method: 'PUT',
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to set default payment method: ${response.statusText}`);
-      }
-    } catch (error) {
-      this.dependencies.logger.error('Error setting default payment method:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Remove a payment method
-   */
-  static async removePaymentMethod(paymentMethodId: string): Promise<void> {
-    try {
-      const fetchFn = this.ensureFetch();
-      const response = await fetchFn(this.resolveUrl(`/api/billing/payment-methods/${paymentMethodId}`), {
-        method: 'DELETE',
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to remove payment method: ${response.statusText}`);
-      }
-    } catch (error) {
-      this.dependencies.logger.error('Error removing payment method:', error);
       throw error;
     }
   }

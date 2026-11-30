@@ -4,6 +4,8 @@ import type {
   CreateLinkTokenResponse
 } from '../../src/types/banking-api.js';
 import { AuthError, requireAuth } from '../_lib/auth.js';
+import { requirePro } from '../_lib/plan.js';
+import { getServiceRoleSupabase } from '../_lib/supabase.js';
 import { setCorsHeaders } from '../_lib/cors.js';
 import { createErrorResponse } from '../_lib/http-error.js';
 import { applyRateLimit } from '../_lib/rate-limit.js';
@@ -32,6 +34,9 @@ async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const auth = await requireAuth(req);
+    // BANK FEEDS ARE PRO (owner, 29 Nov 2026). Asked before any bank is
+    // spoken to, so an account without Pro costs the provider nothing.
+    await requirePro(getServiceRoleSupabase(), auth.userId, 'Bank feeds');
 
     const state = createStateToken(auth.userId);
     const nonce = randomBytes(12).toString('hex');

@@ -10,6 +10,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { applyRateLimit, bearerClientKey } from './_lib/rate-limit.js';
 import { withSentry } from './_lib/sentry.js';
 import { getServiceRoleSupabase } from './_lib/supabase.js';
+import { holdsPro } from './_lib/plan.js';
 import { verifyClerkOAuth } from './_lib/mcp/auth.js';
 import { createSupabasePort } from './_lib/mcp/port.js';
 import { createMcpRoute } from './_lib/mcp/route.js';
@@ -17,6 +18,7 @@ import { createMcpRoute } from './_lib/mcp/route.js';
 const route = createMcpRoute<VercelRequest, VercelResponse>({
   listing: 'full',
   verify: verifyClerkOAuth,
+  holdsPro: caller => holdsPro(getServiceRoleSupabase(), caller.userId),
   portFor: caller => createSupabasePort(getServiceRoleSupabase(), caller.userId, { clientId: caller.authInfo.clientId }),
   // A conversation makes a handful of calls a minute; a runaway loop makes
   // hundreds. Per caller IP, like every other route.

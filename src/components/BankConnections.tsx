@@ -21,6 +21,7 @@ import { describeReread } from '../utils/rereadOutcome';
 import { earliestRereadDay } from '../services/banking/syncWindow';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { holdSignOutForBankConnection, releaseBankConnectionHold } from '../utils/bankConnectionHold';
+import { useHoldsPro } from '../hooks/useHoldsPro';
 
 // Module scope, not a useMemo: the loaders below are started from a mount
 // effect, and a logger created inside the component makes them look unstable to
@@ -116,6 +117,12 @@ export default function BankConnections({
   const [rereadOutcome, setRereadOutcome] = useState<{ connectionId: string; text: string } | null>(null);
 
   const { getToken } = useClerkAuth();
+  /**
+   * BANK FEEDS ARE PRO (owner, 29 Nov 2026). The server refuses the calls;
+   * this is so the screen says why before anything is pressed. Only a plan
+   * KNOWN not to be Pro counts: while it is unknown, nothing is held back.
+   */
+  const feedsNeedPro = useHoldsPro() === false;
 
   useEffect(() => {
     bankConnectionService.setAuthTokenProvider(() => getToken());
@@ -232,6 +239,7 @@ export default function BankConnections({
   };
 
   const handleConnect = async (institution: BankInstitution) => {
+    if (feedsNeedPro) return;
     setIsLoading(true);
     setOauthError(null);
     try {
@@ -254,6 +262,7 @@ export default function BankConnections({
   };
 
   const handleReauthorize = async (connectionId: string) => {
+    if (feedsNeedPro) return;
     setIsLoading(true);
     setOauthError(null);
     try {
@@ -275,6 +284,7 @@ export default function BankConnections({
    *   cannot reach back to on its own.
    */
   const handleSync = async (connectionId: string, startDate?: string) => {
+    if (feedsNeedPro) return;
     setSyncingConnections(prev => new Set(prev).add(connectionId));
 
     try {
@@ -482,6 +492,22 @@ export default function BankConnections({
           at a figure nobody gave), or a disconnect the provider would not
           revoke. Amber, not red: the panel is working and there is a next step
           the reader can take. */}
+      {/* Consequence, then remedy. Neutral, because nothing here has gone
+          wrong: it is a plan, said plainly. Disconnecting stays possible. */}
+      {feedsNeedPro && (
+        <div role="status" className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
+          <p className="font-medium text-gray-900 dark:text-white">Bank feeds are part of the Pro plan</p>
+          <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
+            {connections.length > 0
+              ? 'Your connected banks are kept but are not being read, so no new transactions will arrive from them. Everything already imported stays in your ledger, and they start again when you hold Pro.'
+              : 'A bank cannot be connected on your current plan. You can still import statement files from your bank at any time.'}
+          </p>
+          <a href="/subscription" className="inline-block text-sm font-medium text-gray-900 dark:text-white underline mt-2">
+            See the plans
+          </a>
+        </div>
+      )}
+
       {notice && (
         <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4">
           <div className="flex items-start gap-3">

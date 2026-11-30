@@ -95,17 +95,9 @@ export default function SubscriptionPage({
   const handleSelectPlan = async (plan: SubscriptionProduct, interval: BillingChoice = 'month') => {
     setSelectedPlan(plan);
     
+    // There is no free plan to choose: the catalogue's 'free' entry stands for
+    // an account holding no plan, and the plans screen draws no card for it.
     if (plan.tier === 'free') {
-      // Handle free plan selection (downgrade)
-      if (currentSubscription) {
-        try {
-          // TODO: Implement cancellation with token
-          setError('Downgrade functionality coming soon');
-        } catch (err) {
-          console.error('Error downgrading to free:', err);
-          setError('Failed to downgrade subscription');
-        }
-      }
       return;
     }
 
@@ -156,6 +148,8 @@ export default function SubscriptionPage({
   };
 
   const onTrial = currentSubscription !== null && isAppTrial(trialFactsOf(currentSubscription));
+  // Held with nothing paid: active, and no Stripe subscription behind it.
+  const complimentary = currentSubscription !== null && !onTrial && !currentSubscription.stripeSubscriptionId;
   const trialLeft = onTrial ? trialDaysLeft(currentSubscription?.trialEnd, new Date()) : null;
 
   // What has been BOUGHT. A trial holds Pro without having bought it, so on
@@ -207,8 +201,8 @@ export default function SubscriptionPage({
 
   const renderHeader = () => {
     const titles = {
-      plans: 'Choose Your Plan',
-      billing: 'Billing & Subscription',
+      plans: '',
+      billing: 'Your plan',
       success: `Welcome to ${selectedPlan?.name ?? 'your plan'}`
     };
 
@@ -224,33 +218,14 @@ export default function SubscriptionPage({
           </button>
         )}
         
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-          {titles[currentView]}
-        </h1>
-        
-        {currentView === 'billing' && (
-          <div className="flex items-center justify-between mt-4">
-            <p className="text-gray-600 dark:text-gray-400">
-              Current plan: <span className="font-medium">{getCurrentTier()}</span>
-              {/* A COMPED PLAN SAYS SO. The owner's own row is tier 'pro',
-                  status 'active', with no Stripe subscription and no period
-                  end (28 Aug) — there is nothing to renew and no card to
-                  manage, and a page implying either would be inventing a
-                  billing relationship that does not exist. */}
-              {currentSubscription && !currentSubscription.stripeSubscriptionId && (
-                <span className="ml-2 text-sm">— complimentary, with nothing to pay</span>
-              )}
-            </p>
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => setCurrentView('plans')}
-                className="text-primary hover:text-secondary"
-              >
-                Change Plan
-              </button>
-            </div>
-          </div>
+        {/* The plans carry their own heading; a second one above it said
+            "Choose Your Plan" twice. */}
+        {currentView !== 'plans' && (
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
+            {titles[currentView]}
+          </h1>
         )}
+        
       </div>
     );
   };
@@ -263,16 +238,27 @@ export default function SubscriptionPage({
             <PricingPlans
               currentTier={getCurrentTier()}
               onSelectPlan={handleSelectPlan}
-              trialDaysLeft={trialLeft}
+              trialDaysLeft={trialLeft} complimentary={complimentary}
             />
           </>
         );
 
       case 'billing':
         return (
-          <div className="space-y-6">
-            <BillingDashboard />
-          </div>
+          currentSubscription ? (
+            <BillingDashboard
+              subscription={currentSubscription}
+              onSeePlans={() => setCurrentView('plans')}
+            />
+          ) : (
+            // No plan is held, so there is no billing to show: the plans are
+            // the honest answer, never a made-up "free plan" panel.
+            <PricingPlans
+              currentTier={getCurrentTier()}
+              onSelectPlan={handleSelectPlan}
+              trialDaysLeft={trialLeft} complimentary={complimentary}
+            />
+          )
         );
 
       case 'success':
@@ -313,7 +299,7 @@ export default function SubscriptionPage({
         );
 
       default:
-        return <PricingPlans currentTier={getCurrentTier()} onSelectPlan={handleSelectPlan} trialDaysLeft={trialLeft} />;
+        return <PricingPlans currentTier={getCurrentTier()} onSelectPlan={handleSelectPlan} trialDaysLeft={trialLeft} complimentary={complimentary} />;
     }
   };
 
