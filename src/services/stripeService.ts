@@ -208,7 +208,10 @@ export class StripeService {
         stripePriceId: this.dependencies.premiumPriceId || '',
         features: [
           'Unlimited accounts and transactions',
-          'Import your Microsoft Money file, investments included',
+          // Said as what the import carries (audited 30 Nov 2026). It read
+          // "investments included", and the main import brings investment
+          // ACCOUNTS and their cash; trades and prices are a second step.
+          'Import your Microsoft Money file: accounts, splits, transfers and investment accounts',
           'Import CSV, OFX and QIF files from your bank',
           'A register with running balances, and reconciling to your statements',
           'Budgets, reports and net worth',
