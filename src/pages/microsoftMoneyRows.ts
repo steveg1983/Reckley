@@ -1,0 +1,39 @@
+/**
+ * WHAT A MICROSOFT MONEY FILE CARRIES INTO RECKLEY, row by row.
+ *
+ * The data behind the table on /microsoft-money (pages/MicrosoftMoney.tsx),
+ * in a module of its own so the page file exports only its component and the
+ * spec can read the rows directly.
+ *
+ * Audited against the importer's code on 30 Nov 2026 (services/import/msMoney).
+ * Three marks: '+' comes across, '·' comes across in part, '−' does not. A row
+ * moves up only in the same change that makes the importer do it.
+ */
+
+export type Carried = '+' | '·' | '−';
+
+export interface CarryRow {
+  mark: Carried;
+  what: string;
+  how: string;
+}
+
+export const CARRY_ROWS: ReadonlyArray<CarryRow> = [
+  { mark: '+', what: 'Accounts, open and closed', how: 'Closed accounts are kept and marked closed, with all their history.' },
+  { mark: '+', what: 'Opening balances', how: 'Each balance is rebuilt from the opening balance and the transactions in the file.' },
+  { mark: '+', what: 'Transactions', how: 'Date, amount, payee name and memo, for every year in the file.' },
+  { mark: '+', what: 'Splits', how: 'Kept as splits, each line with its own category and amount.' },
+  { mark: '+', what: 'Transfers', how: 'Both sides linked to each other, including a transfer inside a split.' },
+  { mark: '+', what: 'Categories', how: 'The whole tree, with income kept apart from expense.' },
+  { mark: '+', what: 'Cleared and reconciled marks', how: 'A C arrives as cleared and an R as reconciled.' },
+  { mark: '+', what: 'Investment accounts', how: 'Each one arrives with its cash account nested inside it.' },
+  { mark: '·', what: 'Investment trades and prices', how: 'Buys, sells and price history come in as a second import, in the web edition. Reinvestments and share splits are not read.' },
+  { mark: '·', what: 'Payees', how: 'Each payee’s name lands on its transactions. A separate payee list is not built.' },
+  { mark: '·', what: 'Account types', how: 'Bank and cash accounts arrive as current accounts, and a loan account arrives as “other”. You can change the type afterwards.' },
+  { mark: '·', what: 'Currencies', how: 'Each account keeps its own currency. Exchange rates are not read from the file.' },
+  { mark: '−', what: 'Cheque numbers', how: 'Read from the file but not yet kept.' },
+  { mark: '−', what: 'Budgets and scheduled bills', how: 'Not read. You set these up again here.' },
+  { mark: '−', what: 'Loan schedules, attachments, saved reports', how: 'Not read.' },
+  { mark: '−', what: 'Classifications and void marks', how: 'Not read.' },
+  { mark: '−', what: 'Password-protected files', how: 'Not supported, and nor are files from before Money 2002. Remove the password in Money first.' },
+];
