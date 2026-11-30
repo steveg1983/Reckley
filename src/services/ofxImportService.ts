@@ -100,7 +100,8 @@ const sameWords = (text: string): string => text.trim().replace(/\s+/g, ' ').toL
  * repeats the NAME and appends its own ten-digit serial and the payment
  * reference; Investec's NAME is its MEMO cut off at thirty-two characters. In
  * both the note opened with a second copy of the description. What follows it
- * in a Coutts memo is the bank's numbering; what follows it in an Investec one
+ * in a Coutts memo is the bank's serial and the person's own payment reference,
+ * which noteFromMemo keeps; what follows it in an Investec one
  * is the payee, which belongs in the description and is put there by
  * investecPayee. Spacing and case are not compared: the same sentence arrives
  * with one space in one field and two in the other.
@@ -117,6 +118,26 @@ export const memoWorthKeeping = (memo: string | undefined, name: string): boolea
 };
 
 /**
+ * What of a statement line's MEMO goes in the row's notes, if anything.
+ *
+ * The memo itself when it says something the name does not. Otherwise one
+ * thing is still lifted out of a repeat (owner, 30 Nov 2026: "Keep my
+ * references"): Coutts writes the name again, then its own serial, a dash,
+ * and the reference the person typed when they made the payment, an invoice
+ * number or "LOAN REPAY". The serial is the bank's numbering and goes; the
+ * reference is the person's own words and is the note.
+ */
+export const noteFromMemo = (memo: string | undefined, name: string): string | null => {
+  if (!memo) return null;
+  if (memoWorthKeeping(memo, name)) return memo;
+  const said = memo.trim().replace(/\s+/g, ' ');
+  const named = name.trim().replace(/\s+/g, ' ');
+  if (named === '' || !said.toLowerCase().startsWith(named.toLowerCase())) return null;
+  const reference = /^\d{6,}\s+-\s+(.+)$/.exec(said.slice(named.length).trim());
+  return reference ? reference[1].trim() : null;
+};
+
+/**
  * WHO AN INVESTEC ROW WAS PAID TO OR BY (owner, 30 Nov 2026: "I cannot see the
  * payee but more like a transaction reference").
  *
@@ -129,6 +150,10 @@ export const memoWorthKeeping = (memo: string | undefined, name: string): boolea
  *   Electronic payment IPB2601010000000 A Sample Ltd 000000 00000000
  *   Faster Payment IPBINB4000000000 SAMPLE A REF /ROC/REF
  *   DIRECT DEBIT SAMPLE CARD CO 00000000000
+ *
+ * Older statements show the first shape under other kinds too ("CHAPS-INTL
+ * Payment IPBINB…", "Internal transfer IPB…"), so the kind is not listed: any
+ * words, then the bank's IPB reference, then the party.
  *
  * What is kept is the part a person would recognise: the party, and for money
  * received the sender's reference, which the bank does not separate from the
@@ -143,7 +168,7 @@ export const investecPayee = (name: string, memo: string | undefined): string =>
   const sentence = memo?.trim().replace(/\s+/g, ' ') ?? '';
   if (sentence === '' || !sameWords(sentence).startsWith(sameWords(name))) return name;
 
-  const payment = /^(?:Electronic payment|Faster Payment)\s+IPB[A-Z]*\d+\s+(.+)$/i.exec(sentence);
+  const payment = /^[A-Za-z][A-Za-z -]*?\s+IPB[A-Z]*\d+\s+(.+)$/.exec(sentence);
   const directDebit = /^DIRECT DEBIT\s+(.+?)\s+\d+$/i.exec(sentence);
   const party = payment
     ? payment[1].replace(/\s*\/ROC\/.*$/i, '').replace(/\s+\d{6}\s+\d{8}$/, '')
@@ -676,7 +701,7 @@ export class OFXImportService {
       // for the user's words. A cheque number stays: that one is on the
       // cheque stub and is how a person finds the row.
       const notes = [
-        memoWorthKeeping(ofxTrx.memo, ofxTrx.name) ? ofxTrx.memo : null,
+        noteFromMemo(ofxTrx.memo, ofxTrx.name),
         ofxTrx.checkNum ? `Check #: ${ofxTrx.checkNum}` : null
       ].filter(Boolean).join('\n');
 
