@@ -26,7 +26,7 @@ import type { Account, Category, Transaction, TransactionSplit } from '../../../
 export interface MnyAccount {
   id: number;
   name: string;
-  moneyType: 'bank' | 'credit' | 'cash' | 'asset' | 'liability' | 'investment' | 'loan' | string;
+  moneyType: 'bank' | 'savings' | 'credit' | 'cash' | 'asset' | 'liability' | 'investment' | 'loan' | string;
   /**
    * ACCT.hacctRel — Money's investment↔cash pairing, set on BOTH sides.
    * The transform nests the cash side under its investment account.
@@ -150,6 +150,7 @@ const CHEQUE_NUMBER = new RegExp(`^\\d{1,${CHEQUE_NUMBER_MAX_DIGITS}}$`);
 const mapAccountType = (moneyType: string): Account['type'] => {
   switch (moneyType) {
     case 'bank': return 'current';
+    case 'savings': return 'savings';
     case 'credit': return 'credit';
     case 'cash': return 'current';
     case 'asset': return 'asset';
@@ -355,6 +356,7 @@ function transformTransactions(
     if (!t.ref || !CHEQUE_NUMBER.test(t.ref)) return undefined;
     switch (moneyTypeOfAccount.get(t.accountId)) {
       case 'bank':
+      case 'savings': // a bank account to Money, and some have a cheque book
       case 'cash':
         return `Cheque ${t.ref}`;
       case 'loan':
