@@ -61,6 +61,7 @@ describe('what the table says comes across', () => {
       'Transfers',
       'Categories',
       'Cleared and reconciled marks',
+      'Cheque numbers',
       'Investment accounts',
     ]) {
       expect(markOf(what)).toBe('+');
@@ -69,8 +70,9 @@ describe('what the table says comes across', () => {
 
   it('says "in part" where it is in part', () => {
     // Trades and prices are a second import on the web edition; a payee is a
-    // name on a transaction; bank and cash arrive as current, a loan as other;
-    // no exchange rates are read.
+    // name on a transaction; bank and cash all arrive as current (a loan now
+    // arrives as a loan, which is why the row no longer mentions one); no
+    // exchange rates are read.
     for (const what of ['Investment trades and prices', 'Payees', 'Account types', 'Currencies']) {
       expect(markOf(what)).toBe('·');
     }
@@ -78,7 +80,6 @@ describe('what the table says comes across', () => {
 
   it('says "no" where it is no', () => {
     for (const what of [
-      'Cheque numbers',
       'Budgets and scheduled bills',
       'Loan schedules, attachments, saved reports',
       'Classifications and void marks',
@@ -86,6 +87,19 @@ describe('what the table says comes across', () => {
     ]) {
       expect(markOf(what)).toBe('−');
     }
+  });
+});
+
+describe('the rows that have moved', () => {
+  it('no longer says a loan arrives as "other", and still says savings arrive as current', () => {
+    renderPage();
+    expect(screen.queryByText(/arrives as “other”/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Bank and cash accounts all arrive as current accounts, savings included/)).toBeInTheDocument();
+  });
+
+  it('says where a cheque number lands', () => {
+    renderPage();
+    expect(screen.getByText(/added to its transaction’s notes, on a line of its own/)).toBeInTheDocument();
   });
 });
 

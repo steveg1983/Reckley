@@ -26,7 +26,7 @@ import type { Account, Category, Transaction, TransactionSplit } from '../../../
 export interface MnyAccount {
   id: number;
   name: string;
-  moneyType: 'bank' | 'credit' | 'cash' | 'asset' | 'liability' | 'investment' | string;
+  moneyType: 'bank' | 'credit' | 'cash' | 'asset' | 'liability' | 'investment' | 'loan' | string;
   /**
    * ACCT.hacctRel — Money's investment↔cash pairing, set on BOTH sides.
    * The transform nests the cash side under its investment account.
@@ -68,6 +68,8 @@ export interface MnyTransaction {
   categoryId: number | null;
   payeeId: number | null;
   memo: string | null;
+  /** The register's "Num" column as Money showed it: the reader has already
+   *  taken off the kind flag and padding it is stored behind. */
   ref: string | null;
   /**
    * Money's TRN.cs, verbatim: 0 unreconciled, 1 cleared (C), 2 reconciled (R).
@@ -135,6 +137,15 @@ const TYPE_ID: Record<'income' | 'expense', string> = {
 // left that portion uncategorised in some months).
 const UNASSIGNED_CAT_ID = 'mny-unassigned';
 
+/**
+ * What counts as a cheque number in Money's "Num" column: digits only, and no
+ * more of them than a cheque book prints. A UK cheque number is six digits;
+ * eight leaves room for other countries' and stays well short of the ten to
+ * twelve a bank's own statement reference runs to.
+ */
+const CHEQUE_NUMBER_MAX_DIGITS = 8;
+const CHEQUE_NUMBER = new RegExp(`^\\d{1,${CHEQUE_NUMBER_MAX_DIGITS}}$`);
+
 /** Money's account super-type → the app's account type. */
 const mapAccountType = (moneyType: string): Account['type'] => {
   switch (moneyType) {
@@ -143,6 +154,7 @@ const mapAccountType = (moneyType: string): Account['type'] => {
     case 'cash': return 'current';
     case 'asset': return 'asset';
     case 'liability': return 'liability';
+    case 'loan': return 'loan';
     case 'investment': return 'investment';
     default: return 'other';
   }
@@ -318,11 +330,49 @@ function transformTransactions(
     return (payee && payee.trim()) || (t.memo && t.memo.trim()) || 'Imported transaction';
   };
 
+  // ── A cheque number goes in the notes, on a line of its own ──────────────
+  // (owner, 30 Nov 2026). The cloud ledger has no column for Money's "Num"
+  // field, so until that day a cheque number was read and then dropped.
+  //
+  // ONLY a cheque number, which is narrower than "whatever Num held". Measured
+  // on a real ledger the same day, 5,164 rows had something in that column and
+  // about a hundred of them were cheques:
+  //   - words Money or a bank download wrote there ("Debit", "Deposit", "ATM")
+  //     say nothing the amount's sign does not;
+  //   - twelve-digit numbers on card accounts are a bank's own reference from a
+  //     downloaded statement, the noise the OFX importer already keeps out of
+  //     notes (#660);
+  //   - short numbers on a loan account are Money counting the payments, not
+  //     something anybody wrote on a cheque.
+  // So: digits only, at most CHEQUE_NUMBER_MAX_DIGITS of them, in a bank or
+  // cash account. Everything else stays in `bankReference` and out of notes,
+  // with one exception the owner asked for the same day: in a LOAN account the
+  // number is which payment this was, and it is kept as "Payment 12". Only in
+  // an account Money itself calls a loan. A plain liability's number is left
+  // out, because nothing in the file says what it counts.
+  const moneyTypeOfAccount = new Map<number, string>(exp.accounts.map(a => [a.id, a.moneyType]));
+  const numberLine = (t: MnyTransaction): string | undefined => {
+    if (!t.ref || !CHEQUE_NUMBER.test(t.ref)) return undefined;
+    switch (moneyTypeOfAccount.get(t.accountId)) {
+      case 'bank':
+      case 'cash':
+        return `Cheque ${t.ref}`;
+      case 'loan':
+        return `Payment ${t.ref}`;
+      default:
+        return undefined;
+    }
+  };
+
   // The memo becomes notes only when a distinct payee already supplied the
-  // description, so we never duplicate the same text into both fields.
+  // description, so we never duplicate the same text into both fields. The
+  // number line follows it, last, so a memo reads as it did in Money.
   const notesOf = (t: MnyTransaction): string | undefined => {
     const payee = t.payeeId != null ? payeeName.get(t.payeeId) : undefined;
-    return payee && t.memo ? t.memo : undefined;
+    const lines = [payee && t.memo ? t.memo : undefined, numberLine(t)].filter(
+      (line): line is string => line !== undefined
+    );
+    return lines.length > 0 ? lines.join('\n') : undefined;
   };
 
   const baseFields = (t: MnyTransaction) => ({

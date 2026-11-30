@@ -97,6 +97,10 @@ const LEDGER: Record<string, Status> = {
   'src/lib/supabase.ts': 'not-a-placement',             // row types
   'src/services/exportService.ts': 'not-a-placement',   // serialises what it is given
   'src/services/ofxImportService.ts': 'not-a-placement', // maps OFX codes inward
+  // Maps Money's account kinds inward, and WRITES the investment-to-cash pairing
+  // (parentAccountId, from Money's own hacctRel) that accountNesting later reads.
+  // It totals nothing and decides where no balance is shown.
+  'src/services/import/msMoney/transform.ts': 'not-a-placement',
   'src/data/defaultTestData.ts': 'not-a-placement',
   'src/data/newTestData.ts': 'not-a-placement',
   'src/utils/testDataset.ts': 'not-a-placement',

@@ -59,6 +59,91 @@ describe('transformMsMoneyExport — accounts', () => {
   });
 });
 
+describe('transformMsMoneyExport — a loan account arrives as a loan', () => {
+  it('files Money\'s loan account under Loans, balance signed as it was', () => {
+    const exp = build({
+      accounts: [
+        { id: 7, name: 'Home Loan', moneyType: 'loan', currencyCode: 'GBP', openingBalance: '-1000.00', reconstructedBalance: '-900.00', closed: false, openDate: '2015-01-01', closeDate: null, comment: null },
+        { id: 8, name: 'Owed to a friend', moneyType: 'liability', currencyCode: 'GBP', openingBalance: '-50.00', reconstructedBalance: '-50.00', closed: false, openDate: '2015-01-01', closeDate: null, comment: null },
+        { id: 9, name: 'Something else', moneyType: 'unheard-of', currencyCode: 'GBP', openingBalance: '0', reconstructedBalance: '0', closed: false, openDate: null, closeDate: null, comment: null },
+      ],
+      transactions: [],
+    });
+    const { accounts } = transformMsMoneyExport(exp, NOW);
+    const loan = accounts.find(a => a.id === 'mny-acct-7')!;
+    expect(loan.type).toBe('loan');
+    expect(loan.openingBalance).toBe(-1000); // owed stays below zero
+    expect(loan.balance).toBe(-900);
+    expect(accounts.find(a => a.id === 'mny-acct-8')!.type).toBe('liability'); // not swept up with it
+    expect(accounts.find(a => a.id === 'mny-acct-9')!.type).toBe('other');     // an unknown type is still not guessed
+  });
+});
+
+describe('transformMsMoneyExport — a cheque number goes in the notes', () => {
+  const row = (id: number, accountId: number, ref: string | null, memo: string | null = null, payeeId: number | null = 50) =>
+    ({ id, accountId, date: '2020-05-01', amount: '-10.00', categoryId: 201, payeeId, memo, ref, clearedStatus: 0, linkAccountId: null, role: 'standalone' as const });
+  const loanAccount = { id: 7, name: 'Home Loan', moneyType: 'loan', currencyCode: 'GBP', openingBalance: '-1000.00', reconstructedBalance: '-1000.00', closed: false, openDate: null, closeDate: null, comment: null };
+  const notesOf = (transactions: ReturnType<typeof row>[]): Map<string, string | undefined> => {
+    const base = build();
+    const out = transformMsMoneyExport({ ...base, accounts: [...base.accounts, loanAccount], transactions }, NOW);
+    return new Map(out.transactions.map(t => [t.id, t.notes]));
+  };
+
+  it('writes it on a line of its own, after the memo', () => {
+    const notes = notesOf([row(1, 1, '000424', 'for the fence'), row(2, 1, '425')]);
+    expect(notes.get('mny-txn-1')).toBe('for the fence\nCheque 000424');
+    expect(notes.get('mny-txn-2')).toBe('Cheque 425');
+  });
+
+  it('keeps it when the memo was used as the description', () => {
+    // No payee, so the memo is the description and is not repeated in notes;
+    // the cheque number still has nowhere else to live.
+    const notes = notesOf([row(1, 1, '426', 'window cleaner', null)]);
+    expect(notes.get('mny-txn-1')).toBe('Cheque 426');
+  });
+
+  it('leaves out a word, which is not a cheque number', () => {
+    const notes = notesOf([row(1, 1, 'Debit', 'line rental'), row(2, 1, 'DEP'), row(3, 1, 'DD1')]);
+    expect(notes.get('mny-txn-1')).toBe('line rental');
+    expect(notes.get('mny-txn-2')).toBeUndefined();
+    expect(notes.get('mny-txn-3')).toBeUndefined();
+  });
+
+  it('leaves out a number as long as a bank\'s own reference', () => {
+    const notes = notesOf([row(1, 1, '12345678'), row(2, 1, '123456789'), row(3, 1, '123456789012')]);
+    expect(notes.get('mny-txn-1')).toBe('Cheque 12345678'); // eight digits is the most a cheque book prints
+    expect(notes.get('mny-txn-2')).toBeUndefined();
+    expect(notes.get('mny-txn-3')).toBeUndefined();
+  });
+
+  it('leaves out a number in a card account, where it is a statement reference', () => {
+    const notes = notesOf([row(1, 3, '424')]);
+    expect(notes.get('mny-txn-1')).toBeUndefined();
+  });
+
+  it('keeps a loan account\'s number as which payment it was', () => {
+    // In a loan account Money counts the payments in this column (owner,
+    // 30 Nov 2026: keep them). A word there is still not a number.
+    const notes = notesOf([row(1, 7, '12', 'overpaid this month'), row(2, 7, '13'), row(3, 7, 'TXFR')]);
+    expect(notes.get('mny-txn-1')).toBe('overpaid this month\nPayment 12');
+    expect(notes.get('mny-txn-2')).toBe('Payment 13');
+    expect(notes.get('mny-txn-3')).toBeUndefined();
+  });
+
+  it('leaves out a plain liability\'s number, which nothing in the file explains', () => {
+    const base = build();
+    const owed = { id: 8, name: 'Owed', moneyType: 'liability', currencyCode: 'GBP', openingBalance: '0', reconstructedBalance: '0', closed: false, openDate: null, closeDate: null, comment: null };
+    const out = transformMsMoneyExport({ ...base, accounts: [...base.accounts, owed], transactions: [row(1, 8, '12')] }, NOW);
+    expect(out.transactions[0].notes).toBeUndefined();
+  });
+
+  it('still hands every value on as the reference, whatever it is', () => {
+    const base = build();
+    const out = transformMsMoneyExport({ ...base, transactions: [row(1, 1, '424'), row(2, 3, 'Debit')] }, NOW);
+    expect(out.transactions.map(t => t.bankReference)).toEqual(['424', 'Debit']);
+  });
+});
+
 describe('transformMsMoneyExport — opening-balance dates', () => {
   it('keeps an explicit Money open date', () => {
     const { accounts } = transformMsMoneyExport(build(), NOW);
