@@ -8,7 +8,7 @@
  * notes began with a 31-digit FITID nobody asked for.
  */
 import { describe, it, expect } from 'vitest';
-import { ofxImportService, memoWorthKeeping, investecPayee } from '../ofxImportService';
+import { ofxImportService, memoWorthKeeping, investecPayee, noteFromMemo } from '../ofxImportService';
 import type { Account } from '../../types';
 
 const ACCOUNT_ID = 'acc-hsbc';
@@ -113,7 +113,23 @@ describe('an OFX row is called by its payee, and its memo is a note', () => {
       stmtTrn('r2', '-11.00', 'Electronic payment ABC1234567890', 'Electronic payment ABC1234567890003 A Sample Ltd 000000 00000000'),
     ]);
     const result = await ofxImportService.importTransactions(file, accounts, [], { accountId: ACCOUNT_ID, autoCategorize: false });
-    expect(result.transactions.map(t => t.notes ?? '')).toEqual(['', '']);
+    // The first row's memo ends with a reference the person typed; that is kept.
+    expect(result.transactions.map(t => t.notes ?? '')).toEqual(['REF', '']);
+  });
+
+  /** Owner, 30 Nov 2026: "Keep my references". */
+  it('noteFromMemo: of a repeat, only the reference the person typed is kept', () => {
+    const name = 'Faster Payment (Online) to A SAMPLE 01-JAN-2026';
+    expect(noteFromMemo(`${name} 1234567890 - INV: 356`, name)).toBe('INV: 356');
+    expect(noteFromMemo(`${name}  1234567890 -  LOAN REPAY - to A`, name)).toBe('LOAN REPAY - to A');
+    // A repeat with nothing typed after it, and a bare repeat, leave no note.
+    expect(noteFromMemo(`${name} 1234567890`, name)).toBeNull();
+    expect(noteFromMemo(name, name)).toBeNull();
+    expect(noteFromMemo(undefined, name)).toBeNull();
+    // Words after the name that are not "serial - reference" are not guessed at.
+    expect(noteFromMemo('Electronic payment ABC1234567890003 A Sample Ltd 000000 00000000', 'Electronic payment ABC1234567890')).toBeNull();
+    // A memo that was always worth keeping is still kept whole.
+    expect(noteFromMemo('83 REF BP', 'Sample Ventures')).toBe('83 REF BP');
   });
 });
 
@@ -136,6 +152,7 @@ describe('an Investec row is called by who was paid, not by the bank\'s referenc
     row('i4', '13.00', 'Faster Payment IPBINB4000000001 ', 'Faster Payment IPBINB4000000001 SAMPLE PARTNER REF'),
     row('i5', '14.00', 'Faster Payment IPBINB4000000002 ', 'Faster Payment IPBINB4000000002 SAMPLE A REF /ROC/REF'),
     row('i6', '-15.00', 'ACCOUNT FEE', 'ACCOUNT FEE'),
+    row('i8', '17.00', 'CHAPS-INTL Payment IPBINB4000000', 'CHAPS-INTL Payment IPBINB4000000098 SAMPLE INDEX LIMITED'),
     row('i7', '-16.00', 'Some new kind of row the bank ad', 'Some new kind of row the bank added later'),
   ];
 
@@ -148,10 +165,11 @@ describe('an Investec row is called by who was paid, not by the bank\'s referenc
       'SAMPLE PARTNER REF',
       'SAMPLE A REF',
       'ACCOUNT FEE',
+      'SAMPLE INDEX LIMITED',
       // A shape nobody has seen yet is used whole, never cut at thirty-two.
       'Some new kind of row the bank added later',
     ]);
-    expect(result.transactions.map(t => t.notes ?? '')).toEqual(['', '', '', '', '', '', '']);
+    expect(result.transactions.map(t => t.notes ?? '')).toEqual(['', '', '', '', '', '', '', '']);
   });
 
   it('another bank\'s file is not read this way, even with the same words in it', async () => {
