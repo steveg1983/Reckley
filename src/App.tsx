@@ -73,6 +73,7 @@ const EnhancedImport = lazyWithPreload(() => import(/* webpackChunkName: "enhanc
 const Documents = lazyWithPreload(() => import(/* webpackChunkName: "documents" */ './pages/Documents'));
 const OpenBanking = lazyWithPreload(() => import(/* webpackChunkName: "open-banking" */ './pages/OpenBanking'));
 const Subscription = lazyWithPreload(() => import(/* webpackChunkName: "subscription" */ './pages/Subscription'));
+const MicrosoftMoney = lazyWithPreload(() => import(/* webpackChunkName: "microsoft-money" */ './pages/MicrosoftMoney'));
 const PrivacyPolicy = lazyWithPreload(() => import(/* webpackChunkName: "legal" */ './pages/legal/PrivacyPolicy'));
 const TermsOfService = lazyWithPreload(() => import(/* webpackChunkName: "legal" */ './pages/legal/TermsOfService'));
 
@@ -177,6 +178,13 @@ function App(): React.JSX.Element {
                         <Route path="/auth/callback" element={
                           <Suspense fallback={<PageLoader />}>
                             <BankingCallback />
+                          </Suspense>
+                        } />
+                        {/* Reckley for Microsoft Money users: public, outside
+                            Layout like the front door it is linked from. */}
+                        <Route path="/microsoft-money" element={
+                          <Suspense fallback={<PageLoader />}>
+                            <MicrosoftMoney />
                           </Suspense>
                         } />
                         {/* Public legal pages (no auth) */}

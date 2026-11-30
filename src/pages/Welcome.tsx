@@ -496,6 +496,9 @@ export default function Welcome(): React.JSX.Element {
               categories, splits, payee names and reconciliation marks — the ledger you kept,
               still yours to keep.
             </p>
+            <Link to="/microsoft-money" className="text-[14px] font-medium text-[#1a2332] underline underline-offset-4 hover:no-underline self-start">
+              Exactly what a Money file brings with it
+            </Link>
           </div>
           <div className="border border-[#e2e6ed] rounded-lg overflow-hidden">
             <div className="hidden md:grid grid-cols-[92px_1fr] px-[18px] py-3 bg-[#f1f3f7] text-[10.5px] tracking-[0.07em] uppercase text-[#64748b] border-b border-[#e2e6ed]">
@@ -670,7 +673,10 @@ export default function Welcome(): React.JSX.Element {
       <footer className={`${DARK_GROUND} px-6 sm:px-12 py-[30px] border-t border-[#1e2838]`}>
         <div className="max-w-[1160px] mx-auto flex items-center justify-between gap-6">
           <span className="text-[13px] text-[#7c8ba3]">© {year} Reckley</span>
-          <nav aria-label="Legal" className="flex gap-5">
+          <nav aria-label="Site" className="flex gap-5">
+            <Link to="/microsoft-money" className="text-[13px] text-[#93a1b6] hover:text-[#f1f3f7]">
+              Coming from Microsoft Money
+            </Link>
             <Link to="/privacy" className="text-[13px] text-[#93a1b6] hover:text-[#f1f3f7]">
               Privacy
             </Link>

@@ -307,6 +307,15 @@ export const NEVER_ON_A_DESKTOP: readonly ExcludedRoute[] = [
       'sold as, it is not sold from inside this router.'
   },
   {
+    path: '/microsoft-money',
+    region: 'hosted-service',
+    why:
+      'The hosted service’s page for people arriving from Microsoft Money: what the import ' +
+      'carries, what the plans cost, and a button that creates an account. Somebody running ' +
+      'this edition has already arrived, has no account to create, and reaches the same .mny ' +
+      'import from the Import page.'
+  },
+  {
     path: '/privacy',
     region: 'hosted-service',
     why:
