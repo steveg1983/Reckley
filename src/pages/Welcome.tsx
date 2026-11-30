@@ -132,7 +132,7 @@ const STANDALONE_ROWS: ReadonlyArray<EditionRow> = [
   { sign: '+', text: 'The same register, reconciliation, budgets and reports' },
   { sign: '+', text: 'Money, QIF, OFX and CSV import, all of it manual' },
   { sign: '−', text: 'No bank feeds, and no live prices or exchange rates' },
-  { sign: '−', text: 'Updates arrive as versions, not continuously' },
+  { sign: '−', text: 'Sold by version: fixes to yours are free, the next version is a new purchase' },
 ];
 
 const LIMITS: ReadonlyArray<{ title: string; body: string }> = [
@@ -146,7 +146,7 @@ const LIMITS: ReadonlyArray<{ title: string; body: string }> = [
   },
   {
     title: "It isn't finished",
-    body: 'It is built and used daily, and it is still being built. It starts with thirty days free, with everything in Pro and no card, and testers who send useful feedback keep a Standalone key for life. Your ledger exports in full, whenever you want it.',
+    body: 'It is built and used daily, and it is still being built. It starts with thirty days free, with everything in Pro and no card. Your ledger exports in full, whenever you want it.',
   },
   {
     title: "It isn't the fastest way to see a balance",
