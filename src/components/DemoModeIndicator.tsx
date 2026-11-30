@@ -16,10 +16,13 @@ import { sidePadding } from './layout/chromeOffsets';
  */
 const BANNER_HEIGHT_VAR = '--wt-demo-banner-height';
 
-export const DemoModeIndicator: React.FC = () => {
-  const bannerRef = useRef<HTMLDivElement>(null);
-  const active = isDemoMode();
-
+/**
+ * Publish a top banner's measured height for as long as it is showing, so the
+ * headers move down by exactly that much. Shared with the plan-ended banner
+ * (PlanEndedBanner), which takes the same strip when demo mode does not: the
+ * layout knows one banner, and whichever is showing tells it how tall it is.
+ */
+export function useTopBannerHeight(bannerRef: React.RefObject<HTMLDivElement | null>, active: boolean): void {
   useLayoutEffect((): (() => void) | undefined => {
     const banner = bannerRef.current;
     if (!active || banner === null) return undefined;
@@ -39,7 +42,14 @@ export const DemoModeIndicator: React.FC = () => {
       observer.disconnect();
       root.style.removeProperty(BANNER_HEIGHT_VAR);
     };
-  }, [active]);
+  }, [active, bannerRef]);
+}
+
+export const DemoModeIndicator: React.FC = () => {
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const active = isDemoMode();
+
+  useTopBannerHeight(bannerRef, active);
 
   if (!active) {
     return null;

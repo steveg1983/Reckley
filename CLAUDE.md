@@ -226,8 +226,25 @@ Claude connection. Until 30 Nov only the pricing screen knew that.
   twin. Gives complimentary Pro, sets a trial of N days, removes a plan it
   gave; refuses anything paid through Stripe. Its record is
   `~/Documents/WealthTracker-signing/plans-ledger.jsonl`, never the repo.
-- **Not built yet**: read‑only when a plan ends. Today an account with no plan
-  loses bank feeds and the connector and nothing else.
+- **An account with no plan is read‑only** (owner, 30 Nov). The browser writes
+  the ledger straight to the database, so the rule is there: a statement
+  trigger, `refuse_write_without_plan`, on the fifteen ledger tables
+  (`20261130120000`), asking `requesting_user_holds_plan()`, the database's
+  copy of `subscriptionLive`. A trigger and not a restrictive policy, because
+  a policy fails an UPDATE or DELETE silently (no rows, "success"); the trigger
+  refuses all three aloud as `plan_required`. It stands aside for the service
+  role, and for DELETE inside `wipe_user_financial_data` (erasing is not
+  editing). Reading, preferences, layouts and notifications are untouched.
+  `api/data/*` write with the service role, so they ask `requirePlan`. In the
+  app, `PlanEndedBanner` takes the demo banner's strip. Proven by
+  `scripts/local-db/plan-read-only.test.sql`, which runs as the `authenticated`
+  role: as postgres it would pass with the trigger deleted.
+- ⚠️ **The app's plan comes from `/api/subscriptions/status`, nowhere else.**
+  `SubscriptionContext` used to read `subscriptions` from the browser by the
+  `user_profiles` id, which is never the `users.id` plans are filed under. It
+  found no plan for anybody, unnoticed, until #680 gated the bank screen on it
+  and told every account bank feeds were not in its plan (#681). Before a
+  screen is gated on any reading, prove that reading against real accounts.
 
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 

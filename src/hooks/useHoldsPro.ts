@@ -20,3 +20,16 @@ export function useHoldsPro(): boolean | null {
   }
   return subscription.tier === 'pro';
 }
+
+/**
+ * Whether this account holds ANY plan, Premium or Pro, with the same three
+ * answers. An account that holds none is read-only (owner, 30 Nov 2026): the
+ * database refuses its writes, and this is so the app can say so first.
+ */
+export function useHoldsPlan(): boolean | null {
+  const subscription = useOptionalSubscription();
+  if (!subscription || subscription.isLoading || subscription.error) {
+    return null;
+  }
+  return subscription.tier === 'premium' || subscription.tier === 'pro';
+}

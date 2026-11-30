@@ -66,6 +66,34 @@ export async function holdsPro(supabase: SupabaseClient, userId: string, now: Da
   return (await readHeldPlan(supabase, userId, now)) === 'pro';
 }
 
+/** What a caller with no plan at all is told. The database says the same word (20261130120000). */
+export const PLAN_REQUIRED_CODE = 'plan_required';
+
+/**
+ * Refuse unless the account holds a plan, Premium or Pro.
+ *
+ * AN ACCOUNT WITH NO PLAN IS READ-ONLY (owner, 30 Nov 2026). The browser's
+ * own writes are refused by the database. The two routes that write a ledger
+ * with the service role (the file import and the server-side delete) are not
+ * seen by that trigger, so they ask here.
+ */
+export async function requirePlan(supabase: SupabaseClient, userId: string, now: Date = new Date()): Promise<void> {
+  let plan: HeldPlan;
+  try {
+    plan = await readHeldPlan(supabase, userId, now);
+  } catch (error) {
+    console.error('[plan] lookup failed', { message: error instanceof Error ? error.message : String(error) });
+    throw new AuthError('Your plan could not be checked just now. Nothing about it has changed. Try again.', 'plan_check_failed', 503);
+  }
+  if (plan === 'none') {
+    throw new AuthError(
+      'This account holds no plan, so its ledger can be read and exported but not changed. Nothing has been deleted.',
+      PLAN_REQUIRED_CODE,
+      403
+    );
+  }
+}
+
 /** What a caller without Pro is told. The code is what the app reads; the words are for a person. */
 export const PRO_REQUIRED_CODE = 'pro_required';
 

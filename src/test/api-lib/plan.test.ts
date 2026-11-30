@@ -8,7 +8,16 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { heldPlan, holdsPro, requirePro, PlanLookupError, PRO_REQUIRED_CODE, type PlanRow } from '../../../api/_lib/plan';
+import {
+  heldPlan,
+  holdsPro,
+  requirePlan,
+  requirePro,
+  PlanLookupError,
+  PLAN_REQUIRED_CODE,
+  PRO_REQUIRED_CODE,
+  type PlanRow,
+} from '../../../api/_lib/plan';
 import { AuthError } from '../../../api/_lib/auth';
 
 const NOW = new Date('2026-12-01T12:00:00Z');
@@ -99,6 +108,38 @@ describe('requirePro, as the handlers meet it', () => {
   it('says "could not be checked" as a 503 when the lookup fails, never a refusal', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const attempt = requirePro(clientAnswering({ data: null, error: { message: 'timeout' } }), 'u', 'Bank feeds', NOW);
+    await expect(attempt).rejects.toMatchObject({ status: 503, code: 'plan_check_failed' });
+  });
+});
+
+/**
+ * READ-ONLY WITHOUT A PLAN (owner, 30 Nov 2026). The two routes that write a
+ * ledger with the service role ask this; the database refuses the browser's
+ * own writes with the same word.
+ */
+describe('requirePlan, for the routes that write a ledger', () => {
+  it('passes Premium and Pro alike, however the plan is held', async () => {
+    await expect(requirePlan(clientAnswering({ data: row({ tier: 'premium', stripe_subscription_id: 'sub_1' }), error: null }), 'u', NOW)).resolves.toBeUndefined();
+    await expect(requirePlan(clientAnswering({ data: row({}), error: null }), 'u', NOW)).resolves.toBeUndefined();
+    await expect(requirePlan(clientAnswering({ data: row({ status: 'trialing', trial_end: inDays(3) }), error: null }), 'u', NOW)).resolves.toBeUndefined();
+  });
+
+  it('refuses an account with no plan, by the name the database uses, and says nothing was deleted', async () => {
+    const attempt = requirePlan(clientAnswering({ data: null, error: null }), 'u', NOW);
+    await expect(attempt).rejects.toBeInstanceOf(AuthError);
+    await expect(attempt).rejects.toMatchObject({ status: 403, code: PLAN_REQUIRED_CODE });
+    await expect(attempt).rejects.toThrow(/Nothing has been deleted/);
+    expect(PLAN_REQUIRED_CODE).toBe('plan_required');
+  });
+
+  it('refuses a trial that has ended', async () => {
+    const ended = row({ status: 'trialing', trial_end: inDays(-1) });
+    await expect(requirePlan(clientAnswering({ data: ended, error: null }), 'u', NOW)).rejects.toMatchObject({ code: PLAN_REQUIRED_CODE });
+  });
+
+  it('says "could not be checked" as a 503 when the lookup fails, never read-only', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const attempt = requirePlan(clientAnswering({ data: null, error: { message: 'timeout' } }), 'u', NOW);
     await expect(attempt).rejects.toMatchObject({ status: 503, code: 'plan_check_failed' });
   });
 });
