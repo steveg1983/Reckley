@@ -37,16 +37,29 @@ import { CARRY_ROWS, type Carried, type CarryRow } from './microsoftMoneyRows';
  *    statement files. So the section is "what the years since have added",
  *    and the bank card says what Money had before it says what is here now.
  *
- * THE OPENING IS A PLACEHOLDER THE OWNER WANTS REVISITED. The first draft said
- * "Your ledger carries on", and his answer was that it has been carrying on
- * all along, in Money Plus Sunset: the reader is not rescued, they are
- * comfortable. The line below asks the question plainly until a sharper one
- * is written.
+ * THE OPENING SAYS WHAT THE APP DOES, NOT WHAT THE READER NEEDS. The first
+ * draft said "Your ledger carries on", and the owner's answer was that it has
+ * been carrying on all along, in Money Plus Sunset: the reader is not rescued,
+ * they are comfortable. The second asked "Still keeping your accounts in
+ * Microsoft Money?", which he called a placeholder. This one states the single
+ * thing no other route offers, the file read as it is, and names the step a
+ * Money user expects to be asked for and is not: an export to QIF. It makes no
+ * claim about what a QIF export loses; nobody measured that.
  *
- * THE DESKTOP EDITION is in testing and not yet on sale. The owner's plan
- * (30 Nov): one payment, a lifetime licence for your own copy, no bank feeds
- * and no subscription. The card says "in testing" and "will be sold", so it
- * promises nothing a visitor can buy today.
+ * THE DESKTOP EDITION is in testing and not yet on sale. The owner's rulings
+ * (30 Nov): it is SOLD BY VERSION, as Money was. One payment buys a version,
+ * yours to keep; fixes to it are free; the next version is a new purchase.
+ * Fixes are owed for the current version and the one before it, no further
+ * back, and the card says so, because "fixes are free" alone would promise
+ * them for ever. Every sentence is in the future tense: the updater has one
+ * channel today and a licence names no version, so this is the policy a copy
+ * will be sold under, not a mechanism anyone can watch working yet.
+ *
+ * THE MARKS are drawn as small tinted discs, stronger than the landing page's
+ * bare mono characters, because here the marks ARE the table: a reader sorts
+ * seventeen rows by them, and the "in part" dot was the faintest of the
+ * three. Decoration only: each group is named in words above its rows, and
+ * that name is what a screen reader hears.
  *
  * The visual language is the landing page's (Welcome.tsx): its dark and light
  * bands, its mono eyebrows, its +/−/· marks, no shadows. The prices are read
@@ -88,7 +101,7 @@ const FAMILIAR: ReadonlyArray<{ title: string; body: string }> = [
   },
   {
     title: 'Owned, if you want it that way',
-    body: 'A desktop edition is in testing. Like Money, it keeps your ledger in a file on your own machine, and it will be sold the way Money was: one payment for your own copy, with no subscription and no bank feeds.',
+    body: 'A desktop edition is in testing. Like Money, it keeps your ledger in a file on your own machine, and it will be sold the way Money was: one payment for a version that is yours to keep, with no subscription and no bank feeds. Fixes to your version will be free, for as long as it is the current one or the one before. A later version will be a new purchase, and only if you want it.',
   },
 ];
 
@@ -130,13 +143,29 @@ const STEPS: ReadonlyArray<{ title: string; body: string }> = [
   },
 ];
 
+const MARK_DISC: Record<Carried, string> = {
+  '+': 'bg-[#e3f3ec] text-income',
+  '·': 'bg-[#e8ecf2] text-[#475569]',
+  '−': 'bg-[#fbe9e9] text-expense',
+};
+
+function Mark({ mark }: { mark: Carried }): React.JSX.Element {
+  return (
+    <span
+      className={`${MONO} inline-flex items-center justify-center w-[18px] h-[18px] rounded-full text-[13px] leading-none font-semibold ${MARK_DISC[mark]}`}
+      aria-hidden="true"
+    >
+      {mark}
+    </span>
+  );
+}
+
 function CarryLine({ row, last }: { row: CarryRow; last: boolean }): React.JSX.Element {
-  const markColour = row.mark === '+' ? 'text-income' : row.mark === '−' ? 'text-expense' : 'text-[#94a3b8]';
   return (
     <div
-      className={`grid grid-cols-[22px_1fr] md:grid-cols-[22px_240px_1fr] gap-x-[11px] gap-y-1 px-[18px] py-[13px] text-[13.5px] leading-5 items-baseline ${last ? '' : 'border-b border-[#eef1f6]'}`}
+      className={`grid grid-cols-[22px_1fr] md:grid-cols-[22px_240px_1fr] gap-x-[11px] gap-y-1 px-[18px] py-[13px] text-[13.5px] leading-5 items-center ${last ? '' : 'border-b border-[#eef1f6]'}`}
     >
-      <span className={`${MONO} ${markColour}`} aria-hidden="true">{row.mark}</span>
+      <Mark mark={row.mark} />
       <span className="font-medium text-[#1a2332]">{row.what}</span>
       <span className="col-start-2 md:col-start-3 text-[#475569]">{row.how}</span>
     </div>
@@ -193,11 +222,11 @@ export default function MicrosoftMoney(): React.JSX.Element {
       <section className="px-6 sm:px-12 pt-16 sm:pt-24 pb-16 sm:pb-[72px] flex flex-col items-center text-center gap-[26px]">
         <Eyebrow tone="dark">For Microsoft Money users</Eyebrow>
         <h1 className="m-0 max-w-[900px] text-[clamp(32px,6vw,58px)] leading-[1.07] font-semibold tracking-[-0.035em] text-balance">
-          Still keeping your accounts in Microsoft Money?
-          <br className="hidden md:inline" /> Bring your file with you.
+          Reckley opens your Microsoft Money file.
+          <br className="hidden md:inline" /> No export to QIF first.
         </h1>
         <p className="m-0 max-w-[640px] text-lg leading-7 text-[#a9b6c9] text-pretty">
-          Reckley opens your .mny file itself: your accounts, your splits, your transfers and the
+          It reads the .mny file as it is: your accounts, your splits, your transfers and the
           reconciliation marks you earned. Then it gives you a register you already know how to
           use.
         </p>
@@ -234,13 +263,8 @@ export default function MicrosoftMoney(): React.JSX.Element {
 
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-[12.5px] text-[#64748b]">
             {MARK_MEANING.map(({ mark, text }) => (
-              <span key={text} className="inline-flex items-baseline gap-2">
-                <span
-                  className={`${MONO} ${mark === '+' ? 'text-income' : mark === '−' ? 'text-expense' : 'text-[#94a3b8]'}`}
-                  aria-hidden="true"
-                >
-                  {mark}
-                </span>
+              <span key={text} className="inline-flex items-center gap-2">
+                <Mark mark={mark} />
                 {text}
               </span>
             ))}
@@ -251,7 +275,8 @@ export default function MicrosoftMoney(): React.JSX.Element {
               const rows = CARRY_ROWS.filter(row => row.mark === mark);
               return (
                 <div key={text} role="rowgroup" aria-label={text}>
-                  <div className="px-[18px] py-3 bg-[#f1f3f7] text-[10.5px] tracking-[0.07em] uppercase text-[#64748b] border-b border-[#e2e6ed] border-t first:border-t-0">
+                  <div className="flex items-center gap-[11px] px-[18px] py-3 bg-[#f1f3f7] text-[10.5px] tracking-[0.07em] uppercase text-[#475569] font-semibold border-b border-[#e2e6ed] border-t first:border-t-0">
+                    <Mark mark={mark} />
                     {text}
                   </div>
                   {rows.map((row, i) => (

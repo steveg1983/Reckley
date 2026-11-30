@@ -141,10 +141,31 @@ describe('what the page must not say', () => {
 
   it('sells no desktop edition that cannot be bought yet', () => {
     renderPage();
-    // In testing, and "will be sold": one payment for your own copy (owner,
-    // 30 Nov 2026). Nothing a visitor could try to buy today.
+    // In testing, and "will be sold": nothing a visitor could try to buy today.
     expect(screen.getByText(/A desktop edition is in testing/)).toBeInTheDocument();
-    expect(screen.getByText(/one payment for your own copy, with no subscription and no bank feeds/)).toBeInTheDocument();
+    expect(screen.getByText(/one payment for a version that is yours to keep, with no subscription and no bank feeds/)).toBeInTheDocument();
+  });
+
+  it('says the desktop edition is sold by version, and how far back fixes go', () => {
+    renderPage();
+    // Owner, 30 Nov 2026: sold as Money was. Fixes to a version are free, but
+    // only while it is the current one or the one before; "free fixes" with
+    // no limit would promise them for ever. Future tense throughout, because
+    // no per-version update channel exists yet.
+    const card = screen.getByText(/A desktop edition is in testing/);
+    expect(card).toHaveTextContent('Fixes to your version will be free, for as long as it is the current one or the one before.');
+    expect(card).toHaveTextContent('A later version will be a new purchase, and only if you want it.');
+    expect(card).not.toHaveTextContent(/lifetime|for ever|forever|all future/i);
+  });
+
+  it('opens with what the app does, and says nothing about what a QIF export loses', () => {
+    renderPage();
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent('Reckley opens your Microsoft Money file.');
+    expect(heading).toHaveTextContent('No export to QIF first.');
+    // Nobody measured a QIF export against the file, so the page compares
+    // nothing with it. The only mention is that no export is asked for.
+    expect(screen.getAllByText(/QIF/).filter(node => /los|drop|missing/i.test(node.textContent ?? ''))).toHaveLength(0);
   });
 
   it('says the import replaces what is there, and asks for a backup first', () => {
