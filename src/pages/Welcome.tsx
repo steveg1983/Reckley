@@ -18,10 +18,16 @@ import { SAFE_AREA_TOP, SIDE_INSET_LEFT, SIDE_INSET_RIGHT } from '../components/
  *    back by Stripe for the billing page) rather than "never held here".
  *  - The backups card says encryption is chosen ("if you choose, lock it"),
  *    because the export is unencrypted unless the passphrase box is ticked.
- *  - Both trial-terms lines say "a preview, not a free-for-life plan" rather
- *    than "a time-limited key": no key mechanism exists in the code today,
- *    and §7 says these lines must match whatever the key actually does. When
- *    a real key ships, put the stronger wording back — in both places.
+ *  - Both trial-terms lines say what the trial IS: thirty days, everything in
+ *    Pro, no card (owner's rulings, 29 Nov 2026; the row is written at
+ *    sign-up by migration 20261129160000). Until then they said "a preview,
+ *    not a free-for-life plan", which was true while there were no paid
+ *    plans and stopped being true the day there were. §7 says the two lines
+ *    must agree with each other and with what the trial actually does.
+ *
+ * And one more, 30 Nov 2026, under the same gate: the Money rows say "payee
+ * names", not "payees". The import carries each payee's name onto its
+ * transactions; it does not build a payee list.
  *
  * The page paints its own grounds (§4's dark and light bands are the design,
  * not a theme) — deliberately no dark: variants anywhere.
@@ -69,7 +75,7 @@ const RECONCILE_LEGEND: ReadonlyArray<{ mark: string; text: string }> = [
 ];
 
 const IMPORT_FORMATS: ReadonlyArray<{ format: string; carries: string }> = [
-  { format: '.mny', carries: 'Accounts, transactions, splits, categories, payees, C/R marks' },
+  { format: '.mny', carries: 'Accounts, transactions, splits, categories, payee names, C/R marks' },
   { format: '.qif', carries: 'Transactions, categories, splits' },
   { format: '.ofx', carries: 'Transactions with bank identifiers, matched on import' },
   { format: '.csv', carries: 'Transactions, with columns you map yourself' },
@@ -140,7 +146,7 @@ const LIMITS: ReadonlyArray<{ title: string; body: string }> = [
   },
   {
     title: "It isn't finished",
-    body: 'It is built and used daily, and it is still being built. While that is true it is free to use — a preview, not a free-for-life plan — and testers who send useful feedback keep a Standalone key for life. Your ledger exports in full, whenever you want it.',
+    body: 'It is built and used daily, and it is still being built. It starts with thirty days free, with everything in Pro and no card, and testers who send useful feedback keep a Standalone key for life. Your ledger exports in full, whenever you want it.',
   },
   {
     title: "It isn't the fastest way to see a balance",
@@ -261,8 +267,8 @@ export default function Welcome(): React.JSX.Element {
           </SignUpButton>
         </div>
         <span className="text-[13px] text-[#7c8ba3]">
-          Free to try while it is in development — a preview, not a free-for-life plan · no card ·
-          your ledger exports in full whenever you want it
+          Thirty days free, with everything in Pro · no card · your ledger exports in full whenever
+          you want it
         </span>
       </section>
 
@@ -487,8 +493,8 @@ export default function Welcome(): React.JSX.Element {
             </h2>
             <p className="m-0 text-[15.5px] leading-6 text-[#475569] text-pretty">
               Not a summary, not the last two years, not a CSV of what survived. Accounts,
-              categories, splits, payees and reconciliation marks — the ledger you kept, still
-              yours to keep.
+              categories, splits, payee names and reconciliation marks — the ledger you kept,
+              still yours to keep.
             </p>
           </div>
           <div className="border border-[#e2e6ed] rounded-lg overflow-hidden">

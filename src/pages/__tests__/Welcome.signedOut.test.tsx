@@ -103,11 +103,25 @@ describe('the claims carry their qualifications', () => {
     expect(screen.getByText(/if you choose, lock it with a passphrase only you hold/)).toBeInTheDocument();
   });
 
-  it('promises no key mechanism that does not exist — and keeps both trial lines in sync', () => {
+  it('says what the trial is, in both places, and nothing it is not', () => {
     renderWelcome();
     expect(screen.queryByText(/time-limited key/)).not.toBeInTheDocument();
     // §7: the trial terms appear in exactly two places — the hero line and
-    // the "It isn't finished" card — and must agree.
-    expect(screen.getAllByText(/not a free-for-life plan/)).toHaveLength(2);
+    // the "It isn't finished" card — and must agree. Thirty days, everything
+    // in Pro, no card (owner, 29 Nov 2026).
+    expect(screen.getAllByText(/[Tt]hirty days free, with everything in Pro/)).toHaveLength(2);
+    // What it said while there were no paid plans. With plans on sale, "free
+    // to use" and "a preview" are both claims the page can no longer make.
+    expect(screen.queryByText(/free-for-life/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/it is free to use/)).not.toBeInTheDocument();
+  });
+
+  it('says the Money import carries payee NAMES, not a payee list', () => {
+    renderWelcome();
+    // Audited 30 Nov 2026: each payee's name lands on its transactions; no
+    // payee list is built. "payees" promised the list.
+    expect(screen.getAllByText(/payee names/).length).toBe(2);
+    expect(screen.queryByText(/splits, payees/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/categories, payees/)).not.toBeInTheDocument();
   });
 });
