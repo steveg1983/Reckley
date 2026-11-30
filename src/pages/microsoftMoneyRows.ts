@@ -8,6 +8,10 @@
  * Audited against the importer's code on 30 Nov 2026 (services/import/msMoney).
  * Three marks: '+' comes across, '·' comes across in part, '−' does not. A row
  * moves up only in the same change that makes the importer do it.
+ *
+ * Moved so far: cheque numbers ('−' to '+') and the loan half of account types
+ * (still '·', because bank and cash accounts all arrive as current), both on
+ * 30 Nov 2026 in the change that taught the importer to do them.
  */
 
 export type Carried = '+' | '·' | '−';
@@ -26,12 +30,12 @@ export const CARRY_ROWS: ReadonlyArray<CarryRow> = [
   { mark: '+', what: 'Transfers', how: 'Both sides linked to each other, including a transfer inside a split.' },
   { mark: '+', what: 'Categories', how: 'The whole tree, with income kept apart from expense.' },
   { mark: '+', what: 'Cleared and reconciled marks', how: 'A C arrives as cleared and an R as reconciled.' },
+  { mark: '+', what: 'Cheque numbers', how: 'Each one is added to its transaction’s notes, on a line of its own. So is the payment number in a loan account.' },
   { mark: '+', what: 'Investment accounts', how: 'Each one arrives with its cash account nested inside it.' },
   { mark: '·', what: 'Investment trades and prices', how: 'Buys, sells and price history come in as a second import, in the web edition. Reinvestments and share splits are not read.' },
   { mark: '·', what: 'Payees', how: 'Each payee’s name lands on its transactions. A separate payee list is not built.' },
-  { mark: '·', what: 'Account types', how: 'Bank and cash accounts arrive as current accounts, and a loan account arrives as “other”. You can change the type afterwards.' },
+  { mark: '·', what: 'Account types', how: 'Credit cards, loans, assets, liabilities and investment accounts keep their type. Bank and cash accounts all arrive as current accounts, savings included. You can change the type afterwards.' },
   { mark: '·', what: 'Currencies', how: 'Each account keeps its own currency. Exchange rates are not read from the file.' },
-  { mark: '−', what: 'Cheque numbers', how: 'Read from the file but not yet kept.' },
   { mark: '−', what: 'Budgets and scheduled bills', how: 'Not read. You set these up again here.' },
   { mark: '−', what: 'Loan schedules, attachments, saved reports', how: 'Not read.' },
   { mark: '−', what: 'Classifications and void marks', how: 'Not read.' },

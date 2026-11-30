@@ -49,8 +49,34 @@ const isoDate = (v: unknown): string | null => {
 };
 
 // ACCT.at (Money's account super-type) → the moneyType strings transform maps.
+//
+// 6 is a LOAN account: the kind Money's own loan wizard makes, with a payment
+// schedule behind it. Measured on the sample file Microsoft shipped with Money
+// (30 Nov 2026): one at=6 account, opening balance and running balance both
+// below zero, so it is signed exactly as a liability is and needs no flip.
+// Until that day 6 fell through to 'other' and a mortgage arrived untyped.
 const AT_TO_MONEYTYPE: Record<number, MnyAccount['moneyType']> = {
-  0: 'bank', 1: 'credit', 2: 'cash', 3: 'asset', 4: 'liability', 5: 'investment',
+  0: 'bank', 1: 'credit', 2: 'cash', 3: 'asset', 4: 'liability', 5: 'investment', 6: 'loan',
+};
+
+/**
+ * TRN.szId is the register's "Num" column, and it is NOT stored as shown.
+ *
+ * Money keeps it behind a one-character kind flag so the column sorts: '0'
+ * marks a number, right-justified in spaces to thirteen characters ("0" then
+ * twelve of padding and digits), and '1' marks a word ("1DEP", "1ATM").
+ * Measured on Microsoft's sample file and on a real ledger of 51,768
+ * transactions (30 Nov 2026): every one of the 5,164 values begins with one of
+ * those two flags. Until then the flag and the padding were handed on as part
+ * of the value, so a cheque numbered 424 read as "0         424".
+ *
+ * A value with neither flag is one this reader has never seen; it is passed
+ * through trimmed and whole, not guessed at.
+ */
+export const numberColumn = (raw: string | null): string | null => {
+  if (!raw) return null;
+  const value = (raw.startsWith('0') || raw.startsWith('1') ? raw.slice(1) : raw).trim();
+  return value === '' ? null : value;
 };
 
 // A category's income/expense kind is decided by which tree root it ultimately
@@ -231,7 +257,7 @@ function extractTransactions(trnRows: Row[], splitRows: Row[], xferRows: Row[]):
       categoryId: num(t.hcat) ?? null,
       payeeId: num(t.lHpay) ?? null, // payee FK is lHpay, NOT hpay
       memo: str(t.mMemo),
-      ref: str(t.szId),
+      ref: numberColumn(str(t.szId)),
       clearedStatus: num(t.cs) ?? 0,
       linkAccountId: num(t.hacctLink) ?? null,
       role,

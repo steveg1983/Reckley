@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { rc4, sha1, decryptMny, MnyDecryptError } from './mnyDecrypt';
-import { readMnyExport } from './mnyReader';
+import { readMnyExport, numberColumn } from './mnyReader';
 import { transformMsMoneyExport } from './transform';
 
 describe('rc4', () => {
@@ -23,6 +23,31 @@ describe('sha1', () => {
     expect(hex(sha1(new TextEncoder().encode('abc')))).toBe('a9993e364706816aba3e25717850c26c9cd0d89d');
     // the exact input the decryptor hashes (empty-password digest)
     expect(hex(sha1(new Uint8Array(40)))).toBe('b80de5d138758541c5f05265ad144ab9fa86d1db');
+  });
+});
+
+describe('numberColumn (TRN.szId, the register\'s "Num" column)', () => {
+  // The stored forms below are the two shapes measured in Microsoft's sample
+  // file and in a real ledger (30 Nov 2026): a kind flag, then the value.
+  it('reads a number out from behind its flag and padding', () => {
+    expect(numberColumn('0         424')).toBe('424');
+    expect(numberColumn('0           1')).toBe('1');
+    expect(numberColumn('0123456789012')).toBe('123456789012');
+  });
+
+  it('reads a word out from behind its flag', () => {
+    expect(numberColumn('1DEP')).toBe('DEP');
+    expect(numberColumn('1Debit')).toBe('Debit');
+  });
+
+  it('answers nothing for nothing, or for a flag with nothing behind it', () => {
+    expect(numberColumn(null)).toBeNull();
+    expect(numberColumn('')).toBeNull();
+    expect(numberColumn('0            ')).toBeNull();
+  });
+
+  it('passes on whole a value carrying neither flag, not guessing at it', () => {
+    expect(numberColumn(' X99 ')).toBe('X99');
   });
 });
 
