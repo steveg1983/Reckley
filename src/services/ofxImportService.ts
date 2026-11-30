@@ -74,7 +74,16 @@ interface OFXParseResult {
    * register that cannot be reconciled and nothing to say why.
    */
   unreadableRows: number;
+  /**
+   * The file's own <FI><ORG>, as written. Some banks need reading their own
+   * way (see investecPayee), and this is how the importer knows whose file it
+   * is holding.
+   */
+  institution?: string;
 }
+
+/** Two fields compared by their words: spacing and case are not a difference. */
+const sameWords = (text: string): string => text.trim().replace(/\s+/g, ' ').toLowerCase();
 
 /**
  * Does a statement line's MEMO say anything its NAME does not?
@@ -84,14 +93,68 @@ interface OFXParseResult {
  * memo repeating the payee, and a bare transaction-type code on its own —
  * "DD", "CR", "BP", "VIS", "ATM", "SO", "TFR" — which the row's type already
  * says and which would otherwise put the same two letters in a thousand notes.
+ *
+ * Dropped too: a memo that BEGINS with the whole name and then carries on
+ * (owner, 30 Nov 2026: "it pretty much replicates what is in the description,
+ * and then I have to manually delete it"). Two banks write it that way. Coutts
+ * repeats the NAME and appends its own ten-digit serial and the payment
+ * reference; Investec's NAME is its MEMO cut off at thirty-two characters. In
+ * both the note opened with a second copy of the description. What follows it
+ * in a Coutts memo is the bank's numbering; what follows it in an Investec one
+ * is the payee, which belongs in the description and is put there by
+ * investecPayee. Spacing and case are not compared: the same sentence arrives
+ * with one space in one field and two in the other.
  */
 export const memoWorthKeeping = (memo: string | undefined, name: string): boolean => {
   if (!memo) return false;
   const trimmed = memo.trim();
   if (trimmed === '') return false;
-  if (trimmed.toLowerCase() === name.trim().toLowerCase()) return false;
+  const said = sameWords(trimmed);
+  const named = sameWords(name);
+  if (said === named) return false;
+  if (named !== '' && said.startsWith(named)) return false;
   return !/^[A-Za-z]{2,4}$/.test(trimmed);
 };
+
+/**
+ * WHO AN INVESTEC ROW WAS PAID TO OR BY (owner, 30 Nov 2026: "I cannot see the
+ * payee but more like a transaction reference").
+ *
+ * Investec writes one sentence per row, in MEMO, and fills NAME with its first
+ * thirty-two characters. The sentence opens with the payment's kind and the
+ * bank's own reference, so thirty-two characters end before the payee is
+ * reached and every row was called "Faster Payment IPBINB4…". The three shapes
+ * its statement holds, with invented parties:
+ *
+ *   Electronic payment IPB2601010000000 A Sample Ltd 000000 00000000
+ *   Faster Payment IPBINB4000000000 SAMPLE A REF /ROC/REF
+ *   DIRECT DEBIT SAMPLE CARD CO 00000000000
+ *
+ * What is kept is the part a person would recognise: the party, and for money
+ * received the sender's reference, which the bank does not separate from the
+ * name. What is dropped is numbering: the bank's reference, the payee's sort
+ * code and account number, a mandate number, and the "/ROC/" tail that says
+ * the reference a second time.
+ *
+ * A sentence in none of these shapes is used whole. That is longer than the
+ * cut NAME, and it is at least everything the bank said.
+ */
+export const investecPayee = (name: string, memo: string | undefined): string => {
+  const sentence = memo?.trim().replace(/\s+/g, ' ') ?? '';
+  if (sentence === '' || !sameWords(sentence).startsWith(sameWords(name))) return name;
+
+  const payment = /^(?:Electronic payment|Faster Payment)\s+IPB[A-Z]*\d+\s+(.+)$/i.exec(sentence);
+  const directDebit = /^DIRECT DEBIT\s+(.+?)\s+\d+$/i.exec(sentence);
+  const party = payment
+    ? payment[1].replace(/\s*\/ROC\/.*$/i, '').replace(/\s+\d{6}\s+\d{8}$/, '')
+    : directDebit
+      ? directDebit[1]
+      : sentence;
+  return party.trim() || name;
+};
+
+/** Banks whose NAME is their MEMO cut short, matched on <FI><ORG> like BALANCE_NOT_TRUSTED_FROM. */
+const isInvestec = (institution: string | undefined): boolean => (institution ?? '').toLowerCase().includes('investec');
 
 export class OFXImportService {
   /**
@@ -131,7 +194,8 @@ export class OFXImportService {
       currency,
       startDate: startDate ? this.parseOFXDate(startDate) : undefined,
       endDate: endDate ? this.parseOFXDate(endDate) : undefined,
-      unreadableRows
+      unreadableRows,
+      institution: this.readTag(ofxContent, 'ORG') ?? undefined
     };
   }
   
@@ -589,7 +653,12 @@ export class OFXImportService {
       // 2026). The memo goes to notes when it says something the payee does
       // not — a reference like "83 SAG BP" — and is dropped when it is a bare
       // type code the description would only be muddied by.
-      const description = ofxTrx.name;
+      //
+      // One bank is read its own way: Investec's NAME is its MEMO cut off
+      // before the payee is reached (see investecPayee).
+      const description = isInvestec(parseResult.institution)
+        ? investecPayee(ofxTrx.name, ofxTrx.memo)
+        : ofxTrx.name;
 
       // No FITID line. It lived here from before `import_source_id` existed,
       // because notes was the only place a running app could read it back
