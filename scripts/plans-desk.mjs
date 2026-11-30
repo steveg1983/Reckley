@@ -135,15 +135,27 @@ async function act(action, userId, days) {
     const gone = await db.from('subscriptions').delete().eq('user_id', userId).is('stripe_subscription_id', null);
     if (gone.error) throw new Error(`the plan could not be removed: ${gone.error.message}`);
   } else {
-    const written = await db
-      .from('subscriptions')
-      .upsert(
-        { ...change.write, user_id: userId, user_id_text: user.clerk_id, updated_at: new Date(now).toISOString() },
-        { onConflict: 'user_id_text' }
-      )
-      .select(PLAN_COLUMNS)
-      .maybeSingle();
-    if (written.error) throw new Error(`the plan could not be written: ${written.error.message}`);
+    // NEVER AN UPSERT ON THE SIGN-IN (30 Nov 2026). The table is unique on
+    // `user_id_text`, and the first cut upserted on it. Two user records can
+    // carry one sign-in (the owner's own did), so giving a plan to the empty
+    // one "conflicted" with the real account's record and MOVED it: the real
+    // account was left with no plan. A plan is now written to the record this
+    // account already has, or inserted, and an insert that collides with
+    // another account's record is refused and changes nothing.
+    const values = { ...change.write, updated_at: new Date(now).toISOString() };
+    const written = current.data
+      ? await db.from('subscriptions').update(values).eq('user_id', userId).select(PLAN_COLUMNS).maybeSingle()
+      : await db
+          .from('subscriptions')
+          .insert({ ...values, user_id: userId, user_id_text: user.clerk_id })
+          .select(PLAN_COLUMNS)
+          .maybeSingle();
+    if (written.error) {
+      if (written.error.code === '23505') {
+        throw new Error('another account already holds the plan record for this sign-in, so nothing was changed. This account is a duplicate of that one; act on the other row.');
+      }
+      throw new Error(`the plan could not be written: ${written.error.message}`);
+    }
     afterRow = written.data;
   }
 
