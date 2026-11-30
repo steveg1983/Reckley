@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { SubscriptionProvider, useUsageLimit, useSubscription } from '../SubscriptionContext';
-import type { SubscriptionPlan, UsageMetrics } from '../../types/subscription';
+import StripeService from '../../services/stripeService';
+import { useHoldsPro } from '../../hooks/useHoldsPro';
+import type { SubscriptionPlan, UsageMetrics, UserSubscription } from '../../types/subscription';
 
 // Only the auth and API boundaries are stubbed. StripeService stays real, so
 // these tests exercise the same limit lookup the app runs in production.
@@ -12,6 +14,7 @@ const { mockState } = vi.hoisted(() => ({
 const TEST_USER_ID = 'user_test_subscription';
 
 vi.mock('@clerk/clerk-react', () => ({
+  useAuth: () => ({ getToken: async () => 'spec-token' }),
   useUser: () => ({
     isSignedIn: true,
     user: {
@@ -33,26 +36,34 @@ vi.mock('../../services/userIdService', () => ({
 vi.mock('../../services/subscriptionApiService', () => ({
   __esModule: true,
   default: {
-    initializeUserProfile: vi.fn(async () => undefined),
-    getCurrentSubscription: vi.fn(async () =>
-      mockState.tier === 'free'
-        ? null
-        : {
-            id: 'sub_test',
-            userId: TEST_USER_ID,
-            plan: mockState.tier,
-            tier: mockState.tier,
-            status: 'active',
-            billingPeriod: 'monthly',
-            currentPeriodStart: new Date(),
-            currentPeriodEnd: new Date(),
-            cancelAtPeriodEnd: false,
-            createdAt: new Date(),
-            updatedAt: new Date()
-          }
-    )
+    initializeUserProfile: vi.fn(async () => undefined)
   }
 }));
+
+/**
+ * The server's answer to "what plan does this account hold", stood in for at
+ * the one call that asks it. Everything else in StripeService stays real.
+ */
+const planFor = (tier: SubscriptionPlan): UserSubscription | null =>
+  tier === 'free'
+    ? null
+    : {
+        id: 'sub_test',
+        userId: TEST_USER_ID,
+        plan: tier,
+        tier,
+        status: 'active',
+        billingPeriod: 'monthly',
+        currentPeriodStart: new Date(),
+        currentPeriodEnd: new Date(),
+        cancelAtPeriodEnd: false,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      };
+
+const answerWithThePlan = (): void => {
+  vi.spyOn(StripeService, 'getCurrentSubscription').mockImplementation(async () => planFor(mockState.tier));
+};
 
 type Quota = 'accounts' | 'transactions' | 'budgets' | 'goals';
 
@@ -104,8 +115,10 @@ const renderProbe = async (feature: Quota = 'accounts'): Promise<void> => {
 
 describe('useUsageLimit', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     mockState.tier = 'free';
     localStorage.clear();
+    answerWithThePlan();
   });
 
   it('reports no quota for an account without a plan (owner, 29 Nov 2026)', async () => {
@@ -157,8 +170,10 @@ describe('useUsageLimit', () => {
 
 describe('SubscriptionContext feature access', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     mockState.tier = 'free';
     localStorage.clear();
+    answerWithThePlan();
   });
 
   function FeatureProbe(): React.JSX.Element {
@@ -209,5 +224,77 @@ describe('SubscriptionContext feature access', () => {
     mockState.tier = 'pro';
     await renderFeatureProbe();
     expect(screen.getByTestId('api')).toHaveTextContent('true');
+  });
+});
+
+/**
+ * THE REGRESSION THIS PINS (30 Nov 2026). The context read the plan from the
+ * browser by the wrong id and found nothing for anybody, so the day bank feeds
+ * became Pro-only every account was told they were not in its plan. It now
+ * takes the server's answer, with the sign-in token, and a failure to get one
+ * is "not known", never "none".
+ */
+describe('where the plan comes from, and what a failure means', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    mockState.tier = 'free';
+    localStorage.clear();
+  });
+
+  function PlanProbe(): React.JSX.Element {
+    const { isLoading, error } = useSubscription();
+    const pro = useHoldsPro();
+    return (
+      <dl>
+        <dd data-testid="loading">{String(isLoading)}</dd>
+        <dd data-testid="error">{String(error !== null)}</dd>
+        <dd data-testid="pro">{String(pro)}</dd>
+      </dl>
+    );
+  }
+
+  const renderPlanProbe = async (): Promise<void> => {
+    render(
+      <SubscriptionProvider>
+        <PlanProbe />
+      </SubscriptionProvider>
+    );
+    await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
+  };
+
+  it("asks the server, with the person's sign-in token", async () => {
+    const ask = vi.spyOn(StripeService, 'getCurrentSubscription').mockResolvedValue(planFor('pro'));
+
+    await renderPlanProbe();
+
+    expect(ask).toHaveBeenCalledWith('spec-token');
+    expect(screen.getByTestId('pro')).toHaveTextContent('true');
+  });
+
+  it('Premium holds a plan and does not hold Pro', async () => {
+    vi.spyOn(StripeService, 'getCurrentSubscription').mockResolvedValue(planFor('premium'));
+
+    await renderPlanProbe();
+
+    expect(screen.getByTestId('pro')).toHaveTextContent('false');
+  });
+
+  it('an answer of "no plan" is known, and is no', async () => {
+    vi.spyOn(StripeService, 'getCurrentSubscription').mockResolvedValue(null);
+
+    await renderPlanProbe();
+
+    expect(screen.getByTestId('error')).toHaveTextContent('false');
+    expect(screen.getByTestId('pro')).toHaveTextContent('false');
+  });
+
+  it('a lookup that fails is "not known": nothing may be held back on it', async () => {
+    vi.spyOn(StripeService, 'getCurrentSubscription').mockRejectedValue(new Error('the server did not answer'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await renderPlanProbe();
+
+    expect(screen.getByTestId('error')).toHaveTextContent('true');
+    expect(screen.getByTestId('pro')).toHaveTextContent('null');
   });
 });

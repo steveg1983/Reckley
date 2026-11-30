@@ -9,8 +9,8 @@
  */
 
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { useUser } from '@clerk/clerk-react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import { useAuth, useUser } from '@clerk/clerk-react';
 import { userIdService } from '../services/userIdService';
 import StripeService from '../services/stripeService';
 import SubscriptionApiService from '../services/subscriptionApiService';
@@ -79,6 +79,11 @@ type SubscriptionUsageState = SubscriptionUsage & { lastCalculated?: Date };
 
 export function SubscriptionProvider({ children }: SubscriptionProviderProps): React.JSX.Element {
   const { user, isSignedIn } = useUser();
+  // Read through a ref so asking for a token never changes when the plan is
+  // loaded: the effect below runs on sign-in and sign-out and nothing else.
+  const { getToken } = useAuth();
+  const getTokenRef = useRef(getToken);
+  getTokenRef.current = getToken;
   const [subscription, setSubscription] = useState<UserSubscription | null>(null);
   const [usage, setUsage] = useState<SubscriptionUsageState | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -101,7 +106,30 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
     setError(null);
     
     try {
-      const subscriptionData = await SubscriptionApiService.getCurrentSubscription(user.id);
+      /**
+       * THE PLAN COMES FROM THE SERVER'S OWN ANSWER (30 Nov 2026).
+       *
+       * This used to read `subscriptions` from the browser, looking the row up
+       * by the id of the person's `user_profiles` row. That id is not the id
+       * plans are filed under (`users.id`), so the lookup found nothing for
+       * anybody and every account read as holding no plan. It went unnoticed
+       * while nothing depended on it; the day bank feeds became Pro-only
+       * (#680) it told every account, complimentary and paying alike, that
+       * bank feeds were not in their plan, and stopped the automatic refresh.
+       * And a lookup that FAILED was caught further down and returned as
+       * "no plan" too.
+       *
+       * `/api/subscriptions/status` is what the Subscription page already
+       * shows and what the server gates on: one reading, one rule
+       * (utils/subscriptionLive). It answers null for no plan and THROWS when
+       * it cannot answer, which is the difference this context must keep:
+       * a failure lands in `error`, and "not known" is never "none".
+       */
+      const token = await getTokenRef.current();
+      if (!token) {
+        throw new Error('No sign-in token was available to read the plan with');
+      }
+      const subscriptionData = await StripeService.getCurrentSubscription(token);
       setSubscription(subscriptionData);
       
       // Load usage data from localStorage or API
