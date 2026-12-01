@@ -70,12 +70,16 @@ export default function PublicPageShell({
         </Link>
       </header>
 
-      <section className="px-6 sm:px-12 pt-14 pb-12 flex flex-col gap-4 max-w-[860px] w-full mx-auto">
-        <span className={`${MONO} text-[11px] tracking-[0.12em] uppercase text-[#7c8ba3]`}>{eyebrow}</span>
-        <h1 className="m-0 text-[clamp(30px,5vw,44px)] leading-[1.1] font-semibold tracking-[-0.03em] text-balance">
-          {heading}
-        </h1>
-        <p className="m-0 max-w-[640px] text-[17px] leading-7 text-[#a9b6c9] text-pretty">{lede}</p>
+      {/* Padded outside the measure, as <main> is, so the heading and the
+          page beneath it start on the same line. */}
+      <section className="px-6 sm:px-12 pt-14 pb-12">
+        <div className="max-w-[860px] mx-auto flex flex-col gap-4">
+          <span className={`${MONO} text-[11px] tracking-[0.12em] uppercase text-[#7c8ba3]`}>{eyebrow}</span>
+          <h1 className="m-0 text-[clamp(30px,5vw,44px)] leading-[1.1] font-semibold tracking-[-0.03em] text-balance">
+            {heading}
+          </h1>
+          <p className="m-0 max-w-[640px] text-[17px] leading-7 text-[#a9b6c9] text-pretty">{lede}</p>
+        </div>
       </section>
 
       <main className="flex-1 bg-white text-[#1a2332] px-6 sm:px-12 py-14">

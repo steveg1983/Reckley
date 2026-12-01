@@ -941,7 +941,7 @@ export default function Layout(): React.JSX.Element {
                     <Link
                       to={`/whats-new?from=${encodeURIComponent(location.pathname)}`}
                       onClick={toggleMobileMenu}
-                      className="flex items-center gap-2 px-3 py-2.5 rounded-lg transition-colors min-h-[40px] text-white/70 hover:text-white hover:bg-white/10"
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-lg transition-colors min-h-[44px] text-white/70 hover:text-white hover:bg-white/10"
                     >
                       <InfoIcon size={18} />
                       <span className="flex-1 text-sm">What’s new</span>
@@ -949,7 +949,7 @@ export default function Layout(): React.JSX.Element {
                     <Link
                       to={`/feedback?from=${encodeURIComponent(location.pathname)}`}
                       onClick={toggleMobileMenu}
-                      className="flex items-center gap-2 px-3 py-2.5 rounded-lg transition-colors min-h-[40px] text-white/70 hover:text-white hover:bg-white/10"
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-lg transition-colors min-h-[44px] text-white/70 hover:text-white hover:bg-white/10"
                     >
                       <MailIcon size={18} />
                       <span className="flex-1 text-sm">Send feedback</span>
