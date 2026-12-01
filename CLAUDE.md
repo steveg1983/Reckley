@@ -272,6 +272,35 @@ hold, then holdings.
 - **What the browser cannot hold**, a visitor is told: bank feeds
   (`components/NeedsAnAccount`).
 
+### What's new, and feedback (2026‑12‑01)
+
+Two public pages (owner, 1 Dec), outside `Layout` like the Money page.
+
+- **`/whats-new`** lists what changed, newest first, from
+  `src/pages/whatsNewEntries.ts`. Its entries are held to the landing page's
+  gate: literally true of what is shipped. No prices (the catalogue is the one
+  place a price is written), nothing about the desktop edition, and the iPhone
+  app is said to be in TestFlight wherever it is spoken of.
+  `WhatsNew.test.tsx` holds those; the truth of the words is the writer's.
+  **Add an entry in the change that ships the thing.**
+- **`/feedback`** is one box, open to anybody, signed in or not. It posts to
+  `api/feedback/submit.ts`, the one endpoint a stranger may write through:
+  rate limited by address before the message is read, bounded in
+  `api/_lib/feedback.ts` and again by the table's constraints, and storing no
+  IP address. A sign-in is used when there is one and never required.
+- **The table is `public.feedback`** (migration `20261201120000`), closed to
+  every browser role: the site writes a message and can read none back. A
+  message sent from an account is deleted with the account, which is what the
+  privacy policy says.
+- **The feedback desk**: `npm run feedback:desk` (127.0.0.1:8379), the plans
+  desk's sibling. Reads the messages with the service-role key from
+  `.env.local`, marks one read or done, deletes one. Every field of a message
+  is a stranger's text and goes through `esc()` before it reaches the page.
+- **Both pages are hosted-service pages.** `CHROME_HAS_HOSTED_PAGES` (the
+  `@chrome` seam) is what the help menu, the phone's menu and the Settings
+  About card ask before linking to them; the desktop edition answers false
+  and both routes are in `NEVER_ON_A_DESKTOP`.
+
 ### Plans are held to on the server (2026‑11‑30)
 
 Two plans (owner, 29 Nov): Premium is the ledger, Pro adds bank feeds and the

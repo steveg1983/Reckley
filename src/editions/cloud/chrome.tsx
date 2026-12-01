@@ -36,6 +36,7 @@ import { useAutoBankSync } from '../../hooks/useAutoBankSync';
 import { usePhonePushRegistration } from '../../hooks/usePhonePushRegistration';
 import type {
   ChromeHasBankFeeds,
+  ChromeHasHostedPages,
   ChromeHasPriceHistory,
   ChromeGlobalSearch,
   ChromeOrnament,
@@ -132,3 +133,6 @@ export const CHROME_HAS_BANK_FEEDS: ChromeHasBankFeeds = true;
 
 /** The cloud stores dated prices in investment_prices (27 Aug). */
 export const CHROME_HAS_PRICE_HISTORY: ChromeHasPriceHistory = true;
+
+/** What's new and the feedback form are pages of this site. */
+export const CHROME_HAS_HOSTED_PAGES: ChromeHasHostedPages = true;

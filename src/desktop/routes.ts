@@ -324,6 +324,22 @@ export const NEVER_ON_A_DESKTOP: readonly ExcludedRoute[] = [
       'import from the Import page.'
   },
   {
+    path: '/whats-new',
+    region: 'hosted-service',
+    why:
+      'The hosted service’s list of what has changed on the web app, the iPhone app and the ' +
+      'connector. This edition changes when a new version of it is installed, and says which ' +
+      'version it is in Settings.'
+  },
+  {
+    path: '/feedback',
+    region: 'hosted-service',
+    why:
+      'The hosted service’s feedback form, which posts a message to its server. This edition ' +
+      'promises that nothing leaves the machine, and a form that sent what a person typed to ' +
+      'a server would be the first thing to break that promise.'
+  },
+  {
     path: '/privacy',
     region: 'hosted-service',
     why:

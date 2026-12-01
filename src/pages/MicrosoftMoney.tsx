@@ -407,11 +407,17 @@ export default function MicrosoftMoney(): React.JSX.Element {
       </section>
 
       <footer className={`${DARK_GROUND} px-6 sm:px-12 py-[30px] border-t border-[#1e2838]`}>
-        <div className="max-w-[1160px] mx-auto flex items-center justify-between gap-6">
+        <div className="max-w-[1160px] mx-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <span className="text-[13px] text-[#7c8ba3]">© {year} Reckley</span>
-          <nav aria-label="Site" className="flex gap-5">
+          <nav aria-label="Site" className="flex flex-wrap gap-x-5 gap-y-2">
             <Link to="/" className="text-[13px] text-[#93a1b6] hover:text-[#f1f3f7]">
               Home
+            </Link>
+            <Link to="/whats-new" className="text-[13px] text-[#93a1b6] hover:text-[#f1f3f7]">
+              What’s new
+            </Link>
+            <Link to="/feedback" className="text-[13px] text-[#93a1b6] hover:text-[#f1f3f7]">
+              Feedback
             </Link>
             <Link to="/privacy" className="text-[13px] text-[#93a1b6] hover:text-[#f1f3f7]">
               Privacy

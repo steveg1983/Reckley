@@ -76,6 +76,7 @@
     "restore:db": "node scripts/restore-database.mjs",
     "licence:desk": "node scripts/licence-desk.mjs",
     "plans:desk": "node scripts/plans-desk.mjs",
+    "feedback:desk": "node scripts/feedback-desk.mjs",
     "dr:drill": "node scripts/dr-restore-drill.mjs",
     "pentest": "node scripts/pentest.mjs",
     "audit:a11y": "node scripts/audit-accessibility.mjs",

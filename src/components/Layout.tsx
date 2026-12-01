@@ -19,9 +19,10 @@ import {
   QuickAddTransaction,
   RealtimeDot,
   CHROME_HAS_BANK_FEEDS,
+  CHROME_HAS_HOSTED_PAGES,
   type GlobalSearchHandle,
 } from '@chrome';
-import { HomeIcon, CreditCardIcon, WalletIcon, TrendingUpIcon, SettingsIcon, MenuIcon, XIcon, ArrowRightLeftIcon, BarChart3Icon, ChevronRightIcon, ClockIcon, DatabaseIcon, TagIcon, Settings2Icon, TargetIcon, HashIcon, SearchIcon, PieChartIcon, ShieldIcon, UploadIcon, DownloadIcon, FolderIcon, BankIcon, CalendarIcon, UsersIcon } from '../components/icons';
+import { HomeIcon, CreditCardIcon, WalletIcon, TrendingUpIcon, SettingsIcon, MenuIcon, XIcon, ArrowRightLeftIcon, BarChart3Icon, ChevronRightIcon, ClockIcon, DatabaseIcon, TagIcon, Settings2Icon, TargetIcon, HashIcon, SearchIcon, PieChartIcon, ShieldIcon, UploadIcon, DownloadIcon, FolderIcon, BankIcon, CalendarIcon, UsersIcon, InfoIcon, MailIcon } from '../components/icons';
 import { SidebarLink, TopNavItem, TopNavDropdown } from './layout/NavComponents';
 import { PageTransition, NavigationProgress } from './layout/SimplePageTransition';
 import { EnhancedSkipLinks, FocusIndicator, RouteAnnouncer } from './layout/AccessibilityImprovements';
@@ -544,6 +545,30 @@ export default function Layout(): React.JSX.Element {
                       <span className="text-xs text-gray-400 bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 rounded font-mono">Alt+N</span>
                       Quick Add Transaction
                     </button>
+                    {/* What has changed, and a box to say what you think of
+                        it. Pages of the hosted site, so a desktop window is
+                        not offered them (CHROME_HAS_HOSTED_PAGES). Each
+                        carries the page it was opened from: "Back" returns
+                        there, and a feedback message says where it was
+                        written. */}
+                    {CHROME_HAS_HOSTED_PAGES && (
+                      <div className="mt-1 pt-1 border-t border-gray-100 dark:border-gray-700">
+                        <Link
+                          to={`/whats-new?from=${encodeURIComponent(location.pathname)}`}
+                          onClick={() => setOpenDropdown(null)}
+                          className="block px-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+                        >
+                          What’s new
+                        </Link>
+                        <Link
+                          to={`/feedback?from=${encodeURIComponent(location.pathname)}`}
+                          onClick={() => setOpenDropdown(null)}
+                          className="block px-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+                        >
+                          Send feedback
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 );
               })()}
@@ -904,6 +929,33 @@ export default function Layout(): React.JSX.Element {
                     </div>
                   )}
                 </div>
+
+                {/* The phone has no help menu, so the two hosted pages are
+                    listed here, last, where the desktop's help menu has them. */}
+                {CHROME_HAS_HOSTED_PAGES && (
+                  <div className="space-y-1">
+                    {/* Plain links, not SidebarLink: it adds the demo flag by
+                        appending a second "?", which would break the "from"
+                        these carry. A demo is one until the page is unloaded
+                        (utils/runtimeMode), so the flag is not needed here. */}
+                    <Link
+                      to={`/whats-new?from=${encodeURIComponent(location.pathname)}`}
+                      onClick={toggleMobileMenu}
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-lg transition-colors min-h-[44px] text-white/70 hover:text-white hover:bg-white/10"
+                    >
+                      <InfoIcon size={18} />
+                      <span className="flex-1 text-sm">What’s new</span>
+                    </Link>
+                    <Link
+                      to={`/feedback?from=${encodeURIComponent(location.pathname)}`}
+                      onClick={toggleMobileMenu}
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-lg transition-colors min-h-[44px] text-white/70 hover:text-white hover:bg-white/10"
+                    >
+                      <MailIcon size={18} />
+                      <span className="flex-1 text-sm">Send feedback</span>
+                    </Link>
+                  </div>
+                )}
               </div>
             </div>
           </nav>

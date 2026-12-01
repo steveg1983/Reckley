@@ -134,3 +134,16 @@ export type ChromeHasBankFeeds = boolean;
  * drawing their own controls, exactly as ChromeHasBankFeeds is asked.
  */
 export type ChromeHasPriceHistory = boolean;
+
+/**
+ * WHETHER THIS EDITION HAS THE HOSTED SITE'S PAGES — a fact, not furniture.
+ *
+ * "What's new" and "Send feedback" (owner, 1 Dec 2026) are pages of the hosted
+ * service: one lists what changed on the web app, the other posts a message to
+ * its server. Both routes are in `NEVER_ON_A_DESKTOP`, so a link to either
+ * from the shared frame would lead a desktop window nowhere. Same lesson as
+ * the two facts above: such a link is not stubbed, it is NOT PRINTED. The
+ * frame's help menu, the phone's menu and the Settings page ask this before
+ * drawing theirs.
+ */
+export type ChromeHasHostedPages = boolean;

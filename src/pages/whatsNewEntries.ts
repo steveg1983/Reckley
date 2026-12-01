@@ -1,0 +1,177 @@
+/**
+ * What's new: the entries, newest first.
+ *
+ * ── THE RULE FOR AN ENTRY ───────────────────────────────────────────────────
+ *
+ * The same gate as the landing page and the Money page: LITERALLY TRUE OF
+ * WHAT IS SHIPPED, on the day it is added. Each entry below was written from
+ * the change that shipped it and says what a person can now do, not what was
+ * rebuilt underneath. Where something is not on general release it says where
+ * it is (the iPhone app is in TestFlight; the Claude connection is Pro).
+ *
+ * WHAT IS LEFT OUT, ON PURPOSE:
+ *  - prices. The plan catalogue is the one place a price is written
+ *    (`services/stripeService`); a second copy here would drift from it.
+ *  - the desktop edition. It is in testing and not on sale; the Money page
+ *    says what is planned for it, in the future tense.
+ *  - fixes nobody outside would have met, and anything about how the app is
+ *    built. A changelog that lists every repair reads as a list of faults.
+ *
+ * ── ADDING ONE ──────────────────────────────────────────────────────────────
+ *
+ * Put it at the top, with the day it reached the live site. Keep the title to
+ * what changed and the body to two or three sentences. `whatsNewEntries.test`
+ * holds the order, the dates and the shape; the truth of the words is yours.
+ */
+
+/** Where the change is: the web app unless it says otherwise. */
+export type WhatsNewArea = 'App' | 'Bank feeds' | 'Budgets' | 'Import' | 'Investments' | 'iPhone app' | 'Claude' | 'Reckley';
+
+export interface WhatsNewEntry {
+  /** The day it reached the live site, YYYY-MM-DD. */
+  date: string;
+  area: WhatsNewArea;
+  title: string;
+  body: string;
+  /** A page of this site that shows it, when there is one. */
+  link?: { to: string; label: string };
+}
+
+export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  {
+    date: '2026-12-01',
+    area: 'Reckley',
+    title: 'This page, and a way to tell us what you think',
+    body: 'What has changed is now written down here as it ships. And there is a feedback form, open to anybody, signed in or not. It goes to the person who builds Reckley.',
+    link: { to: '/feedback', label: 'Send feedback' },
+  },
+  {
+    date: '2026-12-01',
+    area: 'Reckley',
+    title: 'A demo you can open without an account',
+    body: 'A sample household’s ten years: accounts, registers, budgets, reports and two investment portfolios with their holdings and trades. Change anything you like. It lives in the page’s memory, nothing is saved, and a reload starts it again.',
+    link: { to: '/demo', label: 'Try the demo' },
+  },
+  {
+    date: '2026-11-30',
+    area: 'Import',
+    title: 'A page for Microsoft Money users',
+    body: 'What a .mny file brings across, what comes in part and what does not, checked against the importer line by line and published as it is.',
+    link: { to: '/microsoft-money', label: 'Coming from Microsoft Money' },
+  },
+  {
+    date: '2026-11-30',
+    area: 'Import',
+    title: 'Money loans, savings accounts and cheque numbers',
+    body: 'A Money loan now arrives as a loan and a Money savings account as a savings account. Cheque numbers are kept. A statement memo that only repeats the description is no longer filed as a note.',
+  },
+  {
+    date: '2026-11-30',
+    area: 'Reckley',
+    title: 'Thirty days of Pro for every new account, and nothing deleted afterwards',
+    body: 'A new account starts with thirty days of everything in Pro, with no card asked for. An account with no plan becomes read-only: every figure can still be read and exported, and nothing is deleted.',
+  },
+  {
+    date: '2026-11-19',
+    area: 'iPhone app',
+    title: 'Passkeys in the iPhone app',
+    body: 'A passkey made for your account now signs you in inside the iPhone app as it does in a browser. The iPhone app is in TestFlight.',
+  },
+  {
+    date: '2026-11-15',
+    area: 'iPhone app',
+    title: 'Notifications for low balances and budgets',
+    body: 'Set a line for an account and your phone is told when the balance goes past it, once per crossing. A budget can do the same when it reaches its alert level. The iPhone app is in TestFlight.',
+  },
+  {
+    date: '2026-11-15',
+    area: 'App',
+    title: 'Tags open their transactions, and suggestions take “Not these”',
+    body: 'Clicking a tag shows the transactions that carry it. A suggested group of transactions can be turned down as a whole with “Not these”. Wide reports use the width of the window.',
+  },
+  {
+    date: '2026-11-14',
+    area: 'App',
+    title: 'Negatives in red',
+    body: 'One tick box, beside “Hide decimals”, for the whole app: plain figures below zero are drawn in red. Figures that already carry a colour with a meaning, such as gains and losses, keep theirs.',
+  },
+  {
+    date: '2026-11-14',
+    area: 'Budgets',
+    title: 'The transactions behind a budget’s “Spent”',
+    body: 'Click the Spent line on a budget card and the transactions that make it up open, for whichever reading the card is showing.',
+  },
+  {
+    date: '2026-11-14',
+    area: 'Bank feeds',
+    title: 'Re-read a bank from a day you choose',
+    body: 'If a feed has left a gap, a bank can be read again from any day, as far back as the bank will serve. It says what it found.',
+  },
+  {
+    date: '2026-11-11',
+    area: 'iPhone app',
+    title: 'Budget widgets for the home screen and the lock screen',
+    body: 'Key Budgets on the home screen, and one budget of your choosing as a ring on the lock screen. They can say what is used or what is left, and can be switched off on every phone from anywhere. A lock-screen widget shows percentages only, never an amount. The iPhone app is in TestFlight.',
+  },
+  {
+    date: '2026-11-11',
+    area: 'Budgets',
+    title: 'A long budget read by its months',
+    body: 'A yearly budget can be read as so far this year, as this month’s share, or whole. One setting, on the Budget page and the Dashboard’s Key Budgets, and budget alerts measure by the same reading.',
+  },
+  {
+    date: '2026-11-10',
+    area: 'Bank feeds',
+    title: 'What the bank says is pending on a card',
+    body: 'When a bank reports card transactions that have not yet posted, they are shown, faded, under the register and under the reconcile list. That is usually what explains a difference between the bank’s balance and the posted transactions.',
+  },
+  {
+    date: '2026-11-07',
+    area: 'Budgets',
+    title: 'Budgets that keep their own time',
+    body: 'A budget is an allowance for a cycle that starts on its own start date, and its card says which days, how far through and the pace. It can repeat every so many weeks or months, end on a date, or run once. What is left over can roll forward, or go to another budget. Past periods are kept on the card, and a bill paid in one go reads “not yet paid” and never “behind”.',
+  },
+  {
+    date: '2026-11-07',
+    area: 'App',
+    title: 'Key Budgets on the Dashboard',
+    body: 'The Dashboard’s budget card has a cog, like the key accounts beside it: choose which budgets it shows.',
+  },
+  {
+    date: '2026-10-23',
+    area: 'Reckley',
+    title: 'A privacy policy and terms that say what Reckley does',
+    body: 'Both were written against the code and say what is stored, where, and what you can ask for.',
+    link: { to: '/privacy', label: 'Privacy' },
+  },
+  {
+    date: '2026-10-22',
+    area: 'Claude',
+    title: 'Claude, connected to your ledger',
+    body: 'A Pro account can connect Claude to its ledger. Ask about your money in plain words: balances, spending by category or payee, budgets, net worth over time. It can also file transactions for you, and what it files is a suggestion until you confirm it.',
+  },
+  {
+    date: '2026-10-22',
+    area: 'App',
+    title: 'Budget Status on the Dashboard, over each budget’s own period',
+    body: 'The Dashboard’s Budget Status shows the same figure as the Budget page, names the period it covers, and opens the transactions behind it. “Last 12 months” means twelve whole calendar months; “Rolling 12 months” is the other one.',
+  },
+  {
+    date: '2026-10-13',
+    area: 'Reckley',
+    title: 'WealthTracker is now Reckley',
+    body: 'A new name and a new mark, at reckley.co.uk. Your ledger, your sign-in and your backups carried over; backups made under the old name still restore.',
+  },
+  {
+    date: '2026-10-01',
+    area: 'App',
+    title: 'A review round that moves on by itself',
+    body: 'Working through transactions to review, Save and Confirm now move to the next one. A suggested category stays readable while you decide, and Reconcile waits at the end.',
+  },
+  {
+    date: '2026-09-11',
+    area: 'Bank feeds',
+    title: 'A bank feed that refreshes while you are away',
+    body: 'A connected bank can be set to refresh by itself every hour, so new transactions are waiting for review when you open the app.',
+  },
+];
