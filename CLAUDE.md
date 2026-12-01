@@ -220,6 +220,13 @@ step 2.
   `autoSyncService` uploads whatever ledger it finds in that adapter into the
   first empty account that signs in on the browser. So a reload starts the
   demo again, and the banner says so.
+- **So does its `localStorage`.** A dozen places write to `localStorage`
+  directly (notifications, the activity log's balance per account) and know
+  nothing of a demo; after five minutes the preview's browser held a sample
+  household's budget warnings. `main.tsx`'s first import
+  (`demo/installDemoBrowserStorage`) gives a demo page a `localStorage` in
+  memory, with the visitor's cookie choice and theme carried in and nothing
+  carried out. A browser that refuses the swap runs as before.
 - **The demo is the signed-out app.** The seed runs only for a signed-out boot
   (`editions/cloud/session.ts`), `ProtectedRoute` loads a signed-in person
   their own page with `demo=true` taken off, and `autoSyncService` reads no

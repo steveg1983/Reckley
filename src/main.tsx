@@ -1,4 +1,8 @@
-// FIRST import: configures zod before any module-scope schema is built.
+// FIRST import of all: in the public demo, a `localStorage` that is thrown
+// away with the page. It has to be in place before any other module's
+// top-level code reads the real one.
+import './demo/installDemoBrowserStorage'
+// Then: configures zod before any module-scope schema is built.
 // See the file for why (it removes a per-load CSP violation).
 import { migrateStorage } from './lib/storageMigration'
 import './lib/zodConfig'

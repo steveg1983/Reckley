@@ -7,10 +7,30 @@ import type { BankConnection } from '../services/bankConnectionService';
 import { RefreshCwIcon, AlertCircleIcon, LinkIcon } from '../components/icons';
 import { formatDateTime } from '../utils/dateFormatter';
 import LinkBankAccountsModal from '../components/banking/LinkBankAccountsModal';
+import NeedsAnAccount from '../components/NeedsAnAccount';
+import { isDemoMode } from '../utils/demoData';
 
 type ConnectStatus = 'idle' | 'connecting' | 'error';
 
-export default function OpenBanking() {
+/**
+ * The door, as on components/BankConnections. The page below asks the server
+ * for the bank connections as it mounts and offers to make one; in the public
+ * demo there is no account for either, and a visitor would be handed a button
+ * that cannot work (seen on the first preview, 1 Dec 2026). The demo gets the
+ * reason, and the page is never mounted.
+ */
+export default function OpenBanking(): React.JSX.Element {
+  if (isDemoMode()) {
+    return (
+      <PageWrapper title="Open Banking">
+        <NeedsAnAccount consequence="Bank feeds connect to a real bank and bring its transactions in." />
+      </PageWrapper>
+    );
+  }
+  return <OpenBankingPage />;
+}
+
+function OpenBankingPage(): React.JSX.Element {
   const { getToken, isLoaded } = useClerkAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [connections, setConnections] = useState<BankConnection[]>([]);
