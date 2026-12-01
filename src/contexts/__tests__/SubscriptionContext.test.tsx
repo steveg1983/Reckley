@@ -2,29 +2,32 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { SubscriptionProvider, useUsageLimit, useSubscription } from '../SubscriptionContext';
 import StripeService from '../../services/stripeService';
-import { useHoldsPro } from '../../hooks/useHoldsPro';
+import { useHoldsPlan, useHoldsPro } from '../../hooks/useHoldsPro';
 import type { SubscriptionPlan, UsageMetrics, UserSubscription } from '../../types/subscription';
 
 // Only the auth and API boundaries are stubbed. StripeService stays real, so
 // these tests exercise the same limit lookup the app runs in production.
 const { mockState } = vi.hoisted(() => ({
-  mockState: { tier: 'free' as SubscriptionPlan }
+  mockState: { tier: 'free' as SubscriptionPlan, signedIn: true }
 }));
 
 const TEST_USER_ID = 'user_test_subscription';
 
 vi.mock('@clerk/clerk-react', () => ({
   useAuth: () => ({ getToken: async () => 'spec-token' }),
-  useUser: () => ({
-    isSignedIn: true,
-    user: {
-      id: TEST_USER_ID,
-      primaryEmailAddress: { emailAddress: 'tester@example.test' },
-      firstName: 'Tester',
-      lastName: 'Example',
-      fullName: 'Tester Example'
-    }
-  })
+  useUser: () =>
+    mockState.signedIn
+      ? {
+          isSignedIn: true,
+          user: {
+            id: TEST_USER_ID,
+            primaryEmailAddress: { emailAddress: 'tester@example.test' },
+            firstName: 'Tester',
+            lastName: 'Example',
+            fullName: 'Tester Example'
+          }
+        }
+      : { isSignedIn: false, user: null }
 }));
 
 vi.mock('../../services/userIdService', () => ({
@@ -238,17 +241,20 @@ describe('where the plan comes from, and what a failure means', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     mockState.tier = 'free';
+    mockState.signedIn = true;
     localStorage.clear();
   });
 
   function PlanProbe(): React.JSX.Element {
     const { isLoading, error } = useSubscription();
     const pro = useHoldsPro();
+    const plan = useHoldsPlan();
     return (
       <dl>
         <dd data-testid="loading">{String(isLoading)}</dd>
         <dd data-testid="error">{String(error !== null)}</dd>
         <dd data-testid="pro">{String(pro)}</dd>
+        <dd data-testid="plan">{String(plan)}</dd>
       </dl>
     );
   }
@@ -286,6 +292,53 @@ describe('where the plan comes from, and what a failure means', () => {
 
     expect(screen.getByTestId('error')).toHaveTextContent('false');
     expect(screen.getByTestId('pro')).toHaveTextContent('false');
+    expect(screen.getByTestId('plan')).toHaveTextContent('false');
+  });
+
+  it('nobody signed in is "not known": a visitor has no plan to have ended', async () => {
+    // Seen on the live site, 1 Dec 2026: a signed-out visitor at an address
+    // the app has no page for was told "Your plan has ended". The provider
+    // rests at "not loading, no plan" for them, and that was read as "none".
+    mockState.signedIn = false;
+    const ask = vi.spyOn(StripeService, 'getCurrentSubscription').mockResolvedValue(null);
+
+    await renderPlanProbe();
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(screen.getByTestId('error')).toHaveTextContent('false');
+    expect(screen.getByTestId('plan')).toHaveTextContent('null');
+    expect(screen.getByTestId('pro')).toHaveTextContent('null');
+  });
+
+  it('a person signing in is "not known" until the server has answered', async () => {
+    // The provider is "not loading" while nobody is signed in, and stays so
+    // after sign-in until two other requests have finished and the plan is
+    // asked for. No banner may be drawn in that gap, on any page load.
+    mockState.signedIn = false;
+    let answer: (plan: UserSubscription | null) => void = () => undefined;
+    const ask = vi.spyOn(StripeService, 'getCurrentSubscription').mockImplementation(
+      () => new Promise<UserSubscription | null>((resolve) => { answer = resolve; })
+    );
+    // A new element each time: React skips a render given the same one.
+    const tree = (): React.JSX.Element => (
+      <SubscriptionProvider>
+        <PlanProbe />
+      </SubscriptionProvider>
+    );
+    const { rerender } = render(tree());
+    await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
+
+    mockState.signedIn = true;
+    rerender(tree());
+    // The gap itself: signed in, not loading, nothing asked yet.
+    expect(screen.getByTestId('loading')).toHaveTextContent('false');
+    expect(screen.getByTestId('plan')).toHaveTextContent('null');
+
+    await waitFor(() => expect(ask).toHaveBeenCalled());
+    expect(screen.getByTestId('plan')).toHaveTextContent('null');
+
+    answer(null);
+    await waitFor(() => expect(screen.getByTestId('plan')).toHaveTextContent('false'));
   });
 
   it('a lookup that fails is "not known": nothing may be held back on it', async () => {

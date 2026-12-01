@@ -58,7 +58,15 @@ interface SubscriptionContextType {
   // Loading states
   isLoading: boolean;
   error: string | null;
-  
+  /**
+   * True only once the server has answered for the person signed in now.
+   * `isLoading: false` alone does not say that: it is also what a signed-out
+   * visitor has, and what a signed-in person has in the moments before the
+   * plan is first asked for. Anything that would say "you hold no plan" must
+   * ask this first (hooks/useHoldsPro).
+   */
+  planRead: boolean;
+
   // Feature access methods
   hasFeature: (feature: keyof FeatureLimits) => boolean;
   canUseFeature: (feature: 'accounts' | 'transactions' | 'budgets' | 'goals', currentCount: number) => boolean;
@@ -88,6 +96,9 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
   const [usage, setUsage] = useState<SubscriptionUsageState | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Whose plan the server last answered for. See `planRead` on the context.
+  const [planReadFor, setPlanReadFor] = useState<string | null>(null);
+  const planRead = isSignedIn === true && user !== null && user !== undefined && planReadFor === user.id;
 
   // Get current tier
   const tier: SubscriptionPlan = subscription?.tier || subscription?.plan || 'free';
@@ -99,6 +110,7 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
     if (!user) {
       setUsage(null);
       setSubscription(null);
+      setPlanReadFor(null);
       return;
     }
 
@@ -131,7 +143,8 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
       }
       const subscriptionData = await StripeService.getCurrentSubscription(token);
       setSubscription(subscriptionData);
-      
+      setPlanReadFor(user.id);
+
       // Load usage data from localStorage or API
       const savedUsage = localStorage.getItem(`usage_${user.id}`);
       if (savedUsage) {
@@ -145,6 +158,7 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
       
       // Set free tier as fallback
       setSubscription(null);
+      setPlanReadFor(null);
       setUsage(createDefaultUsage(user.id, limits));
     } finally {
       setIsLoading(false);
@@ -182,6 +196,7 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
       // Reset state when signed out
       setSubscription(null);
       setUsage(null);
+      setPlanReadFor(null);
       setIsLoading(false);
       setError(null);
     }
@@ -244,6 +259,7 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
     usage,
     isLoading,
     error,
+    planRead,
     hasFeature,
     canUseFeature,
     getRemainingUsage,
