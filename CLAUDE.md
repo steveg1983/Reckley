@@ -301,6 +301,12 @@ Two public pages (owner, 1 Dec), outside `Layout` like the Money page.
   still saves. Any other account gets 403, and the page says the address has
   nothing for it. Settings shows the owner a link with the count of new ones
   (`components/settings/FeedbackInboxLink`), and nothing to anybody else.
+- **The app tells him too**, at the top of every screen, while a message is
+  unopened (owner, once the first push had arrived: a notification can be
+  missed). `components/NewFeedbackBanner` takes the plan-ended banner's strip
+  when the plan has not ended, so there is still only ever one banner. Every
+  signed-in account asks the server once per page load whether it is the
+  owner (`hooks/useNewFeedbackCount`); one told no never asks again.
 - **His phone is told** when a message is saved (`tellTheOwner` in
   `submit.ts`): "New feedback", and none of the message, because a stranger's
   words do not go on a lock screen. It is awaited and can never fail the

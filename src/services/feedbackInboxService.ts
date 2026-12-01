@@ -118,18 +118,50 @@ export async function actOnInbox(id: string, action: InboxStatus | 'delete'): Pr
   }
 }
 
-/** How many messages are new, for the owner; null for anybody else. */
-export async function countNewFeedback(): Promise<InboxCount> {
+/**
+ * What the server said when asked how many messages are new.
+ *
+ *   owner       this account is the owner, and this many are new.
+ *   not-owner   the server answered, and this account is not the owner.
+ *   no-session  nobody is signed in yet, so the server was not asked.
+ *   failed      the question could not be put, or was not answered.
+ *
+ * The last two are kept apart from "not-owner" because they are worth asking
+ * again, and "not-owner" never is.
+ */
+export type NewFeedbackAnswer =
+  | { is: 'owner'; fresh: number }
+  | { is: 'not-owner' }
+  | { is: 'no-session' }
+  | { is: 'failed' };
+
+export async function askNewFeedback(): Promise<NewFeedbackAnswer> {
   try {
     const headers = await authorised();
-    if (!headers) return null;
+    if (!headers) return { is: 'no-session' };
     const response = await fetch('/api/feedback/inbox?count=1', { headers });
-    if (!response.ok) return null;
+    if (!response.ok) return { is: 'failed' };
     const body: unknown = await response.json();
-    if (typeof body !== 'object' || body === null) return null;
+    if (typeof body !== 'object' || body === null) return { is: 'failed' };
     const held = body as Record<string, unknown>;
-    return held.owner === true ? count(held.new) : null;
+    return held.owner === true ? { is: 'owner', fresh: count(held.new) } : { is: 'not-owner' };
   } catch {
-    return null;
+    return { is: 'failed' };
   }
 }
+
+/** How many messages are new, for the owner; null for anybody else. */
+export async function countNewFeedback(): Promise<InboxCount> {
+  const answer = await askNewFeedback();
+  return answer.is === 'owner' ? answer.fresh : null;
+}
+
+/**
+ * Said on the window when the inbox has changed a message, so that anything
+ * showing the count of new ones asks again.
+ */
+export const INBOX_CHANGED_EVENT = 'reckley:feedback-inbox-changed';
+
+export const announceInboxChanged = (): void => {
+  window.dispatchEvent(new Event(INBOX_CHANGED_EVENT));
+};
