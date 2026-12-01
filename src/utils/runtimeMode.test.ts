@@ -1,7 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  __endDemoSession,
+  DEMO_APP_ADDRESS,
+  DEMO_ENTRY_PATH,
   isAuthBypassRuntimeAllowed,
   isDemoModeRuntimeAllowed,
+  isDemoSession,
+  usesMemoryLedger,
   persistRuntimeControlSanitizationSignal,
   isRuntimeBypassAllowed,
   sanitizeRuntimeControlSearch,
@@ -24,24 +29,86 @@ describe('runtimeMode guards', () => {
     expect(isRuntimeBypassAllowed(env)).toBe(true);
   });
 
-  it('disables bypasses for production runtime', () => {
+  it('disables the auth bypass for production runtime, and leaves the demo open', () => {
+    // The two used to be one switch. The demo is public now (it is the
+    // signed-out app over a ledger in memory); the test-mode bypass sends a
+    // fixed bearer token and stays shut.
     const env = { MODE: 'production', DEV: false, PROD: true };
     expect(isRuntimeBypassAllowed(env)).toBe(false);
-    expect(isDemoModeRuntimeAllowed(env)).toBe(false);
     expect(isAuthBypassRuntimeAllowed(env)).toBe(false);
+    expect(isDemoModeRuntimeAllowed(env)).toBe(true);
+  });
+});
+
+describe('the demo session, begun by the address', () => {
+  afterEach(() => {
+    __endDemoSession();
+    window.history.replaceState({}, '', '/');
+  });
+
+  const production = { MODE: 'production', DEV: false, PROD: true };
+  const development = { MODE: 'development', DEV: true, PROD: false };
+  const at = (address: string): void => { window.history.replaceState({}, '', address); };
+
+  it('begins at an address saying demo=true, and at no other', () => {
+    at('/dashboard');
+    expect(isDemoSession()).toBe(false);
+    at('/dashboard?demo=false');
+    expect(isDemoSession()).toBe(false);
+    at('/dashboard?demo=true');
+    expect(isDemoSession()).toBe(true);
+  });
+
+  it('stays a demo when the address stops saying so', () => {
+    // The app is full of links that build an address of their own. One of
+    // them must not be able to end the demo and drop its ledger.
+    at('/dashboard?demo=true');
+    expect(isDemoSession()).toBe(true);
+    at('/accounts');
+    expect(isDemoSession()).toBe(true);
+    expect(usesMemoryLedger(production)).toBe(true);
+  });
+
+  it('ends with the page', () => {
+    at('/dashboard?demo=true');
+    expect(isDemoSession()).toBe(true);
+    at('/');
+    __endDemoSession();
+    expect(isDemoSession()).toBe(false);
+  });
+
+  it('keeps its ledger in memory, in production as anywhere', () => {
+    at('/accounts');
+    expect(usesMemoryLedger(production)).toBe(false);
+    at('/accounts?demo=true');
+    expect(usesMemoryLedger(production)).toBe(true);
+    expect(usesMemoryLedger(development)).toBe(true);
+  });
+
+  it('leaves the DEV Money preview on disk, because it reloads to read what it wrote', () => {
+    at('/dashboard?demo=true&mnyimport=local');
+    expect(usesMemoryLedger(development)).toBe(false);
+    // A production build has no such preview: the same address is a demo.
+    expect(usesMemoryLedger(production)).toBe(true);
+    at('/');
+  });
+
+  it('hands /demo on to an address that says so', () => {
+    expect(DEMO_ENTRY_PATH).toBe('/demo');
+    expect(new URLSearchParams(DEMO_APP_ADDRESS.split('?')[1]).get('demo')).toBe('true');
   });
 });
 
 describe('sanitizeRuntimeControlSearch', () => {
-  it('removes runtime control query params in production', () => {
+  it('removes the test-mode param in production, and never the demo', () => {
     const env = { MODE: 'production', DEV: false, PROD: true };
 
-    expect(sanitizeRuntimeControlSearch('?demo=true', env)).toBe('');
+    expect(sanitizeRuntimeControlSearch('?demo=true', env)).toBe('?demo=true');
     expect(sanitizeRuntimeControlSearch('?testMode=true', env)).toBe('');
-    expect(sanitizeRuntimeControlSearch('?foo=bar&demo=true&x=1', env)).toBe('?foo=bar&x=1');
+    expect(sanitizeRuntimeControlSearch('?foo=bar&demo=true&x=1', env)).toBe('?foo=bar&demo=true&x=1');
     expect(sanitizeRuntimeControlSearch('?foo=bar&testMode=true&x=1', env)).toBe('?foo=bar&x=1');
-    expect(sanitizeRuntimeControlSearch('?foo=bar&demo=true&testMode=true', env)).toBe('?foo=bar');
-    expect(sanitizeRuntimeControlSearch('foo=bar&demo=true', env)).toBe('?foo=bar');
+    expect(sanitizeRuntimeControlSearch('?foo=bar&demo=true&testMode=true', env)).toBe('?foo=bar&demo=true');
+    expect(sanitizeRuntimeControlSearch('foo=bar&demo=true', env)).toBe('?foo=bar&demo=true');
     expect(sanitizeRuntimeControlSearch('foo=bar&testMode=true', env)).toBe('?foo=bar');
   });
 
@@ -95,8 +162,8 @@ describe('sanitizeRuntimeControlSearchWithDetails', () => {
     const env = { MODE: 'production', DEV: false, PROD: true };
     const result = sanitizeRuntimeControlSearchWithDetails('?foo=bar&demo=true&testMode=true', env);
 
-    expect(result.sanitizedSearch).toBe('?foo=bar');
-    expect(result.removedParams).toEqual(['demo', 'testMode']);
+    expect(result.sanitizedSearch).toBe('?foo=bar&demo=true');
+    expect(result.removedParams).toEqual(['testMode']);
   });
 
   it('returns empty removed params in non-production runtime', () => {

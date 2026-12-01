@@ -12,6 +12,7 @@
 import { supabase } from '../lib/supabase';
 import { storageAdapter, STORAGE_KEYS } from './storageAdapter';
 import { userIdService } from './userIdService';
+import { usesMemoryLedger } from '../utils/runtimeMode';
 import type { Account, Transaction, Budget, Goal, Category } from '../types';
 
 interface SyncQueueItem {
@@ -194,6 +195,14 @@ export class AutoSyncService {
    * Load all data from local storage
    */
   private async loadLocalData() {
+    // A demo session's ledger is a sample held in memory, and this read is the
+    // first step of uploading "this browser's data" into an empty account. The
+    // storage adapter already keeps the two apart; this says it again at the
+    // one place where getting it wrong would write ten invented years into a
+    // new customer's ledger.
+    if (usesMemoryLedger(import.meta.env)) {
+      return { accounts: [], transactions: [], budgets: [], goals: [], categories: [] };
+    }
     const [accounts, transactions, budgets, goals, categories] = await Promise.all([
       storageAdapter.get<Account[]>(STORAGE_KEYS.ACCOUNTS) || [],
       storageAdapter.get<Transaction[]>(STORAGE_KEYS.TRANSACTIONS) || [],

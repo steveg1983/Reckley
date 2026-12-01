@@ -1,4 +1,5 @@
-import { useState, useEffect, Suspense } from 'react';
+import { useState, Suspense } from 'react';
+import { isDemoMode } from '../utils/demoData';
 import { lazyWithRecovery } from '../utils/lazyWithRecovery';
 import { usePreferences } from '../contexts/PreferencesContext';
 import { useApp } from '../contexts/AppContextSupabase';
@@ -20,8 +21,10 @@ const ImprovedDashboard = lazyWithRecovery(() => import('../components/dashboard
 
 export default function Dashboard() {
   const { setCurrency } = usePreferences();
-  const { accounts } = useApp();
-  const [showOnboarding, setShowOnboarding] = useState(false);
+  const { accounts, isLoading } = useApp();
+  const [onboardingDone, setOnboardingDone] = useState(
+    () => localStorage.getItem('onboardingCompleted') !== null
+  );
 
   // Retired 2026-08-10: the Supabase "connection check".
   //
@@ -48,18 +51,23 @@ export default function Dashboard() {
   // Settings field. An EMPTY LEDGER is the real thing being asked about, and
   // it cannot go stale: someone with accounts has plainly begun, whether or
   // not they ever dismissed this modal.
-  useEffect(() => {
-    const onboardingCompleted = localStorage.getItem('onboardingCompleted');
-    if (!onboardingCompleted && accounts.length === 0) {
-      setShowOnboarding(true);
-    }
-  }, [accounts.length]);
+  //
+  // It is worked out on every render and waits for the ledger to load. It used
+  // to be latched by an effect, which asked while the ledger was still loading:
+  // every ledger is empty then, so the modal opened over a full one and stayed.
+  // The public demo showed it (1 Dec): a visitor's first sight of ten years of
+  // sample data was a dialog asking which currency to start in. A signed-in
+  // person on a new browser met the same thing.
+  //
+  // Never in the demo, even over a ledger the visitor emptied: finishing it
+  // writes to the browser's own storage, which a demo leaves as it found it.
+  const showOnboarding = !onboardingDone && !isLoading && accounts.length === 0 && !isDemoMode();
 
   // Handle onboarding completion
   const handleOnboardingComplete = (currency: string) => {
     setCurrency(currency);
     localStorage.setItem('onboardingCompleted', 'true');
-    setShowOnboarding(false);
+    setOnboardingDone(true);
   };
 
   return (

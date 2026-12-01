@@ -38,6 +38,8 @@ import type { DecimalInstance } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
 import { describeRate } from '../utils/fx';
 import PageWrapper from '../components/PageWrapper';
+import NeedsAnAccount from '../components/NeedsAnAccount';
+import { isDemoMode } from '../utils/demoData';
 import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsContext';
 import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRedContext';
 import ToggleSwitch from '../components/ui/ToggleSwitch';
@@ -1497,6 +1499,16 @@ function InvestmentsView() {
         )
       }
     >
+      {/* The public demo keeps its ledger in the browser's simple store, which
+          holds no holdings. Its two investment accounts carry their value in
+          their registers instead (demo/showcaseSeed), so this page would read
+          as an empty portfolio beside three quarters of a million pounds.
+          Say why, before anybody concludes the product cannot do it. */}
+      {isDemoMode() && (
+        <div className="mb-4">
+          <NeedsAnAccount consequence="Holdings, trades and prices are kept with an account. In the demo the two investment accounts show what they are worth, and how they grew is in their registers as market value changes." />
+        </div>
+      )}
       <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 mb-2">
         <NegativesInRedToggle />
         <WholePoundsToggle />

@@ -1,6 +1,7 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { render, screen } from '@testing-library/react';
+import React from 'react';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { cleanup, render, screen } from '@testing-library/react';
 import ProtectedRoute, { isAuthBypassRuntimeAllowed } from './ProtectedRoute';
 
 const { mockAuthState, mockSubscriptionState } = vi.hoisted(() => ({
@@ -26,7 +27,18 @@ vi.mock('../../contexts/SubscriptionContext', () => ({
   })
 }));
 
-const renderProtectedRoute = (initialPath: string, requirePremium = false) => {
+/** Prints the address the protected page ended up at. */
+const Address = (): React.JSX.Element => {
+  const location = useLocation();
+  return <div data-testid="address">{`${location.pathname}${location.search}`}</div>;
+};
+
+/**
+ * The router's address and the page's are two things in a test, and a demo is
+ * decided by the page's (utils/runtimeMode). A browser has one address, so the
+ * page is put at the same one the router is given.
+ */
+const renderWithoutMovingThePage = (initialPath: string, requirePremium = false) => {
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
@@ -39,12 +51,18 @@ const renderProtectedRoute = (initialPath: string, requirePremium = false) => {
           element={(
             <ProtectedRoute requirePremium={requirePremium}>
               <div>Protected Content</div>
+              <Address />
             </ProtectedRoute>
           )}
         />
       </Routes>
     </MemoryRouter>
   );
+};
+
+const renderProtectedRoute = (initialPath: string, requirePremium = false) => {
+  window.history.replaceState({}, '', initialPath);
+  return renderWithoutMovingThePage(initialPath, requirePremium);
 };
 
 describe('ProtectedRoute', () => {
@@ -56,6 +74,12 @@ describe('ProtectedRoute', () => {
     window.sessionStorage.clear();
     mockSubscriptionState.tier = 'free';
     mockSubscriptionState.isLoading = false;
+  });
+
+  const originalLocation = window.location;
+  afterEach(() => {
+    Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+    window.history.replaceState({}, '', '/');
   });
 
   it('renders protected content when user is signed in', () => {
@@ -117,6 +141,61 @@ describe('ProtectedRoute', () => {
     renderProtectedRoute('/settings/data?demo=true', true);
 
     expect(screen.getByText('Protected Content')).toBeInTheDocument();
+  });
+
+  it('lets a signed-out visitor into the demo, and keeps the flag on the address', () => {
+    mockAuthState.isSignedIn = false;
+
+    renderProtectedRoute('/settings/data?demo=true');
+
+    expect(screen.getByText('Protected Content')).toBeInTheDocument();
+    expect(screen.getByTestId('address')).toHaveTextContent('/settings/data?demo=true');
+  });
+
+  it('loads somebody with an account their own page, with the demo flag taken off', () => {
+    // The demo is the signed-out app. A signed-in address that says "demo"
+    // would put a sample banner over a real ledger, and a memory store under
+    // a real session. And it is a page LOAD: a page that began as a demo is
+    // one until it is unloaded, so the router cannot take anybody out of it.
+    mockAuthState.isSignedIn = true;
+    window.history.replaceState({}, '', '/settings/data?demo=true&tab=backups');
+    const replace = vi.fn();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, replace },
+    });
+
+    renderWithoutMovingThePage('/settings/data?demo=true&tab=backups');
+
+    expect(screen.queryByText('Protected Content')).not.toBeInTheDocument();
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledWith('/settings/data?tab=backups');
+  });
+
+  it('keeps a visitor in the demo when a link inside the app drops the flag', () => {
+    // Seen on the first preview, 1 Dec 2026: the phone's bottom bar links to
+    // `/accounts`, bare, and one tap put the visitor out on the landing page.
+    mockAuthState.isSignedIn = false;
+    renderProtectedRoute('/settings/data?demo=true');
+    expect(screen.getByText('Protected Content')).toBeInTheDocument();
+    cleanup();
+
+    // The same page, at an address that no longer says so.
+    window.history.replaceState({}, '', '/settings/data');
+    renderWithoutMovingThePage('/settings/data');
+
+    expect(screen.getByText('Protected Content')).toBeInTheDocument();
+    expect(screen.queryByText('Public Home')).not.toBeInTheDocument();
+  });
+
+  it('shows a demo nothing until Clerk has said whether this is a visitor or a customer', () => {
+    mockAuthState.isLoaded = false;
+    mockAuthState.isSignedIn = false;
+
+    renderProtectedRoute('/settings/data?demo=true');
+
+    expect(screen.queryByText('Protected Content')).not.toBeInTheDocument();
+    expect(screen.queryByText('Public Home')).not.toBeInTheDocument();
   });
 });
 

@@ -17,6 +17,7 @@ import { ActivityLoggerProvider } from './components/ActivityLoggerProvider';
 import Layout from './components/Layout';
 import { SessionGuard } from '@service';
 import PageLoader from './components/PageLoader';
+import DemoEntry from './pages/DemoEntry';
 import ScrollResetOnNavigate from './components/ScrollResetOnNavigate';
 // NOTE: performanceService is dynamically imported in the startup effect
 // below — a static import would pull it (and its dependency graph) into the
@@ -187,6 +188,9 @@ function App(): React.JSX.Element {
                             <MicrosoftMoney />
                           </Suspense>
                         } />
+                        {/* The public demo's front door. It hands straight on
+                            to the app, by a page load. */}
+                        <Route path="/demo" element={<DemoEntry />} />
                         {/* Public legal pages (no auth) */}
                         <Route path="/privacy" element={
                           <Suspense fallback={<PageLoader />}>

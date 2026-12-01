@@ -9,6 +9,9 @@ vi.mock('../services/storageAdapter', () => ({
     get: vi.fn(async (key: string) => storedValues.get(key) ?? null),
     set: vi.fn(async (key: string, value: unknown) => {
       storedValues.set(key, value);
+    }),
+    setMany: vi.fn(async (entries: ReadonlyArray<{ key: string; value: unknown }>) => {
+      for (const { key, value } of entries) storedValues.set(key, value);
     })
   },
   STORAGE_KEYS: {
@@ -57,24 +60,26 @@ describe('demoData runtime gating', () => {
     expect(isDemoMode()).toBe(true);
   });
 
-  it('blocks demo mode in production runtime even when query flag is present', () => {
+  it('allows the demo in a production runtime: it is the public demo', () => {
     env.MODE = 'production';
     env.DEV = false;
     env.PROD = true;
     window.history.replaceState({}, '', '/dashboard?demo=true');
 
-    expect(isDemoMode()).toBe(false);
+    expect(isDemoMode()).toBe(true);
   });
 
-  it('does not initialize demo data in production runtime', async () => {
-    env.MODE = 'production';
-    env.DEV = false;
-    env.PROD = true;
-    window.history.replaceState({}, '', '/dashboard?demo=true');
+  it('seeds nothing at an address that does not ask for the demo, in any runtime', async () => {
+    for (const production of [true, false]) {
+      env.MODE = production ? 'production' : 'test';
+      env.DEV = !production;
+      env.PROD = production;
+      window.history.replaceState({}, '', '/dashboard');
 
-    await initializeDemoData();
+      await initializeDemoData();
+    }
 
-    expect(window.localStorage.getItem('demoMode')).toBeNull();
+    expect(storageAdapter.setMany).not.toHaveBeenCalled();
     expect(storageAdapter.set).not.toHaveBeenCalled();
   });
 });
@@ -87,16 +92,38 @@ describe('initializeDemoData seeding', () => {
     enterDemoMode();
   });
 
-  it('seeds every collection through the storage the app reads from', async () => {
+  const names = (key: string): string[] =>
+    (storedValues.get(key) as Array<{ name: string }>).map(row => row.name);
+
+  it('seeds the showcase ledger through the storage the app reads from', async () => {
     await initializeDemoData();
 
-    expect(storedValues.get('ledger_accounts')).toEqual(demoAccounts);
-    expect(storedValues.get('ledger_transactions')).toHaveLength(100);
-    expect(storedValues.get('ledger_categories')).toBeDefined();
-    expect(storedValues.get('ledger_budgets')).toBeDefined();
-    expect(storedValues.get('ledger_goals')).toBeDefined();
-    expect(storedValues.get('ledger_recurring')).toBeDefined();
-    expect(window.localStorage.getItem('demoMode')).toBe('true');
+    // The ledger the landing page's screenshots are taken of, not the five
+    // dollar accounts this used to write.
+    expect(names('ledger_accounts')).toEqual([
+      'Premier Current Account',
+      'Instant Access Saver',
+      'Platinum Cashback Card',
+      'Rewards Visa',
+      'Personal Pension — SIPP',
+      'Stocks & Shares ISA',
+      'Home — 14 Orchard Lane',
+      'Mortgage — 14 Orchard Lane',
+    ]);
+    // Thousands, however far into the ten years the clock this runs under is:
+    // the ledger ends on the day it is built for.
+    expect((storedValues.get('ledger_transactions') as unknown[]).length).toBeGreaterThan(1000);
+    expect((storedValues.get('ledger_categories') as unknown[]).length).toBeGreaterThan(50);
+    expect(storedValues.get('ledger_budgets')).toHaveLength(6);
+    expect(storedValues.get('ledger_goals')).toEqual([]);
+  });
+
+  it('writes nothing to the browser’s own storage', async () => {
+    // The flag this used to leave in localStorage was read by nothing, and a
+    // demo that leaves anything behind is the thing the memory store is for.
+    await initializeDemoData();
+
+    expect(window.localStorage.length).toBe(0);
   });
 
   it('re-seeds when storage holds an empty account list', async () => {
@@ -106,7 +133,7 @@ describe('initializeDemoData seeding', () => {
 
     await initializeDemoData();
 
-    expect(storedValues.get('ledger_accounts')).toEqual(demoAccounts);
+    expect(names('ledger_accounts')).toHaveLength(8);
   });
 
   it('leaves an existing demo session alone', async () => {
@@ -115,7 +142,7 @@ describe('initializeDemoData seeding', () => {
     await initializeDemoData();
 
     expect(storedValues.get('ledger_accounts')).toEqual([{ id: 'edited-by-the-visitor' }]);
-    expect(storageAdapter.set).not.toHaveBeenCalled();
+    expect(storageAdapter.setMany).not.toHaveBeenCalled();
   });
 
   it('gives every demo account a stable id, so reloading keeps the same accounts', () => {
@@ -131,8 +158,8 @@ describe('initializeDemoData seeding', () => {
 });
 
 describe('isDemoModeRuntimeAllowed', () => {
-  it('returns false for production env', () => {
-    expect(isDemoModeRuntimeAllowed({ MODE: 'production', DEV: false, PROD: true })).toBe(false);
+  it('returns true for production env', () => {
+    expect(isDemoModeRuntimeAllowed({ MODE: 'production', DEV: false, PROD: true })).toBe(true);
   });
 
   it('returns true for development env', () => {

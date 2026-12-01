@@ -30,13 +30,15 @@ describe('navigation demo param handling', () => {
     expect(preserveDemoParam('/accounts', '?foo=bar')).toBe('/accounts');
   });
 
-  it('does not preserve demo=true in production runtime', () => {
+  it('preserves demo=true in production runtime too: the demo is public there', () => {
+    // A link that dropped the flag would walk a visitor out of the demo and
+    // onto the landing page, mid-look.
     env.MODE = 'production';
     env.DEV = false;
     env.PROD = true;
 
-    expect(preserveDemoParam('/accounts', '?demo=true')).toBe('/accounts');
-    expect(preserveDemoParam('/accounts?tab=all', '?demo=true')).toBe('/accounts?tab=all');
+    expect(preserveDemoParam('/accounts', '?demo=true')).toBe('/accounts?demo=true');
+    expect(preserveDemoParam('/accounts?tab=all', '?demo=true')).toBe('/accounts?tab=all&demo=true');
   });
 
   it('createDemoAwareNavigate uses preserveDemoParam behavior', () => {

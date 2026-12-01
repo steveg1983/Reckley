@@ -23,7 +23,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { toDecimal } from './decimal';
-import { isDemoModeRuntimeAllowed } from './runtimeMode';
+import { isDemoModeRuntimeAllowed, isDemoSession } from './runtimeMode';
 import { compareText } from './localeFormat';
 
 export { isDemoModeRuntimeAllowed } from './runtimeMode';
@@ -34,7 +34,7 @@ export const isDemoMode = (): boolean => {
   if (!isDemoModeRuntimeAllowed(import.meta.env)) {
     return false;
   }
-  return new URLSearchParams(window.location.search).get('demo') === 'true';
+  return isDemoSession();
 };
 
 // Demo accounts.
@@ -371,48 +371,4 @@ export const demoCategories = [
   { id: 'det-insurance-premiums', name: 'Premiums', type: 'expense', level: 'detail', parentId: 'cat-insurance' },
   { id: 'det-investments-contributions', name: 'Contributions', type: 'both', level: 'detail', parentId: 'cat-investments' },
   { id: 'det-salary-regular', name: 'Regular Salary', type: 'income', level: 'detail', parentId: 'cat-salary' },
-];
-
-// Demo recurring transactions
-export const demoRecurringTransactions = [
-  {
-    id: 'demo-recurring-netflix',
-    name: 'Netflix Subscription',
-    amount: -15.99,
-    category: 'Entertainment',
-    frequency: 'monthly',
-    nextDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    accountId: demoAccounts[0].id,
-    isActive: true,
-  },
-  {
-    id: 'demo-recurring-spotify',
-    name: 'Spotify Premium',
-    amount: -9.99,
-    category: 'Entertainment',
-    frequency: 'monthly',
-    nextDate: new Date(Date.now() + 12 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    accountId: demoAccounts[0].id,
-    isActive: true,
-  },
-  {
-    id: 'demo-recurring-gym',
-    name: 'Gym Membership',
-    amount: -49.99,
-    category: 'Healthcare',
-    frequency: 'monthly',
-    nextDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    accountId: demoAccounts[0].id,
-    isActive: true,
-  },
-  {
-    id: 'demo-recurring-salary',
-    name: 'Salary',
-    amount: 3500.00,
-    category: 'Salary',
-    frequency: 'monthly',
-    nextDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    accountId: demoAccounts[0].id,
-    isActive: true,
-  },
 ];

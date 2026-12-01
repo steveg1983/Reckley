@@ -1,4 +1,5 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { isDemoMode } from '../utils/demoData';
 import { sidePadding } from './layout/chromeOffsets';
 
@@ -45,11 +46,35 @@ export function useTopBannerHeight(bannerRef: React.RefObject<HTMLDivElement | n
   }, [active, bannerRef]);
 }
 
+/**
+ * Put `demo=true` back on an address that lost it.
+ *
+ * The page is a demo whatever its address says (utils/runtimeMode,
+ * isDemoSession), so this is not what keeps the demo alive. It is what keeps
+ * the address TRUE: a reload restarts the demo at the page the visitor was on,
+ * as the banner promises, and the handful of components that still read the
+ * flag from the address read the right answer. Replaces the history entry, so
+ * Back does not land on the flagless twin and come straight back here.
+ */
+function useDemoFlagOnAddress(active: boolean): void {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!active) return;
+    const params = new URLSearchParams(location.search);
+    if (params.get('demo') === 'true') return;
+    params.set('demo', 'true');
+    navigate({ pathname: location.pathname, search: `?${params.toString()}`, hash: location.hash }, { replace: true });
+  }, [active, location.pathname, location.search, location.hash, navigate]);
+}
+
 export const DemoModeIndicator: React.FC = () => {
   const bannerRef = useRef<HTMLDivElement>(null);
   const active = isDemoMode();
 
   useTopBannerHeight(bannerRef, active);
+  useDemoFlagOnAddress(active);
 
   if (!active) {
     return null;
@@ -82,21 +107,19 @@ export const DemoModeIndicator: React.FC = () => {
       style={{ paddingTop: 'var(--wt-status-bar-inset, 0px)', ...sidePadding('1rem') }}
       className="fixed top-0 left-0 right-0 z-30 bg-secondary text-white border-l-[3px] border-accent text-center py-2"
     >
-      <div className="flex items-center justify-center gap-2">
-        <span className="text-xl">🎭</span>
-        <span className="font-semibold">Demo Mode Active</span>
-        <span className="text-sm">- Using sample data for UI/UX testing</span>
-        <a
-          href="/"
-          className="ml-4 text-sm underline hover:no-underline"
-          onClick={() => {
-            // Clear demo mode and reload
-            const url = new URL(window.location.href);
-            url.searchParams.delete('demo');
-            window.location.href = url.toString();
-          }}
-        >
-          Exit Demo
+      {/* What a stranger needs to know, in the order they need it: this is
+          not their money, nothing they do here is kept, and where to go for
+          the real thing. Both links are plain ones on purpose: leaving the
+          demo is a page load, which is what drops the sample from memory
+          (services/storageAdapter). */}
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm">
+        <span className="font-semibold">Demo</span>
+        <span>A sample ledger. Change anything: nothing is saved, and a reload starts it again.</span>
+        <a href="/" className="underline hover:no-underline">
+          Create an account
+        </a>
+        <a href="/" className="underline hover:no-underline">
+          Leave the demo
         </a>
       </div>
     </div>

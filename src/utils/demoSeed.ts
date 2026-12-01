@@ -1,5 +1,5 @@
 /**
- * Seeding the demo sample data into the BROWSER's store.
+ * Seeding the demo's ledger into the store the app reads.
  *
  * Split out of `utils/demoData.ts` in the mount slice's second half. That file
  * is the sample finances and is now edition-blind object literals; this is the
@@ -17,36 +17,40 @@
 import { storageAdapter, STORAGE_KEYS } from '../services/storageAdapter';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { isMnyLocalImportRequested } from './mnyLocalImport';
-import {
-  demoAccounts,
-  demoBudgets,
-  demoCategories,
-  demoGoals,
-  demoRecurringTransactions,
-  generateDemoTransactions,
-  isDemoMode
-} from './demoData';
+import { isDemoMode } from './demoData';
 
 const demoLogger = createScopedLogger('DemoData');
 
+/** The visitor's own day, as YYYY-MM-DD: the day the demo's ledger ends on. */
+const localToday = (): string => {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+};
+
 /**
- * Seed the demo sample data, through the SAME storage the app reads from.
+ * Seed the demo, through the SAME storage the app reads from.
  *
- * This used to write the wealthtracker_* keys straight into localStorage and
- * then clear the `wt_migration_completed` flag, on the understanding that
- * storageAdapter would carry them into encrypted IndexedDB on its next init.
- * Nothing in the app ever calls storageAdapter.init(), so that migration never
- * ran and the flag meant nothing: the seed was only ever visible through the
- * adapter's "not in IndexedDB, so try localStorage" fallback. The moment
- * IndexedDB held any value for one of those keys — an empty array, which
- * Settings → Data Management → Clear All Data is enough to produce — the
- * fallback stopped being consulted, and demo mode was empty forever no matter
- * how many times the page was reloaded with ?demo=true.
+ * WHAT IS SEEDED is the showcase ledger (`demo/showcaseSeed`): the ten years
+ * the landing page's screenshots are taken of, ending on the visitor's own day
+ * so the current month is a month in progress. Until 1 Dec 2026 this wrote
+ * five dollar accounts at "Demo Bank" and a hundred random rows, which was
+ * enough to exercise a screen and nothing like the product; the public demo
+ * is a stranger's first look at it.
  *
- * Going through storageAdapter puts the seed exactly where the reads look, and
- * keeps the localStorage fallback for browsers where IndexedDB is unavailable
- * (the adapter already falls back on write). AppContext awaits this before its
- * first read, so seeding and loading can no longer race.
+ * WHERE IT GOES is memory. In a demo session `storageAdapter` keeps everything
+ * in a map and never touches the browser's stores (its header says why: a
+ * sample ledger left on disk is uploaded into the next account that signs in
+ * there). So a reload starts the demo again, and the "seed only when there is
+ * nothing to show" check below is what keeps a visitor's edits for as long as
+ * the page lives: the boot effect re-runs, and must not throw them away.
+ *
+ * The builder is fetched when it is wanted. It is some thirty kilobytes that a
+ * signed-in user never needs, and this module is on their boot path.
+ *
+ * The caller is `editions/cloud/session.ts`, and only for a SIGNED-OUT boot.
+ * A signed-in session has an account of its own to read.
  */
 export const initializeDemoData = async (): Promise<void> => {
   if (!isDemoMode()) return;
@@ -54,24 +58,24 @@ export const initializeDemoData = async (): Promise<void> => {
   // the page itself. Sample data would only fight it.
   if (isMnyLocalImportRequested()) return;
 
-  localStorage.setItem('demoMode', 'true');
-
-  // Only seed when there is nothing to show. A demo session that has been used
-  // holds the visitor's own edits, and a reload must not throw those away —
-  // which is also what makes the fixed account ids above worth having.
   const existingAccounts = await storageAdapter.get<unknown[]>(STORAGE_KEYS.ACCOUNTS);
   if (Array.isArray(existingAccounts) && existingAccounts.length > 0) {
     return;
   }
 
-  await Promise.all([
-    storageAdapter.set(STORAGE_KEYS.ACCOUNTS, demoAccounts),
-    storageAdapter.set(STORAGE_KEYS.TRANSACTIONS, generateDemoTransactions(100)),
-    storageAdapter.set(STORAGE_KEYS.BUDGETS, demoBudgets),
-    storageAdapter.set(STORAGE_KEYS.GOALS, demoGoals),
-    storageAdapter.set(STORAGE_KEYS.CATEGORIES, demoCategories),
-    storageAdapter.set(STORAGE_KEYS.RECURRING, demoRecurringTransactions),
+  const { buildShowcaseBrowserLedger } = await import('../demo/showcaseSeed');
+  const ledger = buildShowcaseBrowserLedger(localToday());
+
+  await storageAdapter.setMany<unknown>([
+    { key: STORAGE_KEYS.ACCOUNTS, value: ledger.accounts },
+    { key: STORAGE_KEYS.TRANSACTIONS, value: ledger.transactions },
+    { key: STORAGE_KEYS.CATEGORIES, value: ledger.categories },
+    { key: STORAGE_KEYS.BUDGETS, value: ledger.budgets },
+    { key: STORAGE_KEYS.GOALS, value: [] },
   ]);
 
-  demoLogger.info('Demo mode seeded with sample data');
+  demoLogger.info('Demo seeded with the showcase ledger', {
+    accounts: ledger.accounts.length,
+    transactions: ledger.transactions.length,
+  });
 };

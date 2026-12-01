@@ -28,10 +28,15 @@ const distDir = path.resolve(__dirname, '..', 'dist');
 const assetsDir = path.join(distDir, 'assets');
 const isReport = process.argv.includes('--report');
 
-// Ratchet budgets (KB, gzipped). Current measured: largest chunk ~293 KB,
-// total JS ~1425 KB. Headroom is intentionally small.
+// Ratchet budgets (KB, gzipped). Headroom is intentionally small.
+//
+// The JS total was 1500 until 1 Dec 2026, when CI measured main at 1492.6 and
+// the public demo added its sample ledger: one chunk of about 7 KB that only a
+// visitor to /demo downloads, but which this total counts like any other. The
+// owner raised the total to 1510 for it, in the change that caused it. The
+// largest-chunk budget did not move.
 const MAX_CHUNK_GZIP_KB = Number(process.env.BUNDLE_MAX_CHUNK_GZIP_KB ?? 320);
-const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1500);
+const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1510);
 
 function formatKb(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
