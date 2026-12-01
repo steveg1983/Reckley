@@ -186,6 +186,17 @@ export default function PrivacyPolicy(): React.JSX.Element {
           is sent unless you ask a question. Basis: your request, as part of the service you
           subscribe to.
         </p>
+
+        <h3 className={H3}>Feedback, only if you send any</h3>
+        <p className={P}>
+          If you send us a message through the feedback page, we keep the message, the page of the
+          app you came from, the app version and the kind of browser, your email address if you
+          choose to leave one, and your account if you were signed in. We do not keep your IP
+          address with it. We read it to improve Reckley and, if you left an address, to reply. A
+          message sent from an account is deleted with the account. One sent without an account is
+          tied to nobody; it is kept until we have dealt with it, and removed if you ask. Basis: our
+          legitimate interest in hearing what is wrong with the app.
+        </p>
       </section>
 
       <section>

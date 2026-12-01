@@ -236,9 +236,12 @@ describe('the edition seams', () => {
     // not furniture but booleans the callers ask before drawing their own
     // controls, after the first desktop install offered a nav item that
     // could only apologise. And (14 Nov 2026) `AskButton`, the in-app
-    // assistant, which the desktop answers with nothing for good.
+    // assistant, which the desktop answers with nothing for good. And a third
+    // fact (1 Dec 2026), CHROME_HAS_HOSTED_PAGES: whether "What's new" and
+    // "Send feedback" may be linked from the shared frame at all.
     const chrome = valueExportsOf('src/editions/cloud/chrome.tsx');
-    expect(chrome.length).toBe(11);
+    expect(chrome.length).toBe(12);
+    expect(chrome).toContain('CHROME_HAS_HOSTED_PAGES');
     expect(chrome).toContain('AskButton');
     expect(chrome).toContain('RealtimeDot');
     expect(chrome).toContain('CHROME_HAS_BANK_FEEDS');

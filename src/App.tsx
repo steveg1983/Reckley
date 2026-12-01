@@ -75,6 +75,8 @@ const Documents = lazyWithPreload(() => import(/* webpackChunkName: "documents" 
 const OpenBanking = lazyWithPreload(() => import(/* webpackChunkName: "open-banking" */ './pages/OpenBanking'));
 const Subscription = lazyWithPreload(() => import(/* webpackChunkName: "subscription" */ './pages/Subscription'));
 const MicrosoftMoney = lazyWithPreload(() => import(/* webpackChunkName: "microsoft-money" */ './pages/MicrosoftMoney'));
+const WhatsNew = lazyWithPreload(() => import(/* webpackChunkName: "public-pages" */ './pages/WhatsNew'));
+const Feedback = lazyWithPreload(() => import(/* webpackChunkName: "public-pages" */ './pages/Feedback'));
 const PrivacyPolicy = lazyWithPreload(() => import(/* webpackChunkName: "legal" */ './pages/legal/PrivacyPolicy'));
 const TermsOfService = lazyWithPreload(() => import(/* webpackChunkName: "legal" */ './pages/legal/TermsOfService'));
 
@@ -191,6 +193,19 @@ function App(): React.JSX.Element {
                         {/* The public demo's front door. It hands straight on
                             to the app, by a page load. */}
                         <Route path="/demo" element={<DemoEntry />} />
+                        {/* What has changed, and a box to say what you think
+                            of it: public, for a visitor, a demo and a signed-in
+                            person alike (owner, 1 Dec 2026). */}
+                        <Route path="/whats-new" element={
+                          <Suspense fallback={<PageLoader />}>
+                            <WhatsNew />
+                          </Suspense>
+                        } />
+                        <Route path="/feedback" element={
+                          <Suspense fallback={<PageLoader />}>
+                            <Feedback />
+                          </Suspense>
+                        } />
                         {/* Public legal pages (no auth) */}
                         <Route path="/privacy" element={
                           <Suspense fallback={<PageLoader />}>

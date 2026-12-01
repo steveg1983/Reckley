@@ -35,8 +35,12 @@ const isReport = process.argv.includes('--report');
 // visitor to /demo downloads, but which this total counts like any other. The
 // owner raised the total to 1510 for it, in the change that caused it. The
 // largest-chunk budget did not move.
+//
+// It became 1520 the same day, again on the owner's word: CI measured main at
+// 1503.0 after the demo's holdings, and the What's new and Feedback pages add
+// about 7 KB between them, in two chunks only their own visitors download.
 const MAX_CHUNK_GZIP_KB = Number(process.env.BUNDLE_MAX_CHUNK_GZIP_KB ?? 320);
-const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1510);
+const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1520);
 
 function formatKb(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;

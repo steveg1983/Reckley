@@ -5,6 +5,8 @@ import PageTip from '../components/PageTip';
 // has neither. See src/editions/service.ts.
 import { SubscriptionStatus, SignOutPanel } from '@service';
 import { releaseLine } from '../lib/appRelease';
+import { Link } from 'react-router-dom';
+import { CHROME_HAS_HOSTED_PAGES } from '@chrome';
 
 /**
  * Settings — the calmest page in the app, which it was not.
@@ -80,6 +82,21 @@ export default function Settings() {
             both until 7 Nov 2026, which was neither — see lib/appRelease.ts. */}
         {release && (
           <p className="mt-1 text-body text-gray-500 dark:text-gray-400">{release}</p>
+        )}
+        {/* What changed, and a box to say what you think of it. Pages of
+            the hosted site, so a desktop window is not offered them: its
+            version is the line above, and it changes when a new one is
+            installed (CHROME_HAS_HOSTED_PAGES). */}
+        {CHROME_HAS_HOSTED_PAGES && (
+          <p className="mt-1 text-body">
+            <Link to="/whats-new?from=/settings" className="underline underline-offset-2 hover:no-underline text-gray-700 dark:text-gray-300">
+              What’s new
+            </Link>
+            <span className="mx-2 text-gray-400" aria-hidden="true">·</span>
+            <Link to="/feedback?from=/settings" className="underline underline-offset-2 hover:no-underline text-gray-700 dark:text-gray-300">
+              Send feedback
+            </Link>
+          </p>
         )}
 
         {/* House voice, per the Reports gallery ("Where you stand, and how you

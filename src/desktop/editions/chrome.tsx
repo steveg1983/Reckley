@@ -50,6 +50,7 @@ import { forwardRef, useImperativeHandle, type ReactElement } from 'react';
 import { currentDeviceIdentity } from '../../services/local/deviceIdentity';
 import type {
   ChromeHasBankFeeds,
+  ChromeHasHostedPages,
   ChromeHasPriceHistory,
   ChromeGlobalSearch,
   ChromeOrnament,
@@ -145,3 +146,9 @@ export const CHROME_HAS_BANK_FEEDS: ChromeHasBankFeeds = false;
  * the import door is NOT PRINTED here (the bank-feeds lesson).
  */
 export const CHROME_HAS_PRICE_HISTORY: ChromeHasPriceHistory = false;
+
+/**
+ * "What's new" and "Send feedback" belong to the hosted site, and the second
+ * posts what a person typed to a server. Neither is linked from here.
+ */
+export const CHROME_HAS_HOSTED_PAGES: ChromeHasHostedPages = false;
