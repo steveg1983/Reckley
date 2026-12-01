@@ -97,11 +97,33 @@ let holdings: DemoHoldingRow[] = [];
 let events: DemoEventRow[] = [];
 let prices: DemoPriceRow[] = [];
 
+let markSeeded: () => void = () => undefined;
+const seeded = new Promise<void>((resolve) => {
+  markSeeded = resolve;
+});
+
 /** Replace everything held: the boot's seed, and a test's clean slate. */
 export function seedDemoInvestments(seed: DemoInvestmentSeed): void {
   holdings = seed.holdings.map((row) => ({ ...row }));
   events = seed.events.map((row) => ({ ...row }));
   prices = seed.prices.map((row) => ({ ...row }));
+  markSeeded();
+}
+
+/**
+ * Settles once the boot has seeded this module.
+ *
+ * A SCREEN CAN ASK BEFORE THE SEED HAS LANDED. The Investments page and the
+ * valuation behind every net-worth figure each read their holdings once, when
+ * they mount, and on a page load straight to them that was before the boot
+ * had finished building ten years of ledger. They were answered "none", and
+ * kept it: the first preview's Portfolio tab said "No holdings recorded"
+ * above a list of 41 trades per holding (1 Dec 2026). So the data layer waits
+ * here before it asks this engine anything. An account's holdings wait on a
+ * network; a demo's wait on this.
+ */
+export function demoInvestmentsSeeded(): Promise<void> {
+  return seeded;
 }
 
 const newId = (): string => crypto.randomUUID();

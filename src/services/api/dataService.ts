@@ -24,7 +24,7 @@ import { storageAdapter, STORAGE_KEYS } from '../storageAdapter';
 // it is not declared here and not read out of `localBackupService`, which
 // reaches the storage adapter, Decimal and a row mapper per stored table.
 import { BROWSER_CANNOT_KEEP } from '../backup/browserCoverage';
-import { isDemoSession } from '../../utils/runtimeMode';
+import { usesMemoryLedger } from '../../utils/runtimeMode';
 import { userIdService } from '../userIdService';
 // This engine's own boot-snapshot cache. See `wipeAllFinancialData`.
 import { transactionCache } from '../transactionCache';
@@ -234,8 +234,12 @@ export interface DataServiceOptions {
   isSupabaseConfigured?: SupabaseChecker;
   /** Whether a signed-in (Clerk) session exists right now. */
   hasCloudSession?: CloudSessionChecker;
-  /** Whether this page began as the public demo (utils/runtimeMode). */
-  isDemoSession?: () => boolean;
+  /**
+   * Whether this page is the public demo over its ledger in memory
+   * (`usesMemoryLedger`): the same question the storage adapter asks, so the
+   * holdings and the ledger they belong to are held, or not, together.
+   */
+  holdsDemoLedger?: () => boolean;
   /**
    * The two bulk-import writers. Absent means "fetch the real one when an
    * import runs" rather than "do without": there is no honest fallback for a
@@ -304,7 +308,7 @@ class DataServiceImpl implements DataPort {
   private readonly uuid: UuidGenerator;
   private readonly supabaseChecker: SupabaseChecker;
   private readonly hasCloudSession: CloudSessionChecker;
-  private readonly isDemoSession: () => boolean;
+  private readonly holdsDemoLedger: () => boolean;
   private readonly injectedBulkImportService: BulkImportClientLike | null;
   private readonly injectedLocalBulkImport: LocalBulkImporter | null;
   private readonly injectedCloudBackup: CloudBackupLike | null;
@@ -340,7 +344,7 @@ class DataServiceImpl implements DataPort {
     });
     this.supabaseChecker = options.isSupabaseConfigured ?? isSupabaseConfigured;
     this.hasCloudSession = options.hasCloudSession ?? hasSupabaseTokenGetter;
-    this.isDemoSession = options.isDemoSession ?? isDemoSession;
+    this.holdsDemoLedger = options.holdsDemoLedger ?? (() => usesMemoryLedger(import.meta.env));
     this.injectedBulkImportService = options.bulkImportService ?? null;
     this.injectedLocalBulkImport = options.localBulkImport ?? null;
     this.injectedCloudBackup = options.cloudBackup ?? null;
@@ -3087,8 +3091,10 @@ class DataServiceImpl implements DataPort {
     if (userId && this.supabaseChecker()) {
       return { engine: await this.investmentEngine(), owner: userId };
     }
-    if (this.isDemoSession()) {
-      const { DemoInvestmentService } = await import('../../demo/demoInvestments');
+    if (this.holdsDemoLedger()) {
+      const { DemoInvestmentService, demoInvestmentsSeeded } = await import('../../demo/demoInvestments');
+      // The boot seeds it; a screen that mounts first must not be told "none".
+      await demoInvestmentsSeeded();
       return { engine: DemoInvestmentService, owner: DEMO_LEDGER_OWNER };
     }
     return null;
