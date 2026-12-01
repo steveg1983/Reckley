@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import PageWrapper from '../components/PageWrapper';
 import {
   actOnInbox,
+  announceInboxChanged,
   readInbox,
   type InboxMessage,
   type InboxStatus,
@@ -78,6 +79,8 @@ export default function FeedbackInbox(): React.JSX.Element {
     try {
       const result = await actOnInbox(id, action);
       if (!result.done) setRefusal(result.reason);
+      // The strip above the header counts the new ones; tell it to ask again.
+      else announceInboxChanged();
       setDeleting(null);
       await load();
     } finally {
