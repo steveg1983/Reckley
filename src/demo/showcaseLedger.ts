@@ -20,7 +20,9 @@
  *    print.
  *
  * The seeder's dry run prints a fingerprint of every row. It read
- * 1762db22ffa7d71b before the move and after it.
+ * 1762db22ffa7d71b before the move and after it. It moves with the seeder's
+ * TODAY and with the ledger: 9c3a7ff7739bf56a for 1 Dec 2026, once the salary
+ * was dated the 1st (see the simulation).
  *
  * EVERY figure, payee, price and institution is invented or a public market
  * approximation.
@@ -511,7 +513,12 @@ export function buildShowcaseLedger(options: ShowcaseLedgerOptions) {
     // Salary: £12,000 → £20,000 net/month, stepping each April.
     const aprils = Math.floor((i + (START.m - 4 + 12) % 12) / 12);
     const salary = pounds(12000 + (20000 - 12000) * (aprils / 10));
-    add('current', monthDate(i, 25), 'MERIDIAN CAPITAL LLP — SALARY', salary, 'CAT:Net Pay');
+    // Paid on the 1st, ahead of the month's standing orders and bills. It was
+    // dated the 25th, after all of them, and the account that produced read
+    // five figures overdrawn for most of every month of ten years (measured
+    // 1 Dec 2026: below zero in 118 months of 124). Nothing else moved: the
+    // month's totals, and so every month-end balance, are what they were.
+    add('current', monthDate(i, 1), 'MERIDIAN CAPITAL LLP — SALARY', salary, 'CAT:Net Pay');
     currentBal += salary;
 
     // Pension: the £2,000 in, then HMRC's £400 — an Account Adjustment, exactly
@@ -758,8 +765,18 @@ export function buildShowcaseLedger(options: ShowcaseLedgerOptions) {
   // dated next week. Drop what has not happened yet — both legs of a transfer
   // together — BEFORE anything is reported or written. Every balance below is
   // summed from `txns`, so the registers and their balances still agree to the
-  // penny. No holding is bought in the dropped stretch unless TODAY falls before
-  // the 10th of a quarter's first month; the check says so rather than assuming.
+  // penny.
+  //
+  // A PURCHASE THAT HAS NOT HAPPENED GOES TOO. The quarter's cash is invested in
+  // its first month, a few days in, so a ledger built in the first nine days of
+  // January, April, July or October holds a purchase dated next week. This used
+  // to refuse to build on those days. That was right for the seeder, which runs
+  // on a day somebody chooses, and wrong for the public demo, which is built on
+  // whatever day a visitor arrives: it would have opened empty on forty days of
+  // every year, the first of them 1 January 2027 (measured, 1 Dec 2026). A
+  // purchase writes no register row (the account is kept at cost), so dropping
+  // one leaves the money where it was, waiting in the account, which is where
+  // it is on that day.
   {
     const before = txns.length;
     const kept = txns.filter(t => t.date <= TODAY);
@@ -769,9 +786,14 @@ export function buildShowcaseLedger(options: ShowcaseLedgerOptions) {
     transferPairs.length = 0;
     transferPairs.push(...pairs);
     for (const h of [...isaHoldings, ...pensionHoldings]) {
-      if (h.buys.some(b => b.date > TODAY)) {
-        throw new Error(`a holding (${h.inst.symbol}) is bought after ${TODAY}: move TODAY past that purchase or before its month`);
+      const made = h.buys.filter(b => b.date <= TODAY);
+      for (const b of h.buys) {
+        if (b.date <= TODAY) continue;
+        h.qty -= b.qty;
+        h.cost -= b.total;
       }
+      h.buys.length = 0;
+      h.buys.push(...made);
     }
     leftOut = before - txns.length;
   }

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { searchSymbols, type SymbolMatch } from '../services/stockPriceService';
+import { DEMO_HAS_NO_LIVE_PRICES, searchSymbols, type SymbolMatch } from '../services/stockPriceService';
 import { useDebounce } from '../hooks/useDebounce';
 import { SearchIcon, RefreshCwIcon } from './icons';
 
@@ -157,7 +157,14 @@ export default function StockSymbolSearch({
 
       {hint && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{hint}</p>}
 
-      {error && (
+      {/* The demo's sentence is not a fault and trying again will not change
+          it, so it is said plainly: no red, no "try again". */}
+      {error === DEMO_HAS_NO_LIVE_PRICES && (
+        <p role="status" className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+          {error}
+        </p>
+      )}
+      {error && error !== DEMO_HAS_NO_LIVE_PRICES && (
         <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
           {error} — try again in a moment.
         </p>

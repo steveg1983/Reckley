@@ -92,7 +92,7 @@ const fail = (msg: string): never => { console.error(`ABORT: ${msg}`); process.e
 // ── The ledger ──────────────────────────────────────────────────────────────
 // Built by src/demo/showcaseLedger, which the public demo shares. `TODAY` is
 // fixed, for determinism — the ONE date to move.
-const TODAY = '2026-11-13';
+const TODAY = '2026-12-01';
 const {
   months: MONTHS, accounts: ACCOUNTS, transactions: txns, transferPairs,
   isaHoldings, pensionHoldings, priceAt, monthDate, daysFromToday, pounds, rand,
@@ -446,8 +446,13 @@ for (const a of ACCOUNTS) {
     ['Dining out', 'Dining Out', 900, 'monthly'],
     ['Fuel', 'Fuel Costs', 260, 'monthly'],
     ['Coffee', 'Coffee Shops', 90, 'monthly'],
-    ['Holidays', 'Family Holidays', 15000, 'yearly'],
-    ['Gifts', 'Gifts', 1200, 'yearly'],
+    // The two yearly ones were 15,000 and 1,200, about half what this household
+    // spends on each in any recent year, so both read as overspent from the
+    // spring onwards (measured 1 Dec 2026: holidays 22,000 to 38,000 a year
+    // since 2021, gifts 2,700 to 4,300). A budget nobody could keep is not a
+    // plan. These are ones the household mostly keeps and sometimes does not.
+    ['Holidays', 'Family Holidays', 30000, 'yearly'],
+    ['Gifts', 'Gifts', 4000, 'yearly'],
   ];
   const rows = budgets.map(([name, catName, amount, period]) => ({
     user_id: USER, name, amount, period,

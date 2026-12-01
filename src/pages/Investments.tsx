@@ -38,7 +38,6 @@ import type { DecimalInstance } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
 import { describeRate } from '../utils/fx';
 import PageWrapper from '../components/PageWrapper';
-import NeedsAnAccount from '../components/NeedsAnAccount';
 import { isDemoMode } from '../utils/demoData';
 import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsContext';
 import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRedContext';
@@ -69,7 +68,7 @@ import { buildHoldingAllocation } from '../utils/holdingAllocation';
 // rule that stops "which user?" leaking into a component.
 import { dataPort } from '@data';
 import type { InvestmentHolding } from '@data';
-import { fetchQuotes } from '../services/stockPriceService';
+import { DEMO_HAS_NO_LIVE_PRICES, fetchQuotes } from '../services/stockPriceService';
 import { capSeriesWithRemainder, categoricalColor, categoricalRamp, useIsDarkGround, useChartTooltipStyle, useChartTooltipItemStyle } from '../components/charts/chartColors';
 import { resolvePeriod } from '../hooks/usePeriod';
 import DatePicker from '../components/common/DatePicker';
@@ -321,6 +320,15 @@ function InvestmentsView() {
   ): Promise<void> => {
     setQuotedAccountId(accountId);
     if (symbols.length === 0) return;
+    // The demo's prices are the sample household's: ten years of them, made
+    // to agree with its ledger. A live quote is asked for with a sign-in the
+    // visitor does not have, and would be a real share price set against a
+    // sample position if it came. Say so, and ask nobody.
+    if (isDemoMode()) {
+      setSymbolErrors(new Map());
+      setQuoteError(DEMO_HAS_NO_LIVE_PRICES);
+      return;
+    }
 
     setIsUpdatingQuotes(true);
     setQuoteError(null);
@@ -1499,16 +1507,6 @@ function InvestmentsView() {
         )
       }
     >
-      {/* The public demo keeps its ledger in the browser's simple store, which
-          holds no holdings. Its two investment accounts carry their value in
-          their registers instead (demo/showcaseSeed), so this page would read
-          as an empty portfolio beside three quarters of a million pounds.
-          Say why, before anybody concludes the product cannot do it. */}
-      {isDemoMode() && (
-        <div className="mb-4">
-          <NeedsAnAccount consequence="Holdings, trades and prices are kept with an account. In the demo the two investment accounts show what they are worth, and how they grew is in their registers as market value changes." />
-        </div>
-      )}
       <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 mb-2">
         <NegativesInRedToggle />
         <WholePoundsToggle />

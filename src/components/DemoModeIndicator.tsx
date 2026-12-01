@@ -114,7 +114,11 @@ export const DemoModeIndicator: React.FC = () => {
           (services/storageAdapter). */}
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm">
         <span className="font-semibold">Demo</span>
-        <span>A sample ledger. Change anything: nothing is saved, and a reload starts it again.</span>
+        {/* On a phone the full sentence ran to four lines above every screen
+            (seen on the first preview, 1 Dec 2026). The short one carries the
+            part that matters before a visitor types anything. */}
+        <span className="hidden sm:inline">A sample ledger. Change anything: nothing is saved, and a reload starts it again.</span>
+        <span className="sm:hidden">A sample: nothing is saved.</span>
         <a href="/" className="underline hover:no-underline">
           Create an account
         </a>

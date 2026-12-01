@@ -2,6 +2,7 @@ import { toDecimal } from '../utils/decimal';
 import type { DecimalInstance } from '../types/decimal-types';
 import { createScopedLogger, type ScopedLogger } from '../loggers/scopedLogger';
 import { getSupabaseAccessToken } from '../lib/supabaseToken';
+import { isDemoSession } from '../utils/runtimeMode';
 
 /**
  * Market quotes, from OUR OWN endpoint.
@@ -217,6 +218,19 @@ async function describeFailure(response: Response, fallback: string): Promise<st
 }
 
 /**
+ * What the public demo says where a live price or a share lookup would be.
+ *
+ * Both endpoints want a sign-in, and a demo has nobody signed in: the first
+ * preview's add-a-holding search answered "Missing authentication token — try
+ * again in a moment", which is the server's sentence for a fault and a wrong
+ * thing to tell a visitor who did nothing wrong (1 Dec 2026). And a live quote
+ * would be a real share price set against a sample position. So in a demo
+ * neither endpoint is asked, and this is said in its place.
+ */
+export const DEMO_HAS_NO_LIVE_PRICES =
+  'The demo keeps its own sample prices. Live prices and share search come with an account.';
+
+/**
  * Quotes for a list of symbols. Every distinct symbol appears in exactly one of
  * the two maps — never in neither.
  *
@@ -227,6 +241,14 @@ async function describeFailure(response: Response, fallback: string): Promise<st
 export async function fetchQuotes(symbols: readonly string[]): Promise<QuoteBatch> {
   const quotes = new Map<string, StockQuote>();
   const errors = new Map<string, string>();
+
+  if (isDemoSession()) {
+    for (const raw of symbols) {
+      const symbol = cleanSymbol(raw);
+      if (symbol !== '') errors.set(symbol, DEMO_HAS_NO_LIVE_PRICES);
+    }
+    return { quotes, errors };
+  }
 
   const wanted: string[] = [];
   const seen = new Set<string>();
@@ -315,6 +337,9 @@ export async function fetchQuotes(symbols: readonly string[]): Promise<QuoteBatc
 export async function searchSymbols(query: string): Promise<SymbolMatch[]> {
   const trimmed = query.trim();
   if (trimmed === '') return [];
+  if (isDemoSession()) {
+    throw new Error(DEMO_HAS_NO_LIVE_PRICES);
+  }
 
   const response = await ensureFetch()(`/api/quotes-search?q=${encodeURIComponent(trimmed)}`, {
     method: 'GET',
