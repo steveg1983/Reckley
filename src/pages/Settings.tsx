@@ -7,6 +7,7 @@ import { SubscriptionStatus, SignOutPanel } from '@service';
 import { releaseLine } from '../lib/appRelease';
 import { Link } from 'react-router-dom';
 import { CHROME_HAS_HOSTED_PAGES } from '@chrome';
+import FeedbackInboxLink from '../components/settings/FeedbackInboxLink';
 
 /**
  * Settings — the calmest page in the app, which it was not.
@@ -98,6 +99,9 @@ export default function Settings() {
             </Link>
           </p>
         )}
+        {/* The owner's inbox for that form. It draws nothing for any other
+            account, and is not asked about at all in a desktop window. */}
+        {CHROME_HAS_HOSTED_PAGES && <FeedbackInboxLink />}
 
         {/* House voice, per the Reports gallery ("Where you stand, and how you
             got there"), which is the best writing in the product. What was

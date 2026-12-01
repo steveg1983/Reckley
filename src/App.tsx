@@ -77,6 +77,7 @@ const Subscription = lazyWithPreload(() => import(/* webpackChunkName: "subscrip
 const MicrosoftMoney = lazyWithPreload(() => import(/* webpackChunkName: "microsoft-money" */ './pages/MicrosoftMoney'));
 const WhatsNew = lazyWithPreload(() => import(/* webpackChunkName: "public-pages" */ './pages/WhatsNew'));
 const Feedback = lazyWithPreload(() => import(/* webpackChunkName: "public-pages" */ './pages/Feedback'));
+const FeedbackInbox = lazyWithPreload(() => import(/* webpackChunkName: "feedback-inbox" */ './pages/FeedbackInbox'));
 const PrivacyPolicy = lazyWithPreload(() => import(/* webpackChunkName: "legal" */ './pages/legal/PrivacyPolicy'));
 const TermsOfService = lazyWithPreload(() => import(/* webpackChunkName: "legal" */ './pages/legal/TermsOfService'));
 
@@ -375,6 +376,15 @@ function App(): React.JSX.Element {
                     </ProtectedSuspense>
                   } />
                   <Route path="advanced" element={<RedirectWithSearch to="/dashboard" />} />
+                  {/* The owner's reading of what the feedback form brought.
+                      One account may use it and the server decides which
+                      (api/feedback/inbox.ts); any other is shown that the
+                      address has nothing for it. */}
+                  <Route path="feedback-inbox" element={
+                    <ProtectedSuspense>
+                      <FeedbackInbox />
+                    </ProtectedSuspense>
+                  } />
                   <Route path="settings">
                     <Route index element={
                       <ProtectedSuspense>

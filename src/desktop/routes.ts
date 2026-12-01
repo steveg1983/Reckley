@@ -340,6 +340,13 @@ export const NEVER_ON_A_DESKTOP: readonly ExcludedRoute[] = [
       'a server would be the first thing to break that promise.'
   },
   {
+    path: 'feedback-inbox',
+    region: 'hosted-service',
+    why:
+      'The hosted service’s owner reads what its feedback form brought, from its server. ' +
+      'This edition has no feedback form, no server and no owner to read one.'
+  },
+  {
     path: '/privacy',
     region: 'hosted-service',
     why:
