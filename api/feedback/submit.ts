@@ -2,6 +2,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { AuthError, requireAuth } from '../_lib/auth.js';
 import { setCorsHeaders } from '../_lib/cors.js';
 import { FEEDBACK_AGENT_MAX, parseFeedback } from '../_lib/feedback.js';
+import { feedbackNote, feedbackOwnerId } from '../_lib/feedback-inbox.js';
+import { notifyUser, pushDeps } from '../_lib/push.js';
 import { getServiceRoleSupabase } from '../_lib/supabase.js';
 import { applyRateLimit } from '../_lib/rate-limit.js';
 import { withSentry } from '../_lib/sentry.js';
@@ -16,15 +18,39 @@ import { withSentry } from '../_lib/sentry.js';
  *  - it is rate limited by address before anything else is read;
  *  - what it accepts is bounded in `_lib/feedback.ts`, and again by the
  *    table's own constraints;
- *  - it writes one row to one table that nothing in the app reads back, so a
- *    message can never be shown to another visitor;
+ *  - it writes one row to one table that only the owner's inbox reads back
+ *    (`inbox.ts`, one account, checked on the server), so a message can never
+ *    be shown to another visitor;
  *  - it stores no IP address.
  *
  * A SIGN-IN IS USED WHEN THERE IS ONE, AND NEVER REQUIRED. A token that
  * verifies ties the message to its account, so the owner can see whose ledger
  * a fault report is about. A token that does not verify is not a reason to
  * refuse a message: it is filed as nobody's.
+ *
+ * THE OWNER'S PHONE IS TOLD (owner, 1 Dec 2026), once the message is saved.
+ * The push says that a message arrived and carries none of it. It is waited
+ * for, because a function that has answered may be stopped before the push
+ * leaves; and it can never fail the message, which is already in the table
+ * and is counted on the inbox page whether or not a phone heard about it.
  */
+
+/** Push "new feedback" to the owner's phones. Never throws. */
+const tellTheOwner = async (senderId: string | null): Promise<void> => {
+  try {
+    const owner = feedbackOwnerId();
+    // No owner configured, or the owner writing to himself.
+    if (owner === null || senderId === owner) return;
+    const push = pushDeps(getServiceRoleSupabase());
+    if (!push) return;
+    await notifyUser(push, owner, feedbackNote());
+  } catch (error) {
+    console.error('[feedback] The owner could not be told', {
+      message: error instanceof Error ? error.message : String(error)
+    });
+  }
+};
+
 async function handler(req: VercelRequest, res: VercelResponse) {
   if (setCorsHeaders(req, res)) {
     return;
@@ -71,6 +97,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(500).json({ error: 'Your message could not be saved. Try again in a moment.', code: 'internal_error' });
     }
 
+    await tellTheOwner(userId);
     return res.status(201).json({ success: true });
   } catch (error) {
     console.error('[feedback] Failed', error);

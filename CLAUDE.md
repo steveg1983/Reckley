@@ -292,10 +292,25 @@ Two public pages (owner, 1 Dec), outside `Layout` like the Money page.
   every browser role: the site writes a message and can read none back. A
   message sent from an account is deleted with the account, which is what the
   privacy policy says.
+- **The owner reads them in the app, at `/feedback-inbox`** (owner, the same
+  evening: a desk on one Mac tells him nothing until he remembers to look).
+  `api/feedback/inbox.ts` lists them and marks or deletes one, for the one
+  account `FEEDBACK_OWNER_USER_ID` names: a `users.id`, set in Vercel, checked
+  on the server against a verified session. ⚠️ **It fails closed.** Unset or
+  not a UUID means nobody can read a message and no push is sent; the form
+  still saves. Any other account gets 403, and the page says the address has
+  nothing for it. Settings shows the owner a link with the count of new ones
+  (`components/settings/FeedbackInboxLink`), and nothing to anybody else.
+- **His phone is told** when a message is saved (`tellTheOwner` in
+  `submit.ts`): "New feedback", and none of the message, because a stranger's
+  words do not go on a lock screen. It is awaited and can never fail the
+  message. It skips the cloud-mode and per-kind switches the other pushes
+  obey: it is the owner's alert, not a ledger notification.
 - **The feedback desk**: `npm run feedback:desk` (127.0.0.1:8379), the plans
-  desk's sibling. Reads the messages with the service-role key from
-  `.env.local`, marks one read or done, deletes one. Every field of a message
-  is a stranger's text and goes through `esc()` before it reaches the page.
+  desk's sibling and now the spare. Reads the messages with the service-role
+  key from `.env.local`, marks one read or done, deletes one. Every field of
+  a message is a stranger's text and goes through `esc()` before it reaches
+  the page. It needs no owner configured.
 - **Both pages are hosted-service pages.** `CHROME_HAS_HOSTED_PAGES` (the
   `@chrome` seam) is what the help menu, the phone's menu and the Settings
   About card ask before linking to them; the desktop edition answers false

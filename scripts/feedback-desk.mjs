@@ -14,16 +14,24 @@
  * lost because one failed to send. It is the plans desk's sibling
  * (`plans-desk.mjs`), and is built the same way for the same reasons.
  *
- * ── WHY A LOCAL PROGRAM AND NOT A PAGE IN THE APP ───────────────────────────
+ * ── A LOCAL PROGRAM, AND SINCE THE SAME EVENING A SPARE ─────────────────────
  *
  * The table is closed to every browser role: the site can write a message
- * through one endpoint and can read none back, which is what stops one
- * visitor's words being shown to another. Reading them takes the service
- * role, and a page in the app that could do that would put every message, and
- * every address somebody left, one check away from the public website. Here
- * the key is read from this checkout's `.env.local`, used in this process, and
- * never sent to the page, printed or logged. The page is served from 127.0.0.1
- * and the server refuses any Host that is not localhost's own.
+ * through one endpoint, which is what stops one visitor's words being shown
+ * to another. Reading them takes the service role. Here the key is read from
+ * this checkout's `.env.local`, used in this process, and never sent to the
+ * page, printed or logged. The page is served from 127.0.0.1 and the server
+ * refuses any Host that is not localhost's own.
+ *
+ * This header first argued that a page in the app should never do the same,
+ * because it would put every message one check away from the public website.
+ * The owner overruled that within hours, for a plain reason: a desk that has
+ * to be started on one Mac tells him nothing until he remembers to look. The
+ * app now has /feedback-inbox (`api/feedback/inbox.ts`), open to the one
+ * account FEEDBACK_OWNER_USER_ID names and to nobody when it names nobody,
+ * and his phone is told when a message arrives. That one check is the price,
+ * and `src/test/api-lib/feedbackInbox.test.ts` is where it is held. This desk
+ * stays for the day the app cannot be reached, and needs no owner configured.
  *
  * ── A MESSAGE IS A STRANGER'S TEXT ──────────────────────────────────────────
  *

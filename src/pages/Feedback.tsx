@@ -10,11 +10,12 @@ import { backTarget, fromPath } from './publicPages';
  *
  * One box, open to anybody: somebody with an account, somebody in the demo,
  * somebody who read the landing page and is about to leave. The message goes
- * into a table the owner reads from a desk on his own machine
- * (`npm run feedback:desk`), not into an inbox.
+ * into a table that one account reads, the owner's, at /feedback-inbox
+ * (`pages/FeedbackInbox`), and his phone is told that one arrived.
  *
  * WHAT THE PAGE PROMISES IS WHAT THE CODE DOES:
- *  - "It goes to the person who builds Reckley": one table, read by one desk.
+ *  - "It goes to the person who builds Reckley": one table, read by one
+ *    account, checked on the server.
  *  - what is kept is listed under the box, and is the whole of what
  *    `api/feedback/submit.ts` writes. No IP address is stored.
  *  - it does NOT promise a reply. An address is asked for "if you would like
