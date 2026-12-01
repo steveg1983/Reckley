@@ -78,6 +78,18 @@ describe('what the table says comes across', () => {
     }
   });
 
+  it('names what is left behind of the payees, and promises no list the app does not have', () => {
+    // The app keeps no payee table for anybody: its Payees screen is drawn
+    // from the names on transactions, so a payee a transaction uses is already
+    // there after an import. What the file holds and the importer never reads
+    // is the payee no transaction uses, and the address.
+    const row = CARRY_ROWS.find(r => r.what === 'Payees');
+    expect(row?.how).toMatch(/Payees screen is built from those/);
+    expect(row?.how).toMatch(/no transaction uses/);
+    expect(row?.how).toMatch(/addresses/);
+    expect(row?.how).not.toMatch(/list is not built/);
+  });
+
   it('says "no" where it is no', () => {
     for (const what of [
       'Budgets and scheduled bills',

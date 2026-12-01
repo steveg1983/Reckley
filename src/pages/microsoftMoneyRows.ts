@@ -35,7 +35,7 @@ export const CARRY_ROWS: ReadonlyArray<CarryRow> = [
   { mark: '+', what: 'Cheque numbers', how: 'Each one is added to its transaction’s notes, on a line of its own. So is the payment number in a loan account.' },
   { mark: '+', what: 'Investment accounts', how: 'Each one arrives with its cash account nested inside it.' },
   { mark: '·', what: 'Investment trades and prices', how: 'Buys, sells and price history come in as a second import, in the web edition. Reinvestments and share splits are not read.' },
-  { mark: '·', what: 'Payees', how: 'Each payee’s name lands on its transactions. A separate payee list is not built.' },
+  { mark: '·', what: 'Payees', how: 'Each payee’s name arrives on its transactions, and the Payees screen is built from those. Payees that no transaction uses, and payee addresses, are not read.' },
   { mark: '·', what: 'Account types', how: 'Current and savings accounts, credit cards, loans, assets, liabilities and investment accounts keep their type. A cash account arrives as a current account.' },
   { mark: '·', what: 'Currencies', how: 'Each account keeps its own currency. Exchange rates are not read from the file.' },
   { mark: '−', what: 'Budgets and scheduled bills', how: 'Not read. You set these up again here.' },
