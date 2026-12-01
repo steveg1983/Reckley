@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { SignInButton, SignUpButton } from '@clerk/clerk-react';
+import { DEMO_ENTRY_PATH } from '../utils/runtimeMode';
 import { Link } from 'react-router-dom';
 import { ReckleyLockup } from '../components/brand/ReckleyLockup';
 import { SAFE_AREA_TOP, SIDE_INSET_LEFT, SIDE_INSET_RIGHT } from '../components/layout/chromeOffsets';
@@ -230,7 +231,8 @@ export default function MicrosoftMoney(): React.JSX.Element {
           reconciliation marks you earned. Then it gives you a register you already know how to
           use.
         </p>
-        <div className="mt-1.5">
+        {/* A plain link, not a router one: see pages/DemoEntry. */}
+        <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2">
           <SignUpButton mode="modal">
             <button
               type="button"
@@ -239,6 +241,12 @@ export default function MicrosoftMoney(): React.JSX.Element {
               Create an account and import
             </button>
           </SignUpButton>
+          <a
+            href={DEMO_ENTRY_PATH}
+            className="px-[18px] py-[13px] text-[15px] font-medium text-[#cbd5e1] rounded-md hover:bg-[#1a2332] hover:text-[#f1f3f7] transition-colors"
+          >
+            Try the demo
+          </a>
         </div>
         <span className="text-[13px] text-[#7c8ba3]">
           {TRIAL_DAYS} days free, with everything in Pro · no card · your ledger exports in full

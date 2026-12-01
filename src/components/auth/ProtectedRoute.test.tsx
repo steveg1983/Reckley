@@ -1,5 +1,6 @@
+import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { render, screen } from '@testing-library/react';
 import ProtectedRoute, { isAuthBypassRuntimeAllowed } from './ProtectedRoute';
 
@@ -26,6 +27,12 @@ vi.mock('../../contexts/SubscriptionContext', () => ({
   })
 }));
 
+/** Prints the address the protected page ended up at. */
+const Address = (): React.JSX.Element => {
+  const location = useLocation();
+  return <div data-testid="address">{`${location.pathname}${location.search}`}</div>;
+};
+
 const renderProtectedRoute = (initialPath: string, requirePremium = false) => {
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
@@ -39,6 +46,7 @@ const renderProtectedRoute = (initialPath: string, requirePremium = false) => {
           element={(
             <ProtectedRoute requirePremium={requirePremium}>
               <div>Protected Content</div>
+              <Address />
             </ProtectedRoute>
           )}
         />
@@ -117,6 +125,38 @@ describe('ProtectedRoute', () => {
     renderProtectedRoute('/settings/data?demo=true', true);
 
     expect(screen.getByText('Protected Content')).toBeInTheDocument();
+  });
+
+  it('lets a signed-out visitor into the demo, and keeps the flag on the address', () => {
+    mockAuthState.isSignedIn = false;
+
+    renderProtectedRoute('/settings/data?demo=true');
+
+    expect(screen.getByText('Protected Content')).toBeInTheDocument();
+    expect(screen.getByTestId('address')).toHaveTextContent('/settings/data?demo=true');
+  });
+
+  it('gives somebody with an account their own page, with the demo flag taken off', () => {
+    // The demo is the signed-out app. A signed-in address that says "demo"
+    // would put a sample banner over a real ledger, and a memory store under
+    // a real session.
+    mockAuthState.isSignedIn = true;
+
+    renderProtectedRoute('/settings/data?demo=true&tab=backups');
+
+    expect(screen.getByText('Protected Content')).toBeInTheDocument();
+    expect(screen.getByTestId('address')).toHaveTextContent('/settings/data?tab=backups');
+    expect(screen.getByTestId('address')).not.toHaveTextContent('demo');
+  });
+
+  it('shows a demo nothing until Clerk has said whether this is a visitor or a customer', () => {
+    mockAuthState.isLoaded = false;
+    mockAuthState.isSignedIn = false;
+
+    renderProtectedRoute('/settings/data?demo=true');
+
+    expect(screen.queryByText('Protected Content')).not.toBeInTheDocument();
+    expect(screen.queryByText('Public Home')).not.toBeInTheDocument();
   });
 });
 

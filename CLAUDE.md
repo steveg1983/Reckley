@@ -203,6 +203,36 @@ inside `index.html`, and `design-system/brandIdentity.ts`. Then
 - **Reaches people only when shipped:** the iOS icon and splash need a new
   TestFlight build; the desktop icon needs a desktop release.
 
+### The public demo (2026‑12‑01)
+
+`/demo` opens the app with no sign-in, over the showcase ledger. Step 1 of two
+(owner, 1 Dec): everything the browser's simple store can hold. Holdings are
+step 2.
+
+- **One generator, two writers.** `src/demo/showcaseLedger.ts` builds the ten
+  years; `scripts/seedShowcaseUser.mts` writes them to the review account and
+  `src/demo/showcaseSeed.ts` writes them for the browser, ending on the
+  visitor's own day. The seeder's dry run prints a fingerprint of every row;
+  it read `1762db22ffa7d71b` before the generator moved and after.
+- **The demo's ledger lives in memory, never in the browser's stores.** In a
+  demo session `services/storageAdapter` answers from a map, asked per call
+  from the address (`utils/runtimeMode`, `usesMemoryLedger`). The reason is one
+  harm: `autoSyncService` uploads whatever ledger it finds in that adapter into
+  the first empty account that signs in on the browser. So a reload starts the
+  demo again, and the banner says so.
+- **The demo is the signed-out app.** The seed runs only for a signed-out boot
+  (`editions/cloud/session.ts`), `ProtectedRoute` takes `demo=true` off a
+  signed-in address, and `autoSyncService` reads no local ledger in a demo.
+  `testMode`, the end-to-end auth bypass, is still refused in production.
+- ⚠️ **Enter and leave by a page load.** The ledger is seeded while the app
+  boots, from the address it booted at. A router link into the demo arrives in
+  an app that already booted empty. `pages/DemoEntry` and every "Try the demo"
+  link are plain ones for that reason.
+- **What the browser cannot hold**, a visitor is told: bank feeds
+  (`components/NeedsAnAccount`), holdings (the two investment accounts carry
+  their gain as "Market Value Change" rows instead, which is the arrangement
+  the generator forbids for an account that HAS holdings).
+
 ### Plans are held to on the server (2026‑11‑30)
 
 Two plans (owner, 29 Nov): Premium is the ledger, Pro adds bank feeds and the

@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import NeedsAnAccount from './NeedsAnAccount';
+import { isDemoMode } from '../utils/demoData';
 import { useAuth as useClerkAuth } from '@clerk/clerk-react';
 import { bankConnectionService, type BankConnection, type BankInstitution } from '../services/bankConnectionService';
 import { Modal } from './common/Modal';
@@ -49,7 +51,20 @@ const thirtyDaysAgoIso = (): string => {
 /** Today, YYYY-MM-DD, by the same UTC day the re-read's limit is counted in. */
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
-export default function BankConnections({
+/**
+ * The door. In the public demo there is no account for a bank to be connected
+ * to, and the panel below asks the server three questions the moment it
+ * mounts; a visitor would be shown failures that are not failures. So the demo
+ * gets the reason instead, and the panel is never mounted.
+ */
+export default function BankConnections(props: BankConnectionsProps): React.JSX.Element {
+  if (isDemoMode()) {
+    return <NeedsAnAccount consequence="Bank feeds connect to a real bank and bring its transactions in." />;
+  }
+  return <BankConnectionsPanel {...props} />;
+}
+
+function BankConnectionsPanel({
   onAccountsLinked,
   defaultOpsOnlyAboveThreshold = false,
   defaultOpsEventType,

@@ -82,21 +82,19 @@ export const DemoModeIndicator: React.FC = () => {
       style={{ paddingTop: 'var(--wt-status-bar-inset, 0px)', ...sidePadding('1rem') }}
       className="fixed top-0 left-0 right-0 z-30 bg-secondary text-white border-l-[3px] border-accent text-center py-2"
     >
-      <div className="flex items-center justify-center gap-2">
-        <span className="text-xl">🎭</span>
-        <span className="font-semibold">Demo Mode Active</span>
-        <span className="text-sm">- Using sample data for UI/UX testing</span>
-        <a
-          href="/"
-          className="ml-4 text-sm underline hover:no-underline"
-          onClick={() => {
-            // Clear demo mode and reload
-            const url = new URL(window.location.href);
-            url.searchParams.delete('demo');
-            window.location.href = url.toString();
-          }}
-        >
-          Exit Demo
+      {/* What a stranger needs to know, in the order they need it: this is
+          not their money, nothing they do here is kept, and where to go for
+          the real thing. Both links are plain ones on purpose: leaving the
+          demo is a page load, which is what drops the sample from memory
+          (services/storageAdapter). */}
+      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm">
+        <span className="font-semibold">Demo</span>
+        <span>A sample ledger. Change anything: nothing is saved, and a reload starts it again.</span>
+        <a href="/" className="underline hover:no-underline">
+          Create an account
+        </a>
+        <a href="/" className="underline hover:no-underline">
+          Leave the demo
         </a>
       </div>
     </div>

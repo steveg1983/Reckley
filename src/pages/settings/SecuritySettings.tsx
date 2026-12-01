@@ -13,6 +13,7 @@ import PageWrapper from '../../components/PageWrapper';
 import { DangerZone } from '@service';
 import type { SecuritySettings as SecuritySettingsType } from '../../services/securityService';
 import { formatDateTime } from '../../utils/dateFormatter';
+import { isDemoMode } from '../../utils/demoData';
 import { SESSION_ENDS_ON_LEAVE, SESSION_TIMEOUT_CHANGED_EVENT } from '../../hooks/useSessionTimeout';
 
 export default function SecuritySettings() {
@@ -143,10 +144,13 @@ export default function SecuritySettings() {
           </div>
         </div>
 
-        {/* Account deletion (GDPR right to erasure) */}
-        <div className="mt-6">
-          <DangerZone />
-        </div>
+        {/* Account deletion (GDPR right to erasure). Not in the public demo:
+            there is no account there to delete. */}
+        {!isDemoMode() && (
+          <div className="mt-6">
+            <DangerZone />
+          </div>
+        )}
 
         {/* Two-Factor Setup Modal */}
         {/* The 2FA SETUP MODAL went with its panel. It generated a secret

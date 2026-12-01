@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { SignInButton, SignUpButton, useAuth } from '@clerk/clerk-react';
+import { DEMO_ENTRY_PATH } from '../utils/runtimeMode';
 import { Link, useNavigate } from 'react-router-dom';
 import { ReckleyLockup } from '../components/brand/ReckleyLockup';
 import { SAFE_AREA_TOP, SIDE_INSET_LEFT, SIDE_INSET_RIGHT } from '../components/layout/chromeOffsets';
@@ -256,7 +257,10 @@ export default function Welcome(): React.JSX.Element {
           own statements. Nothing is guessed. Import twenty-plus years of Microsoft Money and carry
           on.
         </p>
-        <div className="mt-1.5">
+        {/* A plain link, not a router one: the demo's ledger is seeded when the
+            page BOOTS, and this page has already booted without it. See
+            pages/DemoEntry. */}
+        <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2">
           <SignUpButton mode="modal">
             <button
               type="button"
@@ -265,6 +269,12 @@ export default function Welcome(): React.JSX.Element {
               Create a free account
             </button>
           </SignUpButton>
+          <a
+            href={DEMO_ENTRY_PATH}
+            className="px-[18px] py-[13px] text-[15px] font-medium text-[#cbd5e1] rounded-md hover:bg-[#1a2332] hover:text-[#f1f3f7] transition-colors"
+          >
+            Try the demo
+          </a>
         </div>
         <span className="text-[13px] text-[#7c8ba3]">
           Thirty days free, with everything in Pro · no card · your ledger exports in full whenever

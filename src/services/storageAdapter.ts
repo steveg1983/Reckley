@@ -1,6 +1,7 @@
 import { KEY_PREFIX } from '../brand';
 import { encryptedStorage, STORAGE_KEYS } from './encryptedStorageService';
 import { indexedDBService } from './indexedDBService';
+import { usesMemoryLedger } from '../utils/runtimeMode';
 
 // Re-export STORAGE_KEYS for external use
 export { STORAGE_KEYS } from './encryptedStorageService';
@@ -33,6 +34,43 @@ export interface SecureStorageAdapterOptions {
   clearTimeoutFn?: typeof clearTimeout;
   logger?: Logger;
 }
+
+/**
+ * THE DEMO'S LEDGER LIVES HERE AND NOWHERE ELSE.
+ *
+ * In a demo session every method below answers from this map and the browser's
+ * stores are not touched: not IndexedDB, not localStorage, in either direction.
+ *
+ * The reason is one specific harm. The first time somebody signs in on a
+ * browser, `autoSyncService` reads the ledger keys out of this adapter and, if
+ * their account is empty, uploads what it finds. Sample data written to the
+ * real store would therefore become a new customer's opening ledger: ten
+ * invented years in an account that is meant to hold their money. Keeping the
+ * demo out of the real store is what makes that impossible rather than
+ * unlikely, and it is why the choice is made HERE, under every caller, and not
+ * by each of the six modules that import this singleton.
+ *
+ * Asked PER CALL, never remembered: the moment the address stops saying
+ * `demo=true` the map is dropped and the real store answers again, so a
+ * visitor who goes from the demo to signing up in the same page load cannot
+ * carry the sample with them.
+ *
+ * Values are kept as the JSON the real store would have written, so a record
+ * comes back exactly as it would from disk: dates as strings, no shared
+ * references, nothing a reload would have changed.
+ *
+ * A reload starts the demo again. That is said on the demo's banner.
+ */
+let memoryLedger: Map<string, string> | null = null;
+
+const demoLedger = (): Map<string, string> | null => {
+  if (!usesMemoryLedger(import.meta.env)) {
+    memoryLedger = null;
+    return null;
+  }
+  memoryLedger ??= new Map<string, string>();
+  return memoryLedger;
+};
 
 export class SecureStorageAdapter implements StorageAdapter {
   private _isReady = false;
@@ -137,6 +175,12 @@ export class SecureStorageAdapter implements StorageAdapter {
   }
 
   async get<T>(key: string): Promise<T | null> {
+    const demo = demoLedger();
+    if (demo) {
+      const held = demo.get(key);
+      return held === undefined ? null : JSON.parse(held) as T;
+    }
+
     try {
       // Try encrypted storage first
       const data = await encryptedStorage.getItem<T>(key);
@@ -207,6 +251,12 @@ export class SecureStorageAdapter implements StorageAdapter {
   }
 
   async set<T>(key: string, value: T): Promise<void> {
+    const demo = demoLedger();
+    if (demo) {
+      demo.set(key, JSON.stringify(value));
+      return;
+    }
+
     try {
       const isFinancialData = this.isFinancialKey(key);
 
@@ -239,6 +289,12 @@ export class SecureStorageAdapter implements StorageAdapter {
   async setMany<T>(entries: ReadonlyArray<{ key: string; value: T }>): Promise<void> {
     if (entries.length === 0) return;
 
+    const demo = demoLedger();
+    if (demo) {
+      for (const { key, value } of entries) demo.set(key, JSON.stringify(value));
+      return;
+    }
+
     await encryptedStorage.setItems(entries.map(({ key, value }) => {
       const isFinancialData = this.isFinancialKey(key);
       return {
@@ -258,6 +314,12 @@ export class SecureStorageAdapter implements StorageAdapter {
   }
 
   async remove(key: string): Promise<void> {
+    const demo = demoLedger();
+    if (demo) {
+      demo.delete(key);
+      return;
+    }
+
     try {
       await encryptedStorage.removeItem(key);
       this.localStorageRef?.removeItem?.(key); // Also remove from localStorage
@@ -268,6 +330,12 @@ export class SecureStorageAdapter implements StorageAdapter {
   }
 
   async clear(): Promise<void> {
+    const demo = demoLedger();
+    if (demo) {
+      demo.clear();
+      return;
+    }
+
     try {
       await encryptedStorage.clear();
       // Clear related localStorage keys
@@ -323,11 +391,22 @@ export class SecureStorageAdapter implements StorageAdapter {
 
   // Export data for backup
   async exportData(): Promise<Record<string, unknown>> {
+    const demo = demoLedger();
+    if (demo) {
+      const held: Record<string, unknown> = {};
+      for (const [key, value] of demo) held[key] = JSON.parse(value);
+      return held;
+    }
     return await encryptedStorage.exportData();
   }
 
   // Import data from backup
   async importData(data: Record<string, unknown>): Promise<void> {
+    const demo = demoLedger();
+    if (demo) {
+      for (const [key, value] of Object.entries(data)) demo.set(key, JSON.stringify(value));
+      return;
+    }
     await encryptedStorage.importData(data, { encrypted: true });
   }
 

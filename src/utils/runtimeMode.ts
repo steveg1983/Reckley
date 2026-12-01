@@ -23,10 +23,51 @@ export const isRuntimeBypassAllowed = (env: RuntimeModeEnv): boolean => {
   return env.DEV === true || env.MODE === 'development' || env.MODE === 'test';
 };
 
-export const isDemoModeRuntimeAllowed = isRuntimeBypassAllowed;
+/**
+ * The demo is allowed everywhere, production included, since 1 Dec 2026: it is
+ * the public demo at /demo.
+ *
+ * It was shut out of production builds beside `testMode`, and the two are not
+ * alike. `testMode` is an auth bypass for end-to-end runs that sends a fixed
+ * bearer token, and it stays shut out. The demo signs nobody in and reaches no
+ * account: it is the SIGNED-OUT app over a ledger that exists only in the
+ * page's memory (see `usesMemoryLedger`, and services/storageAdapter). What
+ * made that safe to open is that the sample data can no longer be stored
+ * where a later sign-in would find it and upload it.
+ *
+ * The parameter is kept so the one caller that asks by environment reads as
+ * it did; the answer no longer depends on it.
+ */
+export const isDemoModeRuntimeAllowed = (_env: RuntimeModeEnv): boolean => true;
 export const isAuthBypassRuntimeAllowed = isRuntimeBypassAllowed;
 
+/** The demo's public address, and where it hands on to. */
+export const DEMO_ENTRY_PATH = '/demo';
+export const DEMO_APP_ADDRESS = '/dashboard?demo=true';
+
+/** `?demo=true` on the address the page is at now. Read per call, never cached. */
+export const isDemoSession = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('demo') === 'true';
+};
+
+/**
+ * Does the browser's ledger store live in memory for this page?
+ *
+ * Yes for a demo session, with one exception: the DEV-only Money preview
+ * (`?demo=true&mnyimport=local`) writes a real file's ledger to storage and
+ * RELOADS to read it, which memory would not survive.
+ */
+export const usesMemoryLedger = (env: RuntimeModeEnv): boolean => {
+  if (!isDemoSession()) return false;
+  const moneyPreview = env.DEV === true
+    && new URLSearchParams(window.location.search).get('mnyimport') === 'local';
+  return !moneyPreview;
+};
+
 const RUNTIME_CONTROL_QUERY_PARAMS = ['demo', 'testMode'] as const;
+/** What a production build strips from the address: the auth bypass, never the demo. */
+const PRODUCTION_STRIPPED_QUERY_PARAMS = ['testMode'] as const;
 const RUNTIME_CONTROL_STORAGE_KEYS = ['isTestMode', 'demoMode'] as const;
 const RUNTIME_CONTROL_SANITIZATION_SIGNAL_KEY = 'reckley.runtime_control_sanitization';
 
@@ -61,8 +102,8 @@ export const sanitizeRuntimeControlSearchWithDetails = (
   const params = new URLSearchParams(normalizedSearch);
   const removedParams: RuntimeControlQueryParam[] = [];
 
-  if (!isDemoModeRuntimeAllowed(env)) {
-    RUNTIME_CONTROL_QUERY_PARAMS.forEach((param) => {
+  if (!isAuthBypassRuntimeAllowed(env)) {
+    PRODUCTION_STRIPPED_QUERY_PARAMS.forEach((param) => {
       if (params.has(param)) {
         removedParams.push(param);
         params.delete(param);

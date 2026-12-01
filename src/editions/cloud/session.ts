@@ -67,13 +67,19 @@ const prepareCloudSession = async (user: ClerkUser): Promise<SessionPreamble> =>
 
   sessionLogger.info('Initializing app context', { userId: user?.id });
 
-  // Demo mode seeds its sample data into the same storage every read below
-  // goes through, and it is awaited HERE rather than fired from App's effect:
-  // the two used to race, and when the load won, demo mode came up empty and
-  // stayed empty. A no-op outside demo mode.
-  await initializeDemoData();
-
   if (!user) {
+    // The demo seeds its ledger into the same storage every read after this
+    // goes through, and it is awaited HERE rather than fired from App's
+    // effect: the two used to race, and when the load won, the demo came up
+    // empty and stayed empty. A no-op outside a demo session.
+    //
+    // INSIDE the signed-out branch, and that is the point of its position. It
+    // used to run before the question was asked, so a signed-in visit to a
+    // `?demo=true` address seeded a sample ledger beside a real account. The
+    // demo is the signed-out app; somebody with an account has their own
+    // ledger to read, and ProtectedRoute takes the flag off their address.
+    await initializeDemoData();
+
     // No user logged in
     sessionLogger.info('No user logged in');
     // Signed out (the boot effect re-runs when Clerk's user goes away, however

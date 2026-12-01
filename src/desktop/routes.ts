@@ -307,6 +307,14 @@ export const NEVER_ON_A_DESKTOP: readonly ExcludedRoute[] = [
       'sold as, it is not sold from inside this router.'
   },
   {
+    path: '/demo',
+    region: 'hosted-service',
+    why:
+      'The hosted service’s public demo: a sample ledger for a stranger with no account, ' +
+      'held in the page’s memory. Somebody running this edition has their own ledger file ' +
+      'open, and Settings → Data Management loads test data into a file of their choosing.'
+  },
+  {
     path: '/microsoft-money',
     region: 'hosted-service',
     why:
