@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  __endDemoSession,
   DEMO_APP_ADDRESS,
   DEMO_ENTRY_PATH,
   isAuthBypassRuntimeAllowed,
@@ -39,26 +40,49 @@ describe('runtimeMode guards', () => {
   });
 });
 
-describe('the demo session, read from the address', () => {
+describe('the demo session, begun by the address', () => {
+  afterEach(() => {
+    __endDemoSession();
+    window.history.replaceState({}, '', '/');
+  });
+
   const production = { MODE: 'production', DEV: false, PROD: true };
   const development = { MODE: 'development', DEV: true, PROD: false };
   const at = (address: string): void => { window.history.replaceState({}, '', address); };
 
-  it('is the address saying demo=true, asked each time', () => {
-    at('/dashboard?demo=true');
-    expect(isDemoSession()).toBe(true);
+  it('begins at an address saying demo=true, and at no other', () => {
     at('/dashboard');
     expect(isDemoSession()).toBe(false);
     at('/dashboard?demo=false');
     expect(isDemoSession()).toBe(false);
+    at('/dashboard?demo=true');
+    expect(isDemoSession()).toBe(true);
+  });
+
+  it('stays a demo when the address stops saying so', () => {
+    // The app is full of links that build an address of their own. One of
+    // them must not be able to end the demo and drop its ledger.
+    at('/dashboard?demo=true');
+    expect(isDemoSession()).toBe(true);
+    at('/accounts');
+    expect(isDemoSession()).toBe(true);
+    expect(usesMemoryLedger(production)).toBe(true);
+  });
+
+  it('ends with the page', () => {
+    at('/dashboard?demo=true');
+    expect(isDemoSession()).toBe(true);
+    at('/');
+    __endDemoSession();
+    expect(isDemoSession()).toBe(false);
   });
 
   it('keeps its ledger in memory, in production as anywhere', () => {
+    at('/accounts');
+    expect(usesMemoryLedger(production)).toBe(false);
     at('/accounts?demo=true');
     expect(usesMemoryLedger(production)).toBe(true);
     expect(usesMemoryLedger(development)).toBe(true);
-    at('/accounts');
-    expect(usesMemoryLedger(production)).toBe(false);
   });
 
   it('leaves the DEV Money preview on disk, because it reloads to read what it wrote', () => {

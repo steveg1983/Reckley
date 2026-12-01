@@ -39,6 +39,7 @@ import ViewportDebugOverlay from './ViewportDebugOverlay';
 import { isDemoModeRuntimeAllowed } from '../utils/runtimeMode';
 import {
   APP_BAR_HEIGHT_VAR,
+  SAFE_AREA_TOP,
   TOP_CHROME_OFFSET,
   BOTTOM_CHROME_OFFSET,
   SIDE_INSET_LEFT,
@@ -347,11 +348,12 @@ export default function Layout(): React.JSX.Element {
         aria-label="Main navigation"
       >
         {/* The desktop twin of the mobile bar's shoulder — 0px tall wherever
-            the inset and banner are 0, so a desktop browser never sees it. */}
+            the inset is 0, so a desktop browser never sees it. The inset
+            alone, never the banner's slot: see the mobile shoulder below. */}
         <div
           aria-hidden="true"
           className="absolute left-0 right-0 bottom-full bg-[#1a2332]"
-          style={{ height: TOP_CHROME_OFFSET }}
+          style={{ height: SAFE_AREA_TOP }}
         />
         <div className="flex items-center h-12" style={sidePadding('1rem')}>
           {/* Brand — the horizontal lockup, light on the navy bar (identity
@@ -579,11 +581,19 @@ export default function Layout(): React.JSX.Element {
             cannot move into it — but it should read as the bar's shoulder,
             not as a gap. Same trick the slide-out menu uses: background to
             the physical top, geometry untouched. bottom-full, so it needs
-            no arithmetic of its own. */}
+            no arithmetic of its own.
+
+            The status-bar inset ALONE (1 Dec 2026). It was the whole offset,
+            banner slot included, and this bar is z-40 over the banner's
+            z-30: the shoulder painted the bar's navy across the banner, so
+            from 30 Aug nobody saw the demo banner, nor, from 30 Nov, the one
+            that tells a person their plan has ended. A banner fills its own
+            slot, status bar and all (its padding-top), so the only room left
+            for a shoulder is the inset between the two. */}
         <div
           aria-hidden="true"
           className="absolute left-0 right-0 bottom-full bg-[#1a2332]"
-          style={{ height: TOP_CHROME_OFFSET }}
+          style={{ height: SAFE_AREA_TOP }}
         />
         <div className="flex items-center justify-between py-4" style={sidePadding('1rem')}>
           <button

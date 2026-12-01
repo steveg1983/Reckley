@@ -45,10 +45,40 @@ export const isAuthBypassRuntimeAllowed = isRuntimeBypassAllowed;
 export const DEMO_ENTRY_PATH = '/demo';
 export const DEMO_APP_ADDRESS = '/dashboard?demo=true';
 
-/** `?demo=true` on the address the page is at now. Read per call, never cached. */
+let demoSessionBegun = false;
+
+/**
+ * Is this page a demo?
+ *
+ * Once it is, it stays one until the page is unloaded. `?demo=true` on the
+ * address is how a demo BEGINS; it is not what keeps it going.
+ *
+ * It was read from the address on every call, and the first walk through the
+ * preview (1 Dec 2026) showed what that costs. Dozens of links and navigations
+ * in the app build an address of their own, and the phone's bottom bar is four
+ * of them: one tap dropped the flag, the page stopped being a demo, the ledger
+ * in memory was let go and the visitor was put out on the landing page. Keeping
+ * the flag on every address in the app is a rule nothing can enforce. Deciding
+ * once is.
+ *
+ * So a demo is entered by a page load at a demo address and left by a page
+ * load anywhere else, and in between the address is free to say what it likes
+ * (components/DemoModeIndicator puts the flag back, so a reload restarts the
+ * demo where the visitor was).
+ */
 export const isDemoSession = (): boolean => {
+  if (demoSessionBegun) return true;
   if (typeof window === 'undefined') return false;
-  return new URLSearchParams(window.location.search).get('demo') === 'true';
+  demoSessionBegun = new URLSearchParams(window.location.search).get('demo') === 'true';
+  return demoSessionBegun;
+};
+
+/**
+ * For tests, which visit many addresses in one page: the page load that ends a
+ * demo. `src/test/setup.ts` calls it after every test.
+ */
+export const __endDemoSession = (): void => {
+  demoSessionBegun = false;
 };
 
 /**

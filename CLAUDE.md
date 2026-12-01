@@ -215,19 +215,35 @@ step 2.
   visitor's own day. The seeder's dry run prints a fingerprint of every row;
   it read `1762db22ffa7d71b` before the generator moved and after.
 - **The demo's ledger lives in memory, never in the browser's stores.** In a
-  demo session `services/storageAdapter` answers from a map, asked per call
-  from the address (`utils/runtimeMode`, `usesMemoryLedger`). The reason is one
-  harm: `autoSyncService` uploads whatever ledger it finds in that adapter into
-  the first empty account that signs in on the browser. So a reload starts the
+  demo session `services/storageAdapter` answers from a map
+  (`utils/runtimeMode`, `usesMemoryLedger`). The reason is one harm:
+  `autoSyncService` uploads whatever ledger it finds in that adapter into the
+  first empty account that signs in on the browser. So a reload starts the
   demo again, and the banner says so.
 - **The demo is the signed-out app.** The seed runs only for a signed-out boot
-  (`editions/cloud/session.ts`), `ProtectedRoute` takes `demo=true` off a
-  signed-in address, and `autoSyncService` reads no local ledger in a demo.
-  `testMode`, the end-to-end auth bypass, is still refused in production.
+  (`editions/cloud/session.ts`), `ProtectedRoute` loads a signed-in person
+  their own page with `demo=true` taken off, and `autoSyncService` reads no
+  local ledger in a demo. `testMode`, the end-to-end auth bypass, is still
+  refused in production.
+- ⚠️ **A page that began as a demo is one until it is unloaded**
+  (`isDemoSession`). `?demo=true` begins a demo; it does not keep it going.
+  It was read from the address on every call, and the first preview showed the
+  cost: the phone's bottom bar links to `/accounts`, bare, and one tap ended
+  the demo and put the visitor on the landing page. Dozens of links build
+  their own address, so keeping the flag on all of them is a rule nothing can
+  enforce. `DemoModeIndicator` puts the flag back on the address so a reload
+  restarts the demo where the visitor was. Ask `isDemoMode()`, never the
+  query string.
 - ⚠️ **Enter and leave by a page load.** The ledger is seeded while the app
   boots, from the address it booted at. A router link into the demo arrives in
   an app that already booted empty. `pages/DemoEntry` and every "Try the demo"
   link are plain ones for that reason.
+- **The preview found what the tests could not** (1 Dec): the first-run
+  dialog opened over the full ledger (it was latched while the ledger was
+  still loading; `pages/Dashboard` now waits), and the banner was painted
+  over by the app bar's shoulder, which had hidden the plan-ended banner too
+  since the day it shipped (`Layout`; the shoulder is the status-bar inset
+  alone, and `chromeOffsets.test.ts` holds it there).
 - **What the browser cannot hold**, a visitor is told: bank feeds
   (`components/NeedsAnAccount`), holdings (the two investment accounts carry
   their gain as "Market Value Change" rows instead, which is the arrangement

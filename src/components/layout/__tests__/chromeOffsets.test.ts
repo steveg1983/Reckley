@@ -143,6 +143,27 @@ describe('no page re-invents the offset with literals', () => {
   });
 });
 
+describe('the app bar’s shoulder', () => {
+  it('fills the status-bar inset and never the banner’s slot', () => {
+    /*
+     * The app bars paint their own navy upwards over the room above them, so
+     * the status bar's strip reads as the bar's shoulder. From 30 Aug to 1 Dec
+     * 2026 that fill was the whole top offset, banner slot included, and the
+     * bars stack above the banner: the demo banner and the plan-ended banner
+     * were both drawn, measured, made room for, and painted over. Nothing
+     * failed, because a covered banner is still in the document.
+     *
+     * So this reads the two fills where they are applied. Each is the element
+     * pinned `bottom-full`, and its height must be the inset alone.
+     */
+    const layout = readFileSync(join(__dirname, '..', '..', 'Layout.tsx'), 'utf8');
+    const fills = [...layout.matchAll(/bottom-full[^>]*?style=\{\{ height: (\w+) \}\}/gs)]
+      .map(match => match[1]);
+
+    expect(fills).toEqual(['SAFE_AREA_TOP', 'SAFE_AREA_TOP']);
+  });
+});
+
 describe('the module itself', () => {
   it('is a leaf, so it cannot be half of an import cycle', () => {
     /*

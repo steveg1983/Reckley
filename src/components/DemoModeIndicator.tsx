@@ -1,4 +1,5 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { isDemoMode } from '../utils/demoData';
 import { sidePadding } from './layout/chromeOffsets';
 
@@ -45,11 +46,35 @@ export function useTopBannerHeight(bannerRef: React.RefObject<HTMLDivElement | n
   }, [active, bannerRef]);
 }
 
+/**
+ * Put `demo=true` back on an address that lost it.
+ *
+ * The page is a demo whatever its address says (utils/runtimeMode,
+ * isDemoSession), so this is not what keeps the demo alive. It is what keeps
+ * the address TRUE: a reload restarts the demo at the page the visitor was on,
+ * as the banner promises, and the handful of components that still read the
+ * flag from the address read the right answer. Replaces the history entry, so
+ * Back does not land on the flagless twin and come straight back here.
+ */
+function useDemoFlagOnAddress(active: boolean): void {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!active) return;
+    const params = new URLSearchParams(location.search);
+    if (params.get('demo') === 'true') return;
+    params.set('demo', 'true');
+    navigate({ pathname: location.pathname, search: `?${params.toString()}`, hash: location.hash }, { replace: true });
+  }, [active, location.pathname, location.search, location.hash, navigate]);
+}
+
 export const DemoModeIndicator: React.FC = () => {
   const bannerRef = useRef<HTMLDivElement>(null);
   const active = isDemoMode();
 
   useTopBannerHeight(bannerRef, active);
+  useDemoFlagOnAddress(active);
 
   if (!active) {
     return null;

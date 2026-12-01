@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DataService } from '../services/api/dataService';
 import { storageAdapter, STORAGE_KEYS } from '../services/storageAdapter';
 import { initializeDemoData } from '../utils/demoSeed';
+import { __endDemoSession } from '../utils/runtimeMode';
 import type { BootSnapshot } from '../services/port/dataPort';
 
 describe('a demo session, seeded and booted', () => {
@@ -73,6 +74,7 @@ describe('a demo session, seeded and booted', () => {
     // Outside the demo the adapter answers from the real store, which was
     // never written: there is no ledger there for a later sign-in to upload.
     window.history.replaceState({}, '', '/dashboard');
+    __endDemoSession();
     expect(await storageAdapter.get(STORAGE_KEYS.ACCOUNTS)).toBeNull();
     expect(await storageAdapter.get(STORAGE_KEYS.TRANSACTIONS)).toBeNull();
   });

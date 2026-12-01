@@ -23,7 +23,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { toDecimal } from './decimal';
-import { isDemoModeRuntimeAllowed } from './runtimeMode';
+import { isDemoModeRuntimeAllowed, isDemoSession } from './runtimeMode';
 import { compareText } from './localeFormat';
 
 export { isDemoModeRuntimeAllowed } from './runtimeMode';
@@ -34,7 +34,7 @@ export const isDemoMode = (): boolean => {
   if (!isDemoModeRuntimeAllowed(import.meta.env)) {
     return false;
   }
-  return new URLSearchParams(window.location.search).get('demo') === 'true';
+  return isDemoSession();
 };
 
 // Demo accounts.

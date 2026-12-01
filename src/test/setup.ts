@@ -4,6 +4,7 @@ import React from 'react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { preferences } from '../services/preferencesService';
 import { forgetDeviceIdentity } from '../services/local/deviceIdentity';
+import { __endDemoSession } from '../utils/runtimeMode';
 
 vi.mock('@clerk/clerk-react', () => ({
   useUser: () => ({ user: null, isLoaded: true }),
@@ -56,6 +57,11 @@ vi.mock('../contexts/AppContextSupabase', async () => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  // A page that began as a demo stays one until it is unloaded
+  // (utils/runtimeMode). A test file is one page visiting many addresses, so
+  // each test ends with the unload the browser would have given it. A test
+  // still at a demo address begins a demo again on the next question asked.
+  __endDemoSession();
 });
 
 // Reset mocks before each test

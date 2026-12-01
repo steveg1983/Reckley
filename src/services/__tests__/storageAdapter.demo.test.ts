@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SecureStorageAdapter } from '../storageAdapter';
 import { encryptedStorage } from '../encryptedStorageService';
+import { __endDemoSession } from '../../utils/runtimeMode';
 
 vi.mock('../encryptedStorageService', () => {
   const resolved = (): ReturnType<typeof vi.fn> => vi.fn().mockResolvedValue(undefined);
@@ -106,15 +107,27 @@ describe('the storage adapter in a demo session', () => {
     expect(realStoreCalls()).toBe(0);
   });
 
-  it('forgets the sample the moment the address stops saying demo', async () => {
+  it('keeps the sample when a link inside the app drops the flag from the address', async () => {
     await adapter.set('ledger_accounts', [{ id: 'demo-account-current' }]);
 
-    // The visitor leaves the demo without a page load, and signs up.
+    // The phone's bottom bar links to `/accounts`, bare. The page is still the
+    // demo it began as (utils/runtimeMode), and its ledger is still here.
+    at('/accounts');
+    expect(await adapter.get('ledger_accounts')).toEqual([{ id: 'demo-account-current' }]);
+    expect(realStoreCalls()).toBe(0);
+  });
+
+  it('has let the sample go once the page that held it has', async () => {
+    await adapter.set('ledger_accounts', [{ id: 'demo-account-current' }]);
+
+    // Leaving is a page load. It takes the module's memory with it in a
+    // browser; here the session is ended by hand and the adapter asked again.
     at('/dashboard');
+    __endDemoSession();
     expect(await adapter.get('ledger_accounts')).toBeNull();
     expect(real.getItem).toHaveBeenCalledWith('ledger_accounts');
 
-    // And coming back to a demo address does not bring the old sample back.
+    // And a later demo starts empty, not with the old sample.
     at('/dashboard?demo=true');
     expect(await adapter.get('ledger_accounts')).toBeNull();
   });
