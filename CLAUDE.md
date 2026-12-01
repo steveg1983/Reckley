@@ -205,15 +205,19 @@ inside `index.html`, and `design-system/brandIdentity.ts`. Then
 
 ### The public demo (2026‑12‑01)
 
-`/demo` opens the app with no sign-in, over the showcase ledger. Step 1 of two
-(owner, 1 Dec): everything the browser's simple store can hold. Holdings are
-step 2.
+`/demo` opens the app with no sign-in, over the showcase ledger. Built in two
+steps on one day (owner, 1 Dec): everything the browser's simple store can
+hold, then holdings.
 
 - **One generator, two writers.** `src/demo/showcaseLedger.ts` builds the ten
   years; `scripts/seedShowcaseUser.mts` writes them to the review account and
   `src/demo/showcaseSeed.ts` writes them for the browser, ending on the
   visitor's own day. The seeder's dry run prints a fingerprint of every row;
-  it read `1762db22ffa7d71b` before the generator moved and after.
+  it read `1762db22ffa7d71b` before the generator moved and after, and reads
+  `e5c75f15e9a5b574` since step 2 moved the salary to the 1st (it was dated
+  after the month's bills, and the current account read overdrawn in 118
+  months of 124). **The review account still holds the older ledger until it
+  is reseeded**, which is the owner's to say.
 - **The demo's ledger lives in memory, never in the browser's stores.** In a
   demo session `services/storageAdapter` answers from a map
   (`utils/runtimeMode`, `usesMemoryLedger`). The reason is one harm:
@@ -251,10 +255,22 @@ step 2.
   over by the app bar's shoulder, which had hidden the plan-ended banner too
   since the day it shipped (`Layout`; the shoulder is the status-bar inset
   alone, and `chromeOffsets.test.ts` holds it there).
+- **Holdings have an engine of their own in a demo.** The browser's store
+  keeps no holdings (divergence B-12), so `demo/demoInvestments` holds the
+  positions, trades and prices in memory, written to
+  `services/api/investmentService`'s rules method for method, and
+  `dataService`'s holdings branch answers from it in a demo session and
+  nowhere else. A signed-out browser outside the demo is refused as before.
+  The registers are at cost and the gain is in the holdings, as in the
+  database. Live prices are not fetched: the sample's prices are made to
+  agree with its ledger.
+- ⚠️ **The demo is built on whatever day a visitor arrives**, so the generator
+  must build on every day. It refused to on the first nine days of each
+  quarter (a purchase dated next week), which would have opened the demo
+  empty from 1 January 2027; such a purchase is now left out.
+  `showcaseSeed.test.ts` builds those days.
 - **What the browser cannot hold**, a visitor is told: bank feeds
-  (`components/NeedsAnAccount`), holdings (the two investment accounts carry
-  their gain as "Market Value Change" rows instead, which is the arrangement
-  the generator forbids for an account that HAS holdings).
+  (`components/NeedsAnAccount`).
 
 ### Plans are held to on the server (2026‑11‑30)
 

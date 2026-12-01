@@ -24,6 +24,7 @@ import { storageAdapter, STORAGE_KEYS } from '../storageAdapter';
 // it is not declared here and not read out of `localBackupService`, which
 // reaches the storage adapter, Decimal and a row mapper per stored table.
 import { BROWSER_CANNOT_KEEP } from '../backup/browserCoverage';
+import { isDemoSession } from '../../utils/runtimeMode';
 import { userIdService } from '../userIdService';
 // This engine's own boot-snapshot cache. See `wipeAllFinancialData`.
 import { transactionCache } from '../transactionCache';
@@ -233,6 +234,8 @@ export interface DataServiceOptions {
   isSupabaseConfigured?: SupabaseChecker;
   /** Whether a signed-in (Clerk) session exists right now. */
   hasCloudSession?: CloudSessionChecker;
+  /** Whether this page began as the public demo (utils/runtimeMode). */
+  isDemoSession?: () => boolean;
   /**
    * The two bulk-import writers. Absent means "fetch the real one when an
    * import runs" rather than "do without": there is no honest fallback for a
@@ -284,6 +287,8 @@ export interface DataServiceOptions {
  * changed at all.
  */
 const HOLDINGS_NEED_A_LOGIN = 'Sign in to save holdings.';
+/** The demo has one ledger and nobody to tell apart; its engine ignores this. */
+const DEMO_LEDGER_OWNER = 'demo';
 
 class DataServiceImpl implements DataPort {
   private readonly accountService: AccountServiceLike;
@@ -299,6 +304,7 @@ class DataServiceImpl implements DataPort {
   private readonly uuid: UuidGenerator;
   private readonly supabaseChecker: SupabaseChecker;
   private readonly hasCloudSession: CloudSessionChecker;
+  private readonly isDemoSession: () => boolean;
   private readonly injectedBulkImportService: BulkImportClientLike | null;
   private readonly injectedLocalBulkImport: LocalBulkImporter | null;
   private readonly injectedCloudBackup: CloudBackupLike | null;
@@ -334,6 +340,7 @@ class DataServiceImpl implements DataPort {
     });
     this.supabaseChecker = options.isSupabaseConfigured ?? isSupabaseConfigured;
     this.hasCloudSession = options.hasCloudSession ?? hasSupabaseTokenGetter;
+    this.isDemoSession = options.isDemoSession ?? isDemoSession;
     this.injectedBulkImportService = options.bulkImportService ?? null;
     this.injectedLocalBulkImport = options.localBulkImport ?? null;
     this.injectedCloudBackup = options.cloudBackup ?? null;
@@ -3061,6 +3068,33 @@ class DataServiceImpl implements DataPort {
   }
 
   /**
+   * Which holdings engine answers, and for whom; null when there is none.
+   *
+   * Signed in, it is the cloud's, for the person signed in. Signed out there
+   * is none (B-12, above), with ONE exception: the public demo (owner, 1 Dec
+   * 2026). A demo's ledger is the showcase household's, held in memory, and
+   * its holdings are held the same way by `demo/demoInvestments`, which is
+   * written to this service's rules method for method. So the portfolio
+   * screens open on a demo as they do on an account, and a buy or a typed
+   * price there is thrown away with the page like every other change.
+   *
+   * Fetched, like the cloud's engine, and for the mirror of its reason: the
+   * demo's engine is no use to anybody with an account, and this class is on
+   * their boot path.
+   */
+  private async investmentLane(): Promise<{ engine: InvestmentServiceLike; owner: string } | null> {
+    const userId = this.userIdService.getCurrentDatabaseUserId();
+    if (userId && this.supabaseChecker()) {
+      return { engine: await this.investmentEngine(), owner: userId };
+    }
+    if (this.isDemoSession()) {
+      const { DemoInvestmentService } = await import('../../demo/demoInvestments');
+      return { engine: DemoInvestmentService, owner: DEMO_LEDGER_OWNER };
+    }
+    return null;
+  }
+
+  /**
    * The owner's holdings. Same branch and same null rule as `listGoals` above.
    *
    * B-12: the browser answers `[]`, and `capabilities().cannotKeep` is where a
@@ -3068,9 +3102,9 @@ class DataServiceImpl implements DataPort {
    * of the portfolio.
    */
   async listInvestments(): Promise<InvestmentHolding[]> {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).list(userId);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.list(lane.owner);
     }
     return [];
   }
@@ -3088,9 +3122,9 @@ class DataServiceImpl implements DataPort {
    * with it or the user would have seen a different one for the same reason.
    */
   async createInvestment(draft: InvestmentDraft): Promise<InvestmentHolding> {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).create(userId, draft);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.create(lane.owner, draft);
     }
     this.guardCloudWrite();
     throw new Error(HOLDINGS_NEED_A_LOGIN);
@@ -3098,9 +3132,9 @@ class DataServiceImpl implements DataPort {
 
   /** Change a position. Same branch, same refusal, as `createInvestment`. */
   async updateInvestment(id: string, changes: InvestmentChanges): Promise<InvestmentHolding> {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).update(userId, id, changes);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.update(lane.owner, id, changes);
     }
     this.guardCloudWrite();
     throw new Error(HOLDINGS_NEED_A_LOGIN);
@@ -3108,9 +3142,9 @@ class DataServiceImpl implements DataPort {
 
   /** Remove a position. Same branch, same refusal. */
   async deleteInvestment(id: string): Promise<void> {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).remove(userId, id);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.remove(lane.owner, id);
     }
     this.guardCloudWrite();
     throw new Error(HOLDINGS_NEED_A_LOGIN);
@@ -3127,9 +3161,9 @@ class DataServiceImpl implements DataPort {
    */
   async applyInvestmentPrices(quotes: readonly QuoteWriteback[]): Promise<number> {
     if (quotes.length === 0) return 0;
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).applyQuotes(userId, quotes);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.applyQuotes(lane.owner, quotes);
     }
     this.guardCloudWrite();
     throw new Error(HOLDINGS_NEED_A_LOGIN);
@@ -3139,9 +3173,9 @@ class DataServiceImpl implements DataPort {
     rows: readonly { symbol: string; date: string; price: string; currency: string }[]
   ): Promise<number> {
     if (rows.length === 0) return 0;
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).importPriceHistory(userId, rows);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.importPriceHistory(lane.owner, rows);
     }
     this.guardCloudWrite();
     throw new Error(HOLDINGS_NEED_A_LOGIN);
@@ -3150,9 +3184,9 @@ class DataServiceImpl implements DataPort {
   async listInvestmentPrices(
     symbol: string
   ): Promise<Array<{ date: string; price: string; source: 'quote' | 'manual' | 'trade' | 'import' }>> {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).listPrices(userId, symbol);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.listPrices(lane.owner, symbol);
     }
     return [];
   }
@@ -3160,9 +3194,9 @@ class DataServiceImpl implements DataPort {
   async recordInvestmentPrice(
     entry: { symbol: string; date: string; price: string; currency: string }
   ): Promise<void> {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).recordManualPrice(userId, entry);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.recordManualPrice(lane.owner, entry);
     }
     this.guardCloudWrite();
     throw new Error(HOLDINGS_NEED_A_LOGIN);
@@ -3170,43 +3204,43 @@ class DataServiceImpl implements DataPort {
 
   async importInvestmentEvents(rows: readonly InvestmentEventDraft[]): Promise<number> {
     if (rows.length === 0) return 0;
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).importEvents(userId, rows);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.importEvents(lane.owner, rows);
     }
     this.guardCloudWrite();
     throw new Error(HOLDINGS_NEED_A_LOGIN);
   }
 
   async listInvestmentEvents(accountId: string): Promise<InvestmentEvent[]> {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).listEvents(userId, accountId);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.listEvents(lane.owner, accountId);
     }
     return [];
   }
 
   async listAllInvestmentEvents(): Promise<InvestmentEvent[]> {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).listAllEvents(userId);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.listAllEvents(lane.owner);
     }
     return [];
   }
 
   async recordInvestmentEvent(draft: Omit<InvestmentEventDraft, 'sourceRef'>): Promise<void> {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).recordEvent(userId, draft);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.recordEvent(lane.owner, draft);
     }
     this.guardCloudWrite();
     throw new Error(HOLDINGS_NEED_A_LOGIN);
   }
 
   async moveInvestmentEventDate(eventId: string, newDate: string): Promise<{ previousDate: string }> {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).moveEventDate(userId, eventId, newDate);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.moveEventDate(lane.owner, eventId, newDate);
     }
     this.guardCloudWrite();
     throw new Error(HOLDINGS_NEED_A_LOGIN);
@@ -3215,9 +3249,9 @@ class DataServiceImpl implements DataPort {
   async deleteInvestmentEvent(eventId: string): Promise<{
     date: string; kind: 'buy' | 'sell' | 'write_off'; quantity: string; amount: string; symbol: string | null;
   }> {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).deleteEvent(userId, eventId);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.deleteEvent(lane.owner, eventId);
     }
     this.guardCloudWrite();
     throw new Error(HOLDINGS_NEED_A_LOGIN);
@@ -3227,18 +3261,18 @@ class DataServiceImpl implements DataPort {
     rows: readonly { symbol: string; date: string; price: string; currency: string }[]
   ): Promise<number> {
     if (rows.length === 0) return 0;
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).importPriceHistory(userId, rows, 'trade');
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.importPriceHistory(lane.owner, rows, 'trade');
     }
     this.guardCloudWrite();
     throw new Error(HOLDINGS_NEED_A_LOGIN);
   }
 
   async deleteInvestmentEvents(accountId: string, symbol: string): Promise<void> {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).deleteEventsFor(userId, accountId, symbol);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.deleteEventsFor(lane.owner, accountId, symbol);
     }
     // Nothing to erase where no events can exist — deleting a holding on the
     // device edition must not trip over an empty history.
@@ -3247,9 +3281,9 @@ class DataServiceImpl implements DataPort {
   async listAllInvestmentPrices(): Promise<
     Array<{ symbol: string; date: string; price: string; currency: string }>
   > {
-    const userId = this.userIdService.getCurrentDatabaseUserId();
-    if (userId && this.supabaseChecker()) {
-      return (await this.investmentEngine()).listAllPrices(userId);
+    const lane = await this.investmentLane();
+    if (lane) {
+      return lane.engine.listAllPrices(lane.owner);
     }
     return [];
   }

@@ -73,6 +73,10 @@ export const initializeDemoData = async (): Promise<void> => {
     { key: STORAGE_KEYS.BUDGETS, value: ledger.budgets },
     { key: STORAGE_KEYS.GOALS, value: [] },
   ]);
+  // Holdings have no key in that store. The demo keeps them beside it, in
+  // memory, where the data layer's holdings branch finds them.
+  const { seedDemoInvestments } = await import('../demo/demoInvestments');
+  seedDemoInvestments(ledger.investments);
 
   demoLogger.info('Demo seeded with the showcase ledger', {
     accounts: ledger.accounts.length,

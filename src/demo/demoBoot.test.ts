@@ -67,6 +67,44 @@ describe('a demo session, seeded and booted', () => {
     expect(again.transactions.some(t => t.description === 'A coffee the visitor added')).toBe(true);
   });
 
+  it('answers the portfolio screens through the same data layer an account uses', async () => {
+    const investmentAccounts = new Set(snapshot.accounts.filter(a => a.type === 'investment').map(a => a.id));
+    const holdings = await DataService.listInvestments();
+    expect(holdings).toHaveLength(11);
+    expect(holdings.every(h => h.accountId !== null && investmentAccounts.has(h.accountId))).toBe(true);
+    expect(holdings.every(h => h.marketValue !== null && h.marketValue.greaterThan(h.costBasis))).toBe(true);
+
+    const events = await DataService.listAllInvestmentEvents();
+    expect(events.length).toBeGreaterThan(200);
+    const prices = await DataService.listAllInvestmentPrices();
+    expect(new Set(prices.map(p => p.symbol)).size).toBe(11);
+
+    const [first] = holdings;
+    if (!first || first.accountId === null) throw new Error('no holding in the demo');
+    expect((await DataService.listInvestmentEvents(first.accountId)).length).toBeGreaterThan(0);
+    expect((await DataService.listInvestmentPrices(first.symbol)).length).toBeGreaterThan(30);
+  });
+
+  it('keeps a visitor’s trade and typed price, which a signed-out browser is refused', async () => {
+    const [first] = await DataService.listInvestments();
+    if (!first || first.accountId === null) throw new Error('no holding in the demo');
+    const before = (await DataService.listInvestmentEvents(first.accountId)).length;
+
+    await DataService.recordInvestmentEvent({
+      accountId: first.accountId, symbol: first.symbol, securityName: first.name, date: '2026-11-20',
+      kind: 'buy', quantity: '1', price: '2', fees: null, amount: '2', currency: 'GBP',
+    });
+    await DataService.updateInvestment(first.id, { quantity: first.quantity.plus(1) });
+
+    expect(await DataService.listInvestmentEvents(first.accountId)).toHaveLength(before + 1);
+    const again = (await DataService.listInvestments()).find(h => h.id === first.id);
+    expect(again?.quantity.toString()).toBe(first.quantity.plus(1).toString());
+
+    // A second boot effect must not seed over it, as with the register.
+    await initializeDemoData();
+    expect(await DataService.listInvestmentEvents(first.accountId)).toHaveLength(before + 1);
+  });
+
   it('leaves nothing in the browser’s own storage', async () => {
     expect(setLocal).not.toHaveBeenCalled();
     expect(window.localStorage.length).toBe(0);
@@ -77,5 +115,16 @@ describe('a demo session, seeded and booted', () => {
     __endDemoSession();
     expect(await storageAdapter.get(STORAGE_KEYS.ACCOUNTS)).toBeNull();
     expect(await storageAdapter.get(STORAGE_KEYS.TRANSACTIONS)).toBeNull();
+  });
+
+  it('answers a signed-out browser outside the demo as it always did: no holdings, and no writes', async () => {
+    // The page above is no longer a demo. Its holdings are still in memory,
+    // and must not be what an ordinary signed-out browser is shown.
+    expect(await DataService.listInvestments()).toEqual([]);
+    expect(await DataService.listAllInvestmentEvents()).toEqual([]);
+    expect(await DataService.listAllInvestmentPrices()).toEqual([]);
+    await expect(DataService.recordInvestmentPrice(
+      { symbol: 'HLUK100', date: '2026-12-01', price: '1', currency: 'GBP' },
+    )).rejects.toThrow('Sign in to save holdings.');
   });
 });

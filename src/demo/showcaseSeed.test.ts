@@ -7,6 +7,10 @@
  * a category that is not there is exactly what the product says it prevents.
  */
 import { describe, expect, it } from 'vitest';
+import { toInvestmentEvent } from '../services/investments/events';
+import { toHoldings } from '../services/investments/holding';
+import { buildInvestmentValuation } from '../services/investments/investmentValuation';
+import { toDecimal } from '../utils/decimal';
 import { buildShowcaseLedger } from './showcaseLedger';
 import { buildShowcaseBrowserLedger, showcaseAccountId } from './showcaseSeed';
 
@@ -87,43 +91,149 @@ describe('the showcase ledger in the browser’s shapes', () => {
     expect(ledger.budgets.every(b => known.has(b.categoryId))).toBe(true);
   });
 
+  it('sets yearly budgets the household could keep', () => {
+    // They were about half a year's spending and read as overspent by spring.
+    for (const budget of ledger.budgets.filter(b => b.period === 'yearly')) {
+      const spent = -ledger.transactions
+        .filter(t => t.category === budget.categoryId && t.date.startsWith('2026'))
+        .reduce((sum, t) => sum + t.amount, 0);
+      expect(spent).toBeGreaterThan(budget.amount * 0.5);
+      expect([budget.name, spent < budget.amount]).toEqual([budget.name, true]);
+    }
+  });
+
+  it('never leaves the current account overdrawn at the end of a day', () => {
+    // Salary was dated after the month's bills, and the account read five
+    // figures below zero for most of every month.
+    const current = account('current');
+    const byDay = new Map<string, number>();
+    for (const t of ledger.transactions) {
+      if (t.accountId === current.id) byDay.set(t.date, (byDay.get(t.date) ?? 0) + pence(t.amount));
+    }
+    let balance = pence(current.openingBalance ?? 0);
+    const overdrawn: string[] = [];
+    for (const day of [...byDay.keys()].sort()) {
+      balance += byDay.get(day) ?? 0;
+      if (balance < 0) overdrawn.push(day);
+    }
+    expect(overdrawn).toEqual([]);
+    expect(balance).toBe(pence(current.balance));
+  });
+
+  it('builds on the days a quarter’s purchase has not happened yet', () => {
+    // The first nine days of January, April, July and October. It refused to
+    // build on them, which for a demo is an empty app on forty days a year.
+    for (const day of ['2027-01-01', '2027-01-09', '2027-04-03', '2027-07-05', '2027-10-08', '2028-01-02']) {
+      const early = buildShowcaseBrowserLedger(day);
+      const { holdings, events, prices } = early.investments;
+      expect([day, holdings.length]).toEqual([day, 11]);
+      expect(events.filter(e => e.event_date > day)).toEqual([]);
+      expect(prices.filter(p => p.price_date > day)).toEqual([]);
+      expect(early.transactions.filter(t => t.date > day)).toEqual([]);
+      for (const h of holdings) {
+        const units = events.filter(e => e.symbol === h.symbol).reduce((sum, e) => sum.plus(e.quantity), toDecimal(0));
+        expect([day, h.symbol, h.quantity]).toEqual([day, h.symbol, units.toString()]);
+      }
+    }
+  });
+
   it('holds the mortgage against the house', () => {
     expect(account('mortgage').securedAgainstAccountIds).toEqual([showcaseAccountId('house')]);
   });
 });
 
-describe('the investment accounts, in a store that keeps no holdings', () => {
-  // The database keeps these registers at cost and the gain in the holdings.
-  // The browser has no holdings, so the gain is written as revaluation rows:
-  // without them the ISA would show what was paid in and none of what it grew
-  // to. This is the check that the two tell one story.
+describe('the investment accounts: registers at cost, the gain in the holdings', () => {
+  // The arrangement the database has (see the generator's note, "how an
+  // investment account is valued"), and the one the app's valuation reads:
+  // what a surface shows is the register's balance plus what the holdings
+  // have gained. These checks are that the two halves tell one story.
   const source = buildShowcaseLedger({ today: TODAY, newId: () => 'unused' });
   const last = source.months - 1;
+  const { holdings, events, prices } = ledger.investments;
+  const valuation = buildInvestmentValuation(
+    events.map(row => {
+      const event = toInvestmentEvent({ ...row });
+      if (!event) throw new Error(`an unreadable trade: ${row.id}`);
+      return event;
+    }),
+    toHoldings(holdings.map(row => ({ ...row }))),
+    prices.map(row => ({ symbol: row.symbol, date: row.price_date, price: row.price, currency: row.currency })),
+  );
 
-  for (const [key, holdings] of [['isa', source.isaHoldings], ['pension', source.pensionHoldings]] as const) {
-    it(`shows the ${key} at what its holdings are worth, not at what was paid in`, () => {
-      const worth = holdings.reduce((sum, h) => sum + pence(h.qty * source.priceAt(h, last)), 0);
-      const paid = holdings.reduce((sum, h) => sum + h.buys.reduce((s, b) => s + pence(b.total), 0), 0);
+  it('writes no market value rows into an account that has holdings', () => {
+    // The pension's tax relief is filed under "Account Adjustment", which is
+    // money in at cost. What must not be here is the GAIN, written twice.
+    const invested = new Set([showcaseAccountId('isa'), showcaseAccountId('pension')]);
+    const rows = ledger.transactions.filter(t => invested.has(t.accountId) && t.category === 'revaluation-market');
+    expect(rows).toEqual([]);
+    // The house has no holdings, so its register is where its value lives.
+    expect(ledger.transactions.some(
+      t => t.accountId === showcaseAccountId('house') && t.category === 'revaluation-market',
+    )).toBe(true);
+  });
+
+  it('has eleven positions, each exactly the sum of its own purchases', () => {
+    expect(holdings).toHaveLength(11);
+    for (const h of holdings) {
+      const buys = events.filter(e => e.symbol === h.symbol);
+      expect(buys.length).toBeGreaterThan(0);
+      expect(buys.every(e => e.kind === 'buy' && e.account_id === h.account_id)).toBe(true);
+      const units = buys.reduce((sum, e) => sum.plus(e.quantity), toDecimal(0));
+      const cost = buys.reduce((sum, e) => sum.plus(e.amount), toDecimal(0));
+      expect([h.symbol, h.quantity]).toEqual([h.symbol, units.toString()]);
+      expect([h.symbol, h.cost_basis]).toEqual([h.symbol, cost.toFixed(2)]);
+    }
+  });
+
+  it('prices every position on the day the ledger ends, and on no day after it', () => {
+    for (const h of holdings) {
+      const series = prices.filter(row => row.symbol === h.symbol);
+      expect(series.filter(row => row.price_date > TODAY)).toEqual([]);
+      expect(series.find(row => row.price_date === TODAY)?.price).toBe(h.current_price);
+      expect(new Set(series.map(row => row.price_date)).size).toBe(series.length);
+      expect(series.length).toBeGreaterThan(30);
+    }
+    expect(valuation.unpricedPositions).toBe(0);
+    expect(valuation.currencyMismatches).toBe(0);
+  });
+
+  for (const [key, positions] of [['isa', source.isaHoldings], ['pension', source.pensionHoldings]] as const) {
+    it(`keeps the ${key}'s register at what was paid in`, () => {
       const atCost = pence(source.accounts.find(a => a.key === key)?.initial ?? 0)
         + source.transactions.filter(t => t.account === key).reduce((sum, t) => sum + pence(t.amount), 0);
-
-      expect(worth).toBeGreaterThan(paid);
-      expect(pence(account(key).balance)).toBe(atCost + (worth - paid));
+      expect(pence(account(key).balance)).toBe(atCost);
     });
 
-    it(`files the ${key}'s gain as revaluation, which is neither income nor spending`, () => {
-      const rows = ledger.transactions.filter(
-        t => t.accountId === showcaseAccountId(key) && t.category === 'revaluation-market',
+    it(`values the ${key} at what its holdings are worth today`, () => {
+      const mine = holdings.filter(h => h.account_id === showcaseAccountId(key));
+      expect(mine.map(h => h.symbol)).toEqual(positions.map(h => h.inst.symbol));
+      const gain = mine.reduce(
+        (sum, h) => sum.plus(toDecimal(h.quantity).times(h.current_price ?? '0')).minus(h.cost_basis),
+        toDecimal(0),
       );
-      expect(rows.length).toBeGreaterThan(30);
-      const revaluation = ledger.categories.find(c => c.id === 'revaluation-market');
-      expect(revaluation?.isRevaluationCategory).toBe(true);
+      expect(gain.greaterThan(0)).toBe(true);
+      // To the penny: the valuation pools cost and prices in decimals, as this does.
+      expect(valuation.deltaAt(showcaseAccountId(key), TODAY).toFixed(2)).toBe(gain.toFixed(2));
+      // And the generator's own arithmetic agrees, within the floats it works in.
+      const worth = positions.reduce((sum, h) => sum + h.qty * source.priceAt(h, last), 0);
+      const paid = positions.reduce((sum, h) => sum + h.cost, 0);
+      expect(Math.abs(gain.toNumber() - (worth - paid))).toBeLessThan(0.05);
+    });
+
+    it(`values the ${key} at nothing before its first purchase, and less in its early years`, () => {
+      const id = showcaseAccountId(key);
+      expect(valuation.deltaAt(id, '2000-01-01').toNumber()).toBe(0);
+      const early = valuation.deltaAt(id, source.monthDate(12, 28)).toNumber();
+      expect(early).toBeLessThan(valuation.deltaAt(id, TODAY).toNumber());
     });
   }
 
   it('lands the whole ledger where the story says it does', () => {
-    const netWorth = ledger.accounts.reduce((sum, a) => sum + pence(a.balance), 0) / 100;
-    expect(netWorth).toBeGreaterThan(1_700_000);
-    expect(netWorth).toBeLessThan(1_850_000);
+    const balances = ledger.accounts.reduce((sum, a) => sum + pence(a.balance), 0) / 100;
+    const gain = valuation.deltaAt(showcaseAccountId('isa'), TODAY)
+      .plus(valuation.deltaAt(showcaseAccountId('pension'), TODAY))
+      .toNumber();
+    expect(balances + gain).toBeGreaterThan(1_700_000);
+    expect(balances + gain).toBeLessThan(1_850_000);
   });
 });

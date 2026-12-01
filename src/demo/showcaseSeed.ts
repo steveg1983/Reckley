@@ -6,21 +6,21 @@
  * This is the second writer: the same ledger as app records, for the public
  * demo, where there is no account and no database.
  *
- * ── WHAT IS DIFFERENT FROM THE SEEDED ACCOUNT, AND WHY ──────────────────────
+ * ── THE SAME LEDGER AS THE SEEDED ACCOUNT, HOLDINGS INCLUDED ────────────────
  *
- * One thing, and it is about what a browser can hold rather than about the
- * ledger. The database keeps an investment account's register AT COST and its
- * gain in the holdings (see the generator's note, "how an investment account
- * is valued"). The browser's store keeps no holdings, so an ISA written that
- * way would show what was paid in and nothing of what it grew to: about a
- * quarter of a million pounds of the story missing from net worth.
+ * An investment account's register carries what was paid in, AT COST, and its
+ * holdings and their prices carry the gain (see the generator's note, "how an
+ * investment account is valued"). The demo is written that way too: the ISA
+ * and the pension get their positions, every purchase as a trade, and a price
+ * a quarter, exactly as the seeder writes them to the database. They are kept
+ * by `demo/demoInvestments`, in memory, because the browser's own store has
+ * nowhere for a holding.
  *
- * So here, and only here, the gain is written into the register as "Market
- * Value Change" rows, one a quarter. That is the arrangement the generator's
- * note warns against for an account that HAS holdings (it counts the gain
- * twice) and prescribes for one that has none (the house). In the browser the
- * ISA and the pension have none. When the browser store learns to hold
- * holdings, these rows go and the holdings arrive in the same change.
+ * (Step 1 of the demo, for one morning, had no holdings and wrote the gain
+ * into the registers as "Market Value Change" rows instead. That is the
+ * arrangement the generator's note warns against for an account that HAS
+ * holdings, since it counts the gain twice, so the rows went in the same
+ * change that brought the holdings.)
  *
  * Categories are the app's own starter tree (`getDefaultCategories`), ids and
  * all: a demo visitor sees exactly what a new account starts with.
@@ -28,6 +28,7 @@
 import { getDefaultCategories } from '../data/defaultCategories';
 import type { Account, Budget, Category, Transaction } from '../types';
 import type { AccountType } from '../types/accountType';
+import type { DemoEventRow, DemoHoldingRow, DemoInvestmentSeed, DemoPriceRow } from './demoInvestments';
 import { buildShowcaseLedger } from './showcaseLedger';
 
 /** The store's records as it keeps them: JSON, so every date is its string. */
@@ -42,6 +43,8 @@ export interface ShowcaseBrowserLedger {
   transactions: StoredTransaction[];
   categories: Category[];
   budgets: StoredBudget[];
+  /** The holdings, trades and prices: for `demo/demoInvestments`, not the store. */
+  investments: DemoInvestmentSeed;
 }
 
 /** The generator's account types are the database's words; these are the app's. */
@@ -71,11 +74,14 @@ const BUDGETS: ReadonlyArray<readonly [string, string, number, 'monthly' | 'year
   ['Dining out', 'Dining Out', 900, 'monthly'],
   ['Fuel', 'Fuel Costs', 260, 'monthly'],
   ['Coffee', 'Coffee Shops', 90, 'monthly'],
-  ['Holidays', 'Family Holidays', 15000, 'yearly'],
-  ['Gifts', 'Gifts', 1200, 'yearly'],
+  // The two yearly ones were 15,000 and 1,200, about half what this household
+  // spends on each in any recent year, so both read as overspent from the
+  // spring onwards (measured 1 Dec 2026: holidays 22,000 to 38,000 a year
+  // since 2021, gifts 2,700 to 4,300). A budget nobody could keep is not a
+  // plan. These are ones the household mostly keeps and sometimes does not.
+  ['Holidays', 'Family Holidays', 30000, 'yearly'],
+  ['Gifts', 'Gifts', 4000, 'yearly'],
 ];
-
-const MARKET_VALUE_CHANGE = 'revaluation-market';
 
 export const showcaseAccountId = (key: string): string => `demo-account-${key}`;
 
@@ -140,42 +146,59 @@ export function buildShowcaseBrowserLedger(today: string): ShowcaseBrowserLedger
     };
   });
 
-  // ── What the holdings grew by, as register rows (see the header) ───────────
+  // ── Holdings, their trades and their prices (see the header) ───────────────
+  // Row for row what `scripts/seedShowcaseUser.mts` writes to the database,
+  // with one difference: a quarter's price dated after `today` is left out.
+  // The seeder's ledger ends on a fixed day; this one ends on the visitor's.
   const lastMonth = ledger.months - 1;
+  const holdingRows: DemoHoldingRow[] = [];
+  const eventRows: DemoEventRow[] = [];
+  const priceRows: DemoPriceRow[] = [];
   for (const [key, holdings] of [['isa', ledger.isaHoldings], ['pension', ledger.pensionHoldings]] as const) {
-    let carried = 0;
-    for (let month = 2; month <= lastMonth + 2; month += 3) {
-      const at = Math.min(month, lastMonth);
-      const nominal = ledger.monthDate(at, 27);
-      const date = nominal > today ? today : nominal;
-      let gain = 0;
-      for (const h of holdings) {
-        let quantity = 0;
-        let cost = 0;
-        for (const b of h.buys) {
-          if (b.date > date) continue;
-          quantity += b.qty;
-          cost += pence(b.total);
-        }
-        gain += pence(quantity * ledger.priceAt(h, at)) - cost;
-      }
-      const change = gain - carried;
-      carried = gain;
-      if (change !== 0) {
-        transactions.push({
-          id: newId(),
-          date,
-          amount: change / 100,
-          description: 'Market value change',
-          category: MARKET_VALUE_CHANGE,
-          accountId: showcaseAccountId(key),
-          type: change >= 0 ? 'income' : 'expense',
-          cleared: date <= ledger.clearedUpTo,
-          reconciled: date <= ledger.reconciledUpTo,
-          needsReview: false,
+    for (const h of holdings) {
+      const symbol = h.inst.symbol;
+      const price = ledger.priceAt(h, lastMonth);
+      holdingRows.push({
+        id: `demo-holding-${symbol}`,
+        account_id: showcaseAccountId(key),
+        symbol,
+        name: h.inst.name,
+        // Summed from the purchases in whole ten-thousandths and whole pence,
+        // so the position is exactly its own trades and not a float's idea
+        // of them.
+        quantity: String(h.buys.reduce((units, b) => units + Math.round(b.qty * 10000), 0) / 10000),
+        cost_basis: (h.buys.reduce((cost, b) => cost + pence(b.total), 0) / 100).toFixed(2),
+        current_price: String(price),
+        currency: 'GBP',
+        asset_type: h.inst.assetType,
+        purchase_date: h.buys[0]?.date ?? ledger.monthDate(0, 1),
+        purchase_price: String(h.buys[0]?.price ?? h.inst.startPrice),
+        last_updated: stamp,
+        notes: null,
+      });
+      h.buys.forEach((b, index) => {
+        eventRows.push({
+          id: `demo-trade-${symbol}-${index + 1}`,
+          account_id: showcaseAccountId(key),
+          symbol,
+          security_name: h.inst.name,
+          event_date: b.date,
+          kind: 'buy',
+          quantity: String(b.qty),
+          price: String(b.price),
+          fees: '0',
+          amount: String(b.total),
+          currency: 'GBP',
+          source: 'import',
+          source_ref: `demo-trade-${symbol}-${index + 1}`,
         });
+      });
+      for (let quarter = 0; quarter <= lastMonth; quarter += 3) {
+        const date = ledger.monthDate(quarter, 27);
+        if (date >= today) continue;
+        priceRows.push({ symbol, price_date: date, price: String(ledger.priceAt(h, quarter)), currency: 'GBP', source: 'manual' });
       }
-      if (at === lastMonth) break;
+      priceRows.push({ symbol, price_date: today, price: String(price), currency: 'GBP', source: 'manual' });
     }
   }
 
@@ -220,5 +243,11 @@ export function buildShowcaseBrowserLedger(today: string): ShowcaseBrowserLedger
     updatedAt: stamp,
   }));
 
-  return { accounts, transactions, categories, budgets };
+  return {
+    accounts,
+    transactions,
+    categories,
+    budgets,
+    investments: { holdings: holdingRows, events: eventRows, prices: priceRows },
+  };
 }
