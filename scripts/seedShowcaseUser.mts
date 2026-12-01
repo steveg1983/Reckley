@@ -92,7 +92,7 @@ const fail = (msg: string): never => { console.error(`ABORT: ${msg}`); process.e
 // ── The ledger ──────────────────────────────────────────────────────────────
 // Built by src/demo/showcaseLedger, which the public demo shares. `TODAY` is
 // fixed, for determinism — the ONE date to move.
-const TODAY = '2026-11-13';
+const TODAY = '2026-12-01';
 const {
   months: MONTHS, accounts: ACCOUNTS, transactions: txns, transferPairs,
   isaHoldings, pensionHoldings, priceAt, monthDate, daysFromToday, pounds, rand,

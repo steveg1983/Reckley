@@ -68,7 +68,7 @@ import { buildHoldingAllocation } from '../utils/holdingAllocation';
 // rule that stops "which user?" leaking into a component.
 import { dataPort } from '@data';
 import type { InvestmentHolding } from '@data';
-import { fetchQuotes } from '../services/stockPriceService';
+import { DEMO_HAS_NO_LIVE_PRICES, fetchQuotes } from '../services/stockPriceService';
 import { capSeriesWithRemainder, categoricalColor, categoricalRamp, useIsDarkGround, useChartTooltipStyle, useChartTooltipItemStyle } from '../components/charts/chartColors';
 import { resolvePeriod } from '../hooks/usePeriod';
 import DatePicker from '../components/common/DatePicker';
@@ -326,7 +326,7 @@ function InvestmentsView() {
     // sample position if it came. Say so, and ask nobody.
     if (isDemoMode()) {
       setSymbolErrors(new Map());
-      setQuoteError('The demo keeps its own sample prices. Live prices come with an account.');
+      setQuoteError(DEMO_HAS_NO_LIVE_PRICES);
       return;
     }
 

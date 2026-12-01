@@ -214,10 +214,10 @@ hold, then holdings.
   `src/demo/showcaseSeed.ts` writes them for the browser, ending on the
   visitor's own day. The seeder's dry run prints a fingerprint of every row;
   it read `1762db22ffa7d71b` before the generator moved and after, and reads
-  `e5c75f15e9a5b574` since step 2 moved the salary to the 1st (it was dated
-  after the month's bills, and the current account read overdrawn in 118
-  months of 124). **The review account still holds the older ledger until it
-  is reseeded**, which is the owner's to say.
+  `9c3a7ff7739bf56a` since step 2, which moved the salary to the 1st (it was
+  dated after the month's bills, and the current account read overdrawn in
+  118 months of 124) and the seeder's `TODAY` to 1 Dec 2026. The fingerprint
+  moves with `TODAY`; the review account matches it only once reseeded.
 - **The demo's ledger lives in memory, never in the browser's stores.** In a
   demo session `services/storageAdapter` answers from a map
   (`utils/runtimeMode`, `usesMemoryLedger`). The reason is one harm:

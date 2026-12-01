@@ -4,6 +4,7 @@ import {
   resetStockPriceService,
   fetchQuotes,
   searchSymbols,
+  DEMO_HAS_NO_LIVE_PRICES,
   MAX_SYMBOLS_PER_REQUEST
 } from './stockPriceService';
 
@@ -291,6 +292,37 @@ describe('searchSymbols', () => {
     configureStockPriceService({ fetch: fetchMock, getAuthToken: async () => 'tok' });
 
     expect(await searchSymbols('   ')).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('in the public demo', () => {
+  // Both endpoints want a sign-in a demo visitor does not have, and a live
+  // quote would be a real price against a sample position. Neither is asked.
+  beforeEach(() => {
+    resetStockPriceService();
+    window.history.replaceState({}, '', '/investments?demo=true');
+  });
+
+  it('fetches no quotes, and says why for each symbol', async () => {
+    const fetchMock = vi.fn();
+    configureStockPriceService({ fetch: fetchMock, getAuthToken: async () => null });
+
+    const batch = await fetchQuotes(['AAPL', 'shel.l', '']);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(batch.quotes.size).toBe(0);
+    expect([...batch.errors]).toEqual([
+      ['AAPL', DEMO_HAS_NO_LIVE_PRICES],
+      ['SHEL.L', DEMO_HAS_NO_LIVE_PRICES],
+    ]);
+  });
+
+  it('looks up no shares, and says why in place of the server’s 401', async () => {
+    const fetchMock = vi.fn();
+    configureStockPriceService({ fetch: fetchMock, getAuthToken: async () => null });
+
+    await expect(searchSymbols('Vodafone')).rejects.toThrow(DEMO_HAS_NO_LIVE_PRICES);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

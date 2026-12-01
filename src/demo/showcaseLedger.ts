@@ -20,8 +20,9 @@
  *    print.
  *
  * The seeder's dry run prints a fingerprint of every row. It read
- * 1762db22ffa7d71b before the move and after it, and e5c75f15e9a5b574 once
- * the salary was dated the 1st (1 Dec 2026; see the simulation).
+ * 1762db22ffa7d71b before the move and after it. It moves with the seeder's
+ * TODAY and with the ledger: 9c3a7ff7739bf56a for 1 Dec 2026, once the salary
+ * was dated the 1st (see the simulation).
  *
  * EVERY figure, payee, price and institution is invented or a public market
  * approximation.
