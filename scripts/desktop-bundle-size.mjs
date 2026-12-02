@@ -484,16 +484,43 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * Intended: the Budget page's alerts, the notification rules and the
  * Spending Alerts panel measure a long budget as the person reads it
  * (owner, 11 Nov 2026). Budgets hold at 3919 / 1208.
+ *
+ * ── RE-RECORDED 2026-12-03: WHAT IS EXPECTED, AND THE FORECAST ─────────────
+ *
+ *     + alerts by the reading 3879.9 KiB raw   1195.8 KiB gzip
+ *     + main to #698          3907.9 KiB raw   1203.5 KiB gzip   +28.0 / +7.7
+ *     + the forecast slice    3931.1 KiB raw   1214.8 KiB gzip   +23.2 / +11.3
+ *
+ * The first step arrived UNRECORDED, the third time this file has had to say
+ * so: the public demo, its holdings, What's new, feedback and its inbox, the
+ * dev-server fix and the one duplicate rule (#691 to #698) each passed inside
+ * the budget, so none was asked to say what it was, and between them they
+ * left 11.1 KiB raw and 4.5 KiB gzip of headroom. Measured at c78eb75b.
+ *
+ * The second is intended (owner, 1 to 3 Dec 2026: "a prediction is never a
+ * transaction"): what the confirmed recurring patterns say is coming, listed
+ * faded under each register; the Forecast tab's dated balance line with the
+ * warning line and the lowest point, replacing a placeholder; one calendar-
+ * aware stepping rule for every "next expected"; regular income and regular
+ * transfers detected and confirmable on Recurring Payments; the Calendar's
+ * choice to show transfers in "Due next"; and one "about" figure, the median
+ * of the last six, wherever a varying amount is shown. All of it is derived in
+ * the renderer from the open ledger, so it is this edition's as much as the
+ * cloud's.
+ *
+ * The owner ruled the raise on 3 Dec 2026. Budgets reset to the standing rule,
+ * ~1% above measured: 3971 / 1227 (+39.9 KiB raw, +1.01%; +12.2 KiB gzip,
+ * +1.00%).
  */
-const BASELINE_TOTAL_RAW_KIB = 3879.9;
-const BASELINE_TOTAL_GZIP_KIB = 1195.8;
+const BASELINE_TOTAL_RAW_KIB = 3931.1;
+const BASELINE_TOTAL_GZIP_KIB = 1214.8;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that
 // slack deliberately rather than banking it, so this is tight ON PURPOSE and
 // intended growth is expected to raise it in the commit that causes it.
-const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 3919);
-const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1208);
+const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 3971);
+const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1227);
 
 const isReport = process.argv.includes('--report');
 

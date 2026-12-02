@@ -21,7 +21,7 @@ const row = (day: string, amount: number, description = 'Shop'): ForecastTransac
 
 const item = (date: string, amount: number, state: ExpectedState, label = 'Bill', about = false): ExpectedItem => ({
   accountId: 'acc-1', date, label, amount, direction: amount < 0 ? 'out' : 'in',
-  patternKey: `k-${label}`, kind: 'payment', cadence: 'monthly', cadenceLabel: 'monthly', about, state,
+  patternKey: `k-${label}`, kind: 'payment', counterpartAccountId: null, cadence: 'monthly', cadenceLabel: 'monthly', about, state,
 });
 
 const run = (overrides: Partial<Parameters<typeof forecastBalance>[0]> = {}) => forecastBalance({

@@ -16,6 +16,8 @@ import {
   type RecurringDetection,
 } from '../../utils/recurringDetection';
 import { compareNames, compareText } from '../../utils/localeFormat';
+import { patternFigures } from '../../utils/expectedItems';
+import { aboutAmount } from '../../utils/aboutAmount';
 
 /**
  * "What I'm committed to" — recurring payments, detected from the register.
@@ -212,6 +214,27 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
       !(d.kind === 'transfer' && d.direction === 'in' && d.counterpart !== null && keys.has(d.counterpart.key)));
   }, [transactions, confirmedKeys]);
 
+  /**
+   * ONE FIGURE (owner, 3 Dec 2026): a pattern whose amounts vary is shown at
+   * the figure the forecast uses, the median of its last six payments
+   * (utils/expectedItems' patternFigures), never its latest payment. Its
+   * yearly figure is that median at the pattern's rhythm, so the row, the
+   * section totals and the forecast cannot tell three stories. A steady
+   * pattern's figure is its run's, exactly as before.
+   */
+  const figures = useMemo(() => patternFigures(detections, transactions), [detections, transactions]);
+  const figureOf = (d: RecurringDetection): DecimalInstance =>
+    d.amountsVary ? (figures.get(d.key) ?? d.amount) : d.amount;
+  const annualOf = (d: RecurringDetection): DecimalInstance =>
+    d.amountsVary && !d.amount.isZero()
+      ? d.annualEquivalent.dividedBy(d.amount).times(figureOf(d)).toDecimalPlaces(2)
+      : d.annualEquivalent;
+  /** The per-payment figure as words: "about" inside it when the amounts vary. */
+  const paymentText = (d: RecurringDetection): string => {
+    const figure = formatCurrency(figureOf(d), displayCurrency);
+    return d.amountsVary ? aboutAmount(figure) : figure;
+  };
+
   /** Which section a pattern belongs to. Only the first is a commitment. */
   const isCommitment = (d: RecurringDetection): boolean => d.kind === 'payment' && d.direction === 'out';
   const isIncome = (d: RecurringDetection): boolean => d.kind === 'payment' && d.direction === 'in';
@@ -330,9 +353,9 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
       case 'az':
         return compareNames(a.description, b.description);
       case 'payment':
-        return b.amount.minus(a.amount).toNumber();
+        return figureOf(b).minus(figureOf(a)).toNumber();
       case 'largest':
-        return b.annualEquivalent.minus(a.annualEquivalent).toNumber();
+        return annualOf(b).minus(annualOf(a)).toNumber();
     }
   };
 
@@ -366,15 +389,15 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
 
   // Decimal throughout — these are money sums read against each other.
   const annualTotal = active.reduce(
-    (sum, d) => sum.plus(d.annualEquivalent), toDecimal(0)
+    (sum, d) => sum.plus(annualOf(d)), toDecimal(0)
   );
   // Its own figure for its own question, never netted against the above.
   const incomeAnnualTotal = incomeActive.reduce(
-    (sum, d) => sum.plus(d.annualEquivalent), toDecimal(0)
+    (sum, d) => sum.plus(annualOf(d)), toDecimal(0)
   );
 
   const bandTotal = (band: RecurringDetection[]): DecimalInstance =>
-    band.reduce((sum, d) => sum.plus(d.annualEquivalent), toDecimal(0));
+    band.reduce((sum, d) => sum.plus(annualOf(d)), toDecimal(0));
 
   /** One detection, with its evidence in its resting state. */
   const DetectionRow = ({ detection }: { detection: RecurringDetection }): React.JSX.Element => {
@@ -469,15 +492,15 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
               so it shows what one transfer moves, and nothing more. */}
           {detection.kind === 'transfer' ? (
             <p className="text-body font-semibold tabular-nums text-gray-900 dark:text-white">
-              {detection.amountsVary ? 'about ' : ''}{formatCurrency(detection.amount, displayCurrency)} {detection.cadenceLabel}
+              {paymentText(detection)} {detection.cadenceLabel}
             </p>
           ) : (
             <>
               <p className="text-body font-semibold tabular-nums text-gray-900 dark:text-white">
-                {formatCurrency(detection.annualEquivalent, displayCurrency)} a year
+                {formatCurrency(annualOf(detection), displayCurrency)} a year
               </p>
               <p className="text-dense tabular-nums text-gray-500 dark:text-gray-400">
-                {formatCurrency(detection.amount, displayCurrency)} {detection.cadenceLabel}
+                {paymentText(detection)} {detection.cadenceLabel}
               </p>
             </>
           )}

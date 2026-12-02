@@ -39,8 +39,15 @@ const isReport = process.argv.includes('--report');
 // It became 1520 the same day, again on the owner's word: CI measured main at
 // 1503.0 after the demo's holdings, and the What's new and Feedback pages add
 // about 7 KB between them, in two chunks only their own visitors download.
+//
+// It became 1535 on 3 Dec 2026, on the owner's word: main measured 1515.3 at
+// c78eb75b (the feedback inbox and the one duplicate rule), and the forecast
+// slice adds about 9 KB: the Expected list under each register, the Forecast
+// tab's balance line, regular income and transfers on Recurring Payments, and
+// the Calendar's transfers choice. Most of it is in the register's and the
+// Plan pages' own chunks. The largest-chunk budget did not move.
 const MAX_CHUNK_GZIP_KB = Number(process.env.BUNDLE_MAX_CHUNK_GZIP_KB ?? 320);
-const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1520);
+const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1535);
 
 function formatKb(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;

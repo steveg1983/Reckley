@@ -2,6 +2,7 @@ import React from 'react';
 import { useCurrencyDecimal } from '../../hooks/useCurrencyDecimal';
 import { formatDate } from '../../utils/dateFormatter';
 import { formatCount } from '../../utils/localeFormat';
+import { aboutAmount } from '../../utils/aboutAmount';
 import { expectedTotal, type ExpectedItem, type ExpectedItems } from '../../utils/expectedItems';
 
 /**
@@ -33,7 +34,7 @@ export default function ExpectedItemsList({ items, currency }: ExpectedItemsList
   if (expected.length === 0 && dropped.length === 0) return null;
 
   const money = (item: ExpectedItem): string =>
-    item.about ? `about ${formatCurrency(item.amount, currency)}` : formatCurrency(item.amount, currency);
+    item.about ? aboutAmount(formatCurrency(item.amount, currency)) : formatCurrency(item.amount, currency);
   const count = expected.length;
 
   return (

@@ -260,6 +260,12 @@ export const PORTABLE_PREFERENCE_KEYS: readonly string[] = [
 
   // ── Formatting ───────────────────────────────────────────────────────────
   'preferredLocale',
+
+  // ── Calendar ─────────────────────────────────────────────────────────────
+  // Whether "Due next" shows expected transfers between the person's own
+  // accounts (owner, 3 Dec 2026: a personal preference). How they read their
+  // money, not a fact about this screen. See hooks/useCalendarShowsTransfers.
+  'calendarDueNextTransfers',
 ] as const;
 
 

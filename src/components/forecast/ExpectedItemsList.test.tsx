@@ -13,7 +13,7 @@ vi.mock('../../hooks/useCurrencyDecimal', () => ({
 /** Every payee and figure invented: the repo is public. */
 const item = (date: string, label: string, amount: number, state: ExpectedState, about = false): ExpectedItem => ({
   accountId: 'acc-1', date, label, amount, direction: amount < 0 ? 'out' : 'in',
-  patternKey: `k-${label}`, kind: 'payment', cadence: 'monthly', cadenceLabel: 'monthly', about, state,
+  patternKey: `k-${label}`, kind: 'payment', counterpartAccountId: null, cadence: 'monthly', cadenceLabel: 'monthly', about, state,
 });
 
 const items: ExpectedItems = {
@@ -46,7 +46,8 @@ describe('ExpectedItemsList', () => {
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent('WATER CO');
     expect(rows[0]).toHaveTextContent('Expected, not yet seen');
-    expect(rows[1]).toHaveTextContent('about (£53.50)');
+    // "about" inside the brackets, as part of the figure (owner, 3 Dec 2026).
+    expect(rows[1]).toHaveTextContent('(about £53.50)');
     expect(rows[1]).not.toHaveTextContent('not yet seen');
     expect(rows[2]).toHaveTextContent('(£10.99)');
   });

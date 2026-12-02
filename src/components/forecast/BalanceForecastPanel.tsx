@@ -24,6 +24,7 @@ import { addDays, addMonths, type ExpectedItem } from '../../utils/expectedItems
 import { forecastBalance, lowestPointLabelSide, type ForecastLine } from '../../utils/balanceForecast';
 import { isCardAccountTypeValue } from '../../utils/accountNumberInput';
 import { formatDate } from '../../utils/dateFormatter';
+import { aboutAmount } from '../../utils/aboutAmount';
 import { todayIsoDay } from '../../utils/statementBankBalance';
 import { preserveDemoParam } from '../../utils/navigation';
 import type { Account } from '../../types';
@@ -107,7 +108,7 @@ export default function BalanceForecastPanel(): React.JSX.Element {
 
   const currency = account.currency;
   const money = (amount: number, about = false): string =>
-    about ? `about ${formatCurrency(amount, currency)}` : formatCurrency(amount, currency);
+    about ? aboutAmount(formatCurrency(amount, currency)) : formatCurrency(amount, currency);
   const isCard = isCardAccountTypeValue(account.type);
 
   const describeLine = (line: ForecastLine): string | null => {

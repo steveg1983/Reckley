@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { detectRecurring, normalisePayeeKey } from './recurringDetection';
 import { recurringAnswerKey } from './suggestionDismissals';
 import { confirmedRecurringPatterns } from './confirmedRecurring';
-import { selectExpectedItems, type ExpectedSourceTransaction } from './expectedItems';
+import { patternFigures, selectExpectedItems, type ExpectedSourceTransaction } from './expectedItems';
 import { forecastBalance } from './balanceForecast';
 
 /**
@@ -99,6 +99,15 @@ describe('regular transfers in the forecast', () => {
     const [card] = expectedFor(both(), confirmed, 'acc-card').expected;
     expect(current).toMatchObject({ amount: -402.5, about: true });
     expect(card).toMatchObject({ amount: 402.5, about: true });
+  });
+
+  it('the figure the Recurring Payments page shows is the one the forecast uses', () => {
+    const transactions = both();
+    const patterns = detectRecurring(transactions, NOW).filter(d => d.description === 'CARD PAYMENT');
+    const figures = patternFigures(patterns, transactions);
+    const [current] = expectedFor(transactions, [key('acc-current', 'out', 'CARD PAYMENT')], 'acc-current').expected;
+    for (const pattern of patterns) expect(figures.get(pattern.key)?.toNumber()).toBe(402.5);
+    expect(current.amount).toBe(-402.5);
   });
 
   it('an unlinked one-sided transfer still works on its own account', () => {

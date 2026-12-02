@@ -10,9 +10,11 @@ import PageTip from '../components/PageTip';
 import { toDecimal } from '../utils/decimal';
 import { formatDate, getDateLocale } from '../utils/dateFormatter';
 import { confirmedRecurringKeys } from '../utils/confirmedRecurring';
-import { addDays, selectExpectedItems } from '../utils/expectedItems';
+import { addDays, selectExpectedItems, type ExpectedItem } from '../utils/expectedItems';
 import { dayOf } from '../utils/plWindow';
 import { todayIsoDay } from '../utils/statementBankBalance';
+import { aboutAmount } from '../utils/aboutAmount';
+import { useCalendarShowsTransfers } from '../hooks/useCalendarShowsTransfers';
 import { computeIncomeExpense, buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
 import { useFlowConvert } from '../hooks/useFlowConvert';
 import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
@@ -223,6 +225,7 @@ function CalendarView() {
    * folded onto today whatever its age.)
    */
   const today = todayIsoDay();
+  const [showTransfers, setShowTransfers] = useCalendarShowsTransfers();
   const confirmedKeys = useMemo(() => confirmedRecurringKeys(suggestionDismissals), [suggestionDismissals]);
   const dueWindowEnd = addDays(today, 30);
   const visibleMonthEnd = dayOf(new Date(year, month + 1, 0));
@@ -233,12 +236,13 @@ function CalendarView() {
       today,
       until: visibleMonthEnd > dueWindowEnd ? visibleMonthEnd : dueWindowEnd,
     })
-      // Payments only, as this panel has always been: a linked transfer is
-      // two legs in two accounts, and an all-accounts list would show one
-      // standing order twice. Each register's Expected list and the Forecast
-      // tab carry transfers (2 Dec 2026).
-      .expected.filter(item => item.kind !== 'transfer'),
-    [transactions, confirmedKeys, today, visibleMonthEnd, dueWindowEnd]
+      // Transfers between the person's own accounts are their choice (owner,
+      // 3 Dec 2026, a personal preference): off, the panel is payments and
+      // income as it always was; on, both legs show, each in its own account
+      // and naming the other, so the pair reads as one movement seen from
+      // two sides. The day marks below follow the same choice.
+      .expected.filter(item => showTransfers || item.kind !== 'transfer'),
+    [transactions, confirmedKeys, today, visibleMonthEnd, dueWindowEnd, showTransfers]
   );
 
   /** The panel's window: the next 30 days, from today wherever the grid is. */
@@ -259,6 +263,12 @@ function CalendarView() {
     }
     return byDay;
   }, [expected, today, year, month, visibleMonthEnd]);
+
+  /** An expected figure in the app's convention, "about" inside it when it varies. */
+  const dueFigure = (item: ExpectedItem): string => {
+    const figure = item.direction === 'out' ? formatCurrency(item.amount) : `+${formatCurrency(item.amount)}`;
+    return item.about ? aboutAmount(figure) : figure;
+  };
 
   const accountNameById = useMemo(
     () => new Map(accounts.map(a => [a.id, a.name])),
@@ -679,6 +689,15 @@ function CalendarView() {
               </span>
             )}
           </h2>
+          <label className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={showTransfers}
+              onChange={event => setShowTransfers(event.target.checked)}
+              className="rounded border-gray-300 dark:border-gray-600"
+            />
+            Show transfers between my accounts
+          </label>
           <span className="text-xs text-gray-400 dark:text-gray-500">
             Only patterns you have confirmed on{' '}
             <Link
@@ -723,22 +742,26 @@ function CalendarView() {
                     {accountNameById.get(item.accountId) && (
                       <span className="text-xs text-gray-400 dark:text-gray-500 truncate">
                         {accountNameById.get(item.accountId)}
+                        {item.kind === 'transfer' && item.counterpartAccountId && accountNameById.get(item.counterpartAccountId) && (
+                          <> {item.direction === 'out' ? 'to' : 'from'} {accountNameById.get(item.counterpartAccountId)}</>
+                        )}
                       </span>
                     )}
                   </span>
                   {/* An expected OUTGOING wears the expense convention —
                       red, (£X) — like every other expense figure in the app
                       (owner, 18 Aug). Expected income is green with its +.
-                      A varying payment's median is said to be "about". */}
+                      A varying payment's median is said to be "about". A
+                      transfer is neither income nor spending: your own money
+                      moving, so it wears no colour. */}
                   <span className={`text-sm tabular-nums shrink-0 ${
-                    item.direction === 'out'
-                      ? 'text-red-600 dark:text-red-400'
-                      : 'text-green-600 dark:text-green-400'
+                    item.kind === 'transfer'
+                      ? 'text-gray-700 dark:text-gray-300'
+                      : item.direction === 'out'
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-green-600 dark:text-green-400'
                   }`}>
-                    {item.about ? 'about ' : ''}
-                    {item.direction === 'out'
-                      ? formatCurrency(item.amount)
-                      : `+${formatCurrency(item.amount)}`}
+                    {dueFigure(item)}
                   </span>
                 </li>
               ))}

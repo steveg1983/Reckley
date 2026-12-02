@@ -51,10 +51,32 @@ const dismissSuggestion = vi.fn(async () => {});
 const restoreSuggestion = vi.fn(async () => {});
 const refreshSuggestionDismissals = vi.fn(async () => {});
 
-const renderReport = (dismissals: SuggestionDismissal[] = []): void => {
+const CARD: Account = { ...CURRENT, id: 'acc-card', name: 'Synthetic Card', type: 'credit' };
+
+/** A linked card payment that is a different sum every month, newest first: 410 is the latest. */
+const cardPayments = (): Transaction[] => {
+  const amounts = [410, 380, 455, 300, 520, 395];
+  return sixMonths((date, i) => [
+    { id: `cp-out-${i}`, accountId: CURRENT.id, description: 'CARD PAYMENT', amount: -amounts[i],
+      date, type: 'transfer', category: '', linkedTransferId: `cp-in-${i}` },
+    { id: `cp-in-${i}`, accountId: CARD.id, description: 'CARD PAYMENT', amount: amounts[i],
+      date, type: 'transfer', category: '', linkedTransferId: `cp-out-${i}` },
+  ]);
+};
+
+/** A bill the user vouched for whose amount varies, newest first: 40 is the latest. */
+const energyBills = (): Transaction[] => {
+  const amounts = [40, 55, 47, 61, 52, 58];
+  return sixMonths((date, i) => [{
+    id: `en-${i}`, accountId: CURRENT.id, description: 'ENERGY CO', amount: -amounts[i],
+    date, type: 'expense', category: 'cat-x',
+  }]);
+};
+
+const renderReport = (dismissals: SuggestionDismissal[] = [], extra: Transaction[] = []): void => {
   __setAppContextValue({
-    accounts: [CURRENT, SAVER],
-    transactions: ledger(),
+    accounts: [CURRENT, SAVER, CARD],
+    transactions: [...ledger(), ...extra],
     isLoading: false,
     suggestionDismissals: dismissals,
     suggestionDismissalsStatus: 'ready',
@@ -136,5 +158,27 @@ describe('Recurring Payments: three kinds of regular money', () => {
     await waitFor(() => expect(restoreSuggestion).toHaveBeenCalledWith(
       'recurring-confirmed', recurringAnswerKey(SAVER.id, 'in', normalisePayeeKey('TO SAVER'))
     ));
+  });
+});
+
+describe('Recurring Payments: one figure for a varying pattern (owner, 3 Dec 2026)', () => {
+  it('a card payment shows the forecast median of its last six, not its latest payment', () => {
+    // 300 380 395 410 455 520: the median is (395 + 410) / 2 = 402.50. The
+    // latest payment, 410, is what the row used to show.
+    renderReport([], cardPayments());
+    const transfers = screen.getByRole('region', { name: /Regular transfers between your accounts/ });
+    const row = within(transfers).getAllByRole('listitem').find(li => li.textContent?.includes('CARD PAYMENT'));
+    expect(row).toHaveTextContent('about £402.50 monthly');
+    expect(row).not.toHaveTextContent('£410.00');
+  });
+
+  it('a varying bill the user vouched for shows the median, and its yearly figure is the median at its rhythm', () => {
+    // 40 47 52 55 58 61: the median is 53.50, twelve times a year is 642.00.
+    renderReport([confirmedOn(CURRENT.id, 'out', 'ENERGY CO')], energyBills());
+    const row = screen.getAllByRole('listitem').find(li => li.textContent?.includes('ENERGY CO'));
+    expect(row).toHaveTextContent('about £53.50 monthly');
+    expect(row).toHaveTextContent('£642.00 a year');
+    // ...and the committed figure counts that, beside the £120 subscription.
+    expect(screen.getByText('Committed each year').parentElement).toHaveTextContent('£762.00');
   });
 });

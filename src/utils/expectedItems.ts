@@ -90,6 +90,8 @@ export interface ExpectedItem {
   patternKey: string;
   /** A payment, or one leg of a transfer between the user's own accounts. */
   kind: RecurringKind;
+  /** For a linked transfer, the account its other leg is in; otherwise null. */
+  counterpartAccountId: string | null;
   cadence: RecurringCadence;
   /** "monthly", or in words when irregular. */
   cadenceLabel: string;
@@ -183,6 +185,56 @@ const medianMagnitude = (values: readonly DecimalInstance[]): DecimalInstance =>
   return median.toDecimalPlaces(2);
 };
 
+/** Rows grouped by account, keeping only kinds a pattern can be made of. */
+const indexRowsByAccount = (
+  transactions: readonly ExpectedSourceTransaction[]
+): Map<string, ExpectedSourceTransaction[]> => {
+  const byAccount = new Map<string, ExpectedSourceTransaction[]>();
+  for (const t of transactions) {
+    if ((t.type !== 'income' && t.type !== 'expense' && t.type !== 'transfer') || t.amount === 0) continue;
+    const list = byAccount.get(t.accountId);
+    if (list) list.push(t);
+    else byAccount.set(t.accountId, [t]);
+  }
+  return byAccount;
+};
+
+/** The real payments a pattern is made of: its account, kind, direction and labels, oldest first. */
+const paymentsOf = (
+  pattern: RecurringDetection,
+  accountRows: readonly ExpectedSourceTransaction[]
+): PaymentRow[] => {
+  const labels = new Set(pattern.payeeKeys);
+  return accountRows
+    .filter(t =>
+      (t.type === 'transfer') === (pattern.kind === 'transfer')
+      && recurringDirectionOf(t.amount) === pattern.direction
+      && labels.has(normalisePayeeKey(t.description)))
+    .map(t => ({ day: dayOf(t.date), magnitude: toDecimal(t.amount).abs() }))
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+};
+
+/** The rule (owner, 2 Dec 2026): the run's figure, or the median of the last six when the amounts vary. */
+const figureFrom = (pattern: RecurringDetection, payments: readonly PaymentRow[]): DecimalInstance =>
+  pattern.amountsVary && payments.length > 0
+    ? medianMagnitude(payments.slice(-VARYING_AMOUNT_SAMPLE).map(p => p.magnitude))
+    : pattern.amount.toDecimalPlaces(2);
+
+/**
+ * ONE FIGURE PER PATTERN (owner, 3 Dec 2026): what one occurrence is expected
+ * to be, as a magnitude, keyed by the pattern's key. The forecast, the
+ * register's Expected list and the Recurring Payments page all read it, so a
+ * card payment is "about" the same sum on every screen.
+ */
+export function patternFigures(
+  patterns: readonly RecurringDetection[],
+  transactions: readonly ExpectedSourceTransaction[]
+): Map<string, DecimalInstance> {
+  const byAccount = indexRowsByAccount(transactions);
+  return new Map(patterns.map(pattern =>
+    [pattern.key, figureFrom(pattern, paymentsOf(pattern, byAccount.get(pattern.accountId) ?? []))]));
+}
+
 /**
  * One account's rows, plus the other legs of its linked transfers. The other
  * legs are there only so detection can find this account's counterpart
@@ -211,30 +263,14 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
     .filter(pattern => accountId === undefined || pattern.accountId === accountId);
 
   // The real payments each pattern could be met by, read once per account.
-  const rowsByAccount = new Map<string, ExpectedSourceTransaction[]>();
-  for (const t of transactions) {
-    if ((t.type !== 'income' && t.type !== 'expense' && t.type !== 'transfer') || t.amount === 0) continue;
-    const list = rowsByAccount.get(t.accountId);
-    if (list) list.push(t);
-    else rowsByAccount.set(t.accountId, [t]);
-  }
+  const rowsByAccount = indexRowsByAccount(transactions);
 
   const expected: ExpectedItem[] = [];
   const dropped: ExpectedItem[] = [];
 
   for (const pattern of patterns) {
-    const labels = new Set(pattern.payeeKeys);
-    const payments: PaymentRow[] = (rowsByAccount.get(pattern.accountId) ?? [])
-      .filter(t =>
-        (t.type === 'transfer') === (pattern.kind === 'transfer')
-        && recurringDirectionOf(t.amount) === pattern.direction
-        && labels.has(normalisePayeeKey(t.description)))
-      .map(t => ({ day: dayOf(t.date), magnitude: toDecimal(t.amount).abs() }))
-      .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
-
-    const magnitude = pattern.amountsVary && payments.length > 0
-      ? medianMagnitude(payments.slice(-VARYING_AMOUNT_SAMPLE).map(p => p.magnitude))
-      : pattern.amount.toDecimalPlaces(2);
+    const payments = paymentsOf(pattern, rowsByAccount.get(pattern.accountId) ?? []);
+    const magnitude = figureFrom(pattern, payments);
     const amount = (pattern.direction === 'out' ? magnitude.negated() : magnitude).plus(0).toNumber();
     const halfRhythm = pattern.medianIntervalDays / 2;
     if (!(halfRhythm > 0)) continue;
@@ -260,6 +296,7 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
         direction: pattern.direction,
         patternKey: pattern.key,
         kind: pattern.kind,
+        counterpartAccountId: pattern.counterpart?.accountId ?? null,
         cadence: pattern.cadence,
         cadenceLabel: pattern.cadenceLabel,
         about: pattern.amountsVary,
