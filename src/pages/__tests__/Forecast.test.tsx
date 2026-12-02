@@ -6,10 +6,13 @@ import { PreferencesProvider } from '../../contexts/PreferencesContext';
 import { ToastProvider } from '../../contexts/ToastContext';
 import { __setAppContextValue, __resetAppContextValue } from '../../test/mocks/AppContextSupabase';
 import Forecast from '../Forecast';
+import { recurringAnswerKey } from '../../utils/suggestionDismissals';
+import { normalisePayeeKey } from '../../utils/recurringDetection';
 import type { Account, Category, ForecastAdjustment, SuggestionDismissal, Transaction } from '../../types';
 
-// The SEAM, not a service: the page reads its stored scenario through
-// `dataPort` — for now only to COUNT it on the Forecast tab.
+// The SEAM, not a service. The page no longer reads the stored scenario
+// (the balance forecast replaced the tab that counted it, 2 Dec 2026); the
+// mock stays so a test below can prove it is not read.
 const seam = vi.hoisted(() => ({
   listForecastAdjustments: vi.fn(async (): Promise<ForecastAdjustment[]> => []),
   // The Phase 0 mixed-currency disclosure asks for closed accounts too.
@@ -27,11 +30,9 @@ vi.mock('@data', () => ({ dataPort: seam }));
  *  - a section collapses to its total, and the months toggle turns the
  *    list into a twelve-column table;
  *  - the Current tab is ACTUALS, whole — a forecast-exclusion verdict no
- *    longer thins it (the verdicts are kept for the Forecast redesign,
- *    and the Forecast tab names what is kept);
+ *    longer thins it;
  *  - the average divides by the WINDOW's month count, not always 12;
- *  - the verdicts are lazy-loaded and this page ASKS (the #353 lesson);
- *  - the page says, in words, that it never writes to Budget.
+ *  - the verdicts are lazy-loaded and this page ASKS (the #353 lesson).
  *
  * Every payee, category and figure invented — the repo is public.
  */
@@ -168,15 +169,6 @@ describe('Forecast — the Current P&L', () => {
     expect(screen.queryByText(/writes to your Budget/)).not.toBeInTheDocument();
   });
 
-  it('carries the Budget promise on the Forecast tab, at the point of action', () => {
-    renderForecast();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Forecast' }));
-
-    expect(screen.getByText(/Nothing here will write to your Budget/)).toBeInTheDocument();
-    expect(screen.getByText(/explicit, per-category say-so/)).toBeInTheDocument();
-  });
-
   it('a section heading collapses to its total; a category expands to its rows', () => {
     renderForecast();
 
@@ -304,45 +296,130 @@ describe('Forecast — the Current P&L', () => {
     expect(screen.getByText(/months run 6th to 5th, as tax months do/)).toBeInTheDocument();
   });
 
-  it('ASKS for the lazy-loaded verdicts when they have never been loaded', async () => {
+  it('the Forecast tab ASKS for the lazy-loaded verdicts when they have never been loaded', async () => {
+    // The confirmed patterns the forecast is built from are verdicts; the
+    // Actuals side reads none since the exclusion count left (2 Dec 2026).
     renderForecast([], 'idle');
+    fireEvent.click(screen.getByRole('button', { name: 'Forecast' }));
     await waitFor(() => {
       expect(refreshSuggestionDismissals).toHaveBeenCalled();
     });
   });
 });
 
-describe('Forecast — the Forecast tab', () => {
-  it('is deliberately empty while the tool is designed, and names what is kept', async () => {
-    seam.listForecastAdjustments.mockResolvedValue([
-      { id: 'adj-1', categoryId: 'cat-food', monthlyMinor: 9000 },
-    ]);
-    renderForecast([excludedVerdict]);
+describe('Forecast: the Forecast tab, one account\'s balance forward (owner, 1-2 Dec 2026)', () => {
+  const TODAY = new Date(2026, 11, 2, 12, 0, 0);
+  const SAVINGS: Account = {
+    id: 'acc-savings', name: 'Synthetic Savings', type: 'savings', balance: 0,
+    currency: 'GBP', lastUpdated: new Date(), openingBalance: 5000, isActive: true,
+  };
+  const CURRENT: Account = { ...ACCOUNT, openingBalance: 1000 };
 
-    fireEvent.click(screen.getByRole('button', { name: 'Forecast' }));
-    expect(screen.getByText(/it is being designed/)).toBeInTheDocument();
-    // Stated judgments are not lost, and the tab says so by count.
-    await waitFor(() => {
-      expect(screen.getByText(/Kept for it: 1 adjusted category and 1 excluded one-off/)).toBeInTheDocument();
-    });
-    // The P&L itself is off-screen on this tab.
-    expect(screen.queryByText('Net income')).not.toBeInTheDocument();
+  /** Six monthly payments on the 20th, June to November 2026. */
+  const streamflix = (accountId: string): Transaction[] => Array.from({ length: 6 }, (_, i) => ({
+    id: `sf-${accountId}-${i}`, accountId, description: 'STREAMFLIX',
+    amount: -10.99, date: new Date(2026, 5 + i, 20), type: 'expense' as const, category: 'cat-food',
+  }));
+
+  const confirmed = (accountId: string): SuggestionDismissal => ({
+    id: `dis-${accountId}`,
+    kind: 'recurring-confirmed',
+    subjectKey: recurringAnswerKey(accountId, 'out', normalisePayeeKey('STREAMFLIX')),
+    subjectIds: [],
+    dismissedAt: new Date(),
   });
 
-  it('with nothing stated, it claims nothing — zero counts render nothing', () => {
-    renderForecast();
+  const openForecastTab = (accounts: Account[], transactions: Transaction[], dismissals: SuggestionDismissal[]): void => {
+    __setAppContextValue({
+      accounts,
+      categories: CATEGORIES,
+      transactions,
+      isLoading: false,
+      suggestionDismissals: dismissals,
+      suggestionDismissalsStatus: 'ready',
+      refreshSuggestionDismissals,
+    });
+    render(
+      <MemoryRouter>
+        <PreferencesProvider>
+          <ToastProvider>
+            <Forecast />
+          </ToastProvider>
+        </PreferencesProvider>
+      </MemoryRouter>
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Forecast' }));
-    expect(screen.getByText(/it is being designed/)).toBeInTheDocument();
+  };
+
+  const forecastRows = (label: string): HTMLElement[] =>
+    within(screen.getByTestId('forecast-lines')).getAllByRole('listitem').filter(row => row.textContent?.includes(label));
+
+  // The shared setup (test/browserShims) mocks the clock for the whole file;
+  // this describe stands on its own day, then hands the shared one back so
+  // the describes after it read the clock they were written against.
+  const SHARED_CLOCK = new Date();
+  beforeEach(() => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(TODAY);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.setSystemTime(SHARED_CLOCK);
+  });
+
+  it('opens on the first open current account, ninety days ahead, starting from today\'s balance', () => {
+    openForecastTab([SAVINGS, CURRENT], streamflix(CURRENT.id), [confirmed(CURRENT.id)]);
+
+    expect(screen.getByRole('combobox', { name: 'Account to forecast' })).toHaveTextContent('Synthetic Current');
+    expect(screen.getByRole('heading', { name: 'Forecast balance' })).toBeInTheDocument();
+    expect(screen.getByText(/A forecast, not your balance/)).toHaveTextContent('to 2 Mar 2027');
+    expect(screen.getByRole('img', { name: /^Forecast balance of Synthetic Current/ })).toBeInTheDocument();
+    // The starting figure is its own first line, then every step by name:
+    // 20 Dec, 20 Jan, 20 Feb.
+    expect(within(screen.getByTestId('forecast-lines')).getAllByRole('listitem')[0]).toHaveTextContent('Balance today');
+    expect(forecastRows('STREAMFLIX')).toHaveLength(3);
+    // £1,000 less the six past payments (£934.06 today), less three more.
+    expect(screen.getByTestId('forecast-lowest')).toHaveTextContent('Lowest forecast: £901.09 on 20 Feb 2027');
+    expect(screen.queryByTestId('forecast-crossing')).not.toBeInTheDocument();
+  });
+
+  it('reaches twelve months when asked', () => {
+    openForecastTab([CURRENT], streamflix(CURRENT.id), [confirmed(CURRENT.id)]);
+    fireEvent.click(screen.getByRole('button', { name: '12 months' }));
+    expect(screen.getByRole('button', { name: '12 months' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/A forecast, not your balance/)).toHaveTextContent('to 2 Dec 2027');
+    // 20 Dec 2026 to 20 Nov 2027.
+    expect(forecastRows('STREAMFLIX')).toHaveLength(12);
+  });
+
+  it('falls back to the first open account when none is a current account', () => {
+    openForecastTab([SAVINGS], streamflix(SAVINGS.id), [confirmed(SAVINGS.id)]);
+    expect(screen.getByRole('combobox', { name: 'Account to forecast' })).toHaveTextContent('Synthetic Savings');
+  });
+
+  it('with no confirmed pattern says so and points to Recurring Payments, with no empty chart', () => {
+    openForecastTab([CURRENT], streamflix(CURRENT.id), []);
+    expect(screen.getByText('Nothing to forecast yet')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Recurring Payments' })).toHaveAttribute('href', '/recurring-payments');
+    expect(screen.queryByRole('img', { name: /Forecast balance of/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('forecast-lines')).not.toBeInTheDocument();
+  });
+
+  it('says the consequence first when the forecast crosses the warning line', () => {
+    const warned: Account = { ...CURRENT, openingBalance: 100, lowBalanceAlertEnabled: true, lowBalanceThreshold: 15 };
+    openForecastTab([warned], streamflix(warned.id), [confirmed(warned.id)]);
+    // £34.06 today → £23.07 on 20 Dec → £12.08 on 20 Jan, below £15.
+    const crossing = screen.getByTestId('forecast-crossing');
+    expect(crossing).toHaveTextContent('Forecast to go below your warning level on 20 Jan 2027.');
+    expect(crossing.compareDocumentPosition(screen.getByTestId('forecast-lowest')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('no longer reads the stored scenario: the placeholder that counted it is gone', () => {
+    openForecastTab([CURRENT], streamflix(CURRENT.id), [confirmed(CURRENT.id)]);
+    expect(seam.listForecastAdjustments).not.toHaveBeenCalled();
     expect(screen.queryByText(/Kept for it/)).not.toBeInTheDocument();
-  });
-
-  it('a failed adjustments read is said, never guessed at', async () => {
-    seam.listForecastAdjustments.mockRejectedValue(new Error('offline'));
-    renderForecast();
-    fireEvent.click(screen.getByRole('button', { name: 'Forecast' }));
-    await waitFor(() => {
-      expect(screen.getByText(/could not be read just now/)).toBeInTheDocument();
-    });
   });
 });
 
