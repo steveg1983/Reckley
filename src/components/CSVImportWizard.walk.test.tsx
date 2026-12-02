@@ -22,8 +22,16 @@ import userEvent from '@testing-library/user-event';
 import CSVImportWizard from './CSVImportWizard';
 import { enhancedCsvImportService } from '../services/enhancedCsvImportService';
 import { dataPort } from '../services/port';
+import type { Transaction } from '../types';
 
 const mockRefresh = vi.fn().mockResolvedValue(undefined);
+
+/**
+ * The register the context holds. One array for the whole file, so the
+ * context hands the wizard the same reference on every render, as the app's
+ * does; a test that needs held rows fills it and the next test empties it.
+ */
+const ledger = vi.hoisted(() => ({ transactions: [] as Transaction[] }));
 
 vi.mock('../contexts/AppContextSupabase', () => ({
   useApp: () => ({
@@ -31,7 +39,7 @@ vi.mock('../contexts/AppContextSupabase', () => ({
       { id: 'acc-1', name: 'Everyday Current', type: 'checking', currency: 'GBP' },
       { id: 'acc-2', name: 'Rainy Day Savings', type: 'savings', currency: 'GBP' }
     ],
-    transactions: [],
+    transactions: ledger.transactions,
     categories: [],
     refreshAccountsAndTransactions: mockRefresh
   })
@@ -76,6 +84,7 @@ describe("the CSV wizard, walked as its owner walked it", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    ledger.transactions.length = 0;
     // The service is a module singleton holding its profiles in memory; clearing
     // storage alone would leave the previous test's profiles on it.
     for (const profile of enhancedCsvImportService.getProfiles()) {
@@ -736,6 +745,70 @@ describe("the CSV wizard, walked as its owner walked it", () => {
 
       expect(forwardButton()).toBeDisabled();
       expect(screen.getByText(/Still needed: an amount column/)).toBeInTheDocument();
+    });
+  });
+
+  // ── The possible duplicates, before the import (owner, 2 Dec 2026) ──────
+
+  describe('a row possibly already in the account', () => {
+    /** BLUEBIRD GARAGE's money, held two days after the file's date, under other words. */
+    const heldTwoDaysLater: Transaction = {
+      id: 'held-fuel',
+      accountId: 'acc-1',
+      date: new Date('2025-06-05'),
+      description: 'Petrol',
+      amount: -52.4,
+      type: 'expense',
+      category: '',
+      cleared: false
+    };
+
+    const reachPreview = async (): Promise<void> => {
+      ledger.transactions.push(heldTwoDaysLater);
+      openWizard();
+      await uploadStatement();
+      await chooseDestination();
+      await userEvent.click(forwardButton());
+      await waitFor(() => {
+        expect(screen.getByText('Preview Import')).toBeInTheDocument();
+      });
+    };
+
+    it('is shown on the Preview step, beside the held row, and left out by default', async () => {
+      await reachPreview();
+
+      expect(await screen.findByText('1 transaction is possibly already in this account')).toBeInTheDocument();
+      expect(
+        screen.getByText('Possibly already in this account: the same amount, 2 days apart. Left out unless you choose to import it.')
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Already here as “Petrol”/)).toBeInTheDocument();
+      const tick = screen.getByRole('checkbox', { name: /BLUEBIRD GARAGE/ });
+      expect(tick).not.toBeChecked();
+
+      await userEvent.click(forwardButton());
+      await waitFor(() => {
+        expect(screen.getByText('1 row possibly already in this account was left out')).toBeInTheDocument();
+      });
+      const [, rows] = vi.mocked(dataPort.importTransactions).mock.calls[0];
+      expect(rows.map(row => row.description)).toEqual(['ORCHARD LANE CAFE', 'SALARY MERIDIAN LTD']);
+    });
+
+    it('is imported when the person ticks it', async () => {
+      await reachPreview();
+
+      await userEvent.click(await screen.findByRole('checkbox', { name: /BLUEBIRD GARAGE/ }));
+      await userEvent.click(forwardButton());
+
+      await waitFor(() => {
+        expect(screen.getByText('Import Complete!')).toBeInTheDocument();
+      });
+      const [, rows] = vi.mocked(dataPort.importTransactions).mock.calls[0];
+      expect(rows.map(row => row.description)).toEqual([
+        'ORCHARD LANE CAFE',
+        'SALARY MERIDIAN LTD',
+        'BLUEBIRD GARAGE'
+      ]);
+      expect(screen.queryByText(/possibly already in this account was left out/)).not.toBeInTheDocument();
     });
   });
 });

@@ -17,5 +17,5 @@ export default {
   },
 
   expect: { outcome: 'ok' },
-  result: { certain: [], possible: [] },
+  result: { certain: [], close: [], possible: [] },
 };

@@ -3,7 +3,7 @@ import { ACCOUNT, held, incoming } from './_shared.mjs';
 export default {
   invariant: 'TS-I7',
   title: 'and one day further is not a pairing at all',
-  design: 'src/utils/statementDuplicates.ts:71 — DEFAULT_STATEMENT_DATE_TOLERANCE_DAYS = 3',
+  design: 'src/utils/statementDuplicates.ts — POSSIBLE_MATCH_DAYS = 3',
   consequence: 'a window too wide suppresses a genuine repeat payment a week later',
   parity: 'match',
 
@@ -17,5 +17,5 @@ export default {
   },
 
   expect: { outcome: 'ok' },
-  result: { certain: [], possible: [] },
+  result: { certain: [], close: [], possible: [] },
 };

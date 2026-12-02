@@ -25,11 +25,11 @@ import { compareText } from './localeFormat';
  *
  *   DETECTION uses the signal that survives an edited description: same
  *   account, the same money to the exact penny, inside the date window. That
- *   is the rule utils/statementDuplicates settled on for the OFX importer, and
- *   this module borrows it rather than inventing a third variant — its exact
- *   pence arithmetic (`exactPence`), its ranking signal
- *   (`descriptionSimilarity`) and its strictly 1:1 greedy matching, which is
- *   the property that stops two genuine same-day payments of equal size both
+ *   is the rule utils/statementDuplicates settled on for the statement
+ *   importers, and this module borrows from it rather than inventing a third
+ *   variant: its exact pence arithmetic (`exactPence`), its ranking signal
+ *   (`descriptionSimilarity`) and strictly 1:1 matching, which is the
+ *   property that stops two genuine same-day payments of equal size both
  *   being flagged against one row.
  *
  *   DELETION keeps the old bar. A pair found only by the wider rule carries
@@ -213,7 +213,7 @@ function candidateOf(
  * The wider rule, over one account: same money to the exact penny, dates
  * within the window, whatever the two rows say.
  *
- * Strictly 1:1 and greedy, exactly as findStatementDuplicates is and for the
+ * Strictly 1:1 and greedy, 1:1 as findStatementDuplicates is and for the
  * same reason: two £20 cash withdrawals on one day are a real thing, and
  * pairing every equal row with every other would flag both of them. Each row
  * is claimed at most once, so n equal rows in a window yield at most n/2 pairs.

@@ -1,21 +1,27 @@
 /**
- * "Is this statement row already in the register?" — for OFX/statement imports.
+ * "Is this statement row already in the register?" The one answer the three
+ * statement-file importers (OFX, QIF, CSV) share.
  *
- * THE PROBLEM
- * -----------
- * The OFX importer asked that question with
+ * WHY ONE ANSWER
+ * --------------
+ * The three importers used to ask the question three ways: OFX by the bank's
+ * id or by amount and date within three days, all of it offered for review;
+ * CSV by the same money within a day, decided outright; QIF by the same day,
+ * the same amount AND the payee's words, compared against every account's
+ * rows at once. The same statement exported in two formats could be imported
+ * twice in one and once in the other. The owner ruled on 2 Dec 2026 that there
+ * is one rule, and this file is it.
  *
- *     existing.notes?.includes(`FITID: ${fitId}`)
+ * WHY DESCRIPTION IS NEVER A GATE
+ * -------------------------------
+ * The OFX importer once asked only `existing.notes?.includes(\`FITID: …\`)`.
+ * FITID is the bank's own per-transaction id and it IS the right answer, but
+ * only when BOTH sides carry one, and the only rows that carry one are rows
+ * that importer wrote. A row from the bank feed, the MS Money import, a QIF or
+ * a person's hand has no FITID, so every one of those was imported twice.
  *
- * and nothing else. FITID is the bank's own per-transaction id and it IS the
- * right answer — but only when BOTH sides carry one, and the only rows that
- * carry one are rows this same importer wrote (it puts `FITID: …` in `notes`).
- * A row that arrived from the bank feed, from the MS Money import, from QIF or
- * by hand has no FITID anywhere, so it matched nothing and every one of those
- * transactions was imported a second time.
- *
- * Description cannot rescue it either. The two sides of a real pair look like
- * this (shapes, not anyone's actual statement):
+ * Description cannot rescue it. The two sides of a real pair look like this
+ * (shapes, not anyone's actual statement):
  *
  *     already held                    | in the file
  *     --------------------------------+--------------------------------------
@@ -24,51 +30,61 @@
  *     Nadia                           | Immediate Faster Payment (Online) to…
  *
  * Held descriptions get truncated by whatever wrote them, and users rename
- * payees to something they will recognise a year later ("Nadia"). Requiring the
- * two to agree, or even to be similar, misses most true duplicates.
+ * payees to something they will recognise a year later ("Nadia"). Requiring
+ * the two to agree, or even to be similar, misses most true duplicates. So the
+ * words only ever decide WHICH pairing is taken, never WHETHER there is one.
  *
  * The register's own duplicate sweep (utils/duplicateSweep) hit the same wall
- * and now answers it the same way. Its weighted score needs 80: the truncated
- * pairs clear that, the renamed ones never can, and no threshold that would
- * catch them is safe in a tool that DELETES. So it runs the rule below as a
- * second, wider pass over the rows the score left behind, and keeps what that
- * finds in a separate tier — evidence for a human to confirm, never something
- * a button can act on unseen. Here the consequence is only "not added", which
- * is why this file can lead with the wider rule.
+ * and keeps its own, more cautious rule, because it DELETES; here the
+ * consequence is only "not added", and the person sees every row it applies to.
  *
- * THE RULE
- * --------
- * Two tiers, and they are reported separately because they are not equally
- * certain:
+ * THE RULE (owner, 2 Dec 2026)
+ * ----------------------------
+ * A file row is compared only with rows already held IN THE SAME ACCOUNT.
+ * The same amount on the same day in a different account is a different
+ * transaction, and a file with no known destination pairs with nothing.
  *
- *   1. FITID on both sides — the bank saying "this is the same transaction".
- *      Proof; no review needed.
- *   2. Same ACCOUNT, same amount to the exact penny, date within
- *      `dateToleranceDays`. Strong evidence, not proof, so it is offered for
- *      review rather than acted on silently.
+ *   certain   The bank's own id (FITID) on both sides. Proof: left out, and
+ *             never overridable, because the bank itself names the identity.
+ *   close     The same amount to the exact penny, dates 0 or 1 calendar day
+ *             apart, whatever the words say. A duplicate: left out, and listed
+ *             so the person can see what was left out and why.
+ *   possible  The same amount to the exact penny, dates 2 or 3 calendar days
+ *             apart. Not decided silently: shown BEFORE the import, beside the
+ *             held row it resembles, left out unless the person chooses to
+ *             import it. Feeds post on the settlement date while a hand-entered
+ *             or Money-sourced row carries the transaction date, which is how
+ *             one payment comes to sit two or three days from itself; three is
+ *             what `findFeedOverlap` settled on for the same reason.
  *
- * Description is a RANKING signal for tier 2 and never a gate — see the table
- * above for why. This mirrors `findFeedOverlap` (the MS Money ↔ bank feed
- * problem solved the same way in July 2026) deliberately: same shape, same
- * reasoning, one fewer thing to learn.
+ * PAIRED ACROSS THE WHOLE FILE, NEAREST DATE FIRST
+ * ------------------------------------------------
+ * Matching is strictly one to one: a held row explains at most one file row,
+ * and a file row is explained by at most one held row. Two £20 withdrawals on
+ * one day are a real thing; if the register holds one and the file carries
+ * two, exactly one is matched and the other imports, so the count of matched
+ * rows can never exceed the count of held rows that could account for them.
  *
- * WHY GENUINE SAME-DAY SAME-AMOUNT PAIRS SURVIVE
- * ----------------------------------------------
- * Two £20 cash withdrawals on one day are a real thing. Matching is strictly
- * 1:1 and greedy: each held row is claimed by at most one file row and vice
- * versa. So if the register holds ONE £20 withdrawal and the file carries TWO,
- * exactly one is flagged and the other imports. The count of flagged rows can
- * never exceed the count of held rows that could account for them.
+ * And the pairing is decided across the whole file, not a row at a time. A
+ * row-at-a-time pairing went wrong twice on one real statement (the CSV
+ * importer's history, 11 Sep 2026): a £2 charge listed first claimed the held
+ * £2 parking of the day before, so the parking line itself imported as new;
+ * and of five £10 payments on one day against three held, the three matched
+ * were simply the first three in the file, not the three whose payees the
+ * register named. So every same-day pair is taken first, then every pair one
+ * day apart, then two, then three; within one of those passes the pairs whose
+ * wording agrees best are taken first, ties going to file order and then
+ * register order, so a rerun of the same file gives the same answer.
  */
 import { toDecimal } from './decimal';
 import { toDateMs } from './dateBoundary';
+import { formatCount } from './localeFormat';
 
-/**
- * Feeds post on the settlement date; a hand-entered or Money-sourced row
- * carries the transaction date. Three days is what `findFeedOverlap` settled
- * on for the same reason, and the 1:1 rule bounds what a wider window can cost.
- */
-export const DEFAULT_STATEMENT_DATE_TOLERANCE_DAYS = 3;
+/** Dates this many calendar days apart, or fewer, are a `close` match. */
+export const CLOSE_MATCH_DAYS = 1;
+
+/** Dates more than {@link CLOSE_MATCH_DAYS} and up to this many apart are `possible`. */
+export const POSSIBLE_MATCH_DAYS = 3;
 
 const MS_PER_DAY = 86_400_000;
 
@@ -81,8 +97,8 @@ export interface IncomingStatementRow {
   amount: number;
   description: string;
   /**
-   * The file's FITID for this row. Read from `notes` by {@link readFitId} when
-   * the caller only has the drafted transaction.
+   * The file's FITID for this row, or null for a format that carries none
+   * (QIF, CSV).
    */
   fitId: string | null;
 }
@@ -100,7 +116,7 @@ export interface HeldTransactionRow {
 }
 
 export interface StatementDuplicateMatch {
-  /** Index into the `incoming` array — the file row that is already held. */
+  /** Index into the `incoming` array: the file row that is already held. */
   incomingIndex: number;
   /** The file's id for that row, when it has one. */
   fitId: string | null;
@@ -111,27 +127,31 @@ export interface StatementDuplicateMatch {
   heldAmount: number;
   heldCleared: boolean;
   basis: StatementMatchBasis;
-  /** Whole days between the two dates (0 = same day). */
+  /** Whole calendar days between the two dates (0 = same day). */
   dayGap: number;
-  /** 0–1 token overlap of the two descriptions. Ranking and display only. */
+  /** 0 to 1 token overlap of the two descriptions. Display only. */
   descriptionSimilarity: number;
+  /** 0 to 1, see {@link wordingAffinity}. What decided this pairing over another. */
+  wordingAffinity: number;
 }
 
 export interface StatementDuplicateResult {
-  /** Proven duplicates — the bank's own id on both sides. */
+  /** Proven: the bank's own id on both sides. */
   certain: StatementDuplicateMatch[];
-  /** Same account, exact amount, near date. For a human to confirm. */
+  /** Same account, exact amount, 0 or 1 day apart. A duplicate. */
+  close: StatementDuplicateMatch[];
+  /** Same account, exact amount, 2 or 3 days apart. For the person to decide. */
   possible: StatementDuplicateMatch[];
 }
 
 /**
- * The FITID this importer wrote into a transaction's notes, or null.
+ * The FITID the OFX importer once wrote into a transaction's notes, or null.
  *
- * `notes` is the ONLY place the OFX importer records it — there is no column
- * for it, and the boot query does not fetch `bank_reference` or the feed's
- * `external_transaction_id`, so notes is also the only place a running app can
- * read one back from. Anchored to a line start and terminated by whitespace or
- * end-of-line, so `FITID: 123` cannot match a row whose id is `1234`.
+ * `notes` is the only place a running app can read one back from: the boot
+ * query does not fetch `bank_reference` or the feed's
+ * `external_transaction_id`. Anchored to a line start and terminated by
+ * whitespace or end-of-line, so `FITID: 123` cannot match a row whose id is
+ * `1234`.
  */
 export function readFitId(notes: string | null | undefined): string | null {
   if (!notes) return null;
@@ -140,13 +160,12 @@ export function readFitId(notes: string | null | undefined): string | null {
 }
 
 /**
- * Exact pence — Decimal in, integer out. No float arithmetic on money.
+ * Exact pence: Decimal in, integer out. No float arithmetic on money.
  *
- * Exported because the register's own sweep (utils/duplicateSweep) applies the
- * same wider rule to a single account's history, and "the same money" has to
- * mean bit-for-bit the same thing in both places: two modules each rounding
- * their own way is how £10.005 becomes a duplicate in one tool and not the
- * other.
+ * Exported because the register's own sweep (utils/duplicateSweep) needs "the
+ * same money" to mean bit-for-bit the same thing it means here: two modules
+ * each rounding their own way is how £10.005 becomes a duplicate in one tool
+ * and not the other.
  */
 export const exactPence = (amount: number): number =>
   toDecimal(amount).times(100).round().toNumber();
@@ -167,7 +186,7 @@ const tokens = (text: string): Set<string> =>
       .filter(token => token.length > 2)
   );
 
-/** Jaccard overlap of the two token sets — 1 identical, 0 nothing in common. */
+/** Jaccard overlap of the two token sets: 1 identical, 0 nothing in common. */
 export function descriptionSimilarity(a: string, b: string): number {
   const left = tokens(a);
   const right = tokens(b);
@@ -175,6 +194,26 @@ export function descriptionSimilarity(a: string, b: string): number {
   let shared = 0;
   for (const token of left) if (right.has(token)) shared++;
   return shared / (left.size + right.size - shared);
+}
+
+/**
+ * How much a file line and a held row SOUND like the same payment: the key
+ * that orders the pairings within one pass, never a verdict.
+ *
+ * Token overlap alone reads a held "MORGAN ASHBY" as no closer to the line
+ * "ASHBY M & R , winter fair , VIA MOBILE" than to a stranger's line (shapes,
+ * not anyone's actual statement), because the file line
+ * carries words the register never had. A person pairs them by the surname, so
+ * the share of the held row's words found whole in the file line counts as
+ * well, and the better of the two measures is the key.
+ */
+export function wordingAffinity(fileLine: string, heldDescription: string): number {
+  const held = tokens(heldDescription);
+  if (held.size === 0) return descriptionSimilarity(fileLine, heldDescription);
+  const line = tokens(fileLine);
+  let found = 0;
+  for (const word of held) if (line.has(word)) found++;
+  return Math.max(descriptionSimilarity(fileLine, heldDescription), found / held.size);
 }
 
 interface HeldCandidate {
@@ -191,15 +230,14 @@ function push<T>(index: Map<string, T[]>, key: string, entry: T): void {
 
 function toMatch(
   incomingIndex: number,
-  fitId: string | null,
+  incoming: IncomingStatementRow,
   held: HeldTransactionRow,
   basis: StatementMatchBasis,
-  dayGap: number,
-  similarity: number
+  dayGap: number
 ): StatementDuplicateMatch {
   return {
     incomingIndex,
-    fitId,
+    fitId: incoming.fitId,
     heldId: held.id,
     heldDescription: held.description,
     heldDate: new Date(toDateMs(held.date)),
@@ -207,32 +245,34 @@ function toMatch(
     heldCleared: held.cleared === true,
     basis,
     dayGap,
-    descriptionSimilarity: similarity,
+    descriptionSimilarity: descriptionSimilarity(incoming.description, held.description),
+    wordingAffinity: wordingAffinity(incoming.description, held.description),
   };
 }
 
+const byIncomingIndex = (a: StatementDuplicateMatch, b: StatementDuplicateMatch): number =>
+  a.incomingIndex - b.incomingIndex;
+
 /**
- * Which rows of an incoming statement the register already holds.
+ * Which rows of an incoming statement the register already holds, under the
+ * rule in this file's header.
  *
  * `heldRows` may be the whole register; only rows in `accountId` are ever
- * considered, because the same amount on the same day in a DIFFERENT account is
- * a different transaction. An empty `accountId` matches nothing — an import
- * with no destination has no register to compare against.
+ * considered. An empty `accountId` matches nothing: an import with no
+ * destination has no register to compare against.
  *
- * Neither input is mutated, and nothing is decided here: the caller chooses
- * what to do with each tier.
+ * Neither input is mutated, and nothing is decided here: each importer chooses
+ * what to do with each tier. Every tier is listed in file order.
  */
 export function findStatementDuplicates(
   incoming: readonly IncomingStatementRow[],
   heldRows: readonly HeldTransactionRow[],
-  accountId: string,
-  options: { dateToleranceDays?: number } = {}
+  accountId: string
 ): StatementDuplicateResult {
   const certain: StatementDuplicateMatch[] = [];
+  const close: StatementDuplicateMatch[] = [];
   const possible: StatementDuplicateMatch[] = [];
-  if (!accountId) return { certain, possible };
-
-  const tolerance = Math.max(0, options.dateToleranceDays ?? DEFAULT_STATEMENT_DATE_TOLERANCE_DAYS);
+  if (!accountId) return { certain, close, possible };
 
   const byFitId = new Map<string, HeldTransactionRow[]>();
   const byAmount = new Map<string, HeldCandidate[]>();
@@ -250,8 +290,10 @@ export function findStatementDuplicates(
 
   /** Held ids already accounted for. Each may explain at most one file row. */
   const claimed = new Set<string>();
+  /** File rows already explained. */
+  const matched = new Set<number>();
 
-  // ── Pass 1: the bank's own id, on both sides ───────────────────────────────
+  // ── The bank's own id, on both sides ──────────────────────────────────────
   // First, so a FITID pair can never be broken up by the weaker rule below.
   for (let index = 0; index < incoming.length; index++) {
     const row = incoming[index];
@@ -259,49 +301,59 @@ export function findStatementDuplicates(
     const held = (byFitId.get(row.fitId) ?? []).find(candidate => !claimed.has(candidate.id));
     if (!held) continue;
     claimed.add(held.id);
-    const gap = Math.abs(dayOf(row.date) - dayOf(held.date)) / MS_PER_DAY;
-    certain.push(
-      toMatch(
-        index,
-        row.fitId,
-        held,
-        'fitid',
-        Number.isFinite(gap) ? gap : 0,
-        descriptionSimilarity(row.description, held.description)
-      )
-    );
+    matched.add(index);
+    const gap = Math.round(Math.abs(dayOf(row.date) - dayOf(held.date)) / MS_PER_DAY);
+    certain.push(toMatch(index, row, held, 'fitid', Number.isFinite(gap) ? gap : 0));
   }
 
-  const matchedIncoming = new Set(certain.map(match => match.incomingIndex));
+  const incomingDays = incoming.map(row => dayOf(row.date));
 
-  // ── Pass 2: same account, exact pence, near date ───────────────────────────
-  for (let index = 0; index < incoming.length; index++) {
-    if (matchedIncoming.has(index)) continue;
-    const row = incoming[index];
-    const day = dayOf(row.date);
-    if (!Number.isFinite(day)) continue;
-
-    let best: HeldCandidate | null = null;
-    let bestGap = Number.POSITIVE_INFINITY;
-    let bestSimilarity = -1;
-    for (const candidate of byAmount.get(String(exactPence(row.amount))) ?? []) {
-      if (claimed.has(candidate.row.id)) continue;
-      const gap = Math.abs(candidate.day - day) / MS_PER_DAY;
-      if (gap > tolerance) continue;
-      const similarity = descriptionSimilarity(row.description, candidate.row.description);
-      // Nearest date wins; description breaks ties, so when several held rows
-      // are eligible the most plausible pairing is the one offered.
-      if (gap < bestGap || (gap === bestGap && similarity > bestSimilarity)) {
-        best = candidate;
-        bestGap = gap;
-        bestSimilarity = similarity;
+  // ── Same account, exact pence, one day-gap at a time ──────────────────────
+  for (let gap = 0; gap <= POSSIBLE_MATCH_DAYS; gap++) {
+    const candidates: Array<{ index: number; held: HeldTransactionRow; affinity: number; order: number }> = [];
+    let order = 0;
+    for (let index = 0; index < incoming.length; index++) {
+      if (matched.has(index)) continue;
+      const day = incomingDays[index];
+      if (!Number.isFinite(day)) continue;
+      const row = incoming[index];
+      for (const candidate of byAmount.get(String(exactPence(row.amount))) ?? []) {
+        if (claimed.has(candidate.row.id)) continue;
+        if (Math.round(Math.abs(candidate.day - day) / MS_PER_DAY) !== gap) continue;
+        candidates.push({
+          index,
+          held: candidate.row,
+          affinity: wordingAffinity(row.description, candidate.row.description),
+          // File order then register order, because the loops run that way.
+          order: order++,
+        });
       }
     }
 
-    if (!best) continue;
-    claimed.add(best.row.id);
-    possible.push(toMatch(index, row.fitId, best.row, 'amount-and-date', bestGap, bestSimilarity));
+    // Best wording first; ties by file order, then register order. Two scores
+    // are equal exactly when their ratios are: each is one correctly rounded
+    // division of two small word counts, so equal ratios (1/2, 2/4) give one
+    // double and unequal ones cannot collide. The Rust port compares the same
+    // counts by cross-multiplying (admission/text.rs, Score), the same order.
+    candidates.sort((a, b) => b.affinity - a.affinity || a.order - b.order);
+    const tier = gap <= CLOSE_MATCH_DAYS ? close : possible;
+    for (const candidate of candidates) {
+      if (matched.has(candidate.index) || claimed.has(candidate.held.id)) continue;
+      matched.add(candidate.index);
+      claimed.add(candidate.held.id);
+      tier.push(toMatch(candidate.index, incoming[candidate.index], candidate.held, 'amount-and-date', gap));
+    }
   }
 
-  return { certain, possible };
+  close.sort(byIncomingIndex);
+  possible.sort(byIncomingIndex);
+  return { certain, close, possible };
+}
+
+/**
+ * The one sentence every importer shows against a `possible` row, so the three
+ * cannot drift into three wordings of one rule.
+ */
+export function possibleDuplicateSentence(dayGap: number): string {
+  return `Possibly already in this account: the same amount, ${formatCount(dayGap)} days apart. Left out unless you choose to import it.`;
 }

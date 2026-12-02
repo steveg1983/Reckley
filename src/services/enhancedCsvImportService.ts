@@ -14,20 +14,13 @@ import {
   type CsvDateFormatChoice,
   type DateFormatSample
 } from '../utils/csvDateFormat';
+import {
+  findStatementDuplicates,
+  type HeldTransactionRow,
+  type IncomingStatementRow
+} from '../utils/statementDuplicates';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Whole calendar days between two dates, in the host's calendar — the
- * distance a person would state ("the day after"), not an instant
- * difference that reads a noon-stamped row and a midnight one as half a
- * day apart.
- */
-const calendarDaysApart = (a: Date, b: Date): number => {
-  const dayA = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
-  const dayB = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
-  return Math.abs(dayA - dayB) / DAY_IN_MS;
-};
 
 // Column-name keywords marking the money-out / money-in halves of two-column
 // bank formats. Matched as substrings of the lowercased source column name,
@@ -130,8 +123,9 @@ export interface ImportProfile {
  * Why a row was judged already present — named so the person reading the
  * result can tell "the same money" from "the same words".
  *
- *   same-money     same account, same amount to the penny, within a day:
- *                  decisive, whatever the bank called it
+ *   same-money     same account, same amount to the penny, 0 or 1 calendar
+ *                  day apart: decisive, whatever the bank called it (the
+ *                  `close` tier of utils/statementDuplicates)
  *   transfer-leg   same account, same amount, within three days, and the
  *                  existing row is a transfer leg the owner made by hand
  *   similar-words  same account, same amount, within three days, and the
@@ -139,6 +133,9 @@ export interface ImportProfile {
  *                  that lands two or three days after the statement date
  */
 export type DuplicateReason = 'same-money' | 'transfer-leg' | 'similar-words';
+
+/** A `possible` pairing, before it is placed on a line of the file. */
+export type PossibleMatch = Pick<PossibleDuplicate, 'existingId' | 'existingDescription' | 'existingDate' | 'dayGap'>;
 
 export interface DuplicateCheckResult {
   isDuplicate: boolean;
@@ -165,17 +162,46 @@ export interface SkippedDuplicate {
   reason: DuplicateReason;
 }
 
+/**
+ * A row that may already be in the register: the same account, the same
+ * pence, two or three days from a held row nothing else explained (the
+ * `possible` tier of utils/statementDuplicates). Left out unless the person
+ * names its line in `importAnywayLines` (owner, 2 Dec 2026).
+ */
+export interface PossibleDuplicate {
+  /** The physical line of the file, the key `importAnywayLines` takes. */
+  line: number;
+  date: Date;
+  description: string;
+  amount: number;
+  /** The existing transaction it resembles. */
+  existingId: string;
+  existingDescription: string;
+  existingDate: Date;
+  /** Whole calendar days between the two, 2 or 3. */
+  dayGap: number;
+}
+
+/** What an import of this file would leave out, worked out before it runs. */
+export interface DuplicatePlan {
+  skipped: SkippedDuplicate[];
+  possible: PossibleDuplicate[];
+}
+
 export interface ImportResult {
   success: number;
   failed: number;
+  /** Rows left out as already held: `skippedDuplicates` and `possibleDuplicates` together. */
   duplicates: number;
   /**
-   * The rows behind `duplicates`, each with the existing transaction it was
-   * judged to be. A count cannot be checked; a list can — and the person
-   * reading it has the statement in front of them. Absent from results
+   * The decided rows behind `duplicates`, each with the existing transaction
+   * it was judged to be. A count cannot be checked; a list can — and the
+   * person reading it has the statement in front of them. Absent from results
    * built by older callers, never from this service's own.
    */
   skippedDuplicates?: SkippedDuplicate[];
+  /** The `possible` rows left out because nobody chose to import them. */
+  possibleDuplicates?: PossibleDuplicate[];
   items: Array<Partial<Transaction> | Partial<Account>>;
   errors: Array<{
     /**
@@ -1930,12 +1956,16 @@ export class EnhancedCsvImportService {
    *      services/banking/importedRowAdoption.ts gives — a bank export
    *      carries the bank's own dates, so two records of one payment agree
    *      to the day; the wider window below exists for dates a person set.
+   *      Since 2 Dec 2026 this is the `close` tier of
+   *      utils/statementDuplicates, shared with the OFX and QIF importers.
    *   3. Same account, same amount, within three days, and the existing row
    *      is a hand-made transfer leg: decisive (95) — the 28 Aug rule, kept.
    *   4. Same account, same amount, within three days, and the words agree:
    *      90 — the settlement that lands two days after the statement.
-   *   5. Otherwise amount + date score 70: a possible, listed in `matches`,
-   *      never skipped on its own.
+   *   5. Otherwise amount + date score 70: listed in `matches`, never skipped
+   *      by this method. The import then offers the same money two or three
+   *      days apart as a `possible` duplicate, for the person to decide
+   *      (pairDuplicates, owner 2 Dec 2026).
    *
    * ── PAIRED BY COUNT ─────────────────────────────────────────────────────
    *
@@ -1987,6 +2017,21 @@ export class EnhancedCsvImportService {
         : targetAccountId;
     const candidateDate = new Date(transaction.date!);
 
+    // Rule 2, asked of the one implementation every statement importer shares:
+    // the held row this one is the same money as, 0 or 1 calendar day apart.
+    const sameMoneyId = effectiveAccountId === undefined
+      ? undefined
+      : findStatementDuplicates(
+          [{
+            date: transaction.date,
+            amount: transaction.amount ?? 0,
+            description: transaction.description ?? '',
+            fitId: null
+          }],
+          existingTransactions.filter(existing => !claimed.has(existing.id)),
+          effectiveAccountId
+        ).close[0]?.heldId;
+
     for (const existing of existingTransactions) {
       if (claimed.has(existing.id)) continue;
 
@@ -2030,13 +2075,13 @@ export class EnhancedCsvImportService {
           confidence = Math.max(confidence, 95);
           matchReason = 'transfer-leg';
         }
-        // Rule 2 — the same money, by the calendar rather than the clock: a
-        // statement date and a register date are both days, and comparing
-        // them as instants would let a noon-stamped row miss a midnight one.
-        if (calendarDaysApart(candidateDate, existingDate) <= 1) {
-          confidence = Math.max(confidence, 95);
-          matchReason = 'same-money';
-        }
+      }
+      // Rule 2 — the same money, by the calendar rather than the clock: a
+      // statement date and a register date are both days, and comparing them
+      // as instants would let a noon-stamped row miss a midnight one.
+      if (existing.id === sameMoneyId) {
+        confidence = Math.max(confidence, 95);
+        matchReason = 'same-money';
       }
 
       if (confidence >= 70) {
@@ -2063,100 +2108,93 @@ export class EnhancedCsvImportService {
   }
 
   /**
-   * How much a statement line and a register row SOUND like the same payment
-   * — the pairing key inside one pass of pairDuplicates, never a verdict.
-   *
-   * Edit distance alone reads "NICOLA FOLEY" as closer to "FINN NJ , NAT ,
-   * VIA MOBILE" than to "FOLEY N & J , Lapland uk" — the second is longer.
-   * A person pairs them by the surname, so the share of the register row's
-   * words found whole in the line counts as well, and the better of the two
-   * measures is the key.
-   */
-  private wordingAffinity(statementLine: string, registerDescription: string): number {
-    const line = statementLine.toLowerCase();
-    const description = registerDescription.toLowerCase();
-    const words = description.split(/[^a-z0-9]+/).filter(word => word.length >= 3);
-    const shared = words.length === 0
-      ? 0
-      : words.filter(word => new RegExp(`(^|[^a-z0-9])${word}($|[^a-z0-9])`).test(line)).length / words.length;
-    return Math.max(this.calculateSimilarity(line, description), shared);
-  }
-
-  /**
    * Which rows of a file the register already holds — decided across the
-   * whole file, in three passes (see checkDuplicateTransaction's header for
-   * why a row at a time is not enough):
+   * whole file (see checkDuplicateTransaction's header for why a row at a
+   * time is not enough):
    *
-   *   1. The same money on the SAME day: every (row, existing) pair on the
-   *      same account, to the penny, on the same calendar day, taken best
-   *      words first across the file, each side claimed once.
-   *   2. The same money on the day EITHER SIDE, for what is left, the same
-   *      way.
-   *   3. What is still left goes through the per-row rules — a transfer leg
-   *      or the same words within three days.
+   *   1. The same money 0 or 1 day apart: the `close` tier of
+   *      utils/statementDuplicates, the one implementation the OFX and QIF
+   *      importers use too. Same day first, then the day either side, each
+   *      pass taken best words first across the file, each side claimed once.
+   *   2. What is left goes through the per-row rules: a transfer leg, or the
+   *      same words, within three days.
+   *   3. What is STILL left, against the held rows nothing has claimed, is
+   *      matched once more for the `possible` tier: the same money two or
+   *      three days apart. Never skipped here; the caller leaves it out
+   *      unless the person chooses it (owner, 2 Dec 2026).
    *
-   * Returns a verdict only for rows to SKIP (confidence at or above the
-   * threshold, with the existing row named); absence means "import it".
+   * Step 3 runs the shared matcher again rather than reading its first
+   * answer, because the ruling lets the two decisive rules of step 2 claim a
+   * held row before the possible tier is asked about it. Its `close` tier is
+   * necessarily empty that second time: step 1 paired every free same-pence
+   * pair 0 or 1 day apart, and step 2 only claims more.
+   *
+   * A threshold above 95 is the user saying "never skip on the money alone".
+   * It turns off step 1 and, for the same reason, step 3: the possible tier
+   * is the money alone at a greater distance, and proves even less. A file
+   * that names no account and was given no destination has no "same account"
+   * to pair on, so only step 2's account-blind score applies to it.
    */
   async pairDuplicates(
     rows: ReadonlyMap<number, Partial<Transaction>>,
     existingTransactions: Transaction[],
     targetAccountId: string | undefined,
     threshold: number
-  ): Promise<Map<number, DuplicateCheckResult>> {
+  ): Promise<{ verdicts: Map<number, DuplicateCheckResult>; possible: Map<number, PossibleMatch> }> {
     const verdicts = new Map<number, DuplicateCheckResult>();
+    const possible = new Map<number, PossibleMatch>();
     const claimed = new Set<string>();
+    const moneyAloneCounts = threshold <= 95;
 
     const accountOf = (row: Partial<Transaction>): string | undefined =>
       typeof row.accountId === 'string' && row.accountId !== 'default' ? row.accountId : targetAccountId;
     const isTransferLeg = (existing: Transaction): boolean =>
       existing.type === 'transfer' ||
       (typeof existing.linkedTransferId === 'string' && existing.linkedTransferId !== '');
+    const toIncoming = (row: Partial<Transaction>): IncomingStatementRow => ({
+      date: row.date,
+      amount: row.amount ?? 0,
+      description: row.description ?? '',
+      fitId: null
+    });
+    const existingById = new Map(existingTransactions.map(existing => [existing.id, existing]));
+    const held: HeldTransactionRow[] = existingTransactions;
 
-    // Passes 1 and 2. Decisive verdicts are 95; a threshold above that is
-    // the user saying "never skip on the money alone", and is honoured.
-    if (threshold <= 95) {
-      for (const daysApart of [0, 1]) {
-        const candidates: Array<{ rowIndex: number; existing: Transaction; similarity: number; order: number }> = [];
-        let order = 0;
-        for (const [rowIndex, row] of rows) {
-          if (verdicts.has(rowIndex)) continue;
-          const account = accountOf(row);
-          // An account-blind file (names none, and the wizard chose none)
-          // has no "same account" to pair on; pass 3 keeps the old score.
-          if (account === undefined) continue;
-          const pence = Math.round((row.amount || 0) * 100);
-          const rowDate = new Date(row.date!);
-          for (const existing of existingTransactions) {
-            if (claimed.has(existing.id) || existing.accountId !== account) continue;
-            if (Math.round(existing.amount * 100) !== pence) continue;
-            if (calendarDaysApart(rowDate, new Date(existing.date)) !== daysApart) continue;
-            candidates.push({
-              rowIndex,
-              existing,
-              similarity: this.wordingAffinity(row.description ?? '', existing.description),
-              order: order++
-            });
-          }
-        }
-        // Best words first; ties in file order, then register order — so
-        // the pairing is the same on every run of the same file.
-        candidates.sort((a, b) => b.similarity - a.similarity || a.order - b.order);
-        for (const candidate of candidates) {
-          if (verdicts.has(candidate.rowIndex) || claimed.has(candidate.existing.id)) continue;
-          claimed.add(candidate.existing.id);
-          verdicts.set(candidate.rowIndex, {
+    // The file's rows by the account each lands in, in file order. Accounts
+    // never pair across one another, so each is matched on its own.
+    const byAccount = new Map<string, number[]>();
+    for (const [rowIndex, row] of rows) {
+      const account = accountOf(row);
+      if (account === undefined) continue;
+      const list = byAccount.get(account);
+      if (list) list.push(rowIndex);
+      else byAccount.set(account, [rowIndex]);
+    }
+
+    // Step 1: the same money, 0 or 1 day apart.
+    if (moneyAloneCounts) {
+      for (const [account, rowIndexes] of byAccount) {
+        const found = findStatementDuplicates(
+          rowIndexes.map(rowIndex => toIncoming(rows.get(rowIndex) ?? {})),
+          held,
+          account
+        );
+        for (const match of found.close) {
+          const existing = existingById.get(match.heldId);
+          if (!existing) continue;
+          claimed.add(existing.id);
+          verdicts.set(rowIndexes[match.incomingIndex], {
             isDuplicate: true,
             confidence: 95,
-            matches: [{ id: candidate.existing.id, field: 'transaction', similarity: 95 }],
-            bestMatchId: candidate.existing.id,
-            reason: isTransferLeg(candidate.existing) ? 'transfer-leg' : 'same-money'
+            matches: [{ id: existing.id, field: 'transaction', similarity: 95 }],
+            bestMatchId: existing.id,
+            reason: isTransferLeg(existing) ? 'transfer-leg' : 'same-money'
           });
         }
       }
     }
 
-    // Pass 3: the per-row rules for whatever the money alone did not pair.
+    // Step 2: the per-row rules for whatever the money alone did not pair.
     for (const [rowIndex, row] of rows) {
       if (verdicts.has(rowIndex)) continue;
       const check = await this.checkDuplicateTransaction(row, existingTransactions, targetAccountId, claimed);
@@ -2165,7 +2203,165 @@ export class EnhancedCsvImportService {
         verdicts.set(rowIndex, check);
       }
     }
-    return verdicts;
+
+    // Step 3: the same money 2 or 3 days apart, among what is left.
+    if (moneyAloneCounts) {
+      const unclaimed = held.filter(existing => !claimed.has(existing.id));
+      for (const [account, rowIndexes] of byAccount) {
+        const left = rowIndexes.filter(rowIndex => !verdicts.has(rowIndex));
+        if (left.length === 0) continue;
+        const found = findStatementDuplicates(
+          left.map(rowIndex => toIncoming(rows.get(rowIndex) ?? {})),
+          unclaimed,
+          account
+        );
+        for (const match of found.possible) {
+          possible.set(left[match.incomingIndex], {
+            existingId: match.heldId,
+            existingDescription: match.heldDescription,
+            existingDate: match.heldDate,
+            dayGap: match.dayGap
+          });
+        }
+      }
+    }
+
+    return { verdicts, possible };
+  }
+
+  /**
+   * Phase 1 of an import, shared with {@link planDuplicates}: every row read
+   * and its account resolved, before any is judged, because the judging is a
+   * PAIRING across the whole file and cannot be done a row at a time.
+   */
+  private readRows(
+    csvContent: string,
+    mappings: ColumnMapping[],
+    accountMap: Map<string, string>,
+    options: { dateFormat?: CsvDateFormat; headerLine?: number; chargePositive?: boolean }
+  ): { built: Map<number, Partial<Transaction>>; lines: number[]; errors: ImportResult['errors'] } {
+    const { headers, data, lines } = this.parseCSV(csvContent, { headerLine: options.headerLine });
+    const dateFormat = options.dateFormat ?? SUGGESTED_AMBIGUOUS_FORMAT;
+    const errors: ImportResult['errors'] = [];
+    // Create column index map keyed by SOURCE column (unique). Bank formats
+    // (Lloyds, Halifax, Nationwide, …) map TWO source columns — "Debit Amount"
+    // and "Credit Amount" — to the same 'amount' target; a targetField-keyed
+    // map collapsed them to one index, so the debit mapping read the credit
+    // column's cell and debit-only rows imported with no amount at all.
+    const columnIndices = new Map<string, number>();
+    mappings.forEach(mapping => {
+      const index = headers.findIndex(h => h === mapping.sourceColumn);
+      if (index >= 0) {
+        columnIndices.set(mapping.sourceColumn, index);
+      }
+    });
+
+    const built = new Map<number, Partial<Transaction>>();
+    for (let rowIndex = 0; rowIndex < data.length; rowIndex++) {
+      const outcome = this.buildTransactionFromRow(
+        data[rowIndex], mappings, columnIndices, dateFormat, options.chargePositive === true
+      );
+      if (!outcome.ok) {
+        errors.push({
+          // The row's own physical line, counted by the tokenizer. `+ 2` was
+          // only ever right for a file with no preamble and no multi-line
+          // field.
+          line: lines[rowIndex],
+          error: outcome.error
+        });
+        continue;
+      }
+      const transaction = outcome.transaction;
+
+      // ── Map account name to ID ───────────────────────────────────────────
+      //
+      // A NAME THAT MATCHED NOTHING IS KEPT. It used to be deleted either
+      // way, leaving `accountId: 'default'` and no trace of what the file had
+      // said — so the wizard, which checks for a surviving name to tell "this
+      // file named an account you do not have" apart from "this file names no
+      // account at all", could only ever report the second. A user whose CSV
+      // said "Barclays Everyday" was told no account column was mapped, and
+      // sent to fix a mapping that was already right.
+      if (transaction.accountName) {
+        const matched = accountMap.get(String(transaction.accountName));
+        if (matched) {
+          transaction.accountId = matched;
+          delete transaction.accountName;
+        } else {
+          transaction.accountId = 'default';
+        }
+      }
+      built.set(rowIndex, transaction);
+    }
+    return { built, lines, errors };
+  }
+
+  /** Phase 2: the verdicts, as the two lists a person reads. */
+  private async judgeRows(
+    built: ReadonlyMap<number, Partial<Transaction>>,
+    lines: readonly number[],
+    existingTransactions: Transaction[],
+    options: { skipDuplicates?: boolean; duplicateThreshold?: number; destinationAccountId?: string }
+  ): Promise<{ skipped: Map<number, SkippedDuplicate>; possible: Map<number, PossibleDuplicate> }> {
+    const skipped = new Map<number, SkippedDuplicate>();
+    const possible = new Map<number, PossibleDuplicate>();
+    if (options.skipDuplicates === false) return { skipped, possible };
+
+    const paired = await this.pairDuplicates(
+      built, existingTransactions, options.destinationAccountId, options.duplicateThreshold || 90
+    );
+    for (const [rowIndex, verdict] of paired.verdicts) {
+      const transaction = built.get(rowIndex);
+      if (!transaction || verdict.bestMatchId === undefined) continue;
+      skipped.set(rowIndex, {
+        line: lines[rowIndex],
+        date: new Date(transaction.date ?? Number.NaN),
+        description: transaction.description ?? '',
+        amount: transaction.amount ?? 0,
+        existingId: verdict.bestMatchId,
+        // A verdict above the threshold always has a decisive reason
+        // or the words; 'similar-words' is the only way to 90 without
+        // one of the two decisive rules.
+        reason: verdict.reason ?? 'similar-words'
+      });
+    }
+    for (const [rowIndex, match] of paired.possible) {
+      const transaction = built.get(rowIndex);
+      if (!transaction) continue;
+      possible.set(rowIndex, {
+        line: lines[rowIndex],
+        date: new Date(transaction.date ?? Number.NaN),
+        description: transaction.description ?? '',
+        amount: transaction.amount ?? 0,
+        ...match
+      });
+    }
+    return { skipped, possible };
+  }
+
+  /**
+   * What an import of this file, with these options, would leave out: the
+   * same reading and the same pairing `importTransactions` performs, without
+   * writing or categorising anything. The wizard shows `possible` BEFORE the
+   * import, because those rows are the person's to decide (owner, 2 Dec 2026).
+   */
+  async planDuplicates(
+    csvContent: string,
+    mappings: ColumnMapping[],
+    existingTransactions: Transaction[],
+    accountMap: Map<string, string>,
+    options: {
+      skipDuplicates?: boolean;
+      duplicateThreshold?: number;
+      dateFormat?: CsvDateFormat;
+      headerLine?: number;
+      destinationAccountId?: string;
+      chargePositive?: boolean;
+    } = {}
+  ): Promise<DuplicatePlan> {
+    const { built, lines } = this.readRows(csvContent, mappings, accountMap, options);
+    const judged = await this.judgeRows(built, lines, existingTransactions, options);
+    return { skipped: [...judged.skipped.values()], possible: [...judged.possible.values()] };
   }
 
   /**
@@ -2199,100 +2395,45 @@ export class EnhancedCsvImportService {
        * the two cannot read one column two ways round.
        */
       chargePositive?: boolean;
+      /**
+       * Physical lines of `possible` duplicates the person chose to import
+       * anyway. Every other possible row is left out.
+       */
+      importAnywayLines?: readonly number[];
     } = {}
   ): Promise<ImportResult> {
-    const { headers, data, lines } = this.parseCSV(csvContent, { headerLine: options.headerLine });
-    const dateFormat = options.dateFormat ?? SUGGESTED_AMBIGUOUS_FORMAT;
     const result: ImportResult = {
       success: 0,
       failed: 0,
       duplicates: 0,
       skippedDuplicates: [],
+      possibleDuplicates: [],
       items: [],
       errors: []
     };
-// Create column index map keyed by SOURCE column (unique). Bank formats
-    // (Lloyds, Halifax, Nationwide, …) map TWO source columns — "Debit Amount"
-    // and "Credit Amount" — to the same 'amount' target; a targetField-keyed
-    // map collapsed them to one index, so the debit mapping read the credit
-    // column's cell and debit-only rows imported with no amount at all.
-    const columnIndices = new Map<string, number>();
-    mappings.forEach(mapping => {
-      const index = headers.findIndex(h => h === mapping.sourceColumn);
-      if (index >= 0) {
-        columnIndices.set(mapping.sourceColumn, index);
-      }
-    });
-    
-    // ── Phase 1: read every row ──────────────────────────────────────────
-    //
-    // All of them before any is judged, because the judging is a PAIRING
-    // across the whole file (pairDuplicates) and cannot be done a row at a
-    // time — see checkDuplicateTransaction's header for the two ways that
-    // went wrong.
-    const built = new Map<number, Partial<Transaction>>();
-    for (let rowIndex = 0; rowIndex < data.length; rowIndex++) {
-      const outcome = this.buildTransactionFromRow(
-        data[rowIndex], mappings, columnIndices, dateFormat, options.chargePositive === true
-      );
-      if (!outcome.ok) {
-        result.failed++;
-        result.errors.push({
-          // The row's own physical line, counted by the tokenizer. `+ 2` was
-          // only ever right for a file with no preamble and no multi-line
-          // field.
-          line: lines[rowIndex],
-          error: outcome.error
-        });
-        continue;
-      }
-      const transaction = outcome.transaction;
 
-      // ── Map account name to ID ───────────────────────────────────────────
-      //
-      // A NAME THAT MATCHED NOTHING IS KEPT. It used to be deleted either
-      // way, leaving `accountId: 'default'` and no trace of what the file had
-      // said — so the wizard, which checks for a surviving name to tell "this
-      // file named an account you do not have" apart from "this file names no
-      // account at all", could only ever report the second. A user whose CSV
-      // said "Barclays Everyday" was told no account column was mapped, and
-      // sent to fix a mapping that was already right.
-      if (transaction.accountName) {
-        const matched = accountMap.get(String(transaction.accountName));
-        if (matched) {
-          transaction.accountId = matched;
-          delete transaction.accountName;
-        } else {
-          transaction.accountId = 'default';
-        }
-      }
-      built.set(rowIndex, transaction);
-    }
+    // ── Phase 1: read every row ──────────────────────────────────────────
+    const { built, lines, errors } = this.readRows(csvContent, mappings, accountMap, options);
+    result.failed += errors.length;
+    result.errors.push(...errors);
 
     // ── Phase 2: which of them the register already holds ────────────────
-    const verdicts = options.skipDuplicates !== false
-      ? await this.pairDuplicates(
-          built, existingTransactions, options.destinationAccountId, options.duplicateThreshold || 90
-        )
-      : new Map<number, DuplicateCheckResult>();
+    const judged = await this.judgeRows(built, lines, existingTransactions, options);
+    const importAnyway = new Set(options.importAnywayLines ?? []);
 
     // ── Phase 3: the rows that are new ───────────────────────────────────
     for (const [rowIndex, transaction] of built) {
       try {
-        const verdict = verdicts.get(rowIndex);
-        if (verdict?.bestMatchId !== undefined) {
+        const skipped = judged.skipped.get(rowIndex);
+        if (skipped) {
           result.duplicates++;
-          result.skippedDuplicates?.push({
-            line: lines[rowIndex],
-            date: new Date(transaction.date!),
-            description: transaction.description ?? '',
-            amount: transaction.amount ?? 0,
-            existingId: verdict.bestMatchId,
-            // A verdict above the threshold always has a decisive reason
-            // or the words; 'similar-words' is the only way to 90 without
-            // one of the two decisive rules.
-            reason: verdict.reason ?? 'similar-words'
-          });
+          result.skippedDuplicates?.push(skipped);
+          continue;
+        }
+        const possible = judged.possible.get(rowIndex);
+        if (possible && !importAnyway.has(possible.line)) {
+          result.duplicates++;
+          result.possibleDuplicates?.push(possible);
           continue;
         }
 

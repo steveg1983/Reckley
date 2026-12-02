@@ -6,8 +6,11 @@ import {
   type BankTemplate,
   type ColumnMapping,
   type ImportProfile,
-  type ImportResult
+  type ImportResult,
+  type PossibleDuplicate
 } from '../services/enhancedCsvImportService';
+import { possibleDuplicateSentence } from '../utils/statementDuplicates';
+import { formatCount } from '../utils/localeFormat';
 import { dataPort, type BulkImportResult } from '@data';
 import { summariseMissingRows, type MissingRowsSummary } from '../utils/partialImportSummary';
 import { applyMappingPrefill } from '../utils/csvMappingPrefill';
@@ -275,6 +278,15 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
    * moves on a report from a writing path.
    */
   const [progress, setProgress] = useState<{ inserted: number; total: number } | null>(null);
+  /**
+   * Rows that may already be in the register, two or three days from a held
+   * row with the same money (owner, 2 Dec 2026). Worked out on the Preview
+   * step, before anything is written, because they are the person's to
+   * decide; null until that has been asked.
+   */
+  const [possibleDuplicates, setPossibleDuplicates] = useState<PossibleDuplicate[] | null>(null);
+  /** Lines of those the person chose to import anyway. */
+  const [importAnywayLines, setImportAnywayLines] = useState<ReadonlySet<number>>(() => new Set());
 
   // An import awaits several writes and can settle after the wizard unmounts;
   // a setState then runs against a torn-down react-dom. Same pattern as the
@@ -795,7 +807,9 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
             // The preview's own answer, so the write cannot read the amount
             // column the other way round from the table the user just checked.
             chargePositive: effectiveChargePositive,
-            ...(headerLineChoice === null ? {} : { headerLine: headerLineChoice })
+            ...(headerLineChoice === null ? {} : { headerLine: headerLineChoice }),
+            // Only rows on the review list above, and only the ones ticked.
+            importAnywayLines: [...importAnywayLines]
           }
         );
 
@@ -999,6 +1013,73 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
    * is no longer on screen.
    */
   const effectiveChargePositive = orientationApplies && chargePositive;
+
+  /**
+   * The register and the account list as they stand, read by the plan below
+   * without making it a dependency: a context may hand over a new array on
+   * every render, and a plan asked again on every render would forget the
+   * person's ticks as fast as they made them. The import itself judges
+   * against the register at the moment it runs.
+   */
+  const ledgerRef = useRef({ accounts, transactions });
+  useEffect(() => {
+    ledgerRef.current = { accounts, transactions };
+  });
+
+  /**
+   * The possible duplicates, asked of the service with exactly the options
+   * the import will be given, so the list and the import agree. Asked again
+   * whenever any of those change, and the person's choices are forgotten
+   * then, because a choice about one pairing says nothing about another.
+   */
+  useEffect(() => {
+    setImportAnywayLines(previous => (previous.size === 0 ? previous : new Set()));
+    if (currentStep !== 'preview' || !showDuplicates || resolvedDateFormat === null || csvContent === '') {
+      setPossibleDuplicates(null);
+      return;
+    }
+    let current = true;
+    void (async () => {
+      try {
+        const ledger = ledgerRef.current;
+        const plan = await enhancedCsvImportService.planDuplicates(
+          csvContent,
+          mappings,
+          ledger.transactions,
+          new Map(ledger.accounts.map(acc => [acc.name, acc.id])),
+          {
+            skipDuplicates: true,
+            duplicateThreshold,
+            destinationAccountId,
+            dateFormat: resolvedDateFormat,
+            chargePositive: effectiveChargePositive,
+            ...(headerLineChoice === null ? {} : { headerLine: headerLineChoice })
+          }
+        );
+        if (current && isMountedRef.current) setPossibleDuplicates(plan.possible);
+      } catch (error) {
+        // The import still leaves these rows out and lists them afterwards;
+        // only the chance to choose them first is lost.
+        logger.error('Could not work out possible duplicates before import', error);
+        if (current && isMountedRef.current) setPossibleDuplicates(null);
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [
+    csvContent, currentStep, destinationAccountId, duplicateThreshold, effectiveChargePositive,
+    headerLineChoice, mappings, resolvedDateFormat, showDuplicates
+  ]);
+
+  const toggleImportAnyway = useCallback((line: number) => {
+    setImportAnywayLines(previous => {
+      const next = new Set(previous);
+      if (next.has(line)) next.delete(line);
+      else next.add(line);
+      return next;
+    });
+  }, []);
 
   /**
    * EVERY row of the file, built exactly as the import will build it.
@@ -1883,6 +1964,57 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                 </div>
               </div>
 
+              {/* The possible duplicates, before anything is written: the same
+                  money two or three days from a row this account holds. Left
+                  out unless ticked (owner, 2 Dec 2026). Rows within a day of
+                  one are not asked about; they are left out and listed after
+                  the import, as before. */}
+              {showDuplicates && possibleDuplicates !== null && possibleDuplicates.length > 0 && (
+                <fieldset className="mb-6 border border-yellow-200 dark:border-yellow-800 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-4">
+                  <legend className="px-2 text-sm font-semibold text-yellow-900 dark:text-yellow-300">
+                    {possibleDuplicates.length === 1
+                      ? '1 transaction is possibly already in this account'
+                      : `${formatCount(possibleDuplicates.length)} transactions are possibly already in this account`}
+                  </legend>
+                  <ul className="space-y-2">
+                    {possibleDuplicates.map(possible => (
+                      <li key={possible.line}>
+                        <label className="flex items-start gap-3 p-3 bg-white dark:bg-gray-800 border border-yellow-200 dark:border-yellow-800 rounded-lg cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={importAnywayLines.has(possible.line)}
+                            onChange={() => toggleImportAnyway(possible.line)}
+                            className="mt-1 rounded border-gray-300 text-primary"
+                          />
+                          <span className="flex-1 min-w-0 text-sm">
+                            <span className="block font-medium text-gray-900 dark:text-white">
+                              {formatShortDate(possible.date)}
+                              {' · '}
+                              {possible.description}
+                              {' · '}
+                              {formatCurrency(
+                                possible.amount,
+                                accounts.find(account => account.id === destinationAccountId)?.currency ?? 'GBP'
+                              )}
+                            </span>
+                            <span className="block text-gray-600 dark:text-gray-400">
+                              Already here as &ldquo;{possible.existingDescription}&rdquo; on{' '}
+                              {formatShortDate(possible.existingDate)}
+                            </span>
+                            <span className="block text-yellow-800 dark:text-yellow-200">
+                              {possibleDuplicateSentence(possible.dayGap)}
+                            </span>
+                            <span className="block text-xs text-gray-500 dark:text-gray-400">
+                              Line {possible.line} of the file. Import anyway if this is a second, separate payment of the same amount.
+                            </span>
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </fieldset>
+              )}
+
               {/* Preview Table */}
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-600">
@@ -2103,6 +2235,37 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                             : skipped.reason === 'transfer-leg'
                               ? 'matches a transfer you recorded'
                               : 'same amount and description'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+
+              {/* The possible duplicates nobody chose to import. Listed apart
+                  from the decided ones above because they were left out on a
+                  weaker match, and the person may want one back. */}
+              {(importResult.parsed.possibleDuplicates?.length ?? 0) > 0 && (
+                <details className="mb-6 rounded-lg border border-line dark:border-gray-700 p-4">
+                  <summary className="cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">
+                    {importResult.parsed.possibleDuplicates?.length === 1
+                      ? '1 row possibly already in this account was left out'
+                      : `${formatCount(importResult.parsed.possibleDuplicates?.length ?? 0)} rows possibly already in this account were left out`}
+                  </summary>
+                  <ul className="mt-3 space-y-1 text-sm">
+                    {importResult.parsed.possibleDuplicates?.map((possible) => (
+                      <li key={`${possible.line}-${possible.existingId}`} className="flex flex-wrap items-baseline gap-x-3 text-gray-700 dark:text-gray-300">
+                        <span className="text-xs text-gray-400 dark:text-gray-500">line {possible.line}</span>
+                        <span>{formatShortDate(possible.date)}</span>
+                        <span className="min-w-0 truncate">{possible.description}</span>
+                        <span className="tabular-nums">
+                          {formatCurrency(
+                            possible.amount,
+                            accounts.find(account => account.id === destinationAccountId)?.currency ?? 'GBP'
+                          )}
+                        </span>
+                        <span className="text-xs text-gray-400 dark:text-gray-500">
+                          {possibleDuplicateSentence(possible.dayGap)}
                         </span>
                       </li>
                     ))}

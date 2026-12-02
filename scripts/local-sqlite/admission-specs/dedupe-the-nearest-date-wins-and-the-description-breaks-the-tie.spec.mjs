@@ -24,11 +24,12 @@ export default {
   expect: { outcome: 'ok' },
   result: {
     certain: [],
-    possible: [{
+    close: [{
       incoming_index: 0, fit_id: 'fit-1', held_id: 'near-right-words',
       held_description: 'Waitrose', held_date: '2027-02-08', held_amount: '-50.00',
       held_cleared: false, basis: 'amount-and-date', day_gap: 1,
-      description_similarity: 0.3333333333333333,
+      description_similarity: 0.3333333333333333, wording_affinity: 1,
     }],
+    possible: [],
   },
 };

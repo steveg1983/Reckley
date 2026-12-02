@@ -6,7 +6,7 @@ import { isSelfTransferCategory } from '../utils/transferMatch';
 import {
   findStatementDuplicates,
   type IncomingStatementRow,
-  type StatementDuplicateMatch
+  type StatementDuplicateResult
 } from '../utils/statementDuplicates';
 import type { StatementBalance } from '../utils/statementBankBalance';
 
@@ -583,10 +583,11 @@ export class OFXImportService {
       categories?: Category[];
       autoCategorize?: boolean;
       /**
-       * FITIDs the user has looked at and decided to import anyway — rows the
-       * amount-and-date rule flagged as already held but which are genuinely
-       * new (two £20 withdrawals on one day). Never overrides a FITID match:
-       * there the bank itself says the two are the same transaction.
+       * FITIDs the user has looked at and decided to import anyway: rows the
+       * amount-and-date rule flagged (`close` or `possible`) but which are
+       * genuinely new, such as two £20 withdrawals on one day. Never overrides
+       * a FITID match: there the bank itself says the two are the same
+       * transaction.
        */
       importAnywayFitIds?: readonly string[];
     } = {}
@@ -627,12 +628,13 @@ export class OFXImportService {
      */
     statementRows: IncomingStatementRow[];
     /**
-     * What the register already holds, split by how sure the match is:
-     * `certain` is the bank's own FITID on both sides, `possible` is same
-     * account / exact amount / near date and wants a human. Reported whether
-     * or not `skipDuplicates` acted on them.
+     * What the register already holds, in the three tiers of
+     * utils/statementDuplicates: `certain` is the bank's own FITID on both
+     * sides, `close` is the same account and pence 0 or 1 day apart, and
+     * `possible` is the same 2 or 3 days apart, for the person to decide.
+     * Reported whether or not `skipDuplicates` acted on them.
      */
-    duplicateMatches: { certain: StatementDuplicateMatch[]; possible: StatementDuplicateMatch[] };
+    duplicateMatches: StatementDuplicateResult;
     /** How many rows were left out as already held. */
     duplicates: number;
     newTransactions: number;
@@ -776,16 +778,17 @@ export class OFXImportService {
       destinationAccountId
     );
 
-    // Which drafts to leave out. FITID matches are the bank's own word and are
-    // never overridden; an amount-and-date match is evidence a human may have
-    // already looked at and overruled.
+    // Which drafts to leave out: every tier, by default. FITID matches are the
+    // bank's own word and are never overridden; an amount-and-date match,
+    // close or possible, is evidence a person may have looked at and overruled
+    // (owner, 2 Dec 2026: a possible row is left out unless chosen).
     const importAnyway = new Set(options.importAnywayFitIds ?? []);
     const skipped = new Set<number>();
     if (options.skipDuplicates !== false) {
       for (const match of duplicateMatches.certain) {
         skipped.add(match.incomingIndex);
       }
-      for (const match of duplicateMatches.possible) {
+      for (const match of [...duplicateMatches.close, ...duplicateMatches.possible]) {
         if (match.fitId !== null && importAnyway.has(match.fitId)) continue;
         skipped.add(match.incomingIndex);
       }

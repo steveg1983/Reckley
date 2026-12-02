@@ -36,10 +36,11 @@ export default {
   },
   result: {
     certain: [],
-    possible: [{
+    close: [{
       incoming_index: 0, fit_id: 'fit-1', held_id: 'fee',
       held_description: 'Fee', held_date: '2027-02-07', held_amount: '-12.35',
-      held_cleared: false, basis: 'amount-and-date', day_gap: 0, description_similarity: 0.5,
+      held_cleared: false, basis: 'amount-and-date', day_gap: 0, description_similarity: 0.5, wording_affinity: 1,
     }],
+    possible: [],
   },
 };
