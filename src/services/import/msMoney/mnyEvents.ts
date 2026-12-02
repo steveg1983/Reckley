@@ -42,6 +42,7 @@ import { decryptMny } from './mnyDecrypt';
 import { normaliseMoneySymbol } from './mnyPrices';
 import { toDecimal } from '../../../utils/decimal';
 import { compareText } from '../../../utils/localeFormat';
+import { isAfterToday, todayIsoDay } from '../../../utils/futureDate';
 
 type Row = Record<string, unknown>;
 
@@ -91,6 +92,13 @@ export interface MnyEventHistory {
   };
   /** Buy/sell rows where qty × price ± fees drifts >1p from the amount. */
   figuresDisagree: number;
+  /**
+   * Trades dated after today, left out of `events` and of every count above:
+   * the app refuses a future trade in its own forms (owner, 1-2 Dec 2026;
+   * utils/futureDate), and a history import is held to the same rule. Kept
+   * whole so the card can list them.
+   */
+  afterToday: MnyEventRow[];
 }
 
 /** Money's investment activity codes, measured against the owner's file. */
@@ -108,7 +116,9 @@ export function eventsFromMoneyTables(
   acctRows: readonly Row[],
   trnRows: readonly Row[],
   invRows: readonly Row[],
-  isoByCrnc: ReadonlyMap<number, string | null>
+  isoByCrnc: ReadonlyMap<number, string | null>,
+  /** The day trades may not be dated after; the local day unless a spec holds it still. */
+  today: string = todayIsoDay()
 ): MnyEventHistory {
   const skipped = { cashSide: 0, missingQuantity: 0, unreadable: 0 };
   let figuresDisagree = 0;
@@ -145,6 +155,7 @@ export function eventsFromMoneyTables(
   }
 
   const events: MnyEventRow[] = [];
+  const afterToday: MnyEventRow[] = [];
   const securityKeys = new Set<string>();
   const accountNames = new Set<string>();
   for (const r of trnRows) {
@@ -177,16 +188,8 @@ export function eventsFromMoneyTables(
     const registerAmount = num(r.amt) ?? 0;
     const amount = act === ACT_WRITE_OFF ? 0 : Math.abs(registerAmount);
 
-    if (act !== ACT_WRITE_OFF && price !== null && Number.isFinite(price)) {
-      const expected =
-        act === ACT_BUY ? quantity * price + (fees ?? 0) : quantity * price - (fees ?? 0);
-      if (Math.abs(expected - amount) > 0.011) figuresDisagree += 1;
-    }
-
     const kind: MnyEventKind = act === ACT_BUY ? 'buy' : act === ACT_SELL ? 'sell' : 'write_off';
-    securityKeys.add(sec.symbol ?? `name:${sec.name}`);
-    accountNames.add(acct.name);
-    events.push({
+    const event: MnyEventRow = {
       accountName: acct.name,
       symbol: sec.symbol,
       securityName: sec.name,
@@ -198,7 +201,21 @@ export function eventsFromMoneyTables(
       amount: String(amount),
       currency: acct.currency,
       sourceRef
-    });
+    };
+    // A trade dated after today has not happened: listed, never written, and
+    // kept out of the open-position fold, which describes what is held now.
+    if (isAfterToday(event.date, today)) {
+      afterToday.push(event);
+      continue;
+    }
+    if (act !== ACT_WRITE_OFF && price !== null && Number.isFinite(price)) {
+      const expected =
+        act === ACT_BUY ? quantity * price + (fees ?? 0) : quantity * price - (fees ?? 0);
+      if (Math.abs(expected - amount) > 0.011) figuresDisagree += 1;
+    }
+    securityKeys.add(sec.symbol ?? `name:${sec.name}`);
+    accountNames.add(acct.name);
+    events.push(event);
   }
 
   events.sort(
@@ -214,7 +231,8 @@ export function eventsFromMoneyTables(
     from: events[0]?.date ?? null,
     to: events[events.length - 1]?.date ?? null,
     skipped,
-    figuresDisagree
+    figuresDisagree,
+    afterToday
   };
 }
 

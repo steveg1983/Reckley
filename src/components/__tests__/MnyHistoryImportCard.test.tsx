@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { FUTURE_ROWS_LEFT_OUT } from '../../utils/futureDate';
 
 // Every figure invented. What these specs pin is the card's JUDGEMENT, not
 // the readers (they have their own specs): the confirm step says what was
@@ -88,6 +89,7 @@ const eventHistory = (events: Array<Record<string, unknown>>, over: Record<strin
   to: events[events.length - 1]?.date ?? null,
   skipped: { cashSide: 0, missingQuantity: 0, unreadable: 0 },
   figuresDisagree: 0,
+  afterToday: [],
   ...over
 });
 
@@ -126,6 +128,24 @@ describe('MnyHistoryImportCard', () => {
     expect(screen.getByText(/3 dividend and cash rows already in your ledger/)).toBeInTheDocument();
     // A closed position: no open-position block, no tick-boxes.
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  it('lists trades dated after today on their own, under the shared sentence, and never imports them', async () => {
+    mockReadPrices.mockReturnValue(priceHistory([]));
+    mockReadEvents.mockReturnValue(
+      eventHistory([event()], {
+        afterToday: [event({ date: '2099-03-01', securityName: 'Synthetic Later Fund', sourceRef: 'guid-later' })]
+      })
+    );
+
+    render(<MnyHistoryImportCard />);
+    chooseFile();
+
+    expect(await screen.findByText('1 trade is dated after today')).toBeInTheDocument();
+    expect(screen.getByText(FUTURE_ROWS_LEFT_OUT)).toBeInTheDocument();
+    expect(screen.getByText(/2099-03-01 · .* · Synthetic Later Fund · buy/)).toBeInTheDocument();
+    // Counted apart: the importable count is the one trade that has happened.
+    expect(screen.getByText(/1 trade — buys, sells and write-offs/)).toBeInTheDocument();
   });
 
   it('names a Money account no account here matches, and imports the rest', async () => {

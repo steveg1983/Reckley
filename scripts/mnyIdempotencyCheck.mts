@@ -95,6 +95,7 @@ const result: MsMoneyImportResult = {
     categories: { subs: 0, details: 0, hidden: 0 },
     transactions: { imported: 0, standalone: 0, transfers: 0, splitTransactions: 0, splitLines: 0 },
     simplifications: [],
+    leftOutAfterToday: [],
   },
 };
 

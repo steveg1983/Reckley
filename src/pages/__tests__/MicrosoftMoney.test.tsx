@@ -102,6 +102,19 @@ describe('what the table says comes across', () => {
   });
 });
 
+describe('rows dated after today (owner, 1-2 Dec 2026)', () => {
+  it('says the import leaves them out and lists them, for transactions and for trades', () => {
+    const transactions = CARRY_ROWS.find(r => r.what === 'Transactions')?.how;
+    expect(transactions).toMatch(/up to today\. A row dated after today is not a transaction yet: it is left out and the import lists it\./);
+    // Owner, 2 Dec 2026: "keep the past side". The page must not say a
+    // transfer goes whole any more.
+    expect(transactions).toMatch(/the side that has happened is imported, as a transfer whose other side is not in yet\./);
+    expect(transactions).not.toMatch(/with the other side of any transfer/);
+    expect(CARRY_ROWS.find(r => r.what === 'Investment trades and prices')?.how).toMatch(/A trade dated after today is left out and listed\./);
+    expect(CARRY_ROWS.find(r => r.what === 'Opening balances')?.how).toMatch(/the transactions imported\./);
+  });
+});
+
 describe('the rows that have moved', () => {
   it('no longer says a loan arrives as "other", or that savings arrive as current', () => {
     renderPage();

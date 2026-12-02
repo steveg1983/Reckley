@@ -44,12 +44,14 @@ export const FUTURE_DATED_ROW_NOTE =
   'This transaction is dated after today. You can still change anything else and save it; a new date must be today or an earlier day.';
 
 /**
- * Said under the list of statement rows an import left out for being dated
- * after today (utils/statementFutureRows). The same words in all three
- * importers, so a person who meets it in one recognises it in the next.
+ * Said under the list of rows an import left out for being dated after today
+ * (utils/statementFutureRows, and the Microsoft Money migration and history
+ * import). The same words in every importer, so a person who meets it in one
+ * recognises it in the next. "The file", not "the statement": a Money file is
+ * a whole ledger, not a statement.
  */
 export const FUTURE_ROWS_LEFT_OUT =
-  'A transaction records money that has moved, so these are not imported. Once the money has moved, import the statement again or add them by hand.';
+  'A transaction records money that has moved, so these are not imported. Once the money has moved, import the file again or add them by hand.';
 
 /** The zone the server reads "today" in while the app is UK-only. */
 export const SERVER_TIME_ZONE = 'Europe/London';

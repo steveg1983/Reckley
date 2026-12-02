@@ -284,6 +284,9 @@ function extractTransactions(trnRows: Row[], splitRows: Row[], xferRows: Row[]):
       ref: numberColumn(str(t.szId)),
       clearedStatus: num(t.cs) ?? 0,
       linkAccountId: num(t.hacctLink) ?? null,
+      // The security a trade row buys or sells; null on every other row. The
+      // transform keeps a trade with its cash leg (setAsideRowsAfterToday).
+      securityId: num(t.hsec) ?? null,
       role,
     };
 

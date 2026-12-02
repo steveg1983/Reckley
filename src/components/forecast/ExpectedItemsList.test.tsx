@@ -35,7 +35,7 @@ describe('ExpectedItemsList', () => {
   it('says what the rows are: a forecast, not in the ledger, not in any balance', () => {
     render(<ExpectedItemsList items={items} currency="GBP" />);
     const section = screen.getByRole('region', { name: 'Expected' });
-    expect(within(section).getByText(/3 payments over the next 30 days, from the recurring payments you have confirmed/)).toBeInTheDocument();
+    expect(within(section).getByText(/3 items over the next 30 days, from the regular payments, income and transfers you have confirmed/)).toBeInTheDocument();
     expect(within(section).getByText(/not in your ledger and not counted in any balance here/)).toBeInTheDocument();
   });
 

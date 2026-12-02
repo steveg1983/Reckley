@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { createScopedLogger } from '../../loggers/scopedLogger';
 import { getSupabaseAccessToken } from '../../lib/supabaseToken';
+import { FUTURE_DATE_MESSAGE } from '../../utils/futureDate';
 
 // Minimal schema typing. Tables stay loosely typed (full generated types are a
 // future improvement) but the atomic RPCs are declared so calls type-check.
@@ -239,11 +240,28 @@ export const isSupabaseConfigured = (): boolean => {
   return supabase !== null;
 };
 
+/**
+ * Refusals the database raises by name, and what a person is told instead of
+ * the database's own wording.
+ *
+ * `date_after_today` is the backstop trigger of 20261202120000: the app has
+ * already refused the date at the field, so reaching it means a path the app's
+ * rule did not cover, and the person is told the same sentence the field would
+ * have said (owner, 1 to 2 Dec 2026). `plan_required` needs no entry: its
+ * message is already written for a person.
+ */
+const NAMED_DATABASE_REFUSALS: ReadonlyMap<string, string> = new Map([
+  ['date_after_today', FUTURE_DATE_MESSAGE],
+]);
+
 // Helper to handle Supabase errors
 export const handleSupabaseError = (error: unknown): string => {
   const err = error as { message?: string; details?: string; hint?: string };
   if (typeof err?.message === 'string') {
-    return err.message;
+    // A named refusal reads `name: sentence`; the name is everything before
+    // the first colon.
+    const name = err.message.split(':', 1)[0].trim();
+    return NAMED_DATABASE_REFUSALS.get(name) ?? err.message;
   }
   if (typeof err?.details === 'string') {
     return err.details;
