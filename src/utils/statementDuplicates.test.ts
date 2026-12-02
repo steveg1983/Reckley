@@ -419,3 +419,108 @@ describe('possibleDuplicateSentence', () => {
     );
   });
 });
+
+describe('a held row entered from an expected item (owner, 2 Dec 2026)', () => {
+  const entered = (overrides: Partial<HeldTransactionRow> & Pick<HeldTransactionRow, 'id' | 'amount'>): HeldTransactionRow =>
+    held({ origin: 'expected', description: 'Window cleaner', ...overrides });
+
+  it('the same money up to five days away, with no other reading, is already in the ledger', () => {
+    const found = findStatementDuplicates(
+      [incoming({ date: '2027-02-12', amount: -20, description: 'WINDOW CLEANER LTD' })],
+      [entered({ id: 'entered', date: '2027-02-07', amount: -20 })],
+      ACCOUNT
+    );
+    expect(found.close.map(m => [m.heldId, m.basis, m.dayGap])).toEqual([['entered', 'expected-entry', 5]]);
+    expect(found.possible).toEqual([]);
+  });
+
+  it('six days away is nothing, and an ordinary row keeps its three-day rule', () => {
+    expect(findStatementDuplicates(
+      [incoming({ date: '2027-02-13', amount: -20 })],
+      [entered({ id: 'entered', date: '2027-02-07', amount: -20 })],
+      ACCOUNT
+    )).toEqual({ certain: [], close: [], possible: [] });
+
+    expect(findStatementDuplicates(
+      [incoming({ date: '2027-02-11', amount: -20 })],
+      [held({ id: 'typed', date: '2027-02-07', amount: -20 })],
+      ACCOUNT
+    )).toEqual({ certain: [], close: [], possible: [] });
+    const unknown = findStatementDuplicates(
+      [incoming({ date: '2027-02-10', amount: -20 })],
+      [held({ id: 'typed', date: '2027-02-07', amount: -20, origin: null })],
+      ACCOUNT
+    );
+    expect(unknown.possible.map(m => [m.basis, m.dayGap])).toEqual([['amount-and-date', 3]]);
+  });
+
+  it('two file rows for one entered row: neither is left out, both are asked about', () => {
+    const found = findStatementDuplicates(
+      [incoming({ date: '2027-02-10', amount: -20 }), incoming({ date: '2027-02-11', amount: -20 })],
+      [entered({ id: 'entered', date: '2027-02-07', amount: -20 })],
+      ACCOUNT
+    );
+    expect(found.close).toEqual([]);
+    expect(found.possible.map(m => [m.incomingIndex, m.heldId, m.basis])).toEqual([
+      [0, 'entered', 'expected-doubt'],
+      [1, 'entered', 'expected-doubt'],
+    ]);
+  });
+
+  it('two entered rows for one file row, or an ordinary rival: asked about, never decided', () => {
+    const two = findStatementDuplicates(
+      [incoming({ date: '2027-02-10', amount: -20 })],
+      [entered({ id: 'early', date: '2027-02-06', amount: -20 }), entered({ id: 'late', date: '2027-02-13', amount: -20 })],
+      ACCOUNT
+    );
+    expect(two.close).toEqual([]);
+    expect(two.possible.map(m => [m.heldId, m.basis, m.dayGap])).toEqual([['late', 'expected-doubt', 3]]);
+
+    const rival = findStatementDuplicates(
+      [incoming({ date: '2027-02-10', amount: -20 })],
+      [entered({ id: 'entered', date: '2027-02-05', amount: -20 }), held({ id: 'typed', date: '2027-02-12', amount: -20 })],
+      ACCOUNT
+    );
+    expect(rival.close).toEqual([]);
+    expect(rival.possible.map(m => [m.heldId, m.basis])).toEqual([['entered', 'expected-doubt']]);
+  });
+
+  it('the same words with the amount out by pennies is asked about; by more, or other words, is nothing', () => {
+    const pennies = findStatementDuplicates(
+      [incoming({ date: '2027-02-09', amount: -20.4, description: 'CARD PAYMENT WINDOW CLEANER' })],
+      [entered({ id: 'entered', date: '2027-02-07', amount: -20 })],
+      ACCOUNT
+    );
+    expect(pennies.close).toEqual([]);
+    expect(pennies.possible.map(m => [m.heldId, m.basis, m.dayGap])).toEqual([['entered', 'expected-doubt', 2]]);
+
+    expect(findStatementDuplicates(
+      [incoming({ date: '2027-02-09', amount: -21, description: 'CARD PAYMENT WINDOW CLEANER' })],
+      [entered({ id: 'entered', date: '2027-02-07', amount: -20 })],
+      ACCOUNT
+    )).toEqual({ certain: [], close: [], possible: [] });
+    expect(findStatementDuplicates(
+      [incoming({ date: '2027-02-09', amount: -20.4, description: 'CARD PAYMENT CORNER SHOP' })],
+      [entered({ id: 'entered', date: '2027-02-07', amount: -20 })],
+      ACCOUNT
+    )).toEqual({ certain: [], close: [], possible: [] });
+  });
+
+  it('the same day is still the ordinary close match, one to one', () => {
+    const found = findStatementDuplicates(
+      [incoming({ date: '2027-02-07', amount: -20 }), incoming({ date: '2027-02-07', amount: -20 })],
+      [entered({ id: 'entered', date: '2027-02-07', amount: -20 })],
+      ACCOUNT
+    );
+    expect(found.close.map(m => [m.incomingIndex, m.basis])).toEqual([[0, 'amount-and-date']]);
+    expect(found.possible).toEqual([]);
+  });
+
+  it('never in another account', () => {
+    expect(findStatementDuplicates(
+      [incoming({ date: '2027-02-10', amount: -20 })],
+      [entered({ id: 'entered', accountId: OTHER_ACCOUNT, date: '2027-02-07', amount: -20 })],
+      ACCOUNT
+    )).toEqual({ certain: [], close: [], possible: [] });
+  });
+});

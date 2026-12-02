@@ -97,6 +97,7 @@ function statementDuplicates(payload) {
     description: row.description ?? '',
     notes: row.notes ?? undefined,
     cleared: row.cleared ?? undefined,
+    origin: row.origin ?? undefined,
   }));
   const found = findStatementDuplicates(incoming, held, payload.account_id);
   const asMatch = (match) => ({

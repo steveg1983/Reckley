@@ -81,7 +81,11 @@ const ROW_JSON = `jsonb_build_object(
   'external_transaction_id', t.external_transaction_id,
   'metadata', t.metadata,
   'tags', COALESCE(to_jsonb(t.tags), '[]'::jsonb),
-  'needs_review', t.needs_review
+  'needs_review', t.needs_review,
+  'origin', t.origin,
+  'origin_expected_item_id', t.origin_expected_item_id,
+  'origin_pattern_subject', t.origin_pattern_subject,
+  'origin_occurrence_date', t.origin_occurrence_date::text
 )`;
 
 // ── The reads, whose oracle is a QUERY and not a function ────────────────────
@@ -395,7 +399,11 @@ const TRANSACTION_JSON = `jsonb_build_object(
   'tags', COALESCE(to_jsonb(t.tags), '[]'::jsonb),
   'type', t.type,
   'updated_at', ${stamp('t.updated_at')},
-  'transfer_account_id', t.transfer_account_id
+  'transfer_account_id', t.transfer_account_id,
+  'origin', t.origin,
+  'origin_expected_item_id', t.origin_expected_item_id,
+  'origin_pattern_subject', t.origin_pattern_subject,
+  'origin_occurrence_date', t.origin_occurrence_date::text
 )`;
 
 /**

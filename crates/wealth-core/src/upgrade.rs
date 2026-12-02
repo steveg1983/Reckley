@@ -70,6 +70,11 @@
 //!   for them: each is made from `schema.sql`'s own statement when the file
 //!   lacks it, with its indexes, so an older file gains them empty and a file
 //!   merely stamped low keeps the rows it already holds.
+//! * **5 → 6** (3 Dec 2026): four NEW COLUMNS at the end of `transactions`,
+//!   where a row came from and the expected occurrence it remembers. Added
+//!   with `ADD COLUMN`, each line lifted from `schema.sql`'s own table, when
+//!   the file lacks it: no table is rebuilt, nothing is copied, and every row
+//!   already there reads NULL — unknown, which is what it is.
 
 use rusqlite::Connection;
 
@@ -77,7 +82,7 @@ use crate::error::{CoreError, CoreResult};
 
 /// The version `schema.sql` stamps into a file it makes, and the one this
 /// build upgrades to. Raised in the same commit as the change it names.
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 /// The columns whose meaning moved between versions: the new column, the old
 /// one it is read from, and the expression that reads it. Today the one such
@@ -132,6 +137,7 @@ fn step_to_current(connection: &mut Connection) -> CoreResult<()> {
     if file_version(&transaction)? < SCHEMA_VERSION {
         rebuild_budgets(&transaction)?;
         add_missing_tables(&transaction)?;
+        add_missing_columns(&transaction)?;
     }
     let violations: i64 = transaction.query_row(
         "SELECT COUNT(*) FROM pragma_foreign_key_check",
@@ -225,6 +231,53 @@ fn add_missing_tables(transaction: &rusqlite::Transaction<'_>) -> CoreResult<()>
         }
     }
     Ok(())
+}
+
+/// The columns a later version ADDED to an existing table, in the order
+/// `schema.sql` declares them: the table, and each column's name. Each is
+/// lifted whole from the table's own statement, so an upgraded file and a new
+/// one carry the same definition, CHECK and all.
+const ADDED_COLUMNS: &[(&str, &str, &[&str])] = &[(
+    "transactions",
+    "CREATE TABLE transactions (",
+    &[
+        "origin",
+        "origin_expected_item_id",
+        "origin_pattern_subject",
+        "origin_occurrence_date",
+    ],
+)];
+
+/// Every column a later version added that this file lacks, appended with
+/// `ADD COLUMN` inside the caller's transaction. A column the file already has
+/// is left exactly as it is.
+fn add_missing_columns(transaction: &rusqlite::Transaction<'_>) -> CoreResult<()> {
+    for (table, opening, columns) in ADDED_COLUMNS {
+        let present = column_names(transaction, table)?;
+        let statement = schema_statement(opening, ") STRICT;")?;
+        for column in *columns {
+            if present.iter().any(|name| name == column) {
+                continue;
+            }
+            let definition = column_definition(&statement, column)?;
+            transaction.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {definition};"))?;
+        }
+    }
+    Ok(())
+}
+
+/// One column's definition in a CREATE TABLE statement: the line that opens
+/// with its name, without the comma that ends it.
+fn column_definition(statement: &str, column: &str) -> CoreResult<String> {
+    statement
+        .lines()
+        .map(str::trim)
+        .find(|line| {
+            line.strip_prefix(column)
+                .is_some_and(|rest| rest.starts_with(' '))
+        })
+        .map(|line| line.trim_end_matches(',').to_owned())
+        .ok_or_else(|| fault(&format!("schema.sql no longer declares the column {column:?}")))
 }
 
 /// A table's column names, in declared order, off the file itself.
@@ -697,6 +750,70 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM expected_items", [], |row| row.get(0))
             .unwrap();
         assert_eq!(kept, 1);
+    }
+
+    #[test]
+    fn a_version_five_file_gains_where_a_row_came_from_at_null_and_its_rules_live() {
+        // Version 5 is the current shape less the four origin columns: made
+        // here by dropping them from a current file and stamping it 5. The
+        // occurrence rule names the other three, so it goes first.
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("v5.db");
+        let connection = Connection::open(&path).unwrap();
+        crate::db::configure(&connection).unwrap();
+        crate::apply_schema(&connection).unwrap();
+        connection
+            .execute_batch(&format!(
+                "INSERT INTO users (id, email) VALUES ('{OWNER}', 'device@local');
+                 INSERT INTO accounts (id, user_id, name, type) VALUES ('a-1', '{OWNER}', 'Current', 'checking');
+                 INSERT INTO transactions (id, user_id, account_id, description, amount_minor, type, date)
+                   VALUES ('t-1', '{OWNER}', 'a-1', 'Older row', -1000, 'expense', '2026-11-01');
+                 ALTER TABLE transactions DROP COLUMN origin_occurrence_date;
+                 ALTER TABLE transactions DROP COLUMN origin_pattern_subject;
+                 ALTER TABLE transactions DROP COLUMN origin_expected_item_id;
+                 ALTER TABLE transactions DROP COLUMN origin;
+                 PRAGMA user_version = 5;"
+            ))
+            .unwrap();
+        drop(connection);
+
+        let mut connection = crate::db::open(&path).unwrap();
+        assert_eq!(file_version(&connection).unwrap(), 5);
+        assert!(!columns_of(&connection, "transactions").iter().any(|c| c == "origin"));
+        assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
+
+        // The shape is the current schema's, column for column and in order.
+        let fresh = crate::db::open_in_memory().unwrap();
+        crate::apply_schema(&fresh).unwrap();
+        assert_eq!(columns_of(&connection, "transactions"), columns_of(&fresh, "transactions"));
+
+        // The older row is untouched, and unknown.
+        let (description, origin): (String, Option<String>) = connection
+            .query_row("SELECT description, origin FROM transactions WHERE id = 't-1'", [], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap();
+        assert_eq!((description.as_str(), origin), ("Older row", None));
+
+        // The rules are live.
+        let refused = connection.execute(
+            "INSERT INTO transactions (id, user_id, account_id, description, amount_minor, type, date, origin)
+             VALUES ('t-2', ?1, 'a-1', 'x', -1, 'expense', '2026-11-02', 'guessed')",
+            [OWNER],
+        );
+        assert!(refused.unwrap_err().to_string().contains("transactions_origin_known"));
+        let refused = connection.execute(
+            "INSERT INTO transactions (id, user_id, account_id, description, amount_minor, type, date, origin, origin_expected_item_id)
+             VALUES ('t-3', ?1, 'a-1', 'x', -1, 'expense', '2026-11-02', 'expected', 'e-1')",
+            [OWNER],
+        );
+        assert!(refused.unwrap_err().to_string().contains("transactions_origin_occurrence"));
+        connection
+            .execute(
+                "INSERT INTO transactions (id, user_id, account_id, description, amount_minor, type, date, origin, origin_expected_item_id, origin_occurrence_date)
+                 VALUES ('t-4', ?1, 'a-1', 'Window cleaner', -2000, 'expense', '2026-11-02', 'expected', 'e-1', '2026-11-01')",
+                [OWNER],
+            )
+            .unwrap();
+        assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
     }
 
     #[test]

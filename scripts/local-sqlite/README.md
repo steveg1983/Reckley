@@ -503,7 +503,7 @@ which is where the argument for their existence lives.)
 
 | verb | ported from | why it is in Phase 1 |
 | --- | --- | --- |
-| `create_transaction` | `20260808150000:168-226` (was `20260808100000:119`) | the smallest verb that touches all four things the port is most likely to get wrong: relative balance arithmetic in SQL, a refusal SQLite will not raise for you, an audit row in the same transaction, and money crossing a boundary |
+| `create_transaction` | `20261203090000` (was `20260808150000:168-226`, and before it `20260808100000:119`; the 3 Dec redefinition adds the four origin columns and nothing else) | the smallest verb that touches all four things the port is most likely to get wrong: relative balance arithmetic in SQL, a refusal SQLite will not raise for you, an audit row in the same transaction, and money crossing a boundary |
 | `update_transaction` | `20260808100000:282-375` | the one that cannot be guessed: fifteen settable fields with **four** behaviours between them for the same `""`, and two shapes of balance movement |
 | `delete_transaction` | `20260610150000:207-243` | the smallest body and the largest trap — the R-5 leg guard, without which the local file refuses a delete the cloud performs |
 | `set_transaction_splits_with_legs` | `20260806094058:121-492` | the largest function in the schema and the one PHASE1-PLAN §6.3 says to sequence early *because* it is: balance, splits, transfers and audit in one call, twenty reachable refusals whose **order** is part of the contract, and three audited entities |
@@ -1381,11 +1381,11 @@ not a port of anything.
 
 ## What is in it
 
-**113 specs · 113 pass · 4 declared divergences**, 2026-12-02 (the dedupe family moved to the three-tier rule that day: certain, close, possible; owner's ruling).
+**117 specs · 117 pass · 4 declared divergences**, 2026-12-03 (the dedupe family moved to the three-tier rule on 2 Dec: certain, close, possible; owner's ruling. Four more the next day for a held row entered from an expected item: five days with no other reading is close, any doubt is possible).
 
 | family | specs | rule | ported from |
 | --- | --- | --- | --- |
-| `dedupe-*` | 25 | TS-I6, TS-I7 | `src/utils/statementDuplicates.ts` |
+| `dedupe-*` | 29 | TS-I6, TS-I7 | `src/utils/statementDuplicates.ts` |
 | `bankbal-*` | 18 | TS-B1, TS-B2, TS-B3, TS-I2 | `src/utils/statementBankBalance.ts` |
 | `overlap-*` | 25 | TS-I12, TS-I13 | `src/services/import/msMoney/feedOverlap.ts` |
 | `cleared-*` | 13 | TS-I9 | four sites, four importers |

@@ -20,6 +20,24 @@
 //! The FITID pass runs first and claims its rows first, so a pairing the bank
 //! named can never be broken up by the weaker rule.
 //!
+//! # A held row entered from an expected item (owner, 2 Dec 2026)
+//!
+//! A held row whose `origin` is `expected` was entered with "Enter it now" on
+//! a date the person chose, so the bank's row for the same money may sit a few
+//! days from it. For such a row only, between the next-day pass and the
+//! two-day pass ([`EXPECTED_ENTRY_MATCH_DAYS`]):
+//!
+//! * the same amount 2 to 5 days apart, with no other reading (this file row
+//!   has no other such entered row and no ordinary row 2 or 3 days away at the
+//!   same amount, and the entered row has no other such file row), is `close`,
+//!   basis [`MatchBasis::ExpectedEntry`];
+//! * anything less certain, and the same words with the amount out by pennies
+//!   (up to [`EXPECTED_ENTRY_PENNIES`]), is `possible`, basis
+//!   [`MatchBasis::ExpectedDoubt`], which the importers import unless the
+//!   person leaves it out.
+//!
+//! Rows of any other origin keep the rule above exactly.
+//!
 //! # Paired across the whole file, nearest date first
 //!
 //! The amount rule runs as four passes, one per day gap (0, 1, 2, 3), each over
@@ -94,6 +112,14 @@ pub const CLOSE_MATCH_DAYS: i64 = 1;
 /// `findFeedOverlap` settled on for the same reason.
 pub const POSSIBLE_MATCH_DAYS: i64 = 3;
 
+/// How far either side a row entered from an expected item is still the same
+/// money.
+pub const EXPECTED_ENTRY_MATCH_DAYS: i64 = 5;
+
+/// How many minor units an entered row in the same words may be out by and
+/// still be asked about.
+pub const EXPECTED_ENTRY_PENNIES: i64 = 99;
+
 /// A row arriving from the file. Identified by its position in the list.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -134,6 +160,15 @@ pub struct HeldRow {
     /// Carried through only so the review list can say where the row came from.
     #[serde(default)]
     pub cleared: Option<bool>,
+    /// Where the held row came from; only `expected` changes the rule.
+    #[serde(default)]
+    pub origin: Option<String>,
+}
+
+impl HeldRow {
+    fn entered(&self) -> bool {
+        self.origin.as_deref() == Some("expected")
+    }
 }
 
 /// How the match was made.
@@ -145,6 +180,14 @@ pub enum MatchBasis {
     /// Same account, exact pence, near date. Evidence.
     #[serde(rename = "amount-and-date")]
     AmountAndDate,
+    /// Same account, exact pence, 2 to 5 days from a row entered from an
+    /// expected item, with no other reading.
+    #[serde(rename = "expected-entry")]
+    ExpectedEntry,
+    /// A match to a row entered from an expected item that is not clear enough
+    /// to decide.
+    #[serde(rename = "expected-doubt")]
+    ExpectedDoubt,
 }
 
 /// One file row the register already holds, and the row it holds.
@@ -321,13 +364,11 @@ pub fn plan_statement_duplicates(
     command: &PlanStatementDuplicates,
 ) -> PlanStatementDuplicatesResult {
     let mut certain: Vec<DuplicateMatch> = Vec::new();
-    let mut close: Vec<DuplicateMatch> = Vec::new();
-    let mut possible: Vec<DuplicateMatch> = Vec::new();
     if command.account_id.is_empty() {
         return PlanStatementDuplicatesResult {
             certain,
-            close,
-            possible,
+            close: Vec::new(),
+            possible: Vec::new(),
         };
     }
 
@@ -371,7 +412,59 @@ pub fn plan_statement_duplicates(
         .collect();
 
     // ── Same account, exact pence, one day-gap at a time ───────────────────
-    for gap in 0..=POSSIBLE_MATCH_DAYS {
+    // Same day and next day; then the entered rows' wider match; then two and
+    // three days.
+    let mut state = PassState {
+        claimed,
+        matched,
+        close: Vec::new(),
+        possible: Vec::new(),
+    };
+    for gap in 0..=CLOSE_MATCH_DAYS {
+        amount_pass(command, &by_amount, &incoming_days, gap, &mut state);
+    }
+    entered_passes(command, &by_amount, &incoming_days, &mut state);
+    for gap in (CLOSE_MATCH_DAYS + 1)..=POSSIBLE_MATCH_DAYS {
+        amount_pass(command, &by_amount, &incoming_days, gap, &mut state);
+    }
+
+    let PassState {
+        mut close,
+        mut possible,
+        ..
+    } = state;
+    close.sort_by_key(|found| found.incoming_index);
+    possible.sort_by_key(|found| found.incoming_index);
+    PlanStatementDuplicatesResult {
+        certain,
+        close,
+        possible,
+    }
+}
+
+/// What the passes after the FITID one share: who is taken, and what was found.
+struct PassState {
+    claimed: BTreeSet<String>,
+    matched: BTreeSet<usize>,
+    close: Vec<DuplicateMatch>,
+    possible: Vec<DuplicateMatch>,
+}
+
+/// One day-gap of the amount rule, over the whole file.
+fn amount_pass(
+    command: &PlanStatementDuplicates,
+    by_amount: &ByAmount<'_>,
+    incoming_days: &[Option<Day>],
+    gap: i64,
+    state: &mut PassState,
+) {
+    let PassState {
+        claimed,
+        matched,
+        close,
+        possible,
+    } = state;
+    {
         let mut pairings: Vec<Pairing<'_>> = Vec::new();
         for (index, row) in command.incoming.iter().enumerate() {
             if matched.contains(&index) {
@@ -418,13 +511,181 @@ pub fn plan_statement_duplicates(
             }
         }
     }
+}
 
-    close.sort_by_key(|found| found.incoming_index);
-    possible.sort_by_key(|found| found.incoming_index);
-    PlanStatementDuplicatesResult {
-        certain,
+/// One file row's pairing with an entered row, and the key that picks the
+/// one shown.
+struct Edge<'a> {
+    index: usize,
+    held: &'a HeldRow,
+    gap: i64,
+    affinity: Score,
+    order: usize,
+}
+
+/// The wider match for rows entered from an expected item. See the module
+/// documentation.
+#[allow(clippy::too_many_lines)]
+fn entered_passes(
+    command: &PlanStatementDuplicates,
+    by_amount: &ByAmount<'_>,
+    incoming_days: &[Option<Day>],
+    state: &mut PassState,
+) {
+    let PassState {
+        claimed,
+        matched,
         close,
         possible,
+    } = state;
+
+    // The entered rows nobody has claimed, in register order.
+    let entered: Vec<Candidate<'_>> = command
+        .held
+        .iter()
+        .filter(|row| row.account_id == command.account_id && row.entered() && !claimed.contains(&row.id))
+        .filter_map(|row| day_of(row.date.as_deref()).map(|day| Candidate { row, day }))
+        .collect();
+    if entered.is_empty() {
+        return;
+    }
+
+    let mut edges_of: BTreeMap<usize, Vec<Edge<'_>>> = BTreeMap::new();
+    let mut suitors: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut order = 0_usize;
+    for (index, row) in command.incoming.iter().enumerate() {
+        if matched.contains(&index) {
+            continue;
+        }
+        let Some(Some(day)) = incoming_days.get(index).copied() else {
+            continue;
+        };
+        for held in &entered {
+            if held.row.amount.minor() != row.amount.minor() {
+                continue;
+            }
+            let gap = held.day.gap(day);
+            if gap <= CLOSE_MATCH_DAYS || gap > EXPECTED_ENTRY_MATCH_DAYS {
+                continue;
+            }
+            edges_of.entry(index).or_default().push(Edge {
+                index,
+                held: held.row,
+                gap,
+                affinity: wording_affinity(&row.description, &held.row.description),
+                order,
+            });
+            order = order.saturating_add(1);
+            let count = suitors.entry(held.row.id.as_str()).or_insert(0);
+            *count = count.saturating_add(1);
+        }
+    }
+
+    // An ordinary held row 2 or 3 days away at the same money is a rival reading.
+    let has_ordinary_rival = |index: usize, amount: i64| -> bool {
+        let Some(Some(day)) = incoming_days.get(index).copied() else {
+            return false;
+        };
+        by_amount.get(&amount).into_iter().flatten().any(|candidate| {
+            let gap = candidate.day.gap(day);
+            !candidate.row.entered()
+                && !claimed.contains(&candidate.row.id)
+                && gap > CLOSE_MATCH_DAYS
+                && gap <= POSSIBLE_MATCH_DAYS
+        })
+    };
+
+    // Decided in file order, every one against the same claims.
+    let mut decided: Vec<(usize, &HeldRow, i64, MatchBasis)> = Vec::new();
+    for (index, edges) in &edges_of {
+        let Some(row) = command.incoming.get(*index) else {
+            continue;
+        };
+        let only = edges.len() == 1
+            && edges
+                .first()
+                .is_some_and(|edge| suitors.get(edge.held.id.as_str()).copied() == Some(1))
+            && !has_ordinary_rival(*index, row.amount.minor());
+        // Shown beside the nearest: nearest date, then the better words, then
+        // register order.
+        let Some(nearest) = edges.iter().min_by(|left, right| {
+            left.gap
+                .cmp(&right.gap)
+                .then(right.affinity.cmp(&left.affinity))
+                .then(left.order.cmp(&right.order))
+        }) else {
+            continue;
+        };
+        let basis = if only {
+            MatchBasis::ExpectedEntry
+        } else {
+            MatchBasis::ExpectedDoubt
+        };
+        decided.push((nearest.index, nearest.held, nearest.gap, basis));
+    }
+    for (index, held, gap, basis) in decided {
+        let Some(row) = command.incoming.get(index) else {
+            continue;
+        };
+        matched.insert(index);
+        let found = to_match(index, row, held, basis, gap);
+        if basis == MatchBasis::ExpectedEntry {
+            close.push(found);
+        } else {
+            possible.push(found);
+        }
+    }
+    for edges in edges_of.values() {
+        for edge in edges {
+            claimed.insert(edge.held.id.clone());
+        }
+    }
+
+    // The same words, an amount out by pennies: asked about, never decided.
+    let mut near: Vec<(usize, &HeldRow, i64, usize)> = Vec::new();
+    let mut near_order = 0_usize;
+    for (index, row) in command.incoming.iter().enumerate() {
+        if matched.contains(&index) {
+            continue;
+        }
+        let Some(Some(day)) = incoming_days.get(index).copied() else {
+            continue;
+        };
+        let minor = row.amount.minor();
+        for held in &entered {
+            if claimed.contains(&held.row.id) {
+                continue;
+            }
+            let held_minor = held.row.amount.minor();
+            let off = held_minor.abs_diff(minor);
+            if off == 0
+                || off > EXPECTED_ENTRY_PENNIES.unsigned_abs()
+                || held_minor.signum() != minor.signum()
+            {
+                continue;
+            }
+            let gap = held.day.gap(day);
+            if gap > EXPECTED_ENTRY_MATCH_DAYS {
+                continue;
+            }
+            if !wording_affinity(&row.description, &held.row.description).is_whole() {
+                continue;
+            }
+            near.push((index, held.row, gap, near_order));
+            near_order = near_order.saturating_add(1);
+        }
+    }
+    near.sort_by(|left, right| left.2.cmp(&right.2).then(left.3.cmp(&right.3)));
+    for (index, held, gap, _) in near {
+        if matched.contains(&index) || claimed.contains(&held.id) {
+            continue;
+        }
+        let Some(row) = command.incoming.get(index) else {
+            continue;
+        };
+        matched.insert(index);
+        claimed.insert(held.id.clone());
+        possible.push(to_match(index, row, held, MatchBasis::ExpectedDoubt, gap));
     }
 }
 
@@ -611,6 +872,103 @@ mod tests {
             vec![(0, "held-0".to_owned()), (1, "held-1".to_owned())]
         );
         assert_eq!(gaps(&found.possible), vec![2, 2]);
+    }
+
+    /// As [`plan`], with each held row's origin: `(id, date, amount,
+    /// description, origin)`, all in [`ACCOUNT`].
+    fn plan_with_origins(
+        incoming: &[(&str, &str, &str)],
+        held: &[(&str, &str, &str, &str, Option<&str>)],
+    ) -> PlanStatementDuplicatesResult {
+        let command = serde_json::json!({
+            "account_id": ACCOUNT,
+            "incoming": incoming.iter().map(|(date, amount, description)| serde_json::json!({
+                "date": date, "amount": amount, "description": description,
+            })).collect::<Vec<_>>(),
+            "held": held.iter().map(|(id, date, amount, description, origin)| serde_json::json!({
+                "id": id, "account_id": ACCOUNT, "date": date, "amount": amount,
+                "description": description, "origin": origin,
+            })).collect::<Vec<_>>(),
+        });
+        plan_statement_duplicates(&serde_json::from_value(command).expect("command"))
+    }
+
+    fn bases(found: &[super::DuplicateMatch]) -> Vec<(usize, String, super::MatchBasis)> {
+        found
+            .iter()
+            .map(|found| (found.incoming_index, found.held_id.clone(), found.basis))
+            .collect()
+    }
+
+    #[test]
+    fn an_entered_row_is_the_same_money_up_to_five_days_away_and_no_further() {
+        use super::MatchBasis::ExpectedEntry;
+        let held = [("entered", "2027-02-07", "-20.00", "Window cleaner", Some("expected"))];
+        let five = plan_with_origins(&[("2027-02-12", "-20.00", "WINDOW CLEANER LTD")], &held);
+        assert_eq!(bases(&five.close), vec![(0, "entered".to_owned(), ExpectedEntry)]);
+        assert_eq!(gaps(&five.close), vec![5]);
+        assert!(five.possible.is_empty());
+
+        let six = plan_with_origins(&[("2027-02-13", "-20.00", "WINDOW CLEANER LTD")], &held);
+        assert!(six.close.is_empty() && six.possible.is_empty());
+
+        // Any other origin, or none, keeps the three-day rule.
+        let typed = plan_with_origins(
+            &[("2027-02-11", "-20.00", "WINDOW CLEANER LTD")],
+            &[("typed", "2027-02-07", "-20.00", "Window cleaner", Some("typed"))],
+        );
+        assert!(typed.close.is_empty() && typed.possible.is_empty());
+    }
+
+    #[test]
+    fn any_doubt_about_an_entered_row_is_asked_and_never_decided() {
+        use super::MatchBasis::ExpectedDoubt;
+        // Two file rows for one entered row.
+        let two_rows = plan_with_origins(
+            &[("2027-02-10", "-20.00", ""), ("2027-02-11", "-20.00", "")],
+            &[("entered", "2027-02-07", "-20.00", "Window cleaner", Some("expected"))],
+        );
+        assert!(two_rows.close.is_empty());
+        assert_eq!(
+            bases(&two_rows.possible),
+            vec![(0, "entered".to_owned(), ExpectedDoubt), (1, "entered".to_owned(), ExpectedDoubt)]
+        );
+
+        // Two entered rows for one file row: shown beside the nearer.
+        let two_entered = plan_with_origins(
+            &[("2027-02-10", "-20.00", "")],
+            &[
+                ("early", "2027-02-06", "-20.00", "Window cleaner", Some("expected")),
+                ("late", "2027-02-13", "-20.00", "Window cleaner", Some("expected")),
+            ],
+        );
+        assert!(two_entered.close.is_empty());
+        assert_eq!(bases(&two_entered.possible), vec![(0, "late".to_owned(), ExpectedDoubt)]);
+
+        // An ordinary row two days away is a rival reading.
+        let rival = plan_with_origins(
+            &[("2027-02-10", "-20.00", "")],
+            &[
+                ("entered", "2027-02-05", "-20.00", "Window cleaner", Some("expected")),
+                ("typed", "2027-02-12", "-20.00", "Window cleaner", None),
+            ],
+        );
+        assert!(rival.close.is_empty());
+        assert_eq!(bases(&rival.possible), vec![(0, "entered".to_owned(), ExpectedDoubt)]);
+    }
+
+    #[test]
+    fn the_same_words_out_by_pennies_is_asked_and_by_a_pound_is_nothing() {
+        use super::MatchBasis::ExpectedDoubt;
+        let held = [("entered", "2027-02-07", "-20.00", "Window cleaner", Some("expected"))];
+        let pennies = plan_with_origins(&[("2027-02-09", "-20.40", "CARD PAYMENT WINDOW CLEANER")], &held);
+        assert!(pennies.close.is_empty());
+        assert_eq!(bases(&pennies.possible), vec![(0, "entered".to_owned(), ExpectedDoubt)]);
+
+        let pound = plan_with_origins(&[("2027-02-09", "-21.00", "CARD PAYMENT WINDOW CLEANER")], &held);
+        assert!(pound.close.is_empty() && pound.possible.is_empty());
+        let other_words = plan_with_origins(&[("2027-02-09", "-20.40", "CARD PAYMENT CORNER SHOP")], &held);
+        assert!(other_words.close.is_empty() && other_words.possible.is_empty());
     }
 
     #[test]

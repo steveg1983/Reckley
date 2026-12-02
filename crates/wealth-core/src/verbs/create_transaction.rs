@@ -16,6 +16,7 @@
 //! | `20260808090000:99` | adds `statement_sequence` — **and drops `is_cleared` again**, see below |
 //! | `20260808100000:119` | adds `category_confirmed`, default true |
 //! | `20260808150000:168` | puts `is_cleared` back |
+//! | `20261203090000` | adds `origin` and the expected occurrence an entered row remembers |
 //!
 //! # The regression this port found, and what happened to it
 //!
@@ -169,6 +170,20 @@ pub struct CreateTransaction {
     /// the module documentation, which is the whole story.
     #[serde(default)]
     pub is_cleared: Option<Flag>,
+    /// Where the row came from: `typed`, `imported`, `fed` or `expected`.
+    /// `NULLIF(..., '')`; absent is unknown, and the table's CHECK judges a
+    /// word it does not know (`20261203090000`).
+    #[serde(default)]
+    pub origin: Option<String>,
+    /// For `expected`: the hand-made item the row was entered from.
+    #[serde(default)]
+    pub origin_expected_item_id: Option<String>,
+    /// For `expected`: the confirmed pattern's subject.
+    #[serde(default)]
+    pub origin_pattern_subject: Option<String>,
+    /// For `expected`: the occurrence's date, `YYYY-MM-DD`.
+    #[serde(default)]
+    pub origin_occurrence_date: Option<String>,
 }
 
 /// What the verb hands back: the stored row, and the audit entry that had to
@@ -198,6 +213,19 @@ pub fn create_transaction(
     connection: &mut Connection,
     command: CreateTransaction,
 ) -> CoreResult<CreateTransactionResult> {
+    if let Some(day) = null_if_empty(command.origin_occurrence_date.as_deref()) {
+        if !is_calendar_date(day) {
+            return Err(CoreError::Refused(
+                Refusal::named(
+                    "date_invalid",
+                    &format!(
+                        "origin_occurrence_date must be a real calendar date as YYYY-MM-DD: {day:?}"
+                    ),
+                )
+                .with_hint("Postgres refuses this too, as an invalid input syntax for type date."),
+            ));
+        }
+    }
     if !is_calendar_date(&command.date) {
         return Err(CoreError::Refused(
             Refusal::named(
@@ -358,13 +386,15 @@ fn insert_row(
            category, notes, is_recurring, is_cleared, transfer_account_id,
            metadata, category_id, merchant_name, location_city, location_country,
            payment_channel, statement_sequence, category_confirmed,
-           created_at, updated_at
+           created_at, updated_at,
+           origin, origin_expected_item_id, origin_pattern_subject, origin_occurrence_date
          ) VALUES (
            ?1, ?2, ?3, ?4, ?5, ?6, ?7,
            ?8, ?9, ?10, ?11, ?12,
            ?13, ?14, ?15, ?16, ?17,
            ?18, ?19, ?20,
-           ?21, ?21
+           ?21, ?21,
+           ?22, ?23, ?24, ?25
          )",
         params![
             id,
@@ -388,6 +418,10 @@ fn insert_row(
             statement_sequence,
             i64::from(flags.category_confirmed),
             now,
+            null_if_empty(command.origin.as_deref()),
+            null_if_empty(command.origin_expected_item_id.as_deref()),
+            null_if_empty(command.origin_pattern_subject.as_deref()),
+            null_if_empty(command.origin_occurrence_date.as_deref()),
         ],
     )?;
 

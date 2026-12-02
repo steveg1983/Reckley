@@ -151,6 +151,9 @@ const CAMEL_TO_DB: Record<string, string> = {
   plaidTransactionId: 'plaid_transaction_id',
   paymentChannel: 'payment_channel',
   addedBy: 'added_by',
+  originExpectedItemId: 'origin_expected_item_id',
+  originPatternSubject: 'origin_pattern_subject',
+  originOccurrenceDate: 'origin_occurrence_date',
 };
 
 /** Reverse map: snake_case DB columns → camelCase Transaction fields */
@@ -182,7 +185,18 @@ const DB_TO_CAMEL: Record<string, string> = Object.fromEntries(
  * parser — a widened `string` (which `+` concatenation or `[].join` produces)
  * degrades the result to an untyped error type.
  */
-const BOOT_TRANSACTION_COLUMNS = 'id,account_id,amount,archived,category,category_confirmed,category_id,created_at,date,description,is_cleared,is_reconciled,is_recurring,is_split,linked_transfer_id,linked_transfer_split_id,needs_review,notes,statement_sequence,tags,type,updated_at,transfer_account_id' as const;
+const BOOT_TRANSACTION_COLUMNS = 'id,account_id,amount,archived,category,category_confirmed,category_id,created_at,date,description,is_cleared,is_reconciled,is_recurring,is_split,linked_transfer_id,linked_transfer_split_id,needs_review,notes,statement_sequence,tags,type,updated_at,transfer_account_id,origin,origin_expected_item_id,origin_pattern_subject,origin_occurrence_date' as const;
+
+/**
+ * The same list without the four origin columns, for a database that has not
+ * had 20261203090000_transaction_origin.sql applied yet.
+ *
+ * The newest rung, so the FIRST one dropped. Without the columns every row
+ * reads `origin: undefined`, which is "unknown": an expected occurrence that
+ * was entered is then met only by the ordinary meeting rule, and a bank or
+ * file row gets the ordinary one-day match, exactly as before the feature.
+ */
+const BOOT_TRANSACTION_COLUMNS_NO_ORIGIN = 'id,account_id,amount,archived,category,category_confirmed,category_id,created_at,date,description,is_cleared,is_reconciled,is_recurring,is_split,linked_transfer_id,linked_transfer_split_id,needs_review,notes,statement_sequence,tags,type,updated_at,transfer_account_id' as const;
 
 /**
  * The same list without `is_reconciled`, for a database that has not had
@@ -418,6 +432,11 @@ class TransactionServiceImpl {
    * to give up the newest one and ask again.
    */
   private reconciledMissing = false;
+  /**
+   * The same, for 20261203090000_transaction_origin.sql. Dropped FIRST of the
+   * five, because it is the newest.
+   */
+  private originMissing = false;
 
   constructor(options: TransactionServiceOptions = {}) {
     this.cache = options.transactionCache ?? transactionCache;
@@ -601,6 +620,32 @@ class TransactionServiceImpl {
       return (data || []) as Record<string, unknown>[];
     }
 
+    if (this.originMissing) {
+      const noOriginBase = client
+        .from('transactions')
+        .select(BOOT_TRANSACTION_COLUMNS_NO_ORIGIN)
+        .eq('user_id', userId);
+      const noOriginScoped = since ? noOriginBase.gte('updated_at', since) : noOriginBase;
+      const { data, error } = await noOriginScoped
+        .order('date', { ascending: false })
+        .order('id', { ascending: false }) // stable tiebreak for paging
+        .range(from, to);
+      if (error) {
+        // This database predates the reconciliation-split migration as well.
+        // Remember it (so the other 50 pages of a boot do not each pay for the
+        // discovery) and fetch again without the column: a register that
+        // cannot tell a marked row from a reconciled one is a shortfall, no
+        // register at all is an outage.
+        if (error.code === UNDEFINED_COLUMN) {
+          this.reconciledMissing = true;
+          return this.fetchTransactionPage(userId, from, since);
+        }
+        this.logger.error('Error fetching transactions:', error);
+        throw new Error(handleSupabaseError(error));
+      }
+      return (data || []) as Record<string, unknown>[];
+    }
+
     const base = client
       .from('transactions')
       .select(BOOT_TRANSACTION_COLUMNS)
@@ -612,13 +657,10 @@ class TransactionServiceImpl {
       .range(from, to);
 
     if (error) {
-      // This database predates the reconciliation-split migration. Remember it
-      // (so the other 50 pages of a boot do not each pay for the discovery) and
-      // fetch again without the column: a register that cannot tell a marked
-      // row from a reconciled one is a shortfall, no register at all is an
-      // outage.
+      // This database predates the origin migration. Drop the newest columns
+      // and ask again; each older rung drops the next newest.
       if (error.code === UNDEFINED_COLUMN) {
-        this.reconciledMissing = true;
+        this.originMissing = true;
         return this.fetchTransactionPage(userId, from, since);
       }
       this.logger.error('Error fetching transactions:', error);

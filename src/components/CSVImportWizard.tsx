@@ -9,7 +9,7 @@ import {
   type ImportResult,
   type PossibleDuplicate
 } from '../services/enhancedCsvImportService';
-import { possibleDuplicateSentence } from '../utils/statementDuplicates';
+import { EXPECTED_DOUBT_SENTENCE, possibleDuplicateSentence } from '../utils/statementDuplicates';
 import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
 import { formatCount } from '../utils/localeFormat';
 import { dataPort, type BulkImportResult } from '@data';
@@ -1057,7 +1057,13 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
             ...(headerLineChoice === null ? {} : { headerLine: headerLineChoice })
           }
         );
-        if (current && isMountedRef.current) setPossibleDuplicates(plan.possible);
+        if (current && isMountedRef.current) {
+          setPossibleDuplicates(plan.possible);
+          // A doubtful match to a row entered from an expected item is
+          // imported unless the person leaves it out, so it starts ticked.
+          const enteredDoubts = plan.possible.filter(possible => possible.fromExpected).map(possible => possible.line);
+          if (enteredDoubts.length > 0) setImportAnywayLines(new Set(enteredDoubts));
+        }
       } catch (error) {
         // The import still leaves these rows out and lists them afterwards;
         // only the chance to choose them first is lost.
@@ -2003,7 +2009,7 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                               {formatShortDate(possible.existingDate)}
                             </span>
                             <span className="block text-yellow-800 dark:text-yellow-200">
-                              {possibleDuplicateSentence(possible.dayGap)}
+                              {possible.fromExpected ? EXPECTED_DOUBT_SENTENCE : possibleDuplicateSentence(possible.dayGap)}
                             </span>
                             <span className="block text-xs text-gray-500 dark:text-gray-400">
                               Line {possible.line} of the file. Import anyway if this is a second, separate payment of the same amount.
@@ -2235,7 +2241,9 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                             ? 'same amount, same day'
                             : skipped.reason === 'transfer-leg'
                               ? 'matches a transfer you recorded'
-                              : 'same amount and description'}
+                              : skipped.reason === 'entered-from-expected'
+                                ? 'you entered this from an expected item'
+                                : 'same amount and description'}
                         </span>
                       </li>
                     ))}

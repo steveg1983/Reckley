@@ -408,8 +408,10 @@ describe('TransactionService (deterministic fallback)', () => {
      * take the register's To Review counter off a database that supports it
      * perfectly well, which is a working feature lost to an unrelated deploy.
      */
-    it('gives up only the reconciled column on a database that has everything else', async () => {
-      const { client, pageSelects } = makeClientMissing(['is_reconciled']);
+    it('gives up the reconciled column too, and no more, on a database without either', async () => {
+      // By the ladder's rule a database without is_reconciled predates the
+      // origin columns as well.
+      const { client, pageSelects } = makeClientMissing(['origin', 'is_reconciled']);
       const service = createTransactionService({
         isSupabaseConfigured: () => true,
         storageAdapter: createStorage(),
@@ -423,11 +425,15 @@ describe('TransactionService (deterministic fallback)', () => {
       expect(transactions.map(t => t.id)).toEqual(['db-1']);
 
       const asked = pageSelects();
-      expect(asked).toHaveLength(2);
-      expect(asked[1]).not.toContain('is_reconciled');
-      expect(asked[1]).toContain('needs_review');
-      expect(asked[1]).toContain('category_confirmed');
-      expect(asked[1]).toContain('statement_sequence');
+      expect(asked).toHaveLength(3);
+      // The origin columns go first, alone: the second ask still names is_reconciled.
+      expect(asked[0]).toContain('origin_occurrence_date');
+      expect(asked[1]).not.toContain('origin');
+      expect(asked[1]).toContain('is_reconciled');
+      expect(asked[2]).not.toContain('is_reconciled');
+      expect(asked[2]).toContain('needs_review');
+      expect(asked[2]).toContain('category_confirmed');
+      expect(asked[2]).toContain('statement_sequence');
     });
 
     /**
@@ -437,7 +443,7 @@ describe('TransactionService (deterministic fallback)', () => {
      * those and stops. category_confirmed and statement_sequence survive.
      */
     it('gives up the review column too, and no more, when that one is missing as well', async () => {
-      const { client, pageSelects } = makeClientMissing(['is_reconciled', 'needs_review']);
+      const { client, pageSelects } = makeClientMissing(['origin', 'is_reconciled', 'needs_review']);
       const service = createTransactionService({
         isSupabaseConfigured: () => true,
         storageAdapter: createStorage(),

@@ -2,7 +2,11 @@ import React, { useId, useState } from 'react';
 import { useApp } from '../../contexts/AppContextSupabase';
 import { useToast } from '../../contexts/ToastContext';
 import MoneyInput from '../common/MoneyInput';
+import DatePicker from '../common/DatePicker';
 import ExpectedItemModal from './ExpectedItemModal';
+import { canEnterNow, entryDefaults, planEntry, writeEntry } from '../../utils/expectedEntry';
+import { todayIsoDay } from '../../utils/futureDate';
+import { formatDate } from '../../utils/dateFormatter';
 import type { ExpectedItem } from '../../utils/expectedItems';
 import { sayTargetOf } from '../../utils/expectedSay';
 import { penniesFromInput } from '../../utils/expectedDraft';
@@ -20,7 +24,10 @@ import type { ExpectedSayKind } from '../../types';
  *
  * Folded behind one quiet button per row, because the list it sits in is a
  * faded forecast and must not read as a list of things to do. Nothing here is
- * a transaction and nothing here touches one.
+ * a transaction and nothing here touches one, with one exception that says
+ * what it does: "Enter it now", on an occurrence due today or earlier, writes
+ * a NEW real transaction through the ordinary writer, and that row remembers
+ * the occurrence it came from (utils/expectedEntry).
  */
 export interface ExpectedItemControlsProps {
   item: ExpectedItem;
@@ -30,8 +37,13 @@ const buttonClass =
   'px-2 py-1 min-h-[32px] text-xs rounded-md text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50';
 
 export default function ExpectedItemControls({ item }: ExpectedItemControlsProps): React.JSX.Element | null {
-  const { expectedPlans, setExpectedSay, clearExpectedSay, deleteExpectedItem } = useApp();
-  const { showError } = useToast();
+  const {
+    expectedPlans, setExpectedSay, clearExpectedSay, deleteExpectedItem,
+    // The ordinary transaction writer and the two-sided transfer route
+    // (utils/expectedEntry).
+    categories, addTransaction, linkTransferPair, deleteTransaction,
+  } = useApp();
+  const { showError, showSuccess } = useToast();
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -39,6 +51,8 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
   const [amountError, setAmountError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [entry, setEntry] = useState<{ date: string; amount: string } | null>(null);
+  const [entryError, setEntryError] = useState<{ field: string; message: string } | null>(null);
 
   const target = sayTargetOf(item);
   if (!target) return null;
@@ -94,8 +108,30 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
     }
   };
 
+  const today = todayIsoDay();
+  const enterable = canEnterNow(item, today);
+
+  const saveEntry = async (): Promise<void> => {
+    if (!entry) return;
+    const plan = planEntry({ item, date: entry.date, amount: entry.amount, today: todayIsoDay(), categories });
+    if (!plan.ok) {
+      setEntryError({ field: plan.field, message: plan.message });
+      return;
+    }
+    setEntryError(null);
+    const enteredOn = entry.date;
+    const done = await run(() => writeEntry(plan.rows, { addTransaction, linkTransferPair, deleteTransaction }));
+    if (done) {
+      showSuccess(`${item.label} entered, dated ${formatDate(enteredOn)}. It is no longer expected.`);
+      setEntry(null);
+      setOpen(false);
+    }
+  };
+
   const dropped = item.state === 'dropped';
   const amountId = `${panelId}-amount`;
+  const entryDateId = `${panelId}-entry-date`;
+  const entryAmountId = `${panelId}-entry-amount`;
 
   return (
     <div className="mt-0.5 pl-[6.75rem]">
@@ -112,6 +148,16 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
 
       {open && (
         <div id={panelId} className="mt-1 flex flex-wrap items-center gap-1" role="group" aria-label={`What to do about ${item.label}`}>
+          {enterable && entry === null && (
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={busy}
+              onClick={() => { setEntry(entryDefaults(item)); setEntryError(null); }}
+            >
+              Enter it now
+            </button>
+          )}
           {item.say ? (
             <button type="button" className={buttonClass} disabled={busy} onClick={() => { void undo(); }}>
               Undo
@@ -176,6 +222,54 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
               </span>
               {amountError && (
                 <span id={`${amountId}-error`} role="alert" className="w-full text-xs text-red-600 dark:text-red-400">{amountError}</span>
+              )}
+            </form>
+          )}
+
+          {entry !== null && enterable && (
+            <form
+              className="w-full flex flex-wrap items-center gap-2 mt-1"
+              aria-label={`Enter ${item.label} now`}
+              onSubmit={event => { event.preventDefault(); void saveEntry(); }}
+            >
+              <label htmlFor={entryDateId} className="text-xs text-gray-600 dark:text-gray-300">Date</label>
+              <DatePicker
+                id={entryDateId}
+                value={entry.date}
+                onChange={value => { setEntry({ ...entry, date: value }); setEntryError(null); }}
+                size="sm"
+                aria-invalid={entryError?.field === 'date' ? true : undefined}
+                aria-describedby={entryError?.field === 'date' ? `${entryDateId}-error` : undefined}
+                className="w-36 text-xs bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md dark:text-white"
+              />
+              <label htmlFor={entryAmountId} className="text-xs text-gray-600 dark:text-gray-300">Amount</label>
+              <MoneyInput
+                id={entryAmountId}
+                value={entry.amount}
+                onChange={value => { setEntry({ ...entry, amount: value }); setEntryError(null); }}
+                aria-invalid={entryError?.field === 'amount' ? true : undefined}
+                aria-describedby={entryError?.field === 'amount' ? `${entryAmountId}-error` : undefined}
+                className="w-28 px-2 py-1 text-xs text-right bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md dark:text-white"
+              />
+              <button type="submit" className={buttonClass} disabled={busy}>Enter</button>
+              <button type="button" className={buttonClass} disabled={busy} onClick={() => { setEntry(null); setEntryError(null); }}>
+                Cancel
+              </button>
+              <span className="w-full text-xs text-gray-500 dark:text-gray-400">
+                {item.kind === 'transfer'
+                  ? 'Records the transfer in both accounts, unticked. '
+                  : 'Records it as a transaction, unticked. '}
+                {item.about ? 'The amount varies, so this is about what it usually is: change it to what was paid. ' : ''}
+                The date can be today or earlier.
+              </span>
+              {entryError && (
+                <span
+                  id={entryError.field === 'amount' ? `${entryAmountId}-error` : `${entryDateId}-error`}
+                  role="alert"
+                  className="w-full text-xs text-red-600 dark:text-red-400"
+                >
+                  {entryError.message}
+                </span>
               )}
             </form>
           )}

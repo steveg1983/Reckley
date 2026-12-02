@@ -141,7 +141,13 @@ const CREATE_KEYS: readonly string[] = [
   'transfer_account_id',
   'statement_sequence',
   'category_confirmed',
-  'is_cleared'
+  'is_cleared',
+  // Where the row came from: "Enter it now" says `expected` and names the
+  // occurrence; a create that says nothing leaves all four unknown.
+  'origin',
+  'origin_expected_item_id',
+  'origin_pattern_subject',
+  'origin_occurrence_date'
 ];
 
 /**

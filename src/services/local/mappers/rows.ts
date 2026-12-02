@@ -88,6 +88,7 @@ import type {
   Goal,
   SuggestionDismissal,
   Transaction,
+  TransactionOrigin,
   TransactionSplit,
   TransferDisplacedOutcome
 } from '../../../types';
@@ -169,6 +170,20 @@ const TRANSACTION_TYPES: Record<Transaction['type'], true> = {
   transfer: true
 };
 
+const TRANSACTION_ORIGINS: Record<TransactionOrigin, true> = {
+  typed: true,
+  imported: true,
+  fed: true,
+  expected: true
+};
+
+/** A stored origin, or null for unknown: a word the table does not hold reads as unknown. */
+const originOf = (value: unknown): TransactionOrigin | null => {
+  const isOrigin = (candidate: string): candidate is TransactionOrigin =>
+    Object.prototype.hasOwnProperty.call(TRANSACTION_ORIGINS, candidate);
+  return typeof value === 'string' && isOrigin(value) ? value : null;
+};
+
 /**
  * A listed transaction.
  *
@@ -217,7 +232,12 @@ export const toTransaction = (row: Record<string, unknown>): Transaction => {
     updatedAt: value.updatedAt instanceof Date ? value.updatedAt : undefined,
     linkedTransferId: text(value.linkedTransferId),
     transferAccountId: text(value.transferAccountId),
-    linkedTransferSplitId: text(value.linkedTransferSplitId)
+    linkedTransferSplitId: text(value.linkedTransferSplitId),
+    // Where the row came from; absent is unknown (schema version 6).
+    origin: originOf(value.origin),
+    originExpectedItemId: text(value.originExpectedItemId) ?? null,
+    originPatternSubject: text(value.originPatternSubject) ?? null,
+    originOccurrenceDate: text(value.originOccurrenceDate) ?? null
   };
 };
 

@@ -349,6 +349,9 @@ const TRANSACTION_CARRIED = new Set<string>([
   'notes', 'cleared', 'isRecurring', 'isSplit', 'archived', 'merchant',
   'paymentChannel', 'transferAccountId', 'linkedTransferId', 'linkedTransferSplitId',
   'createdAt', 'updatedAt',
+  // Where the row came from (20261203090000): real columns in the file, so a
+  // restore remaps the expected item an entered row remembers.
+  'origin', 'originExpectedItemId', 'originPatternSubject', 'originOccurrenceDate',
   // Globally unique; stripped by restore_user_chunk for the same reason.
   'plaidTransactionId',
 ]);
@@ -376,6 +379,10 @@ function transactionToRow(app: Record<string, unknown>): BackupRow {
   put(row, 'transfer_account_id', text(app.transferAccountId));
   put(row, 'linked_transfer_id', text(app.linkedTransferId));
   put(row, 'linked_transfer_split_id', text(app.linkedTransferSplitId));
+  put(row, 'origin', text(app.origin));
+  put(row, 'origin_expected_item_id', text(app.originExpectedItemId));
+  put(row, 'origin_pattern_subject', text(app.originPatternSubject));
+  put(row, 'origin_occurrence_date', text(app.originOccurrenceDate));
   put(row, 'created_at', timestampColumn(app.createdAt));
   put(row, 'updated_at', timestampColumn(app.updatedAt));
   return withLocalOnlyFields(row, localOnlyFields(app, TRANSACTION_CARRIED));
@@ -402,6 +409,10 @@ function transactionFromRow(row: BackupRow): Record<string, unknown> {
     transferAccountId: text(row.transfer_account_id),
     linkedTransferId: text(row.linked_transfer_id),
     linkedTransferSplitId: text(row.linked_transfer_split_id),
+    origin: text(row.origin),
+    originExpectedItemId: text(row.origin_expected_item_id),
+    originPatternSubject: text(row.origin_pattern_subject),
+    originOccurrenceDate: text(row.origin_occurrence_date),
     createdAt: text(row.created_at),
     updatedAt: text(row.updated_at),
   });

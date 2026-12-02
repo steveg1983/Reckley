@@ -4013,6 +4013,48 @@ export function runDataPortContract(name: string, harness: DataPortContractHarne
         const created = (await read()).transactions.find(t => t.description === 'Typed in by hand');
         expect(created?.needsReview).not.toBe(true);
       });
+
+      /**
+       * "Enter it now" (owner, 2 Dec 2026): a row entered from an expected
+       * occurrence remembers which one, in the answer and in what a later read
+       * hands back, so the occurrence is met by it whatever its date or
+       * amount. A row that says nothing is unknown, never guessed.
+       */
+      rule(['createTransaction'], 'remembers the expected occurrence a row was entered from, and leaves the rest unknown', async () => {
+        const { port, read } = await harness.create({ accounts: threeAccounts() });
+
+        const answered = await port.createTransaction({
+          accountId: ACCOUNT_A,
+          amount: -20,
+          date: AT('2025-01-12'),
+          description: 'Window cleaner',
+          category: 'cat-everyday',
+          type: 'expense',
+          origin: 'expected',
+          originExpectedItemId: '00000000-0000-4000-8000-0000000000e1',
+          originPatternSubject: null,
+          originOccurrenceDate: '2025-01-10'
+        });
+        await port.createTransaction({
+          accountId: ACCOUNT_A,
+          amount: -1,
+          date: AT('2025-01-12'),
+          description: 'Said nothing',
+          category: 'cat-everyday',
+          type: 'expense'
+        });
+
+        expect(answered.origin).toBe('expected');
+        expect(answered.originOccurrenceDate).toBe('2025-01-10');
+        const rows = (await read()).transactions;
+        const entered = rows.find(t => t.description === 'Window cleaner');
+        expect(entered?.origin).toBe('expected');
+        expect(entered?.originExpectedItemId).toBe('00000000-0000-4000-8000-0000000000e1');
+        expect(entered?.originPatternSubject ?? null).toBeNull();
+        expect(entered?.originOccurrenceDate).toBe('2025-01-10');
+        const silent = rows.find(t => t.description === 'Said nothing');
+        expect(silent?.origin ?? null).toBeNull();
+      });
     });
 
     describe('dismissed suggestions', () => {

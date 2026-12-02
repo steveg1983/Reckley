@@ -73,6 +73,7 @@ import type {
   ReportComponent,
   SuggestionDismissal,
   Transaction,
+  TransactionOrigin,
   TransactionSplit
 } from '../../../types';
 import type { InvestmentHolding } from '../../investments/holding';
@@ -427,7 +428,11 @@ const ENTITIES = {
     { column: 'linked_transfer_id', field: 'linkedTransferId', kind: 'text' },
     { column: 'linked_transfer_split_id', field: 'linkedTransferSplitId', kind: 'text' },
     { column: 'created_at', field: 'createdAt', kind: 'instant' },
-    { column: 'updated_at', field: 'updatedAt', kind: 'instant' }
+    { column: 'updated_at', field: 'updatedAt', kind: 'instant' },
+    { column: 'origin', field: 'origin', kind: 'text' },
+    { column: 'origin_expected_item_id', field: 'originExpectedItemId', kind: 'text' },
+    { column: 'origin_pattern_subject', field: 'originPatternSubject', kind: 'text' },
+    { column: 'origin_occurrence_date', field: 'originOccurrenceDate', kind: 'text' }
   ],
   categories: [
     { column: 'id', field: 'id', kind: 'text' },
@@ -740,6 +745,14 @@ const assetTypeOf = (value: unknown): InvestmentHolding['assetType'] => {
  * about, so a witness that imposed the same order would be agreeing with it for
  * free.
  */
+const ORIGINS: readonly string[] = ['typed', 'imported', 'fed', 'expected'];
+
+/** A stored origin as the app's word, or null for unknown. */
+const originOf = (value: unknown): TransactionOrigin | null => {
+  const isOrigin = (candidate: string): candidate is TransactionOrigin => ORIGINS.includes(candidate);
+  return typeof value === 'string' && isOrigin(value) ? value : null;
+};
+
 export function readBack(file: string): PortStoreState {
   const database = new DatabaseSync(file);
   try {
@@ -840,7 +853,11 @@ export function readBack(file: string): PortStoreState {
         linkedTransferSplitId:
           typeof value.linkedTransferSplitId === 'string' ? value.linkedTransferSplitId : undefined,
         createdAt: value.createdAt instanceof Date ? value.createdAt : undefined,
-        updatedAt: value.updatedAt instanceof Date ? value.updatedAt : undefined
+        updatedAt: value.updatedAt instanceof Date ? value.updatedAt : undefined,
+        origin: originOf(value.origin),
+        originExpectedItemId: typeof value.originExpectedItemId === 'string' ? value.originExpectedItemId : null,
+        originPatternSubject: typeof value.originPatternSubject === 'string' ? value.originPatternSubject : null,
+        originOccurrenceDate: typeof value.originOccurrenceDate === 'string' ? value.originOccurrenceDate : null
       };
     });
 

@@ -309,6 +309,20 @@ pub struct WrittenTransaction {
     /// built with `preserve_order`, so an answer's key order is this
     /// declaration's and a reader can diff two of them.
     pub needs_review: bool,
+    /// Where the row came from (`20261203090000`), or `None` for unknown.
+    ///
+    /// The four origin columns are here and NOT in [`TransactionRow`], for the
+    /// review flag's reason: that struct is hash-chained into every audit row,
+    /// and a write's answer is what the screen draws. An entered row must come
+    /// back remembering its occurrence, or the selector would list the
+    /// occurrence beside it until the next read.
+    pub origin: Option<String>,
+    /// For `expected`: the hand-made item the row was entered from.
+    pub origin_expected_item_id: Option<String>,
+    /// For `expected`: the confirmed pattern's subject.
+    pub origin_pattern_subject: Option<String>,
+    /// For `expected`: the occurrence's date.
+    pub origin_occurrence_date: Option<String>,
 }
 
 /// Reading a COLUMN off a written row reads the stored row's column.
@@ -342,14 +356,26 @@ impl std::ops::Deref for WrittenTransaction {
 /// impossible inside the verb's own transaction, and reported rather than
 /// assumed away.
 pub fn written(connection: &Connection, row: TransactionRow) -> CoreResult<WrittenTransaction> {
-    let needs_review: i64 = connection.query_row(
-        "SELECT needs_review FROM transactions WHERE id = ?1",
+    let (needs_review, origin, origin_expected_item_id, origin_pattern_subject, origin_occurrence_date): (
+        i64,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ) = connection.query_row(
+        "SELECT needs_review, origin, origin_expected_item_id, origin_pattern_subject,
+                origin_occurrence_date
+           FROM transactions WHERE id = ?1",
         params![row.id],
-        |record| record.get(0),
+        |record| Ok((record.get(0)?, record.get(1)?, record.get(2)?, record.get(3)?, record.get(4)?)),
     )?;
     Ok(WrittenTransaction {
         row,
         needs_review: needs_review != 0,
+        origin,
+        origin_expected_item_id,
+        origin_pattern_subject,
+        origin_occurrence_date,
     })
 }
 
@@ -510,6 +536,14 @@ pub struct ListedTransaction {
     pub updated_at: String,
     /// The other account, when this row is a transfer.
     pub transfer_account_id: Option<String>,
+    /// Where the row came from, or `None` for unknown (`20261203090000`).
+    pub origin: Option<String>,
+    /// For `expected`: the hand-made item the row was entered from.
+    pub origin_expected_item_id: Option<String>,
+    /// For `expected`: the confirmed pattern's subject.
+    pub origin_pattern_subject: Option<String>,
+    /// For `expected`: the occurrence's date.
+    pub origin_occurrence_date: Option<String>,
 }
 
 /// Every column [`ListedTransaction`] carries, in its serialised order — which
@@ -519,7 +553,8 @@ pub struct ListedTransaction {
 const LISTED_COLUMNS: &str = "id, account_id, amount_minor, archived, category,
         category_confirmed, category_id, created_at, date, description, is_cleared,
         is_reconciled, is_recurring, is_split, linked_transfer_id, linked_transfer_split_id,
-        needs_review, notes, statement_sequence, type, updated_at, transfer_account_id";
+        needs_review, notes, statement_sequence, type, updated_at, transfer_account_id,
+        origin, origin_expected_item_id, origin_pattern_subject, origin_occurrence_date";
 
 /// The statement [`list_owned`] prepares, and the ONLY copy of it.
 ///
@@ -614,6 +649,10 @@ pub fn list_owned(connection: &Connection, user_id: &str) -> CoreResult<Vec<List
             kind: record.get(19)?,
             updated_at: record.get(20)?,
             transfer_account_id: record.get(21)?,
+            origin: record.get(22)?,
+            origin_expected_item_id: record.get(23)?,
+            origin_pattern_subject: record.get(24)?,
+            origin_occurrence_date: record.get(25)?,
         })
     })?;
 
@@ -772,15 +811,23 @@ mod tests {
     }
 
     #[test]
-    fn the_result_projection_is_the_audit_projection_plus_the_review_flag() {
+    fn the_result_projection_is_the_audit_projection_plus_the_review_flag_and_the_origin() {
         let written = WrittenTransaction {
             row: a_row(),
             needs_review: true,
+            origin: Some("expected".to_owned()),
+            origin_expected_item_id: Some("e-1".to_owned()),
+            origin_pattern_subject: None,
+            origin_occurrence_date: Some("2026-08-10".to_owned()),
         };
         let payload = serde_json::to_value(&written).unwrap();
 
         let mut expected: Vec<String> = AUDIT_KEYS.iter().map(|key| (*key).to_owned()).collect();
         expected.push("needs_review".to_owned());
+        expected.extend(
+            ["origin", "origin_expected_item_id", "origin_pattern_subject", "origin_occurrence_date"]
+                .map(ToOwned::to_owned),
+        );
         assert_eq!(keys(&payload), expected);
 
         // The flag is the ANSWER's, not a copy of something already in the row:

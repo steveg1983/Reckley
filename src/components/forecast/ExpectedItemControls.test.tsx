@@ -4,11 +4,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import ExpectedItemControls from './ExpectedItemControls';
 import { sayTargetOf } from '../../utils/expectedSay';
 import { __resetAppContextValue, __setAppContextValue } from '../../test/mocks/AppContextSupabase';
-import type { ExpectedItem } from '../../utils/expectedItems';
+import { addDays, type ExpectedItem } from '../../utils/expectedItems';
+import { todayIsoDay } from '../../utils/futureDate';
 
 vi.mock('../../contexts/ToastContext', () => ({
   useToast: () => ({ showError: vi.fn(), showSuccess: vi.fn() }),
 }));
+
+const addTransaction = vi.fn();
 
 /**
  * The owner's say about one occurrence, as the controls write it (owner, 2 Dec
@@ -41,6 +44,7 @@ const clearExpectedSay = vi.fn();
 const deleteExpectedItem = vi.fn();
 
 beforeEach(() => {
+  addTransaction.mockReset().mockImplementation(async (row: object) => ({ ...row, id: 'tx-new' }));
   setExpectedSay.mockReset().mockResolvedValue({});
   clearExpectedSay.mockReset().mockResolvedValue(undefined);
   deleteExpectedItem.mockReset().mockResolvedValue(undefined);
@@ -55,6 +59,7 @@ beforeEach(() => {
     setExpectedSay,
     clearExpectedSay,
     deleteExpectedItem,
+    addTransaction,
   });
 });
 
@@ -123,5 +128,37 @@ describe('the say about one occurrence', () => {
   it('a pattern offers no edit or delete: only a hand-made item has one', () => {
     open(pattern());
     expect(screen.queryByRole('button', { name: 'Edit item' })).not.toBeInTheDocument();
+  });
+});
+
+describe('enter it now', () => {
+  it('is not offered on an occurrence after today', () => {
+    open(pattern({ state: 'upcoming', date: addDays(todayIsoDay(), 3) }));
+    expect(screen.queryByRole('button', { name: 'Enter it now' })).not.toBeInTheDocument();
+  });
+
+  it('is not offered on one dropped and not put back', () => {
+    open(pattern({ state: 'dropped', date: addDays(todayIsoDay(), -20) }));
+    expect(screen.queryByRole('button', { name: 'Enter it now' })).not.toBeInTheDocument();
+  });
+
+  it('enters a late one as one unticked row that remembers the occurrence', async () => {
+    const date = addDays(todayIsoDay(), -2);
+    open(pattern({ state: 'late', date, categoryId: 'cat-bills' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enter it now' }));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '61.25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
+    await waitFor(() => expect(addTransaction).toHaveBeenCalledTimes(1));
+    expect(addTransaction.mock.calls[0][0]).toMatchObject({
+      accountId: 'acc-1',
+      amount: -61.25,
+      type: 'expense',
+      category: 'cat-bills',
+      cleared: false,
+      origin: 'expected',
+      originPatternSubject: 'out::energy co',
+      originExpectedItemId: null,
+      originOccurrenceDate: date,
+    });
   });
 });

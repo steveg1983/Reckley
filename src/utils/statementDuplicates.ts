@@ -57,6 +57,28 @@
  *             one payment comes to sit two or three days from itself; three is
  *             what `findFeedOverlap` settled on for the same reason.
  *
+ * A ROW ENTERED FROM AN EXPECTED ITEM (owner, 2 Dec 2026)
+ * ------------------------------------------------------
+ * A held row whose origin is `expected` was entered with "Enter it now" from
+ * a prediction, on a date the person chose, so the bank's own row for the
+ * same money may sit a few days from it. For such a row only, after the
+ * same-day and next-day passes:
+ *
+ *   entered   The same amount to the penny, 2 to 5 days apart, and the only
+ *             reading there is: this file row has no other such entered row
+ *             and no ordinary row 2 or 3 days away at the same amount, and the
+ *             entered row has no other such file row. In the `close` tier,
+ *             basis 'expected-entry': left out, and listed saying why.
+ *   doubt     Anything less certain: two candidates either way, or the same
+ *             words (every word of the entered row found in the file line)
+ *             with an amount out by pennies, up to 99p, 0 to 5 days apart. In
+ *             the `possible` tier, basis 'expected-doubt': shown before the
+ *             import and IMPORTED unless the person leaves it out. Nothing is
+ *             merged and nothing is left out silently.
+ *
+ * Rows of every other origin, and rows whose origin is unknown, keep the rule
+ * above exactly.
+ *
  * PAIRED ACROSS THE WHOLE FILE, NEAREST DATE FIRST
  * ------------------------------------------------
  * Matching is strictly one to one: a held row explains at most one file row,
@@ -88,8 +110,19 @@ export const POSSIBLE_MATCH_DAYS = 3;
 
 const MS_PER_DAY = 86_400_000;
 
-/** How the match was made. 'fitid' is proof; 'amount-and-date' is evidence. */
-export type StatementMatchBasis = 'fitid' | 'amount-and-date';
+/** How far either side an entered row ({@link HeldTransactionRow.origin} `expected`) is still the same money. */
+export const EXPECTED_ENTRY_MATCH_DAYS = 5;
+
+/** How many pence an entered row in the same words may be out by and still be asked about. */
+export const EXPECTED_ENTRY_PENNIES = 99;
+
+/**
+ * How the match was made. 'fitid' is proof; 'amount-and-date' is evidence;
+ * 'expected-entry' is the same money 2 to 5 days from a row entered from an
+ * expected item, with no other reading; 'expected-doubt' is a possible match
+ * to such a row that is not clear enough to decide.
+ */
+export type StatementMatchBasis = 'fitid' | 'amount-and-date' | 'expected-entry' | 'expected-doubt';
 
 /** A row arriving from the file. Identified by its position in the list. */
 export interface IncomingStatementRow {
@@ -113,6 +146,8 @@ export interface HeldTransactionRow {
   notes?: string;
   /** Carried through only so the review list can say where the row came from. */
   cleared?: boolean;
+  /** Where the held row came from; only `expected` changes the rule. */
+  origin?: string | null;
 }
 
 export interface StatementDuplicateMatch {
@@ -140,7 +175,11 @@ export interface StatementDuplicateResult {
   certain: StatementDuplicateMatch[];
   /** Same account, exact amount, 0 or 1 day apart. A duplicate. */
   close: StatementDuplicateMatch[];
-  /** Same account, exact amount, 2 or 3 days apart. For the person to decide. */
+  /**
+   * Same account, exact amount, 2 or 3 days apart; or, basis
+   * 'expected-doubt', a doubtful match to a row entered from an expected
+   * item. For the person to decide.
+   */
   possible: StatementDuplicateMatch[];
 }
 
@@ -253,6 +292,115 @@ function toMatch(
 const byIncomingIndex = (a: StatementDuplicateMatch, b: StatementDuplicateMatch): number =>
   a.incomingIndex - b.incomingIndex;
 
+/** Whole calendar days between two readable days. */
+const gapOf = (a: number, b: number): number => Math.round(Math.abs(a - b) / MS_PER_DAY);
+
+/**
+ * The wider match for rows entered from an expected item, between the
+ * next-day pass and the two-day pass: see the header. Mutates `claimed`,
+ * `matched`, `close` and `possible`, exactly as a pass of the main rule does.
+ */
+function enteredPasses(
+  incoming: readonly IncomingStatementRow[],
+  incomingDays: readonly number[],
+  heldRows: readonly HeldTransactionRow[],
+  accountId: string,
+  byAmount: ReadonlyMap<string, readonly HeldCandidate[]>,
+  claimed: Set<string>,
+  matched: Set<number>,
+  close: StatementDuplicateMatch[],
+  possible: StatementDuplicateMatch[]
+): void {
+  // What is left, against the entered rows nobody has claimed, in register order.
+  const entered: HeldCandidate[] = [];
+  for (const row of heldRows) {
+    if (row.accountId !== accountId || row.origin !== 'expected' || claimed.has(row.id)) continue;
+    const day = dayOf(row.date);
+    if (Number.isFinite(day)) entered.push({ row, day });
+  }
+  if (entered.length === 0) return;
+
+  interface Edge { index: number; held: HeldTransactionRow; gap: number; affinity: number; order: number }
+  const edgesOf = new Map<number, Edge[]>();
+  const suitors = new Map<string, number>();
+  let order = 0;
+  for (let index = 0; index < incoming.length; index++) {
+    if (matched.has(index)) continue;
+    const day = incomingDays[index];
+    if (!Number.isFinite(day)) continue;
+    const pence = exactPence(incoming[index].amount);
+    for (const held of entered) {
+      if (exactPence(held.row.amount) !== pence) continue;
+      const gap = gapOf(held.day, day);
+      if (gap <= CLOSE_MATCH_DAYS || gap > EXPECTED_ENTRY_MATCH_DAYS) continue;
+      const edge: Edge = {
+        index,
+        held: held.row,
+        gap,
+        affinity: wordingAffinity(incoming[index].description, held.row.description),
+        order: order++,
+      };
+      const list = edgesOf.get(index);
+      if (list) list.push(edge);
+      else edgesOf.set(index, [edge]);
+      suitors.set(held.row.id, (suitors.get(held.row.id) ?? 0) + 1);
+    }
+  }
+
+  // An ordinary held row 2 or 3 days away at the same money is a rival reading.
+  const hasOrdinaryRival = (index: number): boolean => {
+    const day = incomingDays[index];
+    return (byAmount.get(String(exactPence(incoming[index].amount))) ?? []).some(candidate => {
+      if (candidate.row.origin === 'expected' || claimed.has(candidate.row.id)) return false;
+      const gap = gapOf(candidate.day, day);
+      return gap > CLOSE_MATCH_DAYS && gap <= POSSIBLE_MATCH_DAYS;
+    });
+  };
+
+  // Decided in file order, every one against the same claims, so no file row's
+  // verdict depends on another's.
+  const decided: Array<{ edge: Edge; basis: StatementMatchBasis }> = [];
+  for (const [index, edges] of [...edgesOf.entries()].sort((a, b) => a[0] - b[0])) {
+    const only = edges.length === 1 && (suitors.get(edges[0].held.id) ?? 0) === 1 && !hasOrdinaryRival(index);
+    // Shown beside the nearest: nearest date, then the better words, then register order.
+    const nearest = [...edges].sort((a, b) => a.gap - b.gap || b.affinity - a.affinity || a.order - b.order)[0];
+    decided.push({ edge: nearest, basis: only ? 'expected-entry' : 'expected-doubt' });
+  }
+  for (const { edge, basis } of decided) {
+    matched.add(edge.index);
+    (basis === 'expected-entry' ? close : possible)
+      .push(toMatch(edge.index, incoming[edge.index], edge.held, basis, edge.gap));
+  }
+  for (const edges of edgesOf.values()) for (const edge of edges) claimed.add(edge.held.id);
+
+  // The same words, an amount out by pennies: asked about, never decided.
+  const near: Array<{ index: number; held: HeldTransactionRow; gap: number; order: number }> = [];
+  let nearOrder = 0;
+  for (let index = 0; index < incoming.length; index++) {
+    if (matched.has(index)) continue;
+    const day = incomingDays[index];
+    if (!Number.isFinite(day)) continue;
+    const pence = exactPence(incoming[index].amount);
+    for (const held of entered) {
+      if (claimed.has(held.row.id)) continue;
+      const heldPence = exactPence(held.row.amount);
+      const off = Math.abs(heldPence - pence);
+      if (off === 0 || off > EXPECTED_ENTRY_PENNIES || Math.sign(heldPence) !== Math.sign(pence)) continue;
+      const gap = gapOf(held.day, day);
+      if (gap > EXPECTED_ENTRY_MATCH_DAYS) continue;
+      if (wordingAffinity(incoming[index].description, held.row.description) !== 1) continue;
+      near.push({ index, held: held.row, gap, order: nearOrder++ });
+    }
+  }
+  near.sort((a, b) => a.gap - b.gap || a.order - b.order);
+  for (const candidate of near) {
+    if (matched.has(candidate.index) || claimed.has(candidate.held.id)) continue;
+    matched.add(candidate.index);
+    claimed.add(candidate.held.id);
+    possible.push(toMatch(candidate.index, incoming[candidate.index], candidate.held, 'expected-doubt', candidate.gap));
+  }
+}
+
 /**
  * Which rows of an incoming statement the register already holds, under the
  * rule in this file's header.
@@ -309,7 +457,7 @@ export function findStatementDuplicates(
   const incomingDays = incoming.map(row => dayOf(row.date));
 
   // ── Same account, exact pence, one day-gap at a time ──────────────────────
-  for (let gap = 0; gap <= POSSIBLE_MATCH_DAYS; gap++) {
+  const amountPass = (gap: number): void => {
     const candidates: Array<{ index: number; held: HeldTransactionRow; affinity: number; order: number }> = [];
     let order = 0;
     for (let index = 0; index < incoming.length; index++) {
@@ -343,7 +491,11 @@ export function findStatementDuplicates(
       claimed.add(candidate.held.id);
       tier.push(toMatch(candidate.index, incoming[candidate.index], candidate.held, 'amount-and-date', gap));
     }
-  }
+  };
+
+  for (let gap = 0; gap <= CLOSE_MATCH_DAYS; gap++) amountPass(gap);
+  enteredPasses(incoming, incomingDays, heldRows, accountId, byAmount, claimed, matched, close, possible);
+  for (let gap = CLOSE_MATCH_DAYS + 1; gap <= POSSIBLE_MATCH_DAYS; gap++) amountPass(gap);
 
   close.sort(byIncomingIndex);
   possible.sort(byIncomingIndex);
@@ -356,4 +508,24 @@ export function findStatementDuplicates(
  */
 export function possibleDuplicateSentence(dayGap: number): string {
   return `Possibly already in this account: the same amount, ${formatCount(dayGap)} days apart. Left out unless you choose to import it.`;
+}
+
+/**
+ * Said against a file row left out because it matches a row the person
+ * entered from an expected item (basis 'expected-entry').
+ */
+export function expectedEntrySentence(dayGap: number): string {
+  return `Already in this account: you entered this from an expected item, ${formatCount(dayGap)} days from this date.`;
+}
+
+/**
+ * Said against a doubtful match to a row entered from an expected item
+ * (basis 'expected-doubt'). Imported unless the person leaves it out.
+ */
+export const EXPECTED_DOUBT_SENTENCE =
+  'This may be the one you entered from an expected item. It will be imported unless you untick it.';
+
+/** The sentence for a `possible` match, whichever kind it is. */
+export function possibleMatchSentence(match: Pick<StatementDuplicateMatch, 'basis' | 'dayGap'>): string {
+  return match.basis === 'expected-doubt' ? EXPECTED_DOUBT_SENTENCE : possibleDuplicateSentence(match.dayGap);
 }

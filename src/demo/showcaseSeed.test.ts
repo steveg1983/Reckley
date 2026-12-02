@@ -15,6 +15,7 @@ import { buildShowcaseLedger } from './showcaseLedger';
 import { buildShowcaseBrowserLedger, showcaseAccountId } from './showcaseSeed';
 import { expectedItemFromRow } from '../services/expectedPlans/rows';
 import { addDays, selectExpectedItems } from '../utils/expectedItems';
+import { canEnterNow } from '../utils/expectedEntry';
 
 const TODAY = '2026-12-01';
 const ledger = buildShowcaseBrowserLedger(TODAY);
@@ -246,9 +247,11 @@ describe('what the demo household expects (owner, 2 Dec 2026)', () => {
     return item ? [item] : [];
   });
 
-  it('holds items made by hand, every one after the day it was built for, and none of them a transaction', () => {
+  it('holds items made by hand, one of them due already, and none of them a transaction', () => {
     expect(handMade).toHaveLength(ledger.expectedItems.length);
-    expect(handMade.every(item => item.firstDate > TODAY)).toBe(true);
+    expect(handMade.filter(item => item.firstDate <= TODAY).map(item => [item.description, item.firstDate])).toEqual([
+      ['Gardener', addDays(TODAY, -2)],
+    ]);
     const transactionIds = new Set(ledger.transactions.map(t => t.id));
     expect(handMade.some(item => transactionIds.has(item.id))).toBe(false);
   });
@@ -259,10 +262,29 @@ describe('what the demo household expects (owner, 2 Dec 2026)', () => {
       transactions, confirmedKeys: new Set(), today: TODAY, until: addDays(TODAY, 30), accountId, handMade,
     });
     expect(select(showcaseAccountId('current')).expected.map(item => item.label)).toEqual([
-      'Window cleaner', 'Top up the saver', 'Car service',
+      'Gardener', 'Window cleaner', 'Top up the saver', 'Car service',
     ]);
     expect(select(showcaseAccountId('saver')).expected.map(item => [item.label, item.amount])).toEqual([
       ['Top up the saver', 500],
     ]);
+  });
+
+  it('offers a visitor one to enter now, on every day the demo can be built', () => {
+    // A quarter's first days, the turn of a year and a leap day: whatever the
+    // ledger holds near the day, the late one is still unmet and can be entered.
+    for (const day of ['2027-01-01', '2027-01-09', '2027-03-31', '2027-04-02', '2028-02-29', '2028-12-31']) {
+      const built = buildShowcaseBrowserLedger(day);
+      const items = built.expectedItems.flatMap(row => {
+        const item = expectedItemFromRow(row);
+        return item ? [item] : [];
+      });
+      const rows = built.transactions.map(t => ({ ...t, date: new Date(`${t.date}T00:00:00`) }));
+      const answer = selectExpectedItems({
+        transactions: rows, confirmedKeys: new Set(), today: day, until: addDays(day, 30),
+        accountId: showcaseAccountId('current'), handMade: items,
+      });
+      const gardener = answer.expected.find(item => item.label === 'Gardener');
+      expect(gardener && canEnterNow(gardener, day), day).toBe(true);
+    }
   });
 });

@@ -286,7 +286,13 @@ export const TRANSACTION_COLUMNS: readonly Column[] = [
   { key: 'updated_at', field: 'updatedAt', kind: 'instant' },
   { key: 'linked_transfer_id', field: 'linkedTransferId', kind: 'text' },
   { key: 'transfer_account_id', field: 'transferAccountId', kind: 'text' },
-  { key: 'linked_transfer_split_id', field: 'linkedTransferSplitId', kind: 'text' }
+  { key: 'linked_transfer_split_id', field: 'linkedTransferSplitId', kind: 'text' },
+  // Where the row came from (schema version 6). The occurrence date stays the
+  // day's own text, YYYY-MM-DD, because that is how the app compares it.
+  { key: 'origin', field: 'origin', kind: 'text' },
+  { key: 'origin_expected_item_id', field: 'originExpectedItemId', kind: 'text' },
+  { key: 'origin_pattern_subject', field: 'originPatternSubject', kind: 'text' },
+  { key: 'origin_occurrence_date', field: 'originOccurrenceDate', kind: 'text' }
 ];
 
 /**

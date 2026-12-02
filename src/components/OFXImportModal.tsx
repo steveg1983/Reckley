@@ -10,7 +10,8 @@ import {
 import { keepLastFour } from '../utils/accountNumberInput';
 import { formatStatementDay, planStatementBankBalance } from '../utils/statementBankBalance';
 import {
-  possibleDuplicateSentence,
+  expectedEntrySentence,
+  possibleMatchSentence,
   type IncomingStatementRow,
   type StatementDuplicateMatch
 } from '../utils/statementDuplicates';
@@ -331,6 +332,15 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
       match
     }));
   }, [duplicatePlan, parseResult]);
+
+  // A doubtful match to a row entered from an expected item is imported
+  // unless the person leaves it out, so it starts ticked. Asked again with
+  // the plan, which forgets earlier choices as a change of account does.
+  useEffect(() => {
+    const enteredDoubts = (duplicatePlan?.possible ?? [])
+      .flatMap(match => (match.basis === 'expected-doubt' && match.fitId !== null ? [match.fitId] : []));
+    setImportAnywayFitIds(new Set(enteredDoubts));
+  }, [duplicatePlan]);
 
   const keptOut = [...closeRows, ...possibleRows].filter(
     row => row.match.fitId === null || !importAnywayFitIds.has(row.match.fitId)
@@ -872,7 +882,11 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
                   second, separate payment.
                 </p>
                 <ul className="space-y-2">
-                  {closeRows.map(row => renderReviewRow(row, selectedAccount, null))}
+                  {closeRows.map(row => renderReviewRow(
+                    row,
+                    selectedAccount,
+                    row.match.basis === 'expected-entry' ? expectedEntrySentence(row.match.dayGap) : null
+                  ))}
                 </ul>
               </fieldset>
             )}
@@ -885,7 +899,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
                     : `${formatCount(possibleRows.length)} transactions are possibly already in this account`}
                 </legend>
                 <ul className="space-y-2">
-                  {possibleRows.map(row => renderReviewRow(row, selectedAccount, possibleDuplicateSentence(row.match.dayGap)))}
+                  {possibleRows.map(row => renderReviewRow(row, selectedAccount, possibleMatchSentence(row.match)))}
                 </ul>
               </fieldset>
             )}

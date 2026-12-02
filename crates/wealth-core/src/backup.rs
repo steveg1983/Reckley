@@ -292,6 +292,12 @@ const TRANSACTIONS: &[Column] = &[
             json("metadata"),
             stamp("created_at"),
             stamp("updated_at"),
+            // Where the row came from (20261203090000). Plain columns; the
+            // item id is remapped by the browser's remapper before it arrives.
+            text("origin"),
+            text("origin_expected_item_id"),
+            text("origin_pattern_subject"),
+            date("origin_occurrence_date"),
 ];
 
         // `linked_transfer_id` IS carried here, and that is the RPC's

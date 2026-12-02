@@ -8,7 +8,7 @@ import {
   expectedRepeatIntervalDays,
   expectedRepeatLabel,
 } from './expectedRepeat';
-import type { ExpectedPlanItem, ExpectedSay, ExpectedSayKind } from '../types';
+import type { ExpectedPlanItem, ExpectedSay, ExpectedSayKind, TransactionOrigin } from '../types';
 import {
   normalisePayeeKey,
   recurringDirectionOf,
@@ -81,6 +81,15 @@ import {
  *             so the screen can say so. It does not stop the LATER occurrences
  *             of the same pattern being projected: only detection's own
  *             "stopped" ends a pattern.
+ *
+ * ── AN OCCURRENCE ENTERED FROM HERE (owner, 2 Dec 2026) ───────────────────
+ * "Enter it now" writes a real row that REMEMBERS the occurrence it came from
+ * (`origin: 'expected'`, the hand-made item's id or the pattern's subject,
+ * and the occurrence's date). That occurrence is met by that row whatever
+ * the meeting rule below would say of it, so a row entered with another date
+ * or another amount still retires the occurrence it came from. The memory
+ * follows its occurrence as a say does (nearest within the say's reach, one
+ * each way), and is matched in the row's own account only.
  *
  * ── WHEN A PAYMENT COUNTS AS SEEN ───────────────────────────────────────────
  * Any real row on the account, in the same direction, under any label the
@@ -158,6 +167,14 @@ export interface ExpectedItem {
   say: AppliedSay | null;
   /** The figure before an amount say changed it; null when unchanged. */
   changedFrom: number | null;
+  /**
+   * The category a real row entered from this occurrence is filed under: the
+   * hand-made item's, or the latest payment's for a pattern. Absent or null
+   * when there is none.
+   */
+  categoryId?: string | null;
+  /** For a transfer pattern, the other leg's pattern key; otherwise absent or null. */
+  counterpartPatternKey?: string | null;
 }
 
 /** A hand-made occurrence a real row met by its wording at another amount. */
@@ -200,6 +217,11 @@ export interface ExpectedSourceTransaction {
   category?: string;
   id?: string;
   linkedTransferId?: string | null;
+  /** Where the row came from; `expected` names the occurrence below. */
+  origin?: TransactionOrigin | null;
+  originExpectedItemId?: string | null;
+  originPatternSubject?: string | null;
+  originOccurrenceDate?: string | null;
 }
 
 export interface ExpectedItemsInput {
@@ -261,6 +283,7 @@ const occurrenceAfter = (anchor: string, k: number, detection: RecurringDetectio
 interface PaymentRow {
   day: string;
   magnitude: DecimalInstance;
+  category: string | null;
 }
 
 /** The median of a non-empty list of magnitudes, in Decimal, to the penny. */
@@ -296,7 +319,7 @@ const paymentsOf = (
       (t.type === 'transfer') === (pattern.kind === 'transfer')
       && recurringDirectionOf(t.amount) === pattern.direction
       && labels.has(normalisePayeeKey(t.description)))
-    .map(t => ({ day: dayOf(t.date), magnitude: toDecimal(t.amount).abs() }))
+    .map(t => ({ day: dayOf(t.date), magnitude: toDecimal(t.amount).abs(), category: t.category || null }))
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 };
 
@@ -366,12 +389,12 @@ const compareDays = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
  * Which say reaches which occurrence date: nearest first, one each way. Says
  * listed earlier win a tie, so a leg's own say beats its other leg's.
  */
-const pairSays = (
+const pairSays = <T extends { id: string; occurrenceDate: string }>(
   dates: readonly string[],
-  says: readonly ExpectedSay[],
+  says: readonly T[],
   reach: number
-): Map<string, ExpectedSay> => {
-  const pairs: { date: string; say: ExpectedSay; distance: number; rank: number }[] = [];
+): Map<string, T> => {
+  const pairs: { date: string; say: T; distance: number; rank: number }[] = [];
   says.forEach((say, rank) => {
     for (const date of dates) {
       const distance = Math.abs(daysBetween(say.occurrenceDate, date));
@@ -379,7 +402,7 @@ const pairSays = (
     }
   });
   pairs.sort((a, b) => a.distance - b.distance || a.rank - b.rank || compareDays(a.date, b.date));
-  const byDate = new Map<string, ExpectedSay>();
+  const byDate = new Map<string, T>();
   const used = new Set<string>();
   for (const pair of pairs) {
     if (byDate.has(pair.date) || used.has(pair.say.id)) continue;
@@ -469,6 +492,8 @@ const handMadeLegs = (
           state: stateOn(date, today),
           say: null,
           changedFrom: null,
+          categoryId: plan.categoryId,
+          counterpartPatternKey: null,
         };
         legs.push({ item: withSay(base, paired.get(date)), description: plan.description });
       }
@@ -489,14 +514,18 @@ interface Meeting {
  */
 const meetHandMade = (
   legs: readonly HandMadeLeg[],
-  rowsByAccount: ReadonlyMap<string, readonly ExpectedSourceTransaction[]>
+  rowsByAccount: ReadonlyMap<string, readonly ExpectedSourceTransaction[]>,
+  alreadyMet: ReadonlySet<number>,
+  usedRows: ReadonlySet<ExpectedSourceTransaction>
 ): Map<number, Meeting> => {
   const candidates: { leg: number; row: number; distance: number; rowDay: string; meeting: Meeting }[] = [];
   const rowIndex = new Map<ExpectedSourceTransaction, number>();
   legs.forEach((leg, legIndex) => {
+    if (alreadyMet.has(legIndex)) return;
     const expected = toDecimal(leg.item.amount).abs().toDecimalPlaces(2);
     const wording = normalisePayeeKey(leg.description);
     for (const row of rowsByAccount.get(leg.item.accountId) ?? []) {
+      if (usedRows.has(row)) continue;
       if (recurringDirectionOf(row.amount) !== leg.item.direction) continue;
       const rowDay = dayOf(row.date);
       const offset = daysBetween(leg.item.date, rowDay);
@@ -519,14 +548,28 @@ const meetHandMade = (
     || a.leg - b.leg
     || a.row - b.row);
   const met = new Map<number, Meeting>();
-  const usedRows = new Set<number>();
+  const takenRows = new Set<number>();
   for (const candidate of candidates) {
-    if (met.has(candidate.leg) || usedRows.has(candidate.row)) continue;
+    if (met.has(candidate.leg) || takenRows.has(candidate.row)) continue;
     met.set(candidate.leg, candidate.meeting);
-    usedRows.add(candidate.row);
+    takenRows.add(candidate.row);
   }
   return met;
 };
+
+/** A real row's memory of the occurrence it was entered from, in the shape the pairing reads. */
+interface EnteredFrom {
+  id: string;
+  occurrenceDate: string;
+  row: ExpectedSourceTransaction;
+}
+
+/** The rows entered from an expected occurrence, each with the date it remembers. */
+const enteredRowsOf = (transactions: readonly ExpectedSourceTransaction[]): EnteredFrom[] =>
+  transactions.flatMap((row, index) =>
+    row.origin === 'expected' && row.originOccurrenceDate
+      ? [{ id: row.id ?? `entered-${index}`, occurrenceDate: row.originOccurrenceDate, row }]
+      : []);
 
 export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
   const { confirmedKeys, today, until, accountId } = input;
@@ -538,6 +581,8 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
 
   // The real payments each pattern could be met by, read once per account.
   const rowsByAccount = indexRowsByAccount(transactions);
+  // The rows "Enter it now" wrote, which meet the occurrence they remember.
+  const entered = enteredRowsOf(transactions);
 
   const expected: ExpectedItem[] = [];
   const dropped: ExpectedItem[] = [];
@@ -561,21 +606,32 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
     if (!(halfRhythm > 0)) continue;
 
     const anchor = dayOf(pattern.lastDate);
-    const unseen: string[] = [];
+    const walked: string[] = [];
+    const seenDates = new Set<string>();
     for (let k = 1; k <= MAX_OCCURRENCES; k++) {
       const date = occurrenceAfter(anchor, k, pattern);
       if (date > until && date > today) break;
+      walked.push(date);
       const seen = payments.some(p => {
         const offset = daysBetween(date, p.day);
         return offset > -halfRhythm && offset <= halfRhythm;
       });
-      if (!seen) unseen.push(date);
+      if (seen) seenDates.add(date);
     }
+    // An occurrence a row was entered from is met by that row, whatever its date or amount.
+    const subject = patternSubjectOf(pattern.key, pattern.accountId);
+    const metByEntry = pairSays(
+      walked,
+      entered.filter(entry => entry.row.accountId === pattern.accountId && entry.row.originPatternSubject === subject),
+      sayReach(pattern.medianIntervalDays)
+    );
+    const unseen = walked.filter(date => !seenDates.has(date) && !metByEntry.has(date));
+    const latestCategory = payments.length > 0 ? payments[payments.length - 1].category : null;
 
     // A leg's own says first, so they win a tie with the other leg's.
     const counterpart = pattern.counterpart;
     const paired = pairSays(unseen, [
-      ...saysAbout(patternSubjectOf(pattern.key, pattern.accountId), pattern.accountId),
+      ...saysAbout(subject, pattern.accountId),
       ...(counterpart ? saysAbout(patternSubjectOf(counterpart.key, counterpart.accountId), counterpart.accountId) : []),
     ], sayReach(pattern.medianIntervalDays));
 
@@ -598,13 +654,45 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
         state: stateOn(date, today),
         say: null,
         changedFrom: null,
+        categoryId: latestCategory,
+        counterpartPatternKey: counterpart?.key ?? null,
       }, paired.get(date)));
     }
   }
 
-  const legs = handMadeLegs(input.handMade ?? [], says, today, until, accountId);
-  const met = meetHandMade(legs, rowsByAccount);
+  const handMade = input.handMade ?? [];
+  const legs = handMadeLegs(handMade, says, today, until, accountId);
+
+  // Legs met by the row entered from them: one row each way, per item and account.
+  const metByEntry = new Set<number>();
+  const usedRows = new Set<ExpectedSourceTransaction>();
+  const legsByItemAccount = new Map<string, number[]>();
   legs.forEach((leg, index) => {
+    const groupKey = `${leg.item.itemId ?? ''}|${leg.item.accountId}`;
+    const group = legsByItemAccount.get(groupKey);
+    if (group) group.push(index);
+    else legsByItemAccount.set(groupKey, [index]);
+  });
+  for (const group of legsByItemAccount.values()) {
+    const first = legs[group[0]].item;
+    const plan = handMade.find(candidate => candidate.id === first.itemId);
+    if (!plan) continue;
+    const paired = pairSays(
+      group.map(index => legs[index].item.date),
+      entered.filter(entry => entry.row.accountId === first.accountId && entry.row.originExpectedItemId === plan.id),
+      sayReach(expectedRepeatIntervalDays(plan.repeats))
+    );
+    for (const index of group) {
+      const entry = paired.get(legs[index].item.date);
+      if (!entry) continue;
+      metByEntry.add(index);
+      usedRows.add(entry.row);
+    }
+  }
+
+  const met = meetHandMade(legs, rowsByAccount, metByEntry, usedRows);
+  legs.forEach((leg, index) => {
+    if (metByEntry.has(index)) return;
     const meeting = met.get(index);
     if (!meeting) {
       place(leg.item);
