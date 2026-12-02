@@ -646,7 +646,7 @@ mod tests {
 
         let mut connection = crate::db::open(&path).unwrap();
         assert_eq!(file_version(&connection).unwrap(), 4);
-        assert!(columns_of(&connection, "expected_items").is_empty());
+        assert_eq!(columns_of(&connection, "expected_items"), Vec::<String>::new());
         assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
         assert!(columns_of(&connection, "expected_items").iter().any(|c| c == "amount_minor"));
         assert!(columns_of(&connection, "expected_item_says").iter().any(|c| c == "pattern_subject"));
