@@ -30,6 +30,7 @@ import type { Account, Budget, Category, Transaction } from '../types';
 import type { AccountType } from '../types/accountType';
 import type { DemoEventRow, DemoHoldingRow, DemoInvestmentSeed, DemoPriceRow } from './demoInvestments';
 import { buildShowcaseLedger } from './showcaseLedger';
+import { addDays } from '../utils/expectedItems';
 
 /** The store's records as it keeps them: JSON, so every date is its string. */
 export type StoredAccount = Omit<Account, 'lastUpdated' | 'openingBalanceDate' | 'createdAt' | 'updatedAt'> & {
@@ -45,6 +46,13 @@ export interface ShowcaseBrowserLedger {
   budgets: StoredBudget[];
   /** The holdings, trades and prices: for `demo/demoInvestments`, not the store. */
   investments: DemoInvestmentSeed;
+  /**
+   * Expected items made by hand (owner, 2 Dec 2026), in the table's own
+   * shape, as the store keeps them: what a visitor would have saved by giving
+   * the add form a date after today. Never transactions. Written beside the
+   * generator's ledger, not by it, so the seeder's fingerprint does not move.
+   */
+  expectedItems: Record<string, unknown>[];
 }
 
 /** The generator's account types are the database's words; these are the app's. */
@@ -243,11 +251,43 @@ export function buildShowcaseBrowserLedger(today: string): ShowcaseBrowserLedger
     updatedAt: stamp,
   }));
 
+  // ── What the household expects, made by hand ───────────────────────────────
+  // Dated from `today`, so they are always ahead of the visitor: a one-off, a
+  // monthly payment, and a monthly transfer that shows in both registers.
+  // Invented figures, like everything here.
+  const expectedRow = (
+    id: string,
+    description: string,
+    amountMinor: number,
+    firstDate: string,
+    repeats: string,
+    counterpart: string | null
+  ): Record<string, unknown> => ({
+    id,
+    account_id: showcaseAccountId('current'),
+    counterpart_account_id: counterpart === null ? null : showcaseAccountId(counterpart),
+    description,
+    amount_minor: amountMinor,
+    direction: 'out',
+    category_id: null,
+    first_date: firstDate,
+    repeats,
+    ends_on: null,
+    created_at: stamp,
+    updated_at: stamp,
+  });
+  const expectedItems = [
+    expectedRow('demo-expected-1', 'Window cleaner', 2000, addDays(today, 6), 'monthly', null),
+    expectedRow('demo-expected-2', 'Car service', 24000, addDays(today, 19), 'none', null),
+    expectedRow('demo-expected-3', 'Top up the saver', 50000, addDays(today, 12), 'monthly', 'saver'),
+  ];
+
   return {
     accounts,
     transactions,
     categories,
     budgets,
     investments: { holdings: holdingRows, events: eventRows, prices: priceRows },
+    expectedItems,
   };
 }

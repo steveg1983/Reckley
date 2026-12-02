@@ -161,6 +161,20 @@ const seedDismissals = (): Record<string, unknown>[] => [{
   dismissedAt: '2026-07-10T12:00:00.000Z',
 }];
 
+/** What is expected, stored in the table's own shape (owner, 2 Dec 2026). */
+const seedExpectedItems = (): Record<string, unknown>[] => [{
+  id: 'expected-1', account_id: ACCOUNT_CURRENT, counterpart_account_id: ACCOUNT_SAVINGS,
+  description: 'To savings', amount_minor: 10000, direction: 'out', category_id: null,
+  first_date: '2027-01-01', repeats: 'monthly', ends_on: null,
+  created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
+}];
+
+const seedExpectedSays = (): Record<string, unknown>[] => [{
+  id: 'say-1', account_id: ACCOUNT_CURRENT, pattern_subject: null, expected_item_id: 'expected-1',
+  occurrence_date: '2027-02-01', say: 'amount', amount_minor: 12500,
+  created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
+}];
+
 async function seedEverything(): Promise<void> {
   await storageAdapter.set(STORAGE_KEYS.ACCOUNTS, seedAccounts());
   await storageAdapter.set(STORAGE_KEYS.CATEGORIES, seedCategories());
@@ -170,6 +184,8 @@ async function seedEverything(): Promise<void> {
   await storageAdapter.set(STORAGE_KEYS.GOALS, seedGoals());
   await storageAdapter.set(STORAGE_KEYS.SUGGESTION_DISMISSALS, seedDismissals());
   await storageAdapter.set(STORAGE_KEYS.CUSTOM_REPORTS, seedCustomReports());
+  await storageAdapter.set(STORAGE_KEYS.EXPECTED_ITEMS, seedExpectedItems());
+  await storageAdapter.set(STORAGE_KEYS.EXPECTED_ITEM_SAYS, seedExpectedSays());
 }
 
 const read = async (key: string): Promise<Record<string, unknown>[]> =>
@@ -221,6 +237,8 @@ describe('LOCAL_BACKUP_BINDINGS', () => {
       STORAGE_KEYS.GOALS,
       STORAGE_KEYS.SUGGESTION_DISMISSALS,
       STORAGE_KEYS.CUSTOM_REPORTS,
+      STORAGE_KEYS.EXPECTED_ITEMS,
+      STORAGE_KEYS.EXPECTED_ITEM_SAYS,
     ]);
   });
 });
@@ -408,6 +426,8 @@ describe('a genuine round trip', () => {
       goals: await read(STORAGE_KEYS.GOALS),
       dismissals: await read(STORAGE_KEYS.SUGGESTION_DISMISSALS),
       customReports: await read(STORAGE_KEYS.CUSTOM_REPORTS),
+      expectedItems: await read(STORAGE_KEYS.EXPECTED_ITEMS),
+      expectedSays: await read(STORAGE_KEYS.EXPECTED_ITEM_SAYS),
     };
 
     // ── Nothing went missing ──
@@ -533,6 +553,19 @@ describe('a genuine round trip', () => {
     ]);
     expect(filters.categories).toEqual([oldToNew.get(CAT_SUB)]);
     expect(filters.tags).toEqual(['holiday']);
+
+    // ── What is expected still names the accounts and the item it named ──
+    expect(after.expectedItems).toHaveLength(1);
+    expect(after.expectedSays).toHaveLength(1);
+    const expectedItem = after.expectedItems[0];
+    expect(expectedItem.account_id).toBe(oldToNew.get(ACCOUNT_CURRENT));
+    expect(expectedItem.counterpart_account_id).toBe(oldToNew.get(ACCOUNT_SAVINGS));
+    expect(expectedItem.amount_minor).toBe(10000);
+    const expectedSay = after.expectedSays[0];
+    expect(expectedSay.expected_item_id).toBe(expectedItem.id);
+    expect(expectedSay.account_id).toBe(oldToNew.get(ACCOUNT_CURRENT));
+    expect(expectedSay.amount_minor).toBe(12500);
+    expect(expectedSay.occurrence_date).toBe('2027-02-01');
     // And the definition itself came through whole.
     expect(report.components).toEqual(seedCustomReports()[0].components);
 
@@ -546,6 +579,8 @@ describe('a genuine round trip', () => {
       { label: 'Goals', rows: 1 },
       { label: 'Dismissed suggestions', rows: 1 },
       { label: 'Custom reports', rows: 1 },
+      { label: 'Expected items', rows: 1 },
+      { label: 'Says about expected items', rows: 1 },
     ]);
     expect(outcome.accountsRelinked).toBe(1);
     expect(outcome.transactionsRelinked).toBe(2);

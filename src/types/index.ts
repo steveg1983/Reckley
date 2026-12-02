@@ -675,6 +675,74 @@ export interface ForecastAdjustment {
   updatedAt?: Date;
 }
 
+/** How a hand-made expected item repeats (owner, 2 Dec 2026). */
+export type ExpectedRepeat =
+  | 'none'
+  | 'weekly'
+  | 'fortnightly'
+  | 'four-weekly'
+  | 'monthly'
+  | 'quarterly'
+  | 'yearly';
+
+/**
+ * An EXPECTED ITEM MADE BY HAND (owner, 2 Dec 2026: "the date decides"). A
+ * prediction, never a transaction: it is not in `transactions`, not in any
+ * balance, and cannot be ticked or reconciled. A real row meets an occurrence
+ * at read time (utils/expectedItems); nothing about meeting is stored.
+ *
+ * `amountMinor` is PENNIES, a positive magnitude; `direction` says which way
+ * it moves in `accountId`. With `counterpartAccountId` it is an expected
+ * TRANSFER: out of one account and into the other (or the reverse), shown in
+ * both registers. Dates are calendar days, YYYY-MM-DD.
+ */
+export interface ExpectedPlanItem {
+  id: string;
+  accountId: string;
+  counterpartAccountId: string | null;
+  description: string;
+  amountMinor: number;
+  direction: 'in' | 'out';
+  categoryId: string | null;
+  firstDate: string;
+  repeats: ExpectedRepeat;
+  endsOn: string | null;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export type ExpectedPlanItemDraft = Omit<ExpectedPlanItem, 'id' | 'createdAt' | 'updatedAt'>;
+
+/** The owner's say about ONE occurrence: not this time, this amount, or keep it. */
+export type ExpectedSayKind = 'skip' | 'amount' | 'keep';
+
+/**
+ * Which occurrence a say is about. Exactly one of `patternSubject` (a
+ * confirmed pattern's key with its account prefix taken off, so the account
+ * is a real column a restore can remap) and `expectedItemId` is set.
+ */
+export interface ExpectedSayTarget {
+  accountId: string;
+  patternSubject: string | null;
+  expectedItemId: string | null;
+  occurrenceDate: string;
+}
+
+export interface ExpectedSay extends ExpectedSayTarget {
+  id: string;
+  say: ExpectedSayKind;
+  /** Pennies, a positive magnitude, for an `amount` say; null otherwise. */
+  amountMinor: number | null;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+/** Everything stored about what is expected: the hand-made items and the says. */
+export interface ExpectedPlans {
+  items: ExpectedPlanItem[];
+  says: ExpectedSay[];
+}
+
 export interface CustomReport {
   id: string;
   name: string;

@@ -518,6 +518,13 @@ export const STORAGE_KEYS = {
    * its own output and lose the ability to tell "already adopted" from "not yet".
    */
   CUSTOM_REPORTS: storageKey('custom_reports'),
+  /**
+   * What is expected, as stored (local/demo mirror, owner 2 Dec 2026): items
+   * made by hand and the says about single occurrences, each row in the
+   * table's own shape.
+   */
+  EXPECTED_ITEMS: storageKey('expected_items'),
+  EXPECTED_ITEM_SAYS: storageKey('expected_item_says'),
   TAGS: storageKey('tags'),
   RECURRING: storageKey('recurring'),
   CATEGORIES: storageKey('categories'),

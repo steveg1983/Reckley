@@ -22,7 +22,10 @@ import {
 } from '../utils/crossCurrencyTransfer';
 import MarkdownEditor from './MarkdownEditor';
 import { ValidationService } from '../services/validationService';
-import { FUTURE_DATE_MESSAGE, futureDateRefusal, todayIsoDay } from '../utils/futureDate';
+import { FUTURE_DATE_MESSAGE, todayIsoDay } from '../utils/futureDate';
+import { EXPECTED_DATE_NOTE, dateMakesExpected, expectedDraftFrom } from '../utils/expectedDraft';
+import ExpectedRepeatFields from './forecast/ExpectedRepeatFields';
+import type { ExpectedRepeat } from '../types';
 import { z } from 'zod';
 import { LoadingButton } from './loading/LoadingState';
 import { useToast } from '../contexts/ToastContext';
@@ -96,7 +99,14 @@ interface FormData {
   accountId: string;
   date: string;
   notes: string;
+  /** How an expected item repeats: read only when the date is after today. */
+  repeats: ExpectedRepeat;
+  endsOn: string;
 }
+
+/** Cross-currency expected transfers are not offered: one figure cannot be both sides. */
+const EXPECTED_CROSS_CURRENCY =
+  'An expected transfer between accounts in different currencies cannot be saved. Choose today or an earlier day to record it with its rate.';
 
 export default function AddTransactionModal({ isOpen, onClose, initialAccountId }: AddTransactionModalProps): React.JSX.Element {
   const {
@@ -107,6 +117,9 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
     // The cross-currency route, which mints nothing: two explicit legs joined
     // by the one verb that converts nothing. See confirmConversion.
     linkTransferPair,
+    // "The date decides" (owner, 2 Dec 2026): a date after today saves one of
+    // these instead of a transaction.
+    createExpectedItem,
   } = useApp();
   // Adds through the same path the edit modal uses, so the user's Large
   // Transaction Warnings actually fire. This is the main way a transaction
@@ -133,13 +146,49 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
       // The person's own day. toISOString() is the UTC day, which in British
       // Summer Time is yesterday for the first hour after midnight.
       date: todayIsoDay(),
-      notes: ''
+      notes: '',
+      repeats: 'none',
+      endsOn: ''
     },
     {
       onSubmit: async (data) => {
         try {
           // Clear previous errors
           setValidationErrors({});
+
+          /**
+           * THE DATE DECIDES (owner, 2 Dec 2026). A date after today is not a
+           * transaction: it is saved as an EXPECTED item, never in the ledger
+           * and never in a balance. The form has already said so under the
+           * date; nothing below this branch runs for it.
+           */
+          if (dateMakesExpected(data.date)) {
+            const built = expectedDraftFrom({
+              accountId: data.accountId,
+              counterpartAccountId: data.type === 'transfer' ? data.category : '',
+              description: data.description,
+              amount: data.amount,
+              type: data.type,
+              categoryId: data.type === 'transfer' ? '' : data.category,
+              date: data.date,
+              repeats: data.repeats,
+              endsOn: data.endsOn,
+            });
+            if (!built.ok) {
+              const field = built.field === 'account' ? 'general' : built.field === 'ends' ? 'endsOn' : built.field;
+              setValidationErrors({ [field]: built.message });
+              throw new DraftRefused();
+            }
+            if (built.draft.counterpartAccountId !== null
+              && crossedCurrencies(accounts, built.draft.accountId, built.draft.counterpartAccountId)) {
+              setValidationErrors({ category: EXPECTED_CROSS_CURRENCY });
+              throw new DraftRefused();
+            }
+            await createExpectedItem(built.draft);
+            showSuccess('Saved as expected');
+            onClose();
+            return;
+          }
 
           const isTransfer = data.type === 'transfer';
           /**
@@ -389,11 +438,12 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
   };
 
   /**
-   * What is wrong with the date, if anything: the rule's own sentence the
-   * moment a day after today is chosen, otherwise whatever Add reported.
-   * ValidationService refuses the same date on Add; this says so first.
+   * A date after today makes this an expected item's form (owner, 2 Dec 2026),
+   * so it is not an error: the note under the date says what will happen.
+   * What is left to say about the date is whatever Add reported.
    */
-  const dateError = futureDateRefusal(formData.date) ?? (validationErrors.date || null);
+  const asExpected = dateMakesExpected(formData.date);
+  const dateError = validationErrors.date || null;
 
   return (
     <>
@@ -673,7 +723,6 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
                 className="text-base sm:text-sm bg-white dark:bg-gray-700 border-2 border-gray-300 dark:border-gray-500 rounded-lg focus:border-transparent dark:text-white min-h-[48px] sm:min-h-[auto]"
                 required
                 aria-label="Transaction date"
-                max={todayIsoDay()}
                 aria-invalid={dateError ? true : undefined}
                 aria-describedby={dateError ? 'date-error' : undefined}
               />
@@ -683,7 +732,28 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
               {dateError && (
                 <p id="date-error" className="mt-1 text-sm text-red-500" role="alert">{dateError}</p>
               )}
+              {/* Said before anything is saved, the moment the date is after
+                  today: the form now saves an expected item. */}
+              {asExpected && (
+                <p role="status" data-testid="expected-date-note" className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+                  {EXPECTED_DATE_NOTE}
+                </p>
+              )}
             </div>
+
+            {asExpected && (
+              <ExpectedRepeatFields
+                idPrefix="add-expected"
+                repeats={formData.repeats}
+                endsOn={formData.endsOn}
+                onRepeatsChange={(repeats) => updateField('repeats', repeats)}
+                onEndsOnChange={(endsOn) => {
+                  updateField('endsOn', endsOn);
+                  if (validationErrors.endsOn) setValidationErrors(prev => ({ ...prev, endsOn: '' }));
+                }}
+                endsError={validationErrors.endsOn || null}
+              />
+            )}
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -726,10 +796,10 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
               </button>
               <LoadingButton
                 isLoading={isSubmitting}
-                loadingText="Adding..."
+                loadingText={asExpected ? 'Saving...' : 'Adding...'}
                 className="flex-1 px-4 py-2 min-h-[44px] text-sm sm:text-base bg-[#1a2332] text-white rounded-lg hover:bg-secondary disabled:opacity-50"
               >
-                Add Transaction
+                {asExpected ? 'Save as expected' : 'Add Transaction'}
               </LoadingButton>
             </div>
           </div>

@@ -144,7 +144,7 @@ struct Shell {
 /// `every_allowed_verb_is_a_verb_this_crate_actually_has` holds it to the enum
 /// rather than to this comment, by asking serde what the variants are.
 const READ_VERBS: &[&str] = &[
-    // The nine settings-sized reads.
+    // The eleven settings-sized reads.
     "list_accounts",
     "list_closed_accounts",
     "list_categories",
@@ -154,6 +154,9 @@ const READ_VERBS: &[&str] = &[
     "list_investments",
     "list_suggestion_dismissals",
     "list_forecast_adjustments",
+    // What is expected, as stored (2 Dec 2026): items made by hand, and says.
+    "list_expected_items",
+    "list_expected_says",
     // The heavy four: one person's whole history.
     "list_transactions",
     "list_transaction_splits",

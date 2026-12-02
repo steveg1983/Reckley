@@ -151,6 +151,11 @@ import type {
   Category,
   CategoryMergeResult,
   CustomReport,
+  ExpectedPlanItem,
+  ExpectedPlanItemDraft,
+  ExpectedSay,
+  ExpectedSayKind,
+  ExpectedSayTarget,
   ForecastAdjustment,
   DismissalKind,
   Goal,
@@ -238,6 +243,21 @@ import type { CoreTransport } from './coreTransport';
 // exactly the drift `columns.ts` exists to prevent.
 import { encode } from './mappers/columns';
 import { countOf, day, field, listOf, money, moneyOr, rowOf, rowsOf, textOf } from './mappers/values';
+import {
+  expectedItemColumns,
+  expectedItemFromRow,
+  expectedItemRefusal,
+  expectedSayColumns,
+  expectedSayFromRow,
+  expectedSayRefusal,
+} from '../expectedPlans/rows';
+
+/** A written item, read back, or a fault: the core answered with a row this app cannot read. */
+const readExpectedItem = (row: Record<string, unknown>): ExpectedPlanItem => {
+  const item = expectedItemFromRow(row);
+  if (!item) throw new Error('the core answered with an expected item this app cannot read');
+  return item;
+};
 import {
   toAccount,
   toBalance,
@@ -1572,6 +1592,63 @@ export class LocalDataPort implements DataPort {
 
   async clearForecastAdjustment(categoryId: string): Promise<void> {
     await this.#ask('clear_forecast_adjustment', { category_id: categoryId });
+  }
+
+  // ── What is expected, as stored (owner, 2 Dec 2026) ────────────────────────
+  //
+  // The rows cross in the table's own shape and are read by the one reader
+  // every engine shares (expectedPlans/rows). Pennies cross as the integer
+  // they are in both stores. The sentences the app refuses with are said
+  // here before the crossing; the file's CHECKs and foreign keys refuse the
+  // same things on their own.
+
+  async listExpectedItems(): Promise<ExpectedPlanItem[]> {
+    const answer = await this.#ask('list_expected_items');
+    return rowsOf(answer, 'list_expected_items', 'expected_items').flatMap(row => {
+      const item = expectedItemFromRow(row);
+      return item ? [item] : [];
+    });
+  }
+
+  async createExpectedItem(draft: ExpectedPlanItemDraft): Promise<ExpectedPlanItem> {
+    const refusal = expectedItemRefusal(draft);
+    if (refusal) throw new Error(refusal);
+    const answer = await this.#ask('create_expected_item', expectedItemColumns(draft));
+    return readExpectedItem(rowOf(answer, 'create_expected_item', 'answer'));
+  }
+
+  async updateExpectedItem(id: string, changes: Partial<ExpectedPlanItemDraft>): Promise<ExpectedPlanItem> {
+    const current = (await this.listExpectedItems()).find(item => item.id === id);
+    if (!current) throw new Error('Expected item not found');
+    const refusal = expectedItemRefusal({ ...current, ...changes });
+    if (refusal) throw new Error(refusal);
+    const answer = await this.#ask('update_expected_item', { id, patch: expectedItemColumns(changes) });
+    return readExpectedItem(rowOf(answer, 'update_expected_item', 'answer'));
+  }
+
+  async deleteExpectedItem(id: string): Promise<void> {
+    await this.#ask('delete_expected_item', { id });
+  }
+
+  async listExpectedSays(): Promise<ExpectedSay[]> {
+    const answer = await this.#ask('list_expected_says');
+    return rowsOf(answer, 'list_expected_says', 'expected_item_says').flatMap(row => {
+      const say = expectedSayFromRow(row);
+      return say ? [say] : [];
+    });
+  }
+
+  async setExpectedSay(target: ExpectedSayTarget, say: ExpectedSayKind, amountMinor: number | null): Promise<ExpectedSay> {
+    const refusal = expectedSayRefusal(target, say, amountMinor);
+    if (refusal) throw new Error(refusal);
+    const answer = await this.#ask('set_expected_say', expectedSayColumns(target, say, amountMinor));
+    const stored = expectedSayFromRow(rowOf(answer, 'set_expected_say', 'answer'));
+    if (!stored) throw new Error('set_expected_say answered with a row this app cannot read');
+    return stored;
+  }
+
+  async clearExpectedSay(id: string): Promise<void> {
+    await this.#ask('clear_expected_say', { id });
   }
 
   // ── Holdings ──────────────────────────────────────────────────────────────

@@ -1712,6 +1712,70 @@ CREATE TABLE forecast_adjustments (
   CONSTRAINT forecast_adjustments_one_per_category UNIQUE (user_id, category_id)
 ) STRICT;
 
+-- WHAT IS EXPECTED, AS STORED (20261202180000, owner 2 Dec 2026): "A
+-- prediction is never a transaction." Items made by hand (a form given a date
+-- after today saves one of these, never a row in `transactions`) and the
+-- owner's say about ONE occurrence (skip it, change its amount, put back one
+-- that was dropped). Neither is in any balance or in reconcile; which
+-- occurrences a real row has met is derived by the app at read time and never
+-- stored.
+--
+-- Pennies throughout, this file's money discipline: a positive magnitude, with
+-- `direction` saying which way it moves in `account_id`. Accounts are named
+-- through the ownership pairing (account, owner) so no row can name another
+-- login's account, as in the cloud; the category through a plain key that
+-- SET NULLs, forecast_adjustments' shape (categories carry no pairing anchor).
+-- A deleted account takes its items, either side, and its says; a deleted
+-- item takes its says. Version 5 of this file (see FILE VERSION).
+CREATE TABLE expected_items (
+  id                     TEXT PRIMARY KEY,
+  user_id                TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  account_id             TEXT NOT NULL,
+  counterpart_account_id TEXT,
+  description            TEXT NOT NULL CHECK (length(trim(description)) BETWEEN 1 AND 500),
+  amount_minor           INTEGER NOT NULL CHECK (amount_minor > 0 AND amount_minor <= 100000000000),
+  direction              TEXT NOT NULL CHECK (direction IN ('in','out')),
+  category_id            TEXT REFERENCES categories(id) ON DELETE SET NULL,
+  first_date             TEXT NOT NULL CHECK (first_date LIKE '____-__-__'),
+  repeats                TEXT NOT NULL DEFAULT 'none'
+                         CHECK (repeats IN ('none','weekly','fortnightly','four-weekly','monthly','quarterly','yearly')),
+  ends_on                TEXT CHECK (ends_on IS NULL OR ends_on LIKE '____-__-__'),
+  created_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CONSTRAINT expected_items_two_accounts CHECK (counterpart_account_id IS NULL OR counterpart_account_id <> account_id),
+  CONSTRAINT expected_items_end_follows_start CHECK (ends_on IS NULL OR (repeats <> 'none' AND ends_on >= first_date)),
+  FOREIGN KEY (account_id, user_id) REFERENCES accounts(id, user_id) ON DELETE CASCADE,
+  FOREIGN KEY (counterpart_account_id, user_id) REFERENCES accounts(id, user_id) ON DELETE CASCADE
+) STRICT;
+
+CREATE INDEX idx_expected_items_user ON expected_items(user_id);
+-- The anchor a say's ownership pairing needs, as accounts_id_user_unique is.
+CREATE UNIQUE INDEX expected_items_id_user_unique ON expected_items(id, user_id);
+
+CREATE TABLE expected_item_says (
+  id               TEXT PRIMARY KEY,
+  user_id          TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  account_id       TEXT NOT NULL,
+  -- A confirmed pattern's key without its account prefix, or a hand-made
+  -- item: exactly one of the two.
+  pattern_subject  TEXT CHECK (pattern_subject IS NULL OR length(pattern_subject) BETWEEN 1 AND 1000),
+  expected_item_id TEXT,
+  occurrence_date  TEXT NOT NULL CHECK (occurrence_date LIKE '____-__-__'),
+  say              TEXT NOT NULL CHECK (say IN ('skip','amount','keep')),
+  amount_minor     INTEGER CHECK (amount_minor IS NULL OR (amount_minor > 0 AND amount_minor <= 100000000000)),
+  created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CONSTRAINT expected_item_says_one_subject CHECK ((pattern_subject IS NULL) <> (expected_item_id IS NULL)),
+  CONSTRAINT expected_item_says_amount_for_amount CHECK ((say = 'amount') = (amount_minor IS NOT NULL)),
+  FOREIGN KEY (account_id, user_id) REFERENCES accounts(id, user_id) ON DELETE CASCADE,
+  FOREIGN KEY (expected_item_id, user_id) REFERENCES expected_items(id, user_id) ON DELETE CASCADE,
+  -- One say per occurrence; NULLs are distinct, so each binds its own kind.
+  CONSTRAINT expected_item_says_one_per_pattern_occurrence UNIQUE (user_id, account_id, pattern_subject, occurrence_date),
+  CONSTRAINT expected_item_says_one_per_item_occurrence UNIQUE (user_id, expected_item_id, occurrence_date)
+) STRICT;
+
+CREATE INDEX idx_expected_item_says_user ON expected_item_says(user_id);
+
 
 -- ============================================================================
 -- 9. INVESTMENTS
@@ -2302,7 +2366,8 @@ CREATE VIEW v_integrity_ok AS
 --      with budgets_rollover_check (same day)
 --   3  budgets.pace_shape with budgets_pace_check (same day again)
 --   4  budgets.rollover_to with budgets_rollover_to_check (and again)
+--   5  expected_items and expected_item_says, two new tables (2 Dec 2026)
 --
 -- Raise it in the SAME commit as the change it names, with the upgrade step
 -- beside it in the crate.
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;

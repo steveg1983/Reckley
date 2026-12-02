@@ -1,0 +1,127 @@
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import ExpectedItemControls from './ExpectedItemControls';
+import { sayTargetOf } from '../../utils/expectedSay';
+import { __resetAppContextValue, __setAppContextValue } from '../../test/mocks/AppContextSupabase';
+import type { ExpectedItem } from '../../utils/expectedItems';
+
+vi.mock('../../contexts/ToastContext', () => ({
+  useToast: () => ({ showError: vi.fn(), showSuccess: vi.fn() }),
+}));
+
+/**
+ * The owner's say about one occurrence, as the controls write it (owner, 2 Dec
+ * 2026). Every payee and figure invented: the repo is public.
+ */
+
+const pattern = (overrides: Partial<ExpectedItem> = {}): ExpectedItem => ({
+  key: 'acc-1::out::energy co',
+  source: 'pattern',
+  accountId: 'acc-1',
+  date: '2026-12-15',
+  label: 'ENERGY CO',
+  amount: -60,
+  direction: 'out',
+  patternKey: 'acc-1::out::energy co',
+  itemId: null,
+  kind: 'payment',
+  counterpartAccountId: null,
+  cadence: 'monthly',
+  cadenceLabel: 'monthly',
+  about: false,
+  state: 'upcoming',
+  say: null,
+  changedFrom: null,
+  ...overrides,
+});
+
+const setExpectedSay = vi.fn();
+const clearExpectedSay = vi.fn();
+const deleteExpectedItem = vi.fn();
+
+beforeEach(() => {
+  setExpectedSay.mockReset().mockResolvedValue({});
+  clearExpectedSay.mockReset().mockResolvedValue(undefined);
+  deleteExpectedItem.mockReset().mockResolvedValue(undefined);
+  __setAppContextValue({
+    expectedPlans: {
+      items: [{
+        id: 'item-1', accountId: 'acc-1', counterpartAccountId: null, description: 'Window cleaner',
+        amountMinor: 2000, direction: 'out', categoryId: null, firstDate: '2026-12-10', repeats: 'monthly', endsOn: null,
+      }],
+      says: [],
+    },
+    setExpectedSay,
+    clearExpectedSay,
+    deleteExpectedItem,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  __resetAppContextValue();
+});
+
+const open = (item: ExpectedItem): void => {
+  render(<ExpectedItemControls item={item} />);
+  fireEvent.click(screen.getByRole('button', { name: /Options/ }));
+};
+
+describe('the say about one occurrence', () => {
+  it('names a pattern by its key without the account, and a hand-made item by its id', () => {
+    expect(sayTargetOf(pattern())).toEqual({
+      accountId: 'acc-1', patternSubject: 'out::energy co', expectedItemId: null, occurrenceDate: '2026-12-15',
+    });
+    expect(sayTargetOf(pattern({ source: 'hand', patternKey: null, itemId: 'item-1', key: 'item:item-1' }))).toEqual({
+      accountId: 'acc-1', patternSubject: null, expectedItemId: 'item-1', occurrenceDate: '2026-12-15',
+    });
+  });
+
+  it('skips this one', async () => {
+    open(pattern());
+    fireEvent.click(screen.getByRole('button', { name: 'Skip this one' }));
+    await waitFor(() => expect(setExpectedSay).toHaveBeenCalledWith(
+      { accountId: 'acc-1', patternSubject: 'out::energy co', expectedItemId: null, occurrenceDate: '2026-12-15' },
+      'skip',
+      null
+    ));
+  });
+
+  it('changes this one’s amount, exactly, in pennies', async () => {
+    open(pattern());
+    fireEvent.click(screen.getByRole('button', { name: "Change this one's amount" }));
+    fireEvent.change(screen.getByLabelText("This one's amount"), { target: { value: '75.50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(setExpectedSay).toHaveBeenCalledWith(expect.anything(), 'amount', 7550));
+  });
+
+  it('puts back a dropped one, or skips it', async () => {
+    open(pattern({ state: 'dropped' }));
+    expect(screen.getByRole('button', { name: 'Skip this one' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Put back' }));
+    await waitFor(() => expect(setExpectedSay).toHaveBeenCalledWith(expect.anything(), 'keep', null));
+  });
+
+  it('undoes a say by withdrawing it', async () => {
+    open(pattern({ say: { id: 'say-9', say: 'skip' } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(clearExpectedSay).toHaveBeenCalledWith('say-9'));
+    expect(setExpectedSay).not.toHaveBeenCalled();
+  });
+
+  it('offers a hand-made item’s edit and delete, and deletes it only once asked twice', async () => {
+    open(pattern({ source: 'hand', patternKey: null, itemId: 'item-1', key: 'item:item-1', label: 'Window cleaner' }));
+    expect(screen.getByRole('button', { name: 'Edit item' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete item' }));
+    expect(deleteExpectedItem).not.toHaveBeenCalled();
+    expect(screen.getByText(/Delete Window cleaner and every date it repeats on\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(deleteExpectedItem).toHaveBeenCalledWith('item-1'));
+  });
+
+  it('a pattern offers no edit or delete: only a hand-made item has one', () => {
+    open(pattern());
+    expect(screen.queryByRole('button', { name: 'Edit item' })).not.toBeInTheDocument();
+  });
+});

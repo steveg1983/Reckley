@@ -25,6 +25,8 @@ const GUARDED = [
   'utils/expectedItems.ts',
   'utils/balanceForecast.ts',
   'utils/confirmedRecurring.ts',
+  'utils/expectedRepeat.ts',
+  'utils/expectedSay.ts',
   'hooks/useExpectedItems.ts',
   'components/forecast/ExpectedItemsList.tsx',
 ] as const;
@@ -46,6 +48,12 @@ const READING_FIELDS = new Set([
   'suggestionDismissals',
   'suggestionDismissalsStatus',
   'refreshSuggestionDismissals',
+  // The stored half of what is expected (owner, 2 Dec 2026), READ: the hook
+  // asks for it and never writes it. The says are written by the list's own
+  // owner (components/forecast/ExpectedItemControls), never by a reader.
+  'expectedPlans',
+  'expectedPlansStatus',
+  'refreshExpectedPlans',
 ]);
 
 /** Comments state the rule in words a regex would take for a breach. */

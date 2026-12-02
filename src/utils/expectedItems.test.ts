@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addDays, addMonths, daysBetween, expectedTotal, selectExpectedItems, type ExpectedSourceTransaction } from './expectedItems';
+import { addDays, addMonths, daysBetween, expectedTotal, NOTHING_EXPECTED, selectExpectedItems, type ExpectedSourceTransaction } from './expectedItems';
 import { detectRecurring, normalisePayeeKey } from './recurringDetection';
 import { dayOf } from './plWindow';
 import { recurringAnswerKey } from './suggestionDismissals';
@@ -115,12 +115,12 @@ describe('selectExpectedItems: the states', () => {
 
   it('a stopped pattern projects nothing, confirmed or not', () => {
     const items = select(monthly('OLD MAGAZINE', -5, '2026-07-15', 6), [confirm('OLD MAGAZINE')], TODAY, '2027-06-30');
-    expect(items).toEqual({ expected: [], dropped: [], patternCount: 0 });
+    expect(items).toEqual(NOTHING_EXPECTED);
   });
 
   it('an unconfirmed pattern projects nothing: an opinion is never expected', () => {
     const items = select(monthly('STREAMFLIX', -10.99, '2026-11-20', 6), []);
-    expect(items).toEqual({ expected: [], dropped: [], patternCount: 0 });
+    expect(items).toEqual(NOTHING_EXPECTED);
   });
 
   it('reads one account only', () => {

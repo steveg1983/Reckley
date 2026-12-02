@@ -1,31 +1,53 @@
 import { useEffect, useMemo } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
 import { confirmedRecurringKeys } from '../utils/confirmedRecurring';
-import { selectExpectedItems, type ExpectedItems } from '../utils/expectedItems';
+import { NOTHING_EXPECTED, selectExpectedItems, type ExpectedItems } from '../utils/expectedItems';
+import type { ExpectedPlans } from '../types';
+
+const NO_PLANS: ExpectedPlans = { items: [], says: [] };
 
 /**
- * What is expected on one account from today to `until`, derived in the
- * browser from the ledger and the stored verdicts: no server, so it answers
- * the same in every edition.
- *
- * The verdicts are lazy-loaded and a reader must ASK for them (the #353
- * lesson, see the Calendar): without the ask the confirmed set is empty and
- * nothing would ever be expected. Until they arrive the answer is empty, which
- * the surfaces render as nothing rather than as a claim that nothing is due.
+ * The stored half of what is expected (items made by hand, the owner's says
+ * about single occurrences) and the verdicts, asked for once by whichever
+ * surface needs them first, the #353 lesson (see the Calendar): without the
+ * ask the confirmed set is empty and nothing would ever be expected.
  */
-export function useExpectedItems(accountId: string | null | undefined, today: string, until: string): ExpectedItems {
+export function useExpectedInputs(): {
+  confirmedKeys: ReadonlySet<string>;
+  plans: ExpectedPlans;
+} {
   const {
-    transactions, suggestionDismissals, suggestionDismissalsStatus, refreshSuggestionDismissals,
+    suggestionDismissals, suggestionDismissalsStatus, refreshSuggestionDismissals,
+    expectedPlans, expectedPlansStatus, refreshExpectedPlans,
   } = useApp();
 
   useEffect(() => {
     if (suggestionDismissalsStatus === 'idle') void refreshSuggestionDismissals();
   }, [suggestionDismissalsStatus, refreshSuggestionDismissals]);
 
+  useEffect(() => {
+    if (expectedPlansStatus === 'idle') void refreshExpectedPlans();
+  }, [expectedPlansStatus, refreshExpectedPlans]);
+
   const confirmedKeys = useMemo(() => confirmedRecurringKeys(suggestionDismissals), [suggestionDismissals]);
+  return { confirmedKeys, plans: expectedPlans ?? NO_PLANS };
+}
+
+/**
+ * What is expected on one account from today to `until`, derived in the
+ * browser from the ledger, the stored verdicts and the stored plans: no
+ * server, so it answers the same in every edition. Until the verdicts and
+ * plans arrive the answer is empty, which the surfaces render as nothing
+ * rather than as a claim that nothing is due.
+ */
+export function useExpectedItems(accountId: string | null | undefined, today: string, until: string): ExpectedItems {
+  const { transactions } = useApp();
+  const { confirmedKeys, plans } = useExpectedInputs();
 
   return useMemo(() => {
-    if (!accountId) return { expected: [], dropped: [], patternCount: 0 };
-    return selectExpectedItems({ transactions, confirmedKeys, today, until, accountId });
-  }, [accountId, transactions, confirmedKeys, today, until]);
+    if (!accountId) return NOTHING_EXPECTED;
+    return selectExpectedItems({
+      transactions, confirmedKeys, today, until, accountId, handMade: plans.items, says: plans.says,
+    });
+  }, [accountId, transactions, confirmedKeys, today, until, plans]);
 }

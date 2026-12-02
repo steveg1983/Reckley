@@ -31,8 +31,8 @@ Every one of them refuses to run without what it needs rather than skipping.
 
 | Check | Command | Status | Notes |
 | --- | --- | --- | --- |
-| Ledger core | `cargo test --manifest-path crates/Cargo.toml --all-features` | ✅ | 550 tests, 26 suites. The money lints (`unwrap_used`, `panic`, `float_arithmetic`, …) are `deny` in `Cargo.toml`; clippy is what enforces them |
-| Contract | `npm run test:local-contract` | ✅ | 150 checks, 5 files — the real crate against real SQLite files through `DataPort` |
+| Ledger core | `cargo test --manifest-path crates/Cargo.toml --all-features` | ✅ | 556 tests, 26 suites. The money lints (`unwrap_used`, `panic`, `float_arithmetic`, …) are `deny` in `Cargo.toml`; clippy is what enforces them |
+| Contract | `npm run test:local-contract` | ✅ | 153 checks, 5 files — the real crate against real SQLite files through `DataPort` |
 | Admission | `npm run test:local-admission` | ✅ | 113 specs: the shipping TypeScript against the Rust port of it |
 | Constraint parity | `npm run test:local-sqlite` | ✅ | 67 specs, 16 declared divergences. **Needs `bash scripts/local-db/up.sh`** |
 | Verb parity | `npm run test:local-verbs` | ✅ | 513 specs, 29 declared divergences, 26 single-engine. Same cluster |
@@ -408,6 +408,46 @@ real balance." A transaction records money that has moved.
   (see `supabase/migrations/README.md`). The local core does not refuse; the
   parity lanes cannot see the guard (they run as superuser), so no divergence
   is declared.
+
+### What is expected: the owner's say, and items made by hand (2026‑12‑02)
+
+"A prediction is never a transaction." An expected item is in no balance,
+cannot be ticked or reconciled, and never reaches `transactions`.
+
+- **One selector**: `utils/expectedItems.selectExpectedItems` takes the
+  confirmed patterns, the hand-made items and the says. The register's list,
+  the Forecast tab (line and list), the Calendar's "Due next" and Recurring
+  Payments' "next expected" all read it, so they cannot disagree.
+- **The say** (`expected_item_says`): skip this one, change this one's amount
+  (exact, never "about"), put back one dropped after a week unseen; each can be
+  undone. Keyed by occurrence: a pattern's key WITHOUT its `accountId::` prefix
+  (`pattern_subject`, the account in its own column so a restore remaps it),
+  or a hand-made item's id, plus the date. ⚠️ **A say follows its occurrence**
+  when the computed date moves (a late payment re-anchors the rhythm): nearest
+  occurrence within half the rhythm, never over 7 days, one each way. A say
+  that reaches nothing does nothing and is never pruned by a reader; it goes
+  with its account or item. On a transfer, a say on one leg is a say on the
+  other leg's nearest occurrence.
+- **"The date decides"** (`utils/expectedDraft`): Quick Add and Add
+  Transaction with a date after today say "This is after today, so it will be
+  saved as expected, not as a transaction." and save an `expected_items` row,
+  with Repeats (one stepping rule: `stepRecurringDate`; quarterly is three
+  calendar months). Every other writer still refuses a future date, and so
+  does editing a real transaction. No cross-currency expected transfer.
+- **Meeting is derived, never stored**: a real row in the same account and
+  direction, from 3 days before to 5 after, meets an occurrence at the penny,
+  or by payee wording at any amount (said once, for a week: "came in at X,
+  expected Y"). Nearer date first; one row, one occurrence. Unmet hand-made
+  occurrences older than 31 days are not listed.
+- **Three engines**: `20261202180000_expected_items` (RLS, composite account
+  keys, the plan guard, the restore; the wipe needs no change, the accounts'
+  cascade takes both), the browser store (table-shaped rows under
+  `ledger_expected_items` / `ledger_expected_item_says`, cascades applied on
+  read; the demo seeds three items in memory), and the local core
+  (`verbs/expected_plans`, `schema.sql` version 5, the 4 → 5 upgrade adds the
+  two tables). Backups carry eighteen tables. Proof:
+  `scripts/local-db/expected-items.test.sql`. **The owner applies the
+  migration**: `npm run db:migrate` from the worktree.
 
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 

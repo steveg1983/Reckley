@@ -7,11 +7,13 @@ import { FUTURE_DATE_MESSAGE } from '../utils/futureDate';
 import type { Account, Category } from '../types';
 
 /**
- * THE ADD FORM REFUSES A DATE AFTER TODAY (owner, 1 to 2 Dec 2026).
+ * THE DATE DECIDES (owner, 1 to 2 Dec 2026).
  *
- * A transaction records money that has moved. The form says so at the date
- * field the moment such a day is chosen, and Add writes nothing. And its
- * default is the person's own day, not the UTC one.
+ * A transaction records money that has moved, so the add form never writes
+ * one dated after today. Since 2 Dec such a date makes the form save an
+ * EXPECTED item instead, and the form says so the moment the date is chosen,
+ * before anything is saved. And its default is the person's own day, not the
+ * UTC one.
  *
  * Every account, payee and figure below is invented: this repo is public.
  */
@@ -30,6 +32,7 @@ const CATEGORIES: Category[] = [
 ];
 
 const addTransaction = vi.fn();
+const createExpectedItem = vi.fn();
 
 vi.mock('../hooks/useTransactionNotifications', () => ({
   useTransactionNotifications: () => ({
@@ -76,7 +79,9 @@ const fillDraft = (): void => {
 
 beforeEach(() => {
   addTransaction.mockReset().mockResolvedValue({ id: 'txn-created' });
+  createExpectedItem.mockReset().mockImplementation(async (draft: object) => ({ id: 'expected-created', ...draft }));
   __setAppContextValue({
+    createExpectedItem,
     accounts: [DAILY],
     categories: CATEGORIES,
     getSubCategories: (parentId?: string) => CATEGORIES.filter(c => c.parentId === parentId),
@@ -91,19 +96,43 @@ afterEach(() => {
 });
 
 describe('the add form and a date after today', () => {
-  it('says why at the field as soon as such a date is typed, and Add writes nothing', async () => {
+  it('says before saving that a later date makes it expected, then saves an expected item and no transaction', async () => {
     openModal();
     fillDraft();
     fireEvent.change(dateField(), { target: { value: '01/03/2099' } });
 
-    expect(screen.getByText(FUTURE_DATE_MESSAGE)).toBeInTheDocument();
-    expect(dateField()).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByTestId('expected-date-note')).toHaveTextContent(
+      'This is after today, so it will be saved as expected, not as a transaction.'
+    );
+    expect(screen.queryByText(FUTURE_DATE_MESSAGE)).not.toBeInTheDocument();
+    expect(dateField()).not.toHaveAttribute('aria-invalid');
 
-    fireEvent.click(screen.getByRole('button', { name: /Add Transaction/i }));
+    // The form gains Repeats, and an end date once something repeats.
+    fireEvent.change(screen.getByLabelText('Repeats'), { target: { value: 'monthly' } });
+    fireEvent.change(screen.getByLabelText('Ends (optional)'), { target: { value: '01/12/2099' } });
 
-    // The refusal is the validation layer's too, not only the field's.
-    await waitFor(() => expect(screen.getByText(FUTURE_DATE_MESSAGE)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Save as expected' }));
+
+    await waitFor(() => expect(createExpectedItem).toHaveBeenCalledTimes(1));
+    expect(createExpectedItem).toHaveBeenCalledWith({
+      accountId: DAILY_ID,
+      counterpartAccountId: null,
+      description: 'Synthetic greengrocer',
+      amountMinor: 1200,
+      direction: 'out',
+      categoryId: 'det-greengrocer',
+      firstDate: '2099-03-01',
+      repeats: 'monthly',
+      endsOn: '2099-12-01',
+    });
     expect(addTransaction).not.toHaveBeenCalled();
+  });
+
+  it('a date of today is a transaction, and offers no Repeats', async () => {
+    openModal();
+    fillDraft();
+    expect(screen.queryByTestId('expected-date-note')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Repeats')).not.toBeInTheDocument();
   });
 
   it('adds a transaction dated today', async () => {

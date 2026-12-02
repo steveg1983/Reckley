@@ -89,9 +89,11 @@ export type AcceptedBackupFormat = typeof BACKUP_FORMAT | (typeof LEGACY_BACKUP_
  * absent, which `validateBackupBundle` already reads as "this file has none").
  *
  * Bumped again to 20260819150000 when `forecast_adjustments` became the
- * sixteenth table, by the same argument end to end.
+ * sixteenth table, by the same argument end to end, and to 20261202180000
+ * when `expected_items` and `expected_item_says` became the seventeenth and
+ * eighteenth.
  */
-export const BACKUP_SCHEMA_VERSION = '20260819150000';
+export const BACKUP_SCHEMA_VERSION = '20261202180000';
 
 /** Rows travel exactly as the database returned them. No mapping, no reshaping. */
 export type BackupRow = Record<string, unknown>;
@@ -132,6 +134,12 @@ export const BACKUP_ENTITIES = [
   // remapper's plainest mechanism covers it; restored after categories exist
   // (see RESTORE_STEPS).
   'forecast_adjustments',
+  // Appended on 2 Dec 2026, for the same reason again: what is EXPECTED, as
+  // far as it is stored. Items made by hand, and the owner's says about
+  // single occurrences. Both reference accounts (and the says, an item)
+  // through plain uuid columns; restored after what they name.
+  'expected_items',
+  'expected_item_says',
 ] as const;
 
 export type BackupEntity = (typeof BACKUP_ENTITIES)[number];
@@ -725,6 +733,14 @@ const ENTITY_REFERENCES: Readonly<Record<BackupEntity, EntityReferences>> = {
    * deliberately has no mechanism for.
    */
   forecast_adjustments: { uuid: ['category_id'] },
+  /**
+   * Plain uuid columns throughout, the remapper's simplest case. A say about
+   * a confirmed pattern holds the pattern's key WITHOUT its account prefix in
+   * `pattern_subject` (a normalised payee, never an id) and the account in
+   * its own column, precisely so that this declaration covers it.
+   */
+  expected_items: { uuid: ['account_id', 'counterpart_account_id', 'category_id'] },
+  expected_item_says: { uuid: ['account_id', 'expected_item_id'] },
 };
 
 /**
@@ -1114,6 +1130,8 @@ export const RESTORE_STEPS: readonly RestoreStep[] = [
   { entity: 'suggestion_dismissals', label: 'Dismissed suggestions' },
   { entity: 'custom_reports', label: 'Custom reports' },
   { entity: 'forecast_adjustments', label: 'Forecast adjustments' },
+  { entity: 'expected_items', label: 'Expected items' },
+  { entity: 'expected_item_says', label: 'Says about expected items' },
 ];
 
 /** The rows one step sends, in the order the file holds them. */

@@ -80,7 +80,9 @@ use crate::error::CoreError;
 use crate::verbs::{
     account_balances, apply_category_to_uncategorized, apply_investment_prices,
     archive_transactions_before,
-    clear_forecast_adjustment, clear_transfer_links, close_account, collect_backup,
+    clear_expected_say, clear_forecast_adjustment, clear_transfer_links, close_account,
+    collect_backup, create_expected_item, delete_expected_item, list_expected_items,
+    list_expected_says, set_expected_say, update_expected_item,
     confirm_transaction_categories, create_account, create_budget, create_categories,
     create_category, create_custom_report, create_goal, create_investment, create_transaction,
     create_transfer_counterpart, delete_budget,
@@ -105,7 +107,8 @@ use crate::verbs::{
     verify_integrity,
     wipe_user_financial_data, write_preferences,
     ApplyCategoryToUncategorized, ApplyInvestmentPrices, ArchiveTransactionsBefore,
-    ClearForecastAdjustment, ClearTransferLinks, CloseAccount,
+    ClearForecastAdjustment, ClearTransferLinks, CloseAccount, CreateExpectedItem,
+    DeleteExpectedRow, SetExpectedSay, UpdateExpectedItem,
     CollectBackup, ConfirmTransactionCategories,
     CreateAccount, CreateBudget, CreateCategories, CreateCategory, CreateCustomReport,
     CreateGoal, CreateTransaction,
@@ -319,6 +322,19 @@ pub enum Command {
     SetForecastAdjustment(Box<SetForecastAdjustment>),
     /// [`crate::verbs::clear_forecast_adjustment`] — back to the base.
     ClearForecastAdjustment(Box<ClearForecastAdjustment>),
+    // What is expected, as stored (owner, 2 Dec 2026). Plain table writes in
+    // the cloud too (`expectedPlansService.ts`); the dismissals' company, so
+    // unaudited. [`crate::verbs::create_expected_item`] carries the argument.
+    /// [`crate::verbs::create_expected_item`] — an item made by hand.
+    CreateExpectedItem(Box<CreateExpectedItem>),
+    /// [`crate::verbs::update_expected_item`].
+    UpdateExpectedItem(Box<UpdateExpectedItem>),
+    /// [`crate::verbs::delete_expected_item`] — the item and its says.
+    DeleteExpectedItem(Box<DeleteExpectedRow>),
+    /// [`crate::verbs::set_expected_say`] — the owner's word about one occurrence.
+    SetExpectedSay(Box<SetExpectedSay>),
+    /// [`crate::verbs::clear_expected_say`].
+    ClearExpectedSay(Box<DeleteExpectedRow>),
     /// [`crate::verbs::restore_suggestion`].
     RestoreSuggestion(Box<RestoreSuggestion>),
     // The restore family. Four verb strings, each spelled exactly as the
@@ -437,6 +453,10 @@ pub enum Command {
     ListSuggestionDismissals(Box<OwnedRead>),
     /// [`crate::verbs::list_forecast_adjustments`].
     ListForecastAdjustments(Box<OwnedRead>),
+    /// [`crate::verbs::list_expected_items`].
+    ListExpectedItems(Box<OwnedRead>),
+    /// [`crate::verbs::list_expected_says`].
+    ListExpectedSays(Box<OwnedRead>),
     // The heavy four. They differ from the six above in what they run over —
     // one person's whole history rather than a page of settings — which is why
     // their plans are measured at 50k rows in [`crate::verbs::reads`] rather
@@ -717,6 +737,21 @@ pub fn dispatch(
         Command::ClearForecastAdjustment(payload) => {
             clear_forecast_adjustment(connection, *payload).and_then(as_json)
         }
+        Command::CreateExpectedItem(payload) => {
+            create_expected_item(connection, *payload).and_then(as_json)
+        }
+        Command::UpdateExpectedItem(payload) => {
+            update_expected_item(connection, *payload).and_then(as_json)
+        }
+        Command::DeleteExpectedItem(payload) => {
+            delete_expected_item(connection, *payload).and_then(as_json)
+        }
+        Command::SetExpectedSay(payload) => {
+            set_expected_say(connection, *payload).and_then(as_json)
+        }
+        Command::ClearExpectedSay(payload) => {
+            clear_expected_say(connection, *payload).and_then(as_json)
+        }
         Command::RestoreSuggestion(payload) => {
             restore_suggestion(connection, *payload).and_then(as_json)
         }
@@ -791,6 +826,12 @@ pub fn dispatch(
         }
         Command::ListForecastAdjustments(payload) => {
             list_forecast_adjustments(&*connection, *payload).and_then(as_json)
+        }
+        Command::ListExpectedItems(payload) => {
+            list_expected_items(&*connection, *payload).and_then(as_json)
+        }
+        Command::ListExpectedSays(payload) => {
+            list_expected_says(&*connection, *payload).and_then(as_json)
         }
         Command::ListTransactions(payload) => {
             list_transactions(&*connection, *payload).and_then(as_json)

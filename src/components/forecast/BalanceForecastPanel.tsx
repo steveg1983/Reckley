@@ -17,6 +17,8 @@ import { useExpectedItems } from '../../hooks/useExpectedItems';
 import { usePendingAtBank } from '../../hooks/usePendingAtBank';
 import { useNegativeTone } from '../../contexts/NegativesInRedContext';
 import AccountSelector from '../common/AccountSelector';
+import ExpectedItemControls from './ExpectedItemControls';
+import { sayNote } from '../../utils/expectedSay';
 import { lineMarkers, seriesWash, seriesWashFill } from '../charts/richLine';
 import { decompositionSeries, useIsDarkGround, useChartTooltipStyle, useChartTooltipItemStyle } from '../charts/chartColors';
 import { compactValueTick, netWorthValueAxis } from '../../utils/netWorthSeries';
@@ -33,9 +35,10 @@ import type { Account } from '../../types';
  * THE FORECAST TAB: one account's balance, forward, day by day (owner, 1-2 Dec
  * 2026).
  *
- * Built from the recurring payments the user has CONFIRMED (utils/
- * expectedItems), the real rows already entered for future dates, and what the
- * bank says is pending. Every figure here is a forecast and says so; the real
+ * Built from the recurring payments the user has CONFIRMED and the items they
+ * made by hand with a date after today (utils/expectedItems, with the owner's
+ * says about single occurrences laid on), the real rows already entered for
+ * future dates, and what the bank says is pending. Every figure here is a forecast and says so; the real
  * balance on every other screen is never touched by it.
  *
  * The page answers two questions, in this order: will this account go past
@@ -112,10 +115,25 @@ export default function BalanceForecastPanel(): React.JSX.Element {
   const isCard = isCardAccountTypeValue(account.type);
 
   const describeLine = (line: ForecastLine): string | null => {
-    if (line.kind === 'late') return `${LATE_WORDS}, due ${dayDate(line.dueDate)}`;
+    const said = line.expected ? sayNote(line.expected, amount => money(amount)) : null;
+    if (line.kind === 'late') {
+      return said ?? `${LATE_WORDS}, due ${dayDate(line.dueDate)}`;
+    }
     if (line.kind === 'entered') return 'Already entered in your register';
-    return null;
+    return said;
   };
+
+  /** An expected occurrence that is not on the line, with its controls. */
+  const apartRow = (item: ExpectedItem): React.JSX.Element => (
+    <li key={`${item.key}-${item.date}`} className="py-1.5">
+      <div className="flex items-baseline gap-3">
+        <span className="w-24 sm:w-28 shrink-0 tabular-nums">{dayDate(item.date)}</span>
+        <span className="flex-1 min-w-0 truncate">{item.label}</span>
+        <span className="w-24 sm:w-28 shrink-0 text-right tabular-nums">{money(item.amount, item.about)}</span>
+      </div>
+      <div className="not-italic"><ExpectedItemControls item={item} /></div>
+    </li>
+  );
 
   /**
    * One step of the line. On a phone the date sits above the name, so the two
@@ -127,9 +145,11 @@ export default function BalanceForecastPanel(): React.JSX.Element {
     title: string,
     note: string | null,
     amount: string | null,
-    balance: number
+    balance: number,
+    expected: ExpectedItem | null = null
   ): React.JSX.Element => (
-    <li key={key} className="flex items-baseline gap-3 py-1.5 border-t border-gray-50 dark:border-gray-700/50 first:border-0">
+    <li key={key} className="py-1.5 border-t border-gray-50 dark:border-gray-700/50 first:border-0">
+      <div className="flex items-baseline gap-3">
       <span className="flex-1 min-w-0 sm:flex sm:items-baseline sm:gap-3">
         <span className="block sm:w-28 sm:shrink-0 text-xs sm:text-sm tabular-nums text-gray-500 dark:text-gray-400">{dayDate(day)}</span>
         <span className="block min-w-0">
@@ -141,6 +161,8 @@ export default function BalanceForecastPanel(): React.JSX.Element {
       <span className={`w-24 sm:w-28 shrink-0 text-right tabular-nums ${negativeTone(balance, 'text-gray-900 dark:text-white')}`}>
         {money(balance)}
       </span>
+      </div>
+      {expected && <ExpectedItemControls item={expected} />}
     </li>
   );
 
@@ -186,16 +208,16 @@ export default function BalanceForecastPanel(): React.JSX.Element {
         </div>
       </div>
 
-      {items.patternCount === 0 ? (
+      {items.patternCount === 0 && items.handMadeCount === 0 ? (
         <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6" data-testid="forecast-no-patterns">
           <h2 className="text-card font-semibold text-theme-heading dark:text-white">Nothing to forecast yet</h2>
           <p className="text-body text-gray-500 dark:text-gray-400 mt-1">
-            {account.name} has no recurring payments you have confirmed, and the forecast is built from those. Confirm
-            the ones you recognise on{' '}
+            {account.name} has no recurring payments you have confirmed and nothing expected that you added, and the
+            forecast is built from those. Confirm the ones you recognise on{' '}
             <Link to={preserveDemoParam('/recurring-payments', location.search)} className="text-primary hover:underline">
               Recurring Payments
             </Link>
-            {' '}and this account’s forecast appears here.
+            , or add a transaction dated after today to save it as expected, and this account’s forecast appears here.
           </p>
         </div>
       ) : (
@@ -203,8 +225,8 @@ export default function BalanceForecastPanel(): React.JSX.Element {
           <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 sm:p-6">
             <h2 className="text-card font-semibold text-theme-heading dark:text-white">Forecast balance</h2>
             <p className="text-dense text-gray-500 dark:text-gray-400 mt-1">
-              A forecast, not your balance: built from the recurring payments you have confirmed, from today to{' '}
-              {dayDate(until)}. Nothing here is in your ledger.
+              A forecast, not your balance: built from the recurring payments you have confirmed and what you added as
+              expected, from today to {dayDate(until)}. Nothing here is in your ledger.
             </p>
 
             {forecast.firstPastWarning !== null && (
@@ -287,7 +309,7 @@ export default function BalanceForecastPanel(): React.JSX.Element {
               {forecast.lines.map((line, index) =>
                 // Forecast lines carry no id of their own; position in one
                 // reading is the only identity they have.
-                stepRow(`${line.date}-${index}`, line.date, line.label, describeLine(line), money(line.amount, line.about), line.balance)
+                stepRow(`${line.date}-${index}`, line.date, line.label, describeLine(line), money(line.amount, line.about), line.balance, line.expected)
               )}
             </ul>
 
@@ -298,13 +320,18 @@ export default function BalanceForecastPanel(): React.JSX.Element {
                   not counted. Later payments of the same kind still are.
                 </p>
                 <ul className="mt-1 text-sm text-gray-400 dark:text-gray-500 italic">
-                  {items.dropped.map((item: ExpectedItem) => (
-                    <li key={`${item.patternKey}-${item.date}`} className="flex items-baseline gap-3 py-1.5">
-                      <span className="w-24 sm:w-28 shrink-0 tabular-nums">{dayDate(item.date)}</span>
-                      <span className="flex-1 min-w-0 truncate">{item.label}</span>
-                      <span className="w-24 sm:w-28 shrink-0 text-right tabular-nums">{money(item.amount, item.about)}</span>
-                    </li>
-                  ))}
+                  {items.dropped.map(apartRow)}
+                </ul>
+              </div>
+            )}
+
+            {items.skipped.length > 0 && (
+              <div className="mt-4 pt-3 border-t-2 border-dashed border-gray-300 dark:border-gray-600" data-testid="forecast-skipped">
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Skipped: you said these are not coming this time, so they are not counted.
+                </p>
+                <ul className="mt-1 text-sm text-gray-400 dark:text-gray-500 italic">
+                  {items.skipped.map(apartRow)}
                 </ul>
               </div>
             )}

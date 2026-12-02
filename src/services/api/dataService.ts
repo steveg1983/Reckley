@@ -11,6 +11,15 @@ import { AccountService } from './accountService';
 import { TransactionService, type TransactionLoadResult } from './transactionService';
 import { PlanningService } from './planningService';
 import { SuggestionDismissalService } from './suggestionDismissalService';
+import { ExpectedPlansService } from './expectedPlansService';
+import {
+  expectedItemColumns,
+  expectedItemFromRow,
+  expectedItemRefusal,
+  expectedSayColumns,
+  expectedSayFromRow,
+  expectedSayRefusal,
+} from '../expectedPlans/rows';
 // The client itself, not only the "is it configured?" question. The chunked
 // wipe and the Money migration are handed a client rather than reaching for
 // one, and this module is already in this file's chunk — so naming the export
@@ -79,7 +88,7 @@ import type * as DeviceBackupService from '../localBackupService';
 // two-pass transfer linking, the chunked writer — and exactly the people who
 // press Import once ever should be the people who download it.
 import type * as MsMoneyImportService from '../import/msMoney/msMoneyImport';
-import type { Account, AccountUpdate, Transaction, TransactionSplit, TransactionSplitInput, SplitWriteResult, Budget, CustomReport, ForecastAdjustment, Goal, Category, CategoryMergeResult, DismissalKind, SuggestionDismissal, TransferDisplacedDisposition, TransferDisplacedOutcome, TransferRepointResult } from '../../types';
+import type { Account, AccountUpdate, Transaction, TransactionSplit, TransactionSplitInput, SplitWriteResult, Budget, CustomReport, ForecastAdjustment, Goal, Category, CategoryMergeResult, DismissalKind, SuggestionDismissal, ExpectedPlanItem, ExpectedPlanItemDraft, ExpectedSay, ExpectedSayKind, ExpectedSayTarget, TransferDisplacedDisposition, TransferDisplacedOutcome, TransferRepointResult } from '../../types';
 // The crossover rule a linked pair is filed by — each side's To/From category
 // names the OTHER account. Written down once so the browser-storage mirror and
 // repoint_transfer cannot drift apart on the one thing that is easy to get
@@ -141,6 +150,8 @@ type PlanningServiceLike = Pick<typeof PlanningService,
   Partial<Pick<typeof PlanningService, 'getBudgets' | 'getGoals' | 'getCustomReports' | 'getForecastAdjustments' | 'ensureCategories'>>;
 type SuggestionDismissalServiceLike = Pick<typeof SuggestionDismissalService,
   'list' | 'dismiss' | 'restore'>;
+type ExpectedPlansServiceLike = Pick<typeof ExpectedPlansService,
+  'listItems' | 'createItem' | 'updateItem' | 'deleteItem' | 'listSays' | 'setSay' | 'clearSay'>;
 /**
  * The holdings service, narrowed to the five entry points the seam routes to.
  *
@@ -224,6 +235,7 @@ export interface DataServiceOptions {
   transactionService?: TransactionServiceLike;
   planningService?: PlanningServiceLike;
   suggestionDismissalService?: SuggestionDismissalServiceLike;
+  expectedPlansService?: ExpectedPlansServiceLike;
   investmentService?: InvestmentServiceLike;
   userService?: typeof UserService;
   userIdService?: UserIdServiceLike;
@@ -299,6 +311,7 @@ class DataServiceImpl implements DataPort {
   private readonly transactionService: TransactionServiceLike;
   private readonly planningService: PlanningServiceLike;
   private readonly suggestionDismissalService: SuggestionDismissalServiceLike;
+  private readonly expectedPlansService: ExpectedPlansServiceLike;
   private readonly injectedInvestmentService: InvestmentServiceLike | null;
   private readonly userService: typeof UserService;
   private readonly userIdService: UserIdServiceLike;
@@ -324,6 +337,7 @@ class DataServiceImpl implements DataPort {
     this.planningService = options.planningService ?? PlanningService;
     this.suggestionDismissalService =
       options.suggestionDismissalService ?? SuggestionDismissalService;
+    this.expectedPlansService = options.expectedPlansService ?? ExpectedPlansService;
     this.injectedInvestmentService = options.investmentService ?? null;
     this.userService = options.userService ?? UserService;
     this.userIdService = options.userIdService ?? userIdService;
@@ -2633,6 +2647,175 @@ class DataServiceImpl implements DataPort {
     }));
   }
 
+  // ── What is expected, as stored (owner, 2 Dec 2026) ────────────────────────
+  //
+  // The browser's store keeps both collections in the TABLE's own shape
+  // (snake_case, pennies, calendar days), so one reader (expectedPlans/rows)
+  // reads a row from any engine and a backup carries the rows as they are.
+  // The store has no foreign keys, so the cloud's cascades are applied as the
+  // rows are read: an item whose account (or other account) is gone is gone,
+  // a say whose account or item is gone is gone, and a deleted category reads
+  // as none.
+
+  private async readLocalExpectedRows(): Promise<{ items: Record<string, unknown>[]; says: Record<string, unknown>[] }> {
+    const [items, says, accounts, categories] = await Promise.all([
+      this.readCollection<Record<string, unknown>>(STORAGE_KEYS.EXPECTED_ITEMS),
+      this.readCollection<Record<string, unknown>>(STORAGE_KEYS.EXPECTED_ITEM_SAYS),
+      this.readCollection<Account>(STORAGE_KEYS.ACCOUNTS),
+      this.readCollection<Category>(STORAGE_KEYS.CATEGORIES),
+    ]);
+    const accountIds = new Set(accounts.map(account => account.id));
+    const categoryIds = new Set(categories.map(category => category.id));
+    const liveItems = items
+      .filter(row => accountIds.has(String(row.account_id))
+        && (row.counterpart_account_id == null || accountIds.has(String(row.counterpart_account_id))))
+      .map(row => (row.category_id != null && !categoryIds.has(String(row.category_id)) ? { ...row, category_id: null } : row));
+    const itemIds = new Set(liveItems.map(row => String(row.id)));
+    const liveSays = says.filter(row => accountIds.has(String(row.account_id))
+      && (row.expected_item_id == null || itemIds.has(String(row.expected_item_id))));
+    return { items: liveItems, says: liveSays };
+  }
+
+  /** The browser's refusal of an account or category it does not hold, its foreign keys' answer. */
+  private async refuseUnknownReferences(draft: Partial<ExpectedPlanItemDraft>): Promise<void> {
+    const accounts = await this.readCollection<Account>(STORAGE_KEYS.ACCOUNTS);
+    const known = new Set(accounts.map(account => account.id));
+    if (draft.accountId !== undefined && !known.has(draft.accountId)) throw new Error('Account not found');
+    if (draft.counterpartAccountId != null && !known.has(draft.counterpartAccountId)) throw new Error('Account not found');
+    if (draft.categoryId != null) {
+      const categories = await this.readCollection<Category>(STORAGE_KEYS.CATEGORIES);
+      if (!categories.some(category => category.id === draft.categoryId)) throw new Error('Category not found');
+    }
+  }
+
+  async listExpectedItems(): Promise<ExpectedPlanItem[]> {
+    const userId = this.userIdService.getCurrentDatabaseUserId();
+    if (userId && this.supabaseChecker()) {
+      return this.expectedPlansService.listItems(userId);
+    }
+    if (this.isCloudSessionPending()) return [];
+    const { items } = await this.readLocalExpectedRows();
+    return items.flatMap(row => {
+      const item = expectedItemFromRow(row);
+      return item ? [item] : [];
+    });
+  }
+
+  async createExpectedItem(draft: ExpectedPlanItemDraft): Promise<ExpectedPlanItem> {
+    const refusal = expectedItemRefusal(draft);
+    if (refusal) throw new Error(refusal);
+    const userId = this.userIdService.getCurrentDatabaseUserId();
+    if (userId && this.supabaseChecker()) {
+      return this.expectedPlansService.createItem(userId, draft);
+    }
+    this.guardCloudWrite();
+    await this.refuseUnknownReferences(draft);
+
+    const now = this.nowProvider().toISOString();
+    const row = { id: this.generateId(), ...expectedItemColumns(draft), created_at: now, updated_at: now };
+    const stored = await this.readCollection<Record<string, unknown>>(STORAGE_KEYS.EXPECTED_ITEMS);
+    await this.persistCollection(STORAGE_KEYS.EXPECTED_ITEMS, [...stored, row]);
+    const created = expectedItemFromRow(row);
+    if (!created) throw new Error('The expected item could not be read back.');
+    return created;
+  }
+
+  async updateExpectedItem(id: string, changes: Partial<ExpectedPlanItemDraft>): Promise<ExpectedPlanItem> {
+    const userId = this.userIdService.getCurrentDatabaseUserId();
+    if (userId && this.supabaseChecker()) {
+      const current = (await this.expectedPlansService.listItems(userId)).find(item => item.id === id);
+      if (!current) throw new Error('Expected item not found');
+      const refusal = expectedItemRefusal({ ...current, ...changes });
+      if (refusal) throw new Error(refusal);
+      return this.expectedPlansService.updateItem(userId, id, changes);
+    }
+    this.guardCloudWrite();
+
+    const stored = await this.readCollection<Record<string, unknown>>(STORAGE_KEYS.EXPECTED_ITEMS);
+    const index = stored.findIndex(row => row.id === id);
+    const current = index === -1 ? null : expectedItemFromRow(stored[index]);
+    if (!current) throw new Error('Expected item not found');
+    const refusal = expectedItemRefusal({ ...current, ...changes });
+    if (refusal) throw new Error(refusal);
+    await this.refuseUnknownReferences(changes);
+
+    const row = { ...stored[index], ...expectedItemColumns(changes), updated_at: this.nowProvider().toISOString() };
+    await this.persistCollection(STORAGE_KEYS.EXPECTED_ITEMS, stored.map((existing, position) => (position === index ? row : existing)));
+    const updated = expectedItemFromRow(row);
+    if (!updated) throw new Error('The expected item could not be read back.');
+    return updated;
+  }
+
+  async deleteExpectedItem(id: string): Promise<void> {
+    const userId = this.userIdService.getCurrentDatabaseUserId();
+    if (userId && this.supabaseChecker()) {
+      return this.expectedPlansService.deleteItem(userId, id);
+    }
+    this.guardCloudWrite();
+
+    const [items, says] = await Promise.all([
+      this.readCollection<Record<string, unknown>>(STORAGE_KEYS.EXPECTED_ITEMS),
+      this.readCollection<Record<string, unknown>>(STORAGE_KEYS.EXPECTED_ITEM_SAYS),
+    ]);
+    await this.persistCollection(STORAGE_KEYS.EXPECTED_ITEMS, items.filter(row => row.id !== id));
+    await this.persistCollection(STORAGE_KEYS.EXPECTED_ITEM_SAYS, says.filter(row => row.expected_item_id !== id));
+  }
+
+  async listExpectedSays(): Promise<ExpectedSay[]> {
+    const userId = this.userIdService.getCurrentDatabaseUserId();
+    if (userId && this.supabaseChecker()) {
+      return this.expectedPlansService.listSays(userId);
+    }
+    if (this.isCloudSessionPending()) return [];
+    const { says } = await this.readLocalExpectedRows();
+    return says.flatMap(row => {
+      const say = expectedSayFromRow(row);
+      return say ? [say] : [];
+    });
+  }
+
+  async setExpectedSay(target: ExpectedSayTarget, say: ExpectedSayKind, amountMinor: number | null): Promise<ExpectedSay> {
+    const refusal = expectedSayRefusal(target, say, amountMinor);
+    if (refusal) throw new Error(refusal);
+    const userId = this.userIdService.getCurrentDatabaseUserId();
+    if (userId && this.supabaseChecker()) {
+      return this.expectedPlansService.setSay(userId, target, say, amountMinor);
+    }
+    this.guardCloudWrite();
+    await this.refuseUnknownReferences({ accountId: target.accountId });
+    if (target.expectedItemId !== null) {
+      const items = await this.readCollection<Record<string, unknown>>(STORAGE_KEYS.EXPECTED_ITEMS);
+      if (!items.some(row => row.id === target.expectedItemId)) throw new Error('Expected item not found');
+    }
+
+    const stored = await this.readCollection<Record<string, unknown>>(STORAGE_KEYS.EXPECTED_ITEM_SAYS);
+    const sameOccurrence = (row: Record<string, unknown>): boolean =>
+      row.occurrence_date === target.occurrenceDate && (target.expectedItemId !== null
+        ? row.expected_item_id === target.expectedItemId
+        : row.expected_item_id == null && row.account_id === target.accountId && row.pattern_subject === target.patternSubject);
+    const existing = stored.find(sameOccurrence);
+    const now = this.nowProvider().toISOString();
+    const row = {
+      ...(existing ?? { id: this.generateId(), created_at: now }),
+      ...expectedSayColumns(target, say, amountMinor),
+      updated_at: now,
+    };
+    await this.persistCollection(STORAGE_KEYS.EXPECTED_ITEM_SAYS, [...stored.filter(other => !sameOccurrence(other)), row]);
+    const saved = expectedSayFromRow(row);
+    if (!saved) throw new Error('The say could not be read back.');
+    return saved;
+  }
+
+  async clearExpectedSay(id: string): Promise<void> {
+    const userId = this.userIdService.getCurrentDatabaseUserId();
+    if (userId && this.supabaseChecker()) {
+      return this.expectedPlansService.clearSay(userId, id);
+    }
+    this.guardCloudWrite();
+    const stored = await this.readCollection<Record<string, unknown>>(STORAGE_KEYS.EXPECTED_ITEM_SAYS);
+    await this.persistCollection(STORAGE_KEYS.EXPECTED_ITEM_SAYS, stored.filter(row => row.id !== id));
+  }
+
   /**
    * The owner's budgets, from whichever store actually holds them.
    *
@@ -3845,6 +4028,34 @@ export class DataService {
 
   static restoreSuggestion(kind: DismissalKind, subjectKey: string): Promise<void> {
     return this.service.restoreSuggestion(kind, subjectKey);
+  }
+
+  static listExpectedItems(): Promise<ExpectedPlanItem[]> {
+    return this.service.listExpectedItems();
+  }
+
+  static createExpectedItem(draft: ExpectedPlanItemDraft): Promise<ExpectedPlanItem> {
+    return this.service.createExpectedItem(draft);
+  }
+
+  static updateExpectedItem(id: string, changes: Partial<ExpectedPlanItemDraft>): Promise<ExpectedPlanItem> {
+    return this.service.updateExpectedItem(id, changes);
+  }
+
+  static deleteExpectedItem(id: string): Promise<void> {
+    return this.service.deleteExpectedItem(id);
+  }
+
+  static listExpectedSays(): Promise<ExpectedSay[]> {
+    return this.service.listExpectedSays();
+  }
+
+  static setExpectedSay(target: ExpectedSayTarget, say: ExpectedSayKind, amountMinor: number | null): Promise<ExpectedSay> {
+    return this.service.setExpectedSay(target, say, amountMinor);
+  }
+
+  static clearExpectedSay(id: string): Promise<void> {
+    return this.service.clearExpectedSay(id);
   }
 
   static listBudgets(): Promise<Budget[]> {

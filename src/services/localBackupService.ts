@@ -646,6 +646,24 @@ function dismissalFromRow(row: BackupRow): Record<string, unknown> {
   });
 }
 
+// ── expected_items, expected_item_says ─────────────────────────────────────
+//
+// Kept in browser storage in the TABLE's own shape (DataService writes them
+// that way, owner 2 Dec 2026), so the row travels as it is: the owner column
+// never stored here, every other column copied, nothing renamed.
+
+function storedRowToRow(app: Record<string, unknown>): BackupRow {
+  const row: BackupRow = {};
+  for (const [column, value] of Object.entries(app)) {
+    if (column !== 'user_id' && value !== undefined) row[column] = value;
+  }
+  return row;
+}
+
+function rowToStoredRow(row: BackupRow): Record<string, unknown> {
+  return storedRowToRow(row);
+}
+
 // ── The one mapping: table ↔ browser storage ────────────────────────────────
 
 interface StoredLocally {
@@ -753,6 +771,17 @@ export const LOCAL_BACKUP_BINDINGS: Readonly<Record<BackupEntity, LocalEntityBin
   dashboard_layouts: absent('dashboard_layouts'),
   widget_preferences: absent('widget_preferences'),
   forecast_adjustments: absent('forecast_adjustments'),
+  // Stored from the day they joined the format, custom_reports' argument: the
+  // browser's branch of the seam keeps them, so a signed-out person's (and the
+  // demo's) expected items go into their backup and come back out of it.
+  expected_items: {
+    stored: true, storageKey: STORAGE_KEYS.EXPECTED_ITEMS, label: 'Expected items',
+    toRow: storedRowToRow, fromRow: rowToStoredRow,
+  },
+  expected_item_says: {
+    stored: true, storageKey: STORAGE_KEYS.EXPECTED_ITEM_SAYS, label: 'Says about expected items',
+    toRow: storedRowToRow, fromRow: rowToStoredRow,
+  },
 };
 
 // A binding missing at runtime would mean an entity silently vanished from
