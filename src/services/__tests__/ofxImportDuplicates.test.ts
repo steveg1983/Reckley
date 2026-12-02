@@ -10,10 +10,18 @@
  * The fixtures below are invented, but they keep the shape that matters: the
  * same money on the same day, described differently on the two sides.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ofxImportService } from '../ofxImportService';
 import { smartCategorizationService } from '../smartCategorizationService';
 import type { Account, Category, Transaction } from '../../types';
+
+// The statements below are dated in 2027 and the test setup's clock stands at
+// January 2025 (src/test/browserShims.ts). A row dated after today is never
+// imported (owner, 1 to 2 Dec 2026), so the clock is put after the fixtures
+// here; the rule itself is tested at the foot of this file with an injected day.
+beforeEach(() => {
+  vi.setSystemTime(new Date('2027-06-30T12:00:00Z'));
+});
 
 const ACCOUNT_ID = 'acc-current';
 
@@ -235,7 +243,7 @@ describe('OFX re-import of a period already held', () => {
     const result = await ofxImportService.importTransactions(file, accounts, register, {
       accountId: ACCOUNT_ID
     });
-    expect(result.duplicateMatches).toEqual({ certain: [], close: [], possible: [] });
+    expect(result.duplicateMatches).toEqual({ certain: [], close: [], possible: [], afterToday: [] });
     expect(result.transactions).toHaveLength(1);
   });
 
@@ -400,5 +408,53 @@ describe('OFX auto-categorisation', () => {
 
     expect(result.transactions[0].category).toBe('');
     expect(result.transactions[0].type).toBe('expense');
+  });
+});
+
+/**
+ * A statement row dated after today is left out, named apart from the
+ * duplicates, and kept out of the pairing (owner, 1 to 2 Dec 2026).
+ */
+describe('OFX rows dated after today', () => {
+  const TODAY = '2027-02-07';
+  const held: Transaction = {
+    id: 'held-shop',
+    date: new Date('2027-02-07'),
+    description: 'Synthetic Shop',
+    amount: -12.5,
+    type: 'expense',
+    accountId: ACCOUNT_ID,
+    category: '',
+    cleared: false
+  };
+  // The future row comes FIRST, so in a pairing that let it in it would claim
+  // the held row and the real row behind it would import as new.
+  const file = ofxFile([
+    stmtTrn('F-LATER', '20270208', '-12.50', 'Synthetic Shop'),
+    stmtTrn('F-REAL', '20270206', '-12.50', 'Synthetic Shop')
+  ]);
+
+  it('leaves the row out whatever the duplicate setting, and never counts it as a duplicate', async () => {
+    const result = await ofxImportService.importTransactions(file, accounts, [], {
+      accountId: ACCOUNT_ID,
+      skipDuplicates: false,
+      today: TODAY
+    });
+
+    expect(result.duplicateMatches.afterToday).toEqual([0]);
+    expect(result.statementRows[0].fitId).toBe('F-LATER');
+    expect(result.transactions.map(row => row.date.toISOString().slice(0, 10))).toEqual(['2027-02-06']);
+    expect(result.duplicates).toBe(0);
+  });
+
+  it('does not let it take part in duplicate pairing', async () => {
+    const result = await ofxImportService.importTransactions(file, accounts, [held], {
+      accountId: ACCOUNT_ID,
+      today: TODAY
+    });
+
+    expect(result.duplicateMatches.close.map(match => match.fitId)).toEqual(['F-REAL']);
+    expect(result.duplicates).toBe(1);
+    expect(result.transactions).toHaveLength(0);
   });
 });

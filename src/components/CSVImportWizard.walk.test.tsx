@@ -23,6 +23,7 @@ import CSVImportWizard from './CSVImportWizard';
 import { enhancedCsvImportService } from '../services/enhancedCsvImportService';
 import { dataPort } from '../services/port';
 import type { Transaction } from '../types';
+import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
 
 const mockRefresh = vi.fn().mockResolvedValue(undefined);
 
@@ -83,6 +84,11 @@ const statementFile = (name = 'statement.csv'): File =>
 describe("the CSV wizard, walked as its owner walked it", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The statements in this file are dated in 2026 and the test setup's clock
+    // stands at January 2025 (src/test/browserShims.ts). A row dated after
+    // today is never imported (owner, 1 to 2 Dec 2026), so the clock is put
+    // after the fixtures; the rule is tested in the service's own suite.
+    vi.setSystemTime(new Date('2027-06-30T12:00:00Z'));
     window.localStorage.clear();
     ledger.transactions.length = 0;
     // The service is a module singleton holding its profiles in memory; clearing
@@ -551,6 +557,25 @@ describe("the CSV wizard, walked as its owner walked it", () => {
       expect(screen.getByText('Imported').parentElement).toHaveTextContent('3');
       expect(screen.getByText('Could not be read').parentElement).toHaveTextContent('2');
       expect(screen.getByText(/Line 5: Unreadable date: "not-a-date"/)).toBeInTheDocument();
+    });
+
+    it('leaves out a row dated after today and lists it on its own (owner, 1 to 2 Dec 2026)', async () => {
+      // Today is 2 June 2025 here, so the garage row on the 3rd has not happened.
+      vi.setSystemTime(new Date('2025-06-02T12:00:00Z'));
+      await runImport();
+
+      await waitFor(() => {
+        expect(screen.getByText('Import Complete!')).toBeInTheDocument();
+      });
+      const [, rows] = vi.mocked(dataPort.importTransactions).mock.calls[0];
+      expect(rows.map(row => row.description)).toEqual(['ORCHARD LANE CAFE', 'SALARY MERIDIAN LTD']);
+
+      const futureList = screen.getByText('1 row dated after today was left out').closest('details');
+      if (!futureList) throw new Error('the dated-after-today list is not a details block');
+      expect(within(futureList).getByText('BLUEBIRD GARAGE')).toBeInTheDocument();
+      expect(within(futureList).getByText(FUTURE_ROWS_LEFT_OUT)).toBeInTheDocument();
+      // Not a duplicate: the duplicates tile does not count it.
+      expect(screen.queryByText('Skipped as duplicates')).not.toBeInTheDocument();
     });
 
     /**

@@ -886,6 +886,20 @@ describe('Account register — the box hands the keyboard back when it closes', 
 });
 
 describe('Account register — the pickers inside a cell inside a list', () => {
+  // The rows are dated January 2026 and the test setup's clock stands at
+  // January 2025 (src/test/browserShims.ts). A transaction's calendar offers
+  // no day after today (owner, 1 to 2 Dec 2026), so the day clicked below has
+  // to be one that has come: the clock is put after the fixtures for this
+  // test, and handed back after it.
+  let setupNow = 0;
+  beforeEach(() => {
+    setupNow = Date.now();
+    vi.setSystemTime(new Date('2026-01-31T12:00:00Z'));
+  });
+  afterEach(() => {
+    vi.setSystemTime(setupNow);
+  });
+
   it('draws the calendar outside the table, and picking a date does not lose the row', async () => {
     await openRegister();
     clickRow('Sandpiper Foods');

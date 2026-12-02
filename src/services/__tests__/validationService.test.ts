@@ -4,6 +4,8 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
+import { z } from 'zod';
+import { FUTURE_DATE_MESSAGE } from '../../utils/futureDate';
 import { ValidationService, transactionSchema, accountSchema, budgetSchema, goalSchema, categorySchema, csvImportRowSchema, emailSchema } from '../validationService';
 
 describe('ValidationService', () => {
@@ -106,6 +108,44 @@ describe('ValidationService', () => {
       if (result.success) {
         expect(result.data.description).toBe('Restaurant meal');
       }
+    });
+  });
+
+  describe('No transaction after today (owner, 1 to 2 Dec 2026)', () => {
+    const draft = (date: string) => ({
+      amount: '12.00',
+      type: 'expense',
+      description: 'Synthetic Bakery',
+      date,
+      accountId: '123e4567-e89b-12d3-a456-426614174000',
+    });
+    const refusalOf = (run: () => unknown): string | undefined => {
+      try {
+        run();
+      } catch (error) {
+        if (error instanceof z.ZodError) return ValidationService.formatErrors(error).date;
+        throw error;
+      }
+      return undefined;
+    };
+
+    it('accepts today and refuses tomorrow, at the date field', () => {
+      expect(refusalOf(() => ValidationService.validateTransaction(draft('2026-12-02'), { today: '2026-12-02' }))).toBeUndefined();
+      expect(refusalOf(() => ValidationService.validateTransaction(draft('2026-12-03'), { today: '2026-12-02' }))).toBe(FUTURE_DATE_MESSAGE);
+    });
+
+    it('lets an edit keep a date that was already after today', () => {
+      expect(refusalOf(() => ValidationService.validateTransaction(
+        draft('2026-12-25'),
+        { today: '2026-12-02', unchangedDate: '2026-12-25' }
+      ))).toBeUndefined();
+    });
+
+    it('refuses an edit that moves the date to another day after today', () => {
+      expect(refusalOf(() => ValidationService.validateTransaction(
+        draft('2026-12-26'),
+        { today: '2026-12-02', unchangedDate: '2026-12-25' }
+      ))).toBe(FUTURE_DATE_MESSAGE);
     });
   });
 

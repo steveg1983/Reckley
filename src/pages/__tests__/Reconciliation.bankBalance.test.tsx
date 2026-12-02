@@ -7,7 +7,7 @@ import { ToastProvider } from '../../contexts/ToastContext';
 import { NotificationProvider } from '../../contexts/NotificationContext';
 import Reconciliation from '../Reconciliation';
 import { __setAppContextValue, __resetAppContextValue } from '../../test/mocks/AppContextSupabase';
-import { todayIsoDay } from '../../utils/statementBankBalance';
+import { todayIsoDay } from '../../utils/futureDate';
 import type { Account } from '../../types';
 
 /**

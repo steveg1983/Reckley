@@ -4,6 +4,7 @@ import { importRulesService } from './importRulesService';
 import type { JsonValue } from '../types/common';
 import { toDecimal, toNumber } from '../utils/decimal';
 import { signTransactionAmount } from '../utils/transactionAmount';
+import { isAfterToday, todayIsoDay } from '../utils/futureDate';
 import { tokenizeCsv, type CsvRecord } from '../utils/csvTokenizer';
 import { detectHeaderRecord, recordIndexAtLine } from '../utils/csvHeaderDetection';
 import {
@@ -182,10 +183,25 @@ export interface PossibleDuplicate {
   dayGap: number;
 }
 
+/**
+ * A row the import left out because it is dated after today: a transaction
+ * records money that has moved (owner, 1 to 2 Dec 2026; see
+ * utils/statementFutureRows). Never a duplicate, and never paired as one.
+ */
+export interface FutureDatedRow {
+  /** The physical line of the file, as `errors[].line` counts it. */
+  line: number;
+  date: Date;
+  description: string;
+  amount: number;
+}
+
 /** What an import of this file would leave out, worked out before it runs. */
 export interface DuplicatePlan {
   skipped: SkippedDuplicate[];
   possible: PossibleDuplicate[];
+  /** Dated after today: left out whatever the duplicate settings say. */
+  futureDated: FutureDatedRow[];
 }
 
 export interface ImportResult {
@@ -202,6 +218,8 @@ export interface ImportResult {
   skippedDuplicates?: SkippedDuplicate[];
   /** The `possible` rows left out because nobody chose to import them. */
   possibleDuplicates?: PossibleDuplicate[];
+  /** Rows left out for being dated after today. Not counted in `duplicates` or `failed`. */
+  futureDatedRows?: FutureDatedRow[];
   items: Array<Partial<Transaction> | Partial<Account>>;
   errors: Array<{
     /**
@@ -2296,6 +2314,34 @@ export class EnhancedCsvImportService {
     return { built, lines, errors };
   }
 
+  /**
+   * Between reading and judging: the rows dated after `today` are taken out,
+   * listed, and kept away from the pairing, so a future row can never claim a
+   * held row that the real statement row beside it should have matched
+   * (utils/statementFutureRows).
+   */
+  private setAsideFutureRows(
+    built: ReadonlyMap<number, Partial<Transaction>>,
+    lines: readonly number[],
+    today: string
+  ): { pairable: Map<number, Partial<Transaction>>; futureDated: FutureDatedRow[] } {
+    const pairable = new Map<number, Partial<Transaction>>();
+    const futureDated: FutureDatedRow[] = [];
+    for (const [rowIndex, transaction] of built) {
+      if (isAfterToday(transaction.date, today)) {
+        futureDated.push({
+          line: lines[rowIndex],
+          date: new Date(transaction.date ?? Number.NaN),
+          description: transaction.description ?? '',
+          amount: transaction.amount ?? 0
+        });
+      } else {
+        pairable.set(rowIndex, transaction);
+      }
+    }
+    return { pairable, futureDated };
+  }
+
   /** Phase 2: the verdicts, as the two lists a person reads. */
   private async judgeRows(
     built: ReadonlyMap<number, Partial<Transaction>>,
@@ -2357,11 +2403,14 @@ export class EnhancedCsvImportService {
       headerLine?: number;
       destinationAccountId?: string;
       chargePositive?: boolean;
+      /** The day rows may not be dated after, YYYY-MM-DD; the local day unless a spec holds it still. */
+      today?: string;
     } = {}
   ): Promise<DuplicatePlan> {
     const { built, lines } = this.readRows(csvContent, mappings, accountMap, options);
-    const judged = await this.judgeRows(built, lines, existingTransactions, options);
-    return { skipped: [...judged.skipped.values()], possible: [...judged.possible.values()] };
+    const { pairable, futureDated } = this.setAsideFutureRows(built, lines, options.today ?? todayIsoDay());
+    const judged = await this.judgeRows(pairable, lines, existingTransactions, options);
+    return { skipped: [...judged.skipped.values()], possible: [...judged.possible.values()], futureDated };
   }
 
   /**
@@ -2400,6 +2449,8 @@ export class EnhancedCsvImportService {
        * anyway. Every other possible row is left out.
        */
       importAnywayLines?: readonly number[];
+      /** The day rows may not be dated after, YYYY-MM-DD; the local day unless a spec holds it still. */
+      today?: string;
     } = {}
   ): Promise<ImportResult> {
     const result: ImportResult = {
@@ -2408,6 +2459,7 @@ export class EnhancedCsvImportService {
       duplicates: 0,
       skippedDuplicates: [],
       possibleDuplicates: [],
+      futureDatedRows: [],
       items: [],
       errors: []
     };
@@ -2417,12 +2469,16 @@ export class EnhancedCsvImportService {
     result.failed += errors.length;
     result.errors.push(...errors);
 
+    // ── Phase 1b: nothing dated after today is imported, or paired ───────
+    const { pairable, futureDated } = this.setAsideFutureRows(built, lines, options.today ?? todayIsoDay());
+    result.futureDatedRows = futureDated;
+
     // ── Phase 2: which of them the register already holds ────────────────
-    const judged = await this.judgeRows(built, lines, existingTransactions, options);
+    const judged = await this.judgeRows(pairable, lines, existingTransactions, options);
     const importAnyway = new Set(options.importAnywayLines ?? []);
 
     // ── Phase 3: the rows that are new ───────────────────────────────────
-    for (const [rowIndex, transaction] of built) {
+    for (const [rowIndex, transaction] of pairable) {
       try {
         const skipped = judged.skipped.get(rowIndex);
         if (skipped) {

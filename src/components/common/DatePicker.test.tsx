@@ -308,3 +308,37 @@ describe('DatePicker placement', () => {
     expect(panel().style.top).toBe('');
   });
 });
+
+describe('DatePicker max', () => {
+  // A transaction's calendar offers nothing after today (owner, 1 to 2 Dec
+  // 2026). December 2026's grid opens on 30 November and closes on 3 January,
+  // so the FIRST button carrying a number from 1 to 29 is December's own.
+  const decemberDay = (day: string): HTMLElement => screen.getAllByRole('button', { name: day })[0];
+
+  it('offers days up to max and none after it', () => {
+    const onChange = vi.fn();
+    render(<DatePicker value="2026-12-01" onChange={onChange} max="2026-12-02" />);
+    open();
+
+    expect(decemberDay('2')).not.toBeDisabled();
+    expect(decemberDay('3')).toBeDisabled();
+    fireEvent.click(decemberDay('3'));
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(decemberDay('2'));
+    expect(onChange).toHaveBeenCalledWith('2026-12-02');
+  });
+
+  it('offers every day when no max is given', () => {
+    render(<DatePicker value="2026-12-01" onChange={() => {}} />);
+    open();
+    expect(decemberDay('3')).not.toBeDisabled();
+  });
+
+  it('still passes a typed later day to the form, which says why it is refused', () => {
+    const onChange = vi.fn();
+    render(<DatePicker value="2026-12-01" onChange={onChange} max="2026-12-02" />);
+    focusField();
+    type('25/12/2026');
+    expect(onChange).toHaveBeenCalledWith('2026-12-25');
+  });
+});

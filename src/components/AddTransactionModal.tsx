@@ -22,6 +22,7 @@ import {
 } from '../utils/crossCurrencyTransfer';
 import MarkdownEditor from './MarkdownEditor';
 import { ValidationService } from '../services/validationService';
+import { futureDateRefusal, todayIsoDay } from '../utils/futureDate';
 import { z } from 'zod';
 import { LoadingButton } from './loading/LoadingState';
 import { useToast } from '../contexts/ToastContext';
@@ -129,7 +130,9 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
       // Where the caller sent us, or nothing. See initialAccountId: this is
       // the one read of it, and it happens on mount.
       accountId: initialAccountId ?? '',
-      date: new Date().toISOString().split('T')[0],
+      // The person's own day. toISOString() is the UTC day, which in British
+      // Summer Time is yesterday for the first hour after midnight.
+      date: todayIsoDay(),
       notes: ''
     },
     {
@@ -377,6 +380,13 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
       setConversionBusy(false);
     }
   };
+
+  /**
+   * What is wrong with the date, if anything: the rule's own sentence the
+   * moment a day after today is chosen, otherwise whatever Add reported.
+   * ValidationService refuses the same date on Add; this says so first.
+   */
+  const dateError = futureDateRefusal(formData.date) ?? (validationErrors.date || null);
 
   return (
     <>
@@ -647,11 +657,25 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
               <DatePicker
                 id="date-input"
                 value={formData.date}
-                onChange={(val) => updateField('date', val)}
+                onChange={(val) => {
+                  updateField('date', val);
+                  if (validationErrors.date) {
+                    setValidationErrors(prev => ({ ...prev, date: '' }));
+                  }
+                }}
                 className="text-base sm:text-sm bg-white dark:bg-gray-700 border-2 border-gray-300 dark:border-gray-500 rounded-lg focus:border-transparent dark:text-white min-h-[48px] sm:min-h-[auto]"
                 required
                 aria-label="Transaction date"
+                max={todayIsoDay()}
+                aria-invalid={dateError ? true : undefined}
+                aria-describedby={dateError ? 'date-error' : undefined}
               />
+              {/* Said as soon as the date is chosen, not only on Add: the
+                  calendar offers no day after today, but a typed one still
+                  arrives here and has to be told why it cannot stand. */}
+              {dateError && (
+                <p id="date-error" className="mt-1 text-sm text-red-500" role="alert">{dateError}</p>
+              )}
             </div>
 
             <div>

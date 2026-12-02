@@ -21,7 +21,7 @@ import ReconciliationTransactionList from '../components/reconciliation/Reconcil
 import ReconciliationFinalizationModal from '../components/reconciliation/ReconciliationFinalizationModal';
 import EditTransactionModal from '../components/EditTransactionModal';
 import { preserveRuntimeControlParams } from '../utils/runtimeMode';
-import { todayIsoDay } from '../utils/statementBankBalance';
+import { todayIsoDay } from '../utils/futureDate';
 import { toDecimal } from '../utils/decimal';
 import type { Transaction } from '../types';
 import { preferences } from '../services/preferencesService';

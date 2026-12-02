@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { PreferencesProvider } from '../../contexts/PreferencesContext';
 import PortfolioManager, { type HoldingFormValues, type PurchaseDetails } from '../PortfolioManager';
+import { FUTURE_DATE_MESSAGE } from '../../utils/futureDate';
 
 /**
  * RECORDING A PORTFOLIO THAT ALREADY EXISTS — the owner's 30 Aug findings,
@@ -102,6 +103,19 @@ describe('the purchase date belongs to every add, funded or not', () => {
     const [, purchase] = added();
     expect(purchase.date.getFullYear()).toBe(2019);
     expect(purchase.fundingAccountId).toBeNull();
+  });
+
+  it('refuses a purchase date after today, saying why, and adds nothing (owner, 1 to 2 Dec 2026)', async () => {
+    renderManager();
+    fireEvent.click(screen.getByRole('button', { name: 'pick a synthetic instrument' }));
+    fireEvent.change(screen.getByLabelText('Units held'), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('Average cost per unit'), { target: { value: '2' } });
+    // After today whatever the suite's clock says.
+    fireEvent.change(await screen.findByLabelText('Purchase date'), { target: { value: '01/03/2099' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add holding' }));
+
+    expect(await screen.findByText(FUTURE_DATE_MESSAGE)).toBeInTheDocument();
+    expect(onAdd).not.toHaveBeenCalled();
   });
 });
 
