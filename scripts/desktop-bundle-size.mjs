@@ -544,16 +544,25 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * transfer whose date has come is imported, one-sided, while only its later
  * side is left out; the list says where each one's other half went and how it
  * is matched once the money has moved. Budgets hold at 3971 / 1227.
+ *
+ *     + expected by hand      3970.4 KiB raw   1227.8 KiB gzip   +28.1 / +10.1
+ *
+ * Intended, the same day (owner: "go", then "push 4" on the figures put to
+ * him): one expected occurrence can be skipped, given another amount or put
+ * back; a form given a date after today saves an expected item, with Repeats
+ * and an end; the edit screen for such an item; and the reading and writing of
+ * both through the ledger file. BUDGETS RAISED to 4010 / 1240, about 1 % above
+ * measured as before (+39.6 KiB raw, +12.2 KiB gzip).
  */
-const BASELINE_TOTAL_RAW_KIB = 3942.3;
-const BASELINE_TOTAL_GZIP_KIB = 1217.7;
+const BASELINE_TOTAL_RAW_KIB = 3970.4;
+const BASELINE_TOTAL_GZIP_KIB = 1227.8;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that
 // slack deliberately rather than banking it, so this is tight ON PURPOSE and
 // intended growth is expected to raise it in the commit that causes it.
-const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 3971);
-const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1227);
+const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 4010);
+const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1240);
 
 const isReport = process.argv.includes('--report');
 

@@ -46,8 +46,13 @@ const isReport = process.argv.includes('--report');
 // tab's balance line, regular income and transfers on Recurring Payments, and
 // the Calendar's transfers choice. Most of it is in the register's and the
 // Plan pages' own chunks. The largest-chunk budget did not move.
+//
+// It became 1550 the same day, on the owner's word ("push 4" on the figures
+// put to him): the base measured 1530.6, and skipping or changing one expected
+// occurrence, expected items made by hand and their storage add about 12 KB.
+// The largest-chunk budget did not move.
 const MAX_CHUNK_GZIP_KB = Number(process.env.BUNDLE_MAX_CHUNK_GZIP_KB ?? 320);
-const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1535);
+const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1550);
 
 function formatKb(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
