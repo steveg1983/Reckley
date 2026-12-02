@@ -30,12 +30,13 @@ export default {
     certain: [{
       incoming_index: 0, fit_id: 'known', held_id: 'identified',
       held_description: 'Cash', held_date: '2027-02-07', held_amount: '-20.00',
-      held_cleared: false, basis: 'fitid', day_gap: 0, description_similarity: 1,
+      held_cleared: false, basis: 'fitid', day_gap: 0, description_similarity: 1, wording_affinity: 1,
     }],
-    possible: [{
+    close: [{
       incoming_index: 1, fit_id: 'unknown', held_id: 'plain',
       held_description: 'Cash', held_date: '2027-02-07', held_amount: '-20.00',
-      held_cleared: false, basis: 'amount-and-date', day_gap: 0, description_similarity: 1,
+      held_cleared: false, basis: 'amount-and-date', day_gap: 0, description_similarity: 1, wording_affinity: 1,
     }],
+    possible: [],
   },
 };

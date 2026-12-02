@@ -25,10 +25,11 @@ export default {
   expect: { outcome: 'ok' },
   result: {
     certain: [],
-    possible: [{
+    close: [{
       incoming_index: 0, fit_id: 'never-seen', held_id: 'plain',
       held_description: 'Cash', held_date: '2027-02-07', held_amount: '-20.00',
-      held_cleared: false, basis: 'amount-and-date', day_gap: 0, description_similarity: 1,
+      held_cleared: false, basis: 'amount-and-date', day_gap: 0, description_similarity: 1, wording_affinity: 1,
     }],
+    possible: [],
   },
 };

@@ -3,7 +3,9 @@ import { useApp } from '../contexts/AppContextSupabase';
 import { qifImportService } from '../services/qifImportService';
 import { dataPort, type BulkImportResult } from '@data';
 import type { Account } from '../types';
-import type { QIFParseResult } from '../services/qifImportService';
+import type { QIFDuplicateRow, QIFParseResult } from '../services/qifImportService';
+import { possibleDuplicateSentence, type StatementDuplicateMatch } from '../utils/statementDuplicates';
+import { formatShortDate } from '../utils/dateFormatter';
 import { Modal, ModalBody } from './common/Modal';
 import {
   UploadIcon,
@@ -44,6 +46,8 @@ type ImportOutcome =
       success: true;
       imported: number;
       duplicates: number;
+      /** The rows behind `duplicates`, so the count can be checked against the file. */
+      leftOut: QIFDuplicateRow[];
       invalidDates: number;
       matchedCategories: number;
       unmatchedCategories: { name: string; count: number }[];
@@ -72,6 +76,13 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
   const [importResult, setImportResult] = useState<ImportOutcome | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [skipDuplicates, setSkipDuplicates] = useState(true);
+  /**
+   * Rows (by position in the file) the duplicate check flagged and the user
+   * overruled. Cleared whenever the file or the destination account changes,
+   * because a decision about one account's register says nothing about
+   * another's.
+   */
+  const [importAnyway, setImportAnyway] = useState<ReadonlySet<number>>(() => new Set());
 
   // An import awaits many writes and can settle AFTER unmount; the setState in
   // the finally below then runs against a torn-down react-dom (the intermittent
@@ -115,6 +126,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
     setFile(targetFile);
     setParseResult(null);
     setImportResult(null);
+    setImportAnyway(new Set());
     void parseFile(targetFile);
   }, [parseFile]);
 
@@ -154,6 +166,76 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
     }
   }, [acceptFile]);
   
+  /**
+   * Which of this file's rows the chosen account already holds, worked out
+   * before anything is written by the same call the import then acts on, so
+   * the lists below and the import cannot disagree.
+   */
+  const duplicatePlan = useMemo(() => {
+    if (!parseResult || !selectedAccountId || !skipDuplicates) return null;
+    return qifImportService.findDuplicates(parseResult.transactions, selectedAccountId, transactions);
+  }, [parseResult, selectedAccountId, skipDuplicates, transactions]);
+
+  const keptOut = duplicatePlan
+    ? [...duplicatePlan.close, ...duplicatePlan.possible].filter(match => !importAnyway.has(match.incomingIndex)).length
+    : 0;
+
+  const toggleImportAnyway = useCallback((index: number) => {
+    setImportAnyway(previous => {
+      const next = new Set(previous);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  }, []);
+
+  const handleAccountChange = useCallback((accountId: string) => {
+    setSelectedAccountId(accountId);
+    setImportAnyway(new Set());
+  }, []);
+
+  /**
+   * One pairing on a review list: the file's row, the held row it resembles,
+   * and the tick that imports it anyway. `verdict` is the possible tier's
+   * sentence; an already-here row needs none, its list says it.
+   */
+  const renderReviewRow = (match: StatementDuplicateMatch, verdict: string | null): React.JSX.Element | null => {
+    const row = parseResult?.transactions[match.incomingIndex];
+    if (!row) return null;
+    return (
+      <li key={match.incomingIndex}>
+        <label className="flex items-start gap-3 p-3 bg-white dark:bg-gray-800 border border-yellow-200 dark:border-yellow-800 rounded-lg cursor-pointer">
+          <input
+            type="checkbox"
+            checked={importAnyway.has(match.incomingIndex)}
+            onChange={() => toggleImportAnyway(match.incomingIndex)}
+            className="mt-1 rounded border-gray-300 text-primary"
+          />
+          <span className="flex-1 min-w-0 text-sm">
+            <span className="block font-medium text-gray-900 dark:text-white">
+              {formatShortDate(row.date)}
+              {' · '}
+              {row.payee || row.memo || 'No description'}
+              {' · '}
+              {formatCurrency(row.amount)}
+            </span>
+            <span className="block text-gray-600 dark:text-gray-400">
+              Already here as &ldquo;{match.heldDescription}&rdquo; on{' '}
+              {formatShortDate(match.heldDate)}
+              {match.heldCleared ? ', reconciled' : ''}
+            </span>
+            {verdict !== null && (
+              <span className="block text-yellow-800 dark:text-yellow-200">{verdict}</span>
+            )}
+            <span className="block text-xs text-gray-500 dark:text-gray-400">
+              Import anyway if this is a second, separate payment of the same amount.
+            </span>
+          </span>
+        </label>
+      </li>
+    );
+  };
+
   // Process import
   const processImport = useCallback(async () => {
     if (!parseResult || !file || !selectedAccountId) return;
@@ -169,7 +251,9 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
         skipDuplicates ? transactions : [],
         {
           categories,
-          autoCategorize: true
+          autoCategorize: true,
+          // Only rows on the review lists, and only the ones ticked.
+          importAnyway: [...importAnyway]
         }
       );
 
@@ -237,6 +321,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
         // What the write confirmed, never the count the file offered.
         imported: outcome.inserted,
         duplicates: result.duplicates,
+        leftOut: [...result.skippedDuplicates, ...result.possibleDuplicates],
         invalidDates: result.invalidDates,
         matchedCategories: result.matchedCategories,
         unmatchedCategories: result.unmatchedCategories,
@@ -256,7 +341,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
         setProgress(null);
       }
     }
-  }, [accounts, categories, file, parseResult, refreshAccountsAndTransactions, selectedAccountId, skipDuplicates, transactions, logger]);
+  }, [accounts, categories, file, importAnyway, parseResult, refreshAccountsAndTransactions, selectedAccountId, skipDuplicates, transactions, logger]);
   
   // Reset modal
   const resetModal = useCallback(() => {
@@ -265,6 +350,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
     setImportResult(null);
     setSelectedAccountId('');
     setProgress(null);
+    setImportAnyway(new Set());
   }, []);
   
   return (
@@ -357,7 +443,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
               <AccountSelector
                 accounts={accounts}
                 selectedAccountId={selectedAccountId}
-                onAccountChange={setSelectedAccountId}
+                onAccountChange={handleAccountChange}
                 placeholder="Search or select an account…"
                 formatLabel={(account) => `${account.name} (${account.type})`}
                 className="w-full px-3 py-2 h-[42px] border border-gray-300 dark:border-gray-600 rounded-lg focus:border-transparent dark:bg-gray-700 dark:text-white"
@@ -384,9 +470,52 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
                 </span>
               </label>
               <p className="text-xs text-gray-500 dark:text-gray-400 ml-6 mt-1">
-                Checks for transactions with the same date, amount, and payee
+                Compares with the chosen account only, on the date and the exact
+                amount. Anything matched is listed below before it is left out.
               </p>
             </div>
+
+            {/* The two review lists, the same two the OFX dialog shows (owner,
+                2 Dec 2026). Nothing is decided without the user: these rows
+                are simply left out unless ticked. */}
+            {duplicatePlan && duplicatePlan.close.length > 0 && (
+              <fieldset className="border border-yellow-200 dark:border-yellow-800 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-4">
+                <legend className="px-2 text-sm font-semibold text-yellow-900 dark:text-yellow-300">
+                  {duplicatePlan.close.length === 1
+                    ? '1 transaction is already in this account'
+                    : `${formatCount(duplicatePlan.close.length)} transactions are already in this account`}
+                </legend>
+                <p className="text-sm text-yellow-800 dark:text-yellow-200 mb-3">
+                  Each of these matches a transaction already in this account to the
+                  penny, on the same day or the day either side. The wording is no
+                  guide, because payees get renamed. They will <strong>not</strong> be
+                  imported: tick any that is genuinely a second, separate payment.
+                </p>
+                <ul className="space-y-2">
+                  {duplicatePlan.close.map(match => renderReviewRow(match, null))}
+                </ul>
+              </fieldset>
+            )}
+
+            {duplicatePlan && duplicatePlan.possible.length > 0 && (
+              <fieldset className="border border-yellow-200 dark:border-yellow-800 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-4">
+                <legend className="px-2 text-sm font-semibold text-yellow-900 dark:text-yellow-300">
+                  {duplicatePlan.possible.length === 1
+                    ? '1 transaction is possibly already in this account'
+                    : `${formatCount(duplicatePlan.possible.length)} transactions are possibly already in this account`}
+                </legend>
+                <ul className="space-y-2">
+                  {duplicatePlan.possible.map(match => renderReviewRow(match, possibleDuplicateSentence(match.dayGap)))}
+                </ul>
+              </fieldset>
+            )}
+
+            {keptOut > 0 && (
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                {formatCount(parseResult.transactions.length - keptOut)} of{' '}
+                {formatCount(parseResult.transactions.length)} transactions in this file will be imported.
+              </p>
+            )}
             
             {/* Summary */}
             <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4">
@@ -468,8 +597,30 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
                 
                 {(importResult.duplicates ?? 0) > 0 && (
                   <p className="text-sm text-yellow-600 dark:text-yellow-400 mb-6">
-                    Skipped {importResult.duplicates} potential duplicate transactions
+                    {importResult.duplicates === 1
+                      ? 'Left out 1 transaction this account already holds'
+                      : `Left out ${formatCount(importResult.duplicates ?? 0)} transactions this account already holds`}
                   </p>
+                )}
+
+                {/* The rows behind that count: a count cannot be checked
+                    against a statement, a list can. */}
+                {importResult.leftOut.length > 0 && (
+                  <details className="mb-6 text-left max-w-md mx-auto text-sm">
+                    <summary className="cursor-pointer text-gray-700 dark:text-gray-300">
+                      Which transactions were left out
+                    </summary>
+                    <ul className="mt-2 space-y-1 text-gray-600 dark:text-gray-400">
+                      {importResult.leftOut.map(row => (
+                        <li key={row.index}>
+                          {formatShortDate(row.date)} · {row.description} · {formatCurrency(row.amount)}
+                          {row.dayGap > 1
+                            ? ` (${formatCount(row.dayGap)} days from “${row.existingDescription}”)`
+                            : ` (already here as “${row.existingDescription}”)`}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
 
                 {importResult.invalidDates > 0 && (

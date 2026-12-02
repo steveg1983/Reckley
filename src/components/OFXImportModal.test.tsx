@@ -24,7 +24,7 @@ const createMockImportResult = (
   ofxAccount: OFX_BANK_ACCOUNT,
   matchConfidence: null,
   statementRows: [],
-  duplicateMatches: { certain: [], possible: [] },
+  duplicateMatches: { certain: [], close: [], possible: [] },
   duplicates: 0,
   newTransactions: 0,
   unreadableRows: 0,
@@ -692,7 +692,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         duplicates: 0,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
       };
@@ -721,7 +721,7 @@ describe('OFXImportModal', () => {
       const mockImportResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         newTransactions: 1,
         duplicates: 0,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
@@ -754,7 +754,7 @@ describe('OFXImportModal', () => {
       const mockImportResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         newTransactions: 1,
         duplicates: 3,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
@@ -1147,7 +1147,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         duplicates: 0,
         matchedAccount: null,
       };
@@ -1171,7 +1171,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         duplicates: 0,
         matchedAccount: null,
       };
@@ -1207,7 +1207,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         duplicates: 0,
         matchedAccount: null
       };
@@ -1236,7 +1236,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         duplicates: 0,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
       };
@@ -1244,7 +1244,7 @@ describe('OFXImportModal', () => {
       const mockImportResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         newTransactions: 1,
         duplicates: 0,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
@@ -1282,7 +1282,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         duplicates: 0,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
       };
@@ -1290,7 +1290,7 @@ describe('OFXImportModal', () => {
       const mockImportResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         newTransactions: 1,
         duplicates: 0,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
@@ -1379,7 +1379,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [],
         statementRows: mockStatementRows(0),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         duplicates: 0,
         matchedAccount: null,
       };
@@ -1405,7 +1405,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         duplicates: 0,
         matchedAccount: null,
       };
@@ -1413,7 +1413,7 @@ describe('OFXImportModal', () => {
       const mockImportResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [] },
         newTransactions: 1,
         duplicates: 0,
         matchedAccount: null // No matched account in result
@@ -1808,7 +1808,7 @@ describe('OFXImportModal', () => {
     it('lists the row against the transaction it matches, and leaves it out by default', async () => {
       await openPreview();
 
-      expect(screen.getByText('1 transaction looks like one you already have')).toBeInTheDocument();
+      expect(screen.getByText('1 transaction is already in this account')).toBeInTheDocument();
       // Both sides shown: the user is being asked to judge a pair, and the
       // descriptions are the only part that differs.
       expect(screen.getByText(/Immediate Faster Payment \(Online\) to B EXAMPLE/)).toBeInTheDocument();
@@ -1852,12 +1852,48 @@ describe('OFXImportModal', () => {
       // Savings holds none of this, so there is nothing left to review — and
       // the overrule must not survive into an account it was never about.
       chooseAccount(SAVINGS_ACCOUNT);
-      expect(screen.queryByText(/looks like one you already have/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/already in this account/)).not.toBeInTheDocument();
       expect(summary()).toHaveTextContent(/^1of 1 transaction in this file is new/);
 
       chooseAccount(CURRENT_ACCOUNT);
       expect(screen.getByRole('checkbox', { name: /Immediate Faster Payment/ })).not.toBeChecked();
       expect(summary()).toHaveTextContent(/^0of 1 transaction in this file is new/);
+    });
+
+    it('lists a row two days from a held one as possibly here, left out until chosen (owner, 2 Dec 2026)', async () => {
+      const twoDaysLater: ImportTransactionsResult['statementRows'][number] = {
+        ...sameMoneyDifferentWords,
+        date: new Date('2024-01-03')
+      };
+      vi.mocked(ofxImportService.importTransactions).mockResolvedValueOnce(
+        createMockImportResult({
+          transactions: [sampleTransaction],
+          statementRows: [twoDaysLater],
+          matchedAccount: mockAccounts[0],
+          newTransactions: 1
+        })
+      );
+      render(<OFXImportModal {...defaultProps} />);
+      fireEvent.change(document.getElementById('ofx-upload')!, {
+        target: { files: [new File(['OFX content'], 'test.ofx', { type: 'application/ofx' })] }
+      });
+      await waitFor(() => {
+        expect(screen.getByText('test.ofx')).toBeInTheDocument();
+      });
+
+      expect(screen.getByText('1 transaction is possibly already in this account')).toBeInTheDocument();
+      expect(screen.queryByText('1 transaction is already in this account')).not.toBeInTheDocument();
+      expect(
+        screen.getByText('Possibly already in this account: the same amount, 2 days apart. Left out unless you choose to import it.')
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Already here as “Test Transaction” on 01\/01\/2024/)).toBeInTheDocument();
+
+      const tick = screen.getByRole('checkbox', { name: /Immediate Faster Payment/ });
+      expect(tick).not.toBeChecked();
+      expect(summary()).toHaveTextContent(/^0of 1 transaction in this file is new/);
+
+      fireEvent.click(tick);
+      expect(summary()).toHaveTextContent(/^1of 1 transaction in this file is new/);
     });
   });
 

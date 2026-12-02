@@ -32,17 +32,18 @@ export default {
     // Neither is proof — and both still pair on amount and date, which is the
     // right outcome: they ARE the same rows, they are just not PROVEN to be.
     certain: [],
-    possible: [
+    close: [
       {
         incoming_index: 0, fit_id: '123', held_id: 'longer',
         held_description: 'a', held_date: '2027-02-07', held_amount: '-1.00',
-        held_cleared: false, basis: 'amount-and-date', day_gap: 0, description_similarity: 0,
+        held_cleared: false, basis: 'amount-and-date', day_gap: 0, description_similarity: 0, wording_affinity: 0,
       },
       {
         incoming_index: 1, fit_id: '7', held_id: 'mid-line',
         held_description: 'b', held_date: '2027-02-07', held_amount: '-2.00',
-        held_cleared: false, basis: 'amount-and-date', day_gap: 0, description_similarity: 0,
+        held_cleared: false, basis: 'amount-and-date', day_gap: 0, description_similarity: 0, wording_affinity: 0,
       },
     ],
+    possible: [],
   },
 };

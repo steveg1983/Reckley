@@ -1366,11 +1366,11 @@ not a port of anything.
 
 ## What is in it
 
-**109 specs · 109 pass · 4 declared divergences**, 2026-08-08.
+**113 specs · 113 pass · 4 declared divergences**, 2026-12-02 (the dedupe family moved to the three-tier rule that day: certain, close, possible; owner's ruling).
 
 | family | specs | rule | ported from |
 | --- | --- | --- | --- |
-| `dedupe-*` | 21 | TS-I6, TS-I7 | `src/utils/statementDuplicates.ts` |
+| `dedupe-*` | 25 | TS-I6, TS-I7 | `src/utils/statementDuplicates.ts` |
 | `bankbal-*` | 18 | TS-B1, TS-B2, TS-B3, TS-I2 | `src/utils/statementBankBalance.ts` |
 | `overlap-*` | 25 | TS-I12, TS-I13 | `src/services/import/msMoney/feedOverlap.ts` |
 | `cleared-*` | 13 | TS-I9 | four sites, four importers |
@@ -1603,11 +1603,11 @@ being visible.
 | --- | --- | --- | --- |
 | constraint specs (`run.mjs`) | 67 | the cloud's Postgres schema | nightly (needs the cluster) |
 | verb specs (`verbs.mjs`) | 502 | the live Postgres RPCs | nightly (needs the cluster) |
-| admission specs (`admission.mjs`) | 109 | the TypeScript modules that ship today | **every PR** |
-| crate tests (`cargo test`) | 530 | — | **every PR** |
+| admission specs (`admission.mjs`) | 113 | the TypeScript modules that ship today | **every PR** |
+| crate tests (`cargo test`) | 550 | — | **every PR** |
 
-**677 specs and 33 declared divergences, every divergence pinned from both
-sides.** Of the 677, **651 actually compare two implementations**: the other 26
+**681 specs and 33 declared divergences, every divergence pinned from both
+sides.** Of the 681, **655 actually compare two implementations**: the other 26
 are `verify_integrity`'s, which run on one engine because the cloud has no such
 function, and they are counted separately by their own runner for exactly that
 reason. (Figures re-measured 2026‑08‑29, when the backfill-stamp trio joined the

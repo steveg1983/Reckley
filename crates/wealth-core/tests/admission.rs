@@ -1,6 +1,6 @@
 //! The admission surface, at the seams the differential lane cannot reach.
 //!
-//! `scripts/local-sqlite/admission.mjs` runs 109 specs against the real
+//! `scripts/local-sqlite/admission.mjs` runs 113 specs against the real
 //! TypeScript, and everything with a TypeScript counterpart belongs there
 //! rather than here. What is left is three kinds of thing:
 //!
@@ -171,12 +171,13 @@ fn an_absent_optional_section_is_the_same_as_a_null_one() {
 }
 
 #[test]
-fn the_two_tiers_are_reported_separately_even_when_one_is_empty() {
-    // The shape is part of the contract: a caller reads `certain` and
-    // `possible` and treats them differently — TS-I6 says a FITID pair may not
-    // be overridden by "import anyway" and an amount-and-date pair may. A
-    // result that collapsed the two when one was empty would leave that
-    // distinction to be re-derived from `basis`.
+fn the_three_tiers_are_reported_separately_even_when_empty() {
+    // The shape is part of the contract: a caller reads `certain`, `close` and
+    // `possible` and treats them differently. TS-I6 says a FITID pair may not
+    // be overridden by "import anyway"; a close pair is left out and listed; a
+    // possible one is put to the person (owner, 2 Dec 2026). A result that
+    // collapsed them when one was empty would leave that distinction to be
+    // re-derived from `basis` and `day_gap`.
     let command: PlanStatementDuplicates = serde_json::from_str(
         r#"{"account_id":"a","incoming":[],"held":[]}"#,
     )
@@ -184,6 +185,18 @@ fn the_two_tiers_are_reported_separately_even_when_one_is_empty() {
     let json = serde_json::to_value(plan_statement_duplicates(&command)).expect("json");
     assert_eq!(
         json,
-        serde_json::json!({ "certain": [], "possible": [] })
+        serde_json::json!({ "certain": [], "close": [], "possible": [] })
     );
+}
+
+#[test]
+fn the_window_is_not_the_callers_to_choose_any_more() {
+    // `date_tolerance_days` was an option until the rule became one rule for
+    // every importer (owner, 2 Dec 2026). A caller still sending it must hear
+    // that it is ignored, not have it silently discarded.
+    let error = serde_json::from_str::<PlanStatementDuplicates>(
+        r#"{"account_id":"a","date_tolerance_days":0,"incoming":[],"held":[]}"#,
+    )
+    .expect_err("the retired option must be refused");
+    assert!(error.to_string().starts_with("unknown field"), "{error}");
 }

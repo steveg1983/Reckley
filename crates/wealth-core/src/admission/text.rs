@@ -17,8 +17,10 @@
 //! [`crate::money::Money`] is an `i64` and this function cannot see one.
 //!
 //! `Cargo.toml` denies `clippy::float_arithmetic` for the whole crate. This is
-//! the only place it is allowed, in one four-line function, and the allow is
-//! deliberately not module-wide.
+//! the only module it is allowed in, in two small functions (the overlap here
+//! and [`Score::to_f64`], which only RENDERS a score), and the allow is
+//! deliberately not module-wide. The statement matcher's ORDERING of scores is
+//! not float arithmetic at all: [`Score`] compares two counts exactly.
 //!
 //! # Why the float is copied rather than improved
 //!
@@ -83,6 +85,104 @@ pub fn description_similarity(left_text: &str, right_text: &str) -> f64 {
     shared as f64 / union as f64
 }
 
+/// A score from 0 to 1 held as the two counts it was divided from, so it can be
+/// ORDERED without float arithmetic.
+///
+/// # Why ordering a ratio here agrees with ordering the TypeScript's double
+///
+/// `wordingAffinity` in `statementDuplicates.ts` is `Math.max(a / b, c / d)`
+/// and its pairs are sorted by `b.affinity - a.affinity`, a float comparison.
+/// Here the same two counts are compared by cross-multiplying in `u128`. The
+/// two orderings are the same ordering, including which pairs TIE:
+///
+/// * Equal ratios (`1/2` and `2/4`) are the same real number, and IEEE-754
+///   division is correctly rounded, so both sides of the TypeScript produce the
+///   same double and compare equal. Here they compare `Equal` too.
+/// * Unequal ratios differ by at least `1 / (b * d)`. Both denominators are
+///   counts of words in one description, far below 2^26, so that difference is
+///   far wider than the spacing of doubles in [0, 1] (at most 2^-53): the two
+///   doubles cannot collide, and they order as the ratios do.
+///
+/// So equality of scores is exact-ratio equality on both sides, decided by
+/// division in the TypeScript and by cross-multiplication here.
+#[derive(Debug, Clone, Copy)]
+pub struct Score {
+    numerator: u64,
+    denominator: u64,
+}
+
+impl Score {
+    const ZERO: Self = Self {
+        numerator: 0,
+        denominator: 1,
+    };
+
+    /// `numerator / denominator`; a zero denominator is the zero score.
+    fn of(numerator: usize, denominator: usize) -> Self {
+        match (u64::try_from(numerator), u64::try_from(denominator)) {
+            (Ok(numerator), Ok(denominator)) if denominator > 0 => Self {
+                numerator,
+                denominator,
+            },
+            _ => Self::ZERO,
+        }
+    }
+
+    /// The double the TypeScript holds for this score: the same division of
+    /// the same two counts, so the same correctly rounded result.
+    #[must_use]
+    #[allow(clippy::float_arithmetic, clippy::cast_precision_loss)]
+    pub fn to_f64(self) -> f64 {
+        self.numerator as f64 / self.denominator as f64
+    }
+}
+
+impl Ord for Score {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        let left = u128::from(self.numerator).saturating_mul(u128::from(other.denominator));
+        let right = u128::from(other.numerator).saturating_mul(u128::from(self.denominator));
+        left.cmp(&right)
+    }
+}
+
+impl PartialOrd for Score {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Score {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Score {}
+
+/// How much a file line and a held row SOUND like the same payment: the key
+/// that orders pairings within one pass of the statement matcher, never a
+/// verdict.
+///
+/// Port of `wordingAffinity`: the better of the token overlap
+/// ([`description_similarity`]) and the share of the held row's words found
+/// whole in the file line. Returned as a [`Score`] so the matcher can order it
+/// exactly; see there for why that order is the TypeScript's.
+#[must_use]
+pub fn wording_affinity(file_line: &str, held_description: &str) -> Score {
+    let held = tokens(held_description);
+    let line = tokens(file_line);
+    if held.is_empty() || line.is_empty() {
+        // The TypeScript's overlap is 0 here, and the share is 0 out of the
+        // held words (or the held words are absent and the overlap answers).
+        return Score::ZERO;
+    }
+    let found = held.iter().filter(|word| line.contains(*word)).count();
+    let union = held.len().saturating_add(line.len()).saturating_sub(found);
+    let overlap = Score::of(found, union);
+    let share = Score::of(found, held.len());
+    overlap.max(share)
+}
+
 #[cfg(test)]
 // `float_cmp` is right about money and wrong here. These assertions compare a
 // quotient of two small integers against a value the same division produced —
@@ -91,7 +191,7 @@ pub fn description_similarity(left_text: &str, right_text: &str) -> f64 {
 // exist for: that node and rustc agree on the answer bit for bit.
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::float_cmp)]
 mod tests {
-    use super::{description_similarity, tokens};
+    use super::{description_similarity, tokens, wording_affinity};
 
     #[test]
     fn scores_shared_words_and_ignores_case_and_punctuation() {
@@ -114,6 +214,33 @@ mod tests {
             ),
             0.0
         );
+    }
+
+    #[test]
+    fn wording_affinity_counts_the_held_words_found_whole_in_the_line() {
+        // Token overlap alone dilutes a surname in a long line.
+        let line = "DUNN P & Q , HOLIDAY , VIA MOBILE";
+        assert!(description_similarity(line, "PETRA DUNN") < 0.5);
+        assert_eq!(wording_affinity(line, "PETRA DUNN").to_f64(), 0.5);
+        // Whole words only: a fragment is not the word.
+        assert_eq!(wording_affinity("DUNNINGTON STORES", "PETRA DUNN").to_f64(), 0.0);
+        assert_eq!(
+            wording_affinity("Direct Debit - STREAMCO", "Direct Debit - STREAMCO").to_f64(),
+            1.0
+        );
+        assert_eq!(wording_affinity("", "PETRA DUNN").to_f64(), 0.0);
+        assert_eq!(wording_affinity("PETRA DUNN", "").to_f64(), 0.0);
+    }
+
+    #[test]
+    fn equal_ratios_are_equal_scores_however_they_were_reached() {
+        // 1 of 2 held words found, against 2 of 4: the same real number, which
+        // the TypeScript's correctly rounded division also makes one double.
+        let one_of_two = wording_affinity("ALPHA BETA", "ALPHA GAMMA");
+        let two_of_four = wording_affinity("ALPHA BETA", "ALPHA BETA GAMMA DELTA");
+        assert_eq!(one_of_two, two_of_four);
+        assert_eq!(one_of_two.to_f64(), two_of_four.to_f64());
+        assert!(wording_affinity("ALPHA BETA", "ALPHA BETA") > one_of_two);
     }
 
     #[test]

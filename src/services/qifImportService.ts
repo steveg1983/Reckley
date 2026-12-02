@@ -3,6 +3,11 @@ import { smartCategorizationService } from './smartCategorizationService';
 import { buildCategoryMatcher } from '../utils/qifCategoryMatch';
 import { isSelfTransferCategory } from '../utils/transferMatch';
 import { toDecimal, toNumber } from '../utils/decimal';
+import {
+  findStatementDuplicates,
+  type StatementDuplicateMatch,
+  type StatementDuplicateResult
+} from '../utils/statementDuplicates';
 
 export interface QIFTransaction {
   date: string;
@@ -24,6 +29,25 @@ export interface QIFParseResult {
   dateOrder: QIFDateOrder;
   /** Rows dropped because their date could not be parsed (never guessed). */
   invalidDateCount: number;
+}
+
+/**
+ * A file row left out, or offered for review, because the destination account
+ * already holds one like it. Both sides are carried so a person can judge the
+ * pairing without opening the register.
+ */
+export interface QIFDuplicateRow {
+  /** Position in the parsed file's transactions: the key `importAnyway` takes. */
+  index: number;
+  /** The file's date, as the parser read it (YYYY-MM-DD). */
+  date: string;
+  description: string;
+  amount: number;
+  existingId: string;
+  existingDescription: string;
+  existingDate: Date;
+  /** Whole calendar days between the two dates. */
+  dayGap: number;
 }
 
 export class QIFImportService {
@@ -279,6 +303,47 @@ export class QIFImportService {
     return isNegative ? -Math.abs(amount) : Math.abs(amount);
   }
   
+  /** What the register will call this row: the payee, then the memo when it adds anything. */
+  private describe(qifTrx: QIFTransaction): string {
+    let description = qifTrx.payee || '';
+    if (qifTrx.memo && qifTrx.memo !== description) {
+      description = description ? `${description} - ${qifTrx.memo}` : qifTrx.memo;
+    }
+    return description || 'QIF Transaction';
+  }
+
+  /**
+   * Which of a parsed file's rows `targetAccountId` already holds, under the
+   * one rule utils/statementDuplicates sets for every statement importer
+   * (owner, 2 Dec 2026). Public because the dialog shows the answer before
+   * anything is written, and must show the same answer the import then acts
+   * on.
+   *
+   * This replaced a private check with three faults the ruling names: it
+   * compared against EVERY account's rows, so a payment in a second account
+   * on the same day hid this one; it required the payee's words to match, so
+   * a renamed payee imported twice; and it matched an expense stored positive
+   * by magnitude, so a refund could hide behind an old row. Amounts are now
+   * compared signed, to the exact penny, in this account only.
+   */
+  findDuplicates(
+    rows: readonly QIFTransaction[],
+    targetAccountId: string,
+    existingTransactions: readonly Transaction[]
+  ): StatementDuplicateResult {
+    return findStatementDuplicates(
+      rows.map(row => ({
+        date: row.date,
+        amount: row.amount,
+        description: this.describe(row),
+        // A QIF row carries no id of its own, so it can never be `certain`.
+        fitId: null
+      })),
+      existingTransactions,
+      targetAccountId
+    );
+  }
+
   /**
    * Import QIF transactions
    */
@@ -289,10 +354,22 @@ export class QIFImportService {
     options: {
       categories?: Category[];
       autoCategorize?: boolean;
+      /**
+       * Rows (by position in the parsed file) the person chose to import
+       * although the register may already hold them. A `possible` row is left
+       * out unless named here; so is a `close` one, which the dialog also
+       * lets a person bring back.
+       */
+      importAnyway?: readonly number[];
     } = {}
   ): Promise<{
     transactions: Omit<Transaction, 'id'>[];
+    /** How many rows were left out as already held: the two lists below together. */
     duplicates: number;
+    /** Left out: the same pence 0 or 1 day from a row this account holds. */
+    skippedDuplicates: QIFDuplicateRow[];
+    /** Left out: the same pence 2 or 3 days from a row this account holds. */
+    possibleDuplicates: QIFDuplicateRow[];
     newTransactions: number;
     invalidDates: number;
     /** How many rows inherited an existing app category from their QIF category. */
@@ -302,7 +379,29 @@ export class QIFImportService {
   }> {
     const parseResult = this.parseQIF(qifContent);
     const transactions: Omit<Transaction, 'id'>[] = [];
-    let duplicates = 0;
+
+    const found = this.findDuplicates(parseResult.transactions, targetAccountId, existingTransactions);
+    const importAnyway = new Set(options.importAnyway ?? []);
+    const asRow = (match: StatementDuplicateMatch): QIFDuplicateRow => {
+      const row = parseResult.transactions[match.incomingIndex];
+      return {
+        index: match.incomingIndex,
+        date: row.date,
+        description: this.describe(row),
+        amount: row.amount,
+        existingId: match.heldId,
+        existingDescription: match.heldDescription,
+        existingDate: match.heldDate,
+        dayGap: match.dayGap
+      };
+    };
+    const skippedDuplicates = found.close
+      .filter(match => !importAnyway.has(match.incomingIndex))
+      .map(asRow);
+    const possibleDuplicates = found.possible
+      .filter(match => !importAnyway.has(match.incomingIndex))
+      .map(asRow);
+    const leftOut = new Set([...skippedDuplicates, ...possibleDuplicates].map(row => row.index));
 
     // Match the QIF file's own categories to the app's existing ones.
     const categoryMatcher = options.categories && options.categories.length > 0
@@ -311,51 +410,15 @@ export class QIFImportService {
     let matchedCategoryCount = 0;
     const unmatchedCategoryCounts = new Map<string, number>();
 
-    for (const qifTrx of parseResult.transactions) {
-      // Duplicate check by date, SIGNED amount, and payee similarity
-      const isDuplicate = existingTransactions.some(existing => {
-        const existingDateStr = typeof existing.date === 'string' ? existing.date : existing.date.toISOString().split('T')[0];
-        if (existingDateStr !== qifTrx.date) {
-          return false;
-        }
+    for (const [index, qifTrx] of parseResult.transactions.entries()) {
+      if (leftOut.has(index)) continue;
 
-        // Payee/description similarity is required: never dedupe on
-        // date + amount alone when the incoming row has no payee.
-        const samePayee = Boolean(qifTrx.payee && existing.description.includes(qifTrx.payee));
-        if (!samePayee) {
-          return false;
-        }
-
-        // Signed convention: compare SIGNED amounts so a same-day refund (+X)
-        // of an expense (-X) is NOT swallowed as a duplicate.
-        const sameSignedAmount = Math.abs(existing.amount - qifTrx.amount) < 0.01;
-        if (sameSignedAmount) {
-          return true;
-        }
-
-        // Legacy fallback: rows stored before the signed convention kept
-        // expenses positive. Only for those rows compare by magnitude.
-        const isLegacyPositiveExpense = existing.amount > 0 && existing.type === 'expense';
-        return isLegacyPositiveExpense &&
-          Math.abs(Math.abs(existing.amount) - Math.abs(qifTrx.amount)) < 0.01;
-      });
-      
-      if (isDuplicate) {
-        duplicates++;
-        continue;
-      }
-      
       // Signed convention: QIF 'T'/'U' amounts are already signed at the source
       // (expense negative, income positive), so store the signed value directly.
       const amount = qifTrx.amount;
       const type = qifTrx.amount < 0 ? 'expense' : 'income';
       
-      // Build description from payee and memo
-      let description = qifTrx.payee || '';
-      if (qifTrx.memo && qifTrx.memo !== description) {
-        description = description ? `${description} - ${qifTrx.memo}` : qifTrx.memo;
-      }
-      description = description || 'QIF Transaction';
+      const description = this.describe(qifTrx);
 
       // Category: prefer the QIF file's own category (MS Money already tagged
       // it) matched to a category that exists in the app. A name with no match
@@ -425,7 +488,9 @@ export class QIFImportService {
     
     return {
       transactions,
-      duplicates,
+      duplicates: leftOut.size,
+      skippedDuplicates,
+      possibleDuplicates,
       newTransactions: transactions.length,
       invalidDates: parseResult.invalidDateCount,
       matchedCategories: matchedCategoryCount,
