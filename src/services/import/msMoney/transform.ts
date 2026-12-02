@@ -79,6 +79,12 @@ export interface MnyTransaction {
   clearedStatus: number;
   linkAccountId: number | null;
   role: MnyRole;
+  /**
+   * TRN.hsec: the security a row trades, on an investment account's buy, sell
+   * and the like. Null on every ordinary row. Read so that a trade and its
+   * cash leg are treated as the one event they are (setAsideRowsAfterToday).
+   */
+  securityId?: number | null;
   splitParentId?: number | null;
   transferPairTxnId?: number | null;
   // v2 enrichments (from the split-anomaly forensics):
@@ -118,10 +124,10 @@ export interface MsMoneyImportSummary {
   };
   simplifications: string[];
   /**
-   * Rows left out because they, or a row they are joined to, are dated after
-   * today. Never counted in `transactions` above, and never mixed into
-   * `simplifications`: a person checking the import must be able to see these
-   * apart. See `setAsideRowsAfterToday`.
+   * Rows left out because they are dated after today (or, for a trade, its
+   * other half is). Never counted in `transactions` above, and never mixed
+   * into `simplifications`: a person checking the import must be able to see
+   * these apart. See `setAsideRowsAfterToday`.
    */
   leftOutAfterToday: MsMoneyLeftOutRow[];
 }
@@ -140,11 +146,20 @@ export interface MsMoneyLeftOutRow {
   /** The account's currency, so the amount can be shown as money. */
   currency: string;
   /**
-   * 'own-date': this row is dated after today. 'joined': its own date has
-   * come, but it is one side of a transfer (or the far side of a split) whose
-   * other part is dated after today, and half a transfer is never written.
+   * 'own-date': this row (or its split) is dated after today. 'joined': its
+   * own date has come, but it is half of a TRADE (the security row and its
+   * cash leg) whose other half is dated after today, and holdings cannot hold
+   * half a trade.
    */
   reason: 'own-date' | 'joined';
+  /**
+   * When this row is one side of a transfer whose OTHER side has happened and
+   * was imported, that side's account. The kept side arrives as a transfer
+   * with no other side yet. Transfer Links counts it; when this side is in the
+   * register (added by hand, a feed, or a later import), filing it under the
+   * kept account's To/From offers the kept side as the match.
+   */
+  otherSideImportedIn?: string;
 }
 
 // Stable, traceable ids so a re-run is idempotent and rows are debuggable.
@@ -306,7 +321,11 @@ function transformTransactions(
   exp: MnyExport,
   // hacct → the "To/From <account>" category id, so each transfer leg is filed
   // under the OTHER account's transfer category (the app's native model).
-  toFromByAccount: Map<number, string>
+  toFromByAccount: Map<number, string>,
+  // Split LINES whose transfer partner was left out for its date. Each is
+  // written as the app's unmatched split leg: it names the account its money
+  // went to and links to nothing (see setAsideRowsAfterToday).
+  oneSidedLines: ReadonlySet<number> = new Set()
 ): {
   transactions: Transaction[];
   splits: TransactionSplit[];
@@ -532,6 +551,11 @@ function transformTransactions(
           k.linkAccountId != null &&
           k.transferPairTxnId != null &&
           !splitChildIds.has(k.transferPairTxnId);
+        // Its partner was left out for its date: the unmatched-leg shape of
+        // 20260720120000, `transferAccountId` with no link, which the Transfer
+        // Links sweep offers to match once the other side is in the register.
+        const isOneSidedLeg =
+          !isLinkedLeg && k.linkAccountId != null && oneSidedLines.has(k.id);
         splits.push({
           id: splitId(t.id, ++seq),
           transactionId: parentAppId,
@@ -544,7 +568,9 @@ function transformTransactions(
                 transferAccountId: acctId(k.linkAccountId as number),
                 linkedTransferId: txnId(k.transferPairTxnId as number),
               }
-            : {}),
+            : isOneSidedLeg
+              ? { transferAccountId: acctId(k.linkAccountId as number) }
+              : {}),
         });
         counts.splitLines++;
       });
@@ -618,29 +644,39 @@ function transformTransactions(
  * database would refuse them anyway (20261202120000): this import writes as
  * the signed-in person, so one post-dated row would fail the whole migration.
  *
- * WHOLE, NEVER IN PART. A row is left out with everything it is joined to, so
- * nothing written is half of something:
- *   * a split parent with all its lines (and a line with its parent);
- *   * both legs of a transfer, including a leg whose partner is a split line,
- *     which takes that whole split with it.
- * The joins are followed to their end (a union of every row with its split
- * parent and its transfer partner), and the group goes if ANY member is dated
- * after today.
- *
- * A TRANSFER WITH ONE LEG IN THE PAST. When the money left one account on a
- * day that has come and is dated to arrive in the other on a day that has
- * not, both legs are left out and both are listed, the past one marked
- * 'joined'. Writing the past leg alone would put an unmatched transfer leg in
- * the register, a row every screen treats as broken and offers to repair, and
- * the app has no "in transit" state to file it under. The person is told; when
- * the money has moved, the file imports again or the transfer is added by hand.
+ * WHAT IS ONE THING, AND WHAT IS NOT:
+ *   * A SPLIT is one transaction with one date: its parent and every line go
+ *     or stay together, and it goes if any of them is dated after today.
+ *   * A TRADE is one event: the row that buys or sells a security (TRN.hsec)
+ *     and the cash leg Money's transfer link joins it to go or stay together,
+ *     and the one whose own date has come is listed as 'joined'. Holdings
+ *     cannot hold half a trade, and a cash leg with no trade behind it would be
+ *     money that left for nothing. In Money both are written by the one
+ *     investment form, on its one date, so they should never differ; this
+ *     rule is for a file in which somebody made them.
+ *   * A TRANSFER is NOT one thing (owner, 2 Dec 2026: "keep the past side").
+ *     Its two sides may carry different dates (the app itself pairs legs up to
+ *     TRANSFER_MATCH_WINDOW_DAYS apart, utils/transferMatch), a transfer does
+ *     not have to be linked, and the side whose date has come is money that
+ *     has moved, which the ledger must show. So only the side dated after
+ *     today is left out; the other is written as a transfer with no other side
+ *     yet: type 'transfer', the other account's To/From category, and its
+ *     `transferAccountId`, with no link, the shape every imported one-sided leg
+ *     already has. Its link is cut HERE (`transferPairTxnId` cleared), so the
+ *     transform below writes no reference to a row that is not there. The left
+ *     out side is listed with the account its other half went into.
+ *     That holds across a split: a past split whose line is a transfer to a
+ *     later row is kept, the line becoming the app's unmatched split leg (its
+ *     To/From category and `transferAccountId`, no link: the model of
+ *     20260720120000); a later split whose line pairs with a past row goes
+ *     whole, and the past row stays, one-sided.
  *
  * EVERYTHING DERIVED FROM THE ROWS FOLLOWS WHAT IS KEPT:
  *   * an account's `reconstructedBalance` (opening + every row, the reader's
  *     sum) loses exactly the rows left out, so the balance written agrees with
- *     the rows written instead of quietly holding money no row explains. The
- *     OPENING balance is Money's own figure and is never touched: it absorbs
- *     nothing;
+ *     the rows written, kept past sides included, instead of quietly holding
+ *     money no row explains. The OPENING balance is Money's own figure and is
+ *     never touched: it absorbs nothing;
  *   * the earliest-transaction date that dates an opening balance, and the
  *     To/From categories, are worked out from the kept rows only.
  *
@@ -651,10 +687,12 @@ function transformTransactions(
 function setAsideRowsAfterToday(
   exp: MnyExport,
   today: string
-): { kept: MnyExport; leftOut: MsMoneyLeftOutRow[] } {
+): { kept: MnyExport; leftOut: MsMoneyLeftOutRow[]; oneSidedLines: Set<number> } {
   const byId = new Map<number, MnyTransaction>(exp.transactions.map(t => [t.id, t]));
+  const isLater = (t: MnyTransaction): boolean => t.date != null && isAfterToday(t.date, today);
 
-  // Union-find over the joins that make rows one thing.
+  // Union-find over what is ONE THING: a split with its lines, and a trade
+  // with its cash leg. A transfer link alone never joins.
   const parent = new Map<number, number>();
   const find = (id: number): number => {
     let root = id;
@@ -668,28 +706,50 @@ function setAsideRowsAfterToday(
     const rb = find(b);
     if (ra !== rb) parent.set(ra, rb);
   };
+  const isTrade = (t: MnyTransaction): boolean => t.securityId != null;
   for (const t of exp.transactions) {
     find(t.id);
     if (t.role === 'splitChild' && t.splitParentId != null) join(t.id, t.splitParentId);
-    if (t.transferPairTxnId != null) join(t.id, t.transferPairTxnId);
+    const partner = t.transferPairTxnId != null ? byId.get(t.transferPairTxnId) : undefined;
+    if (partner && (isTrade(t) || isTrade(partner))) join(t.id, partner.id);
   }
 
-  const futureGroups = new Set<number>();
+  const laterGroups = new Set<number>();
   for (const t of exp.transactions) {
-    if (t.date != null && isAfterToday(t.date, today)) futureGroups.add(find(t.id));
+    if (isLater(t)) laterGroups.add(find(t.id));
   }
-  if (futureGroups.size === 0) return { kept: exp, leftOut: [] };
+  if (laterGroups.size === 0) return { kept: exp, leftOut: [], oneSidedLines: new Set() };
+  const isLeftOut = (id: number): boolean => laterGroups.has(find(id));
 
   const accountName = new Map<number, string>(exp.accounts.map(a => [a.id, a.name]));
   const accountCurrency = new Map<number, string>(exp.accounts.map(a => [a.id, a.currencyCode || 'GBP']));
   const payeeName = new Map<number, string>(exp.payees.map(p => [p.id, p.name]));
+  const nameOfAccount = (id: number): string => accountName.get(id) ?? `Account ${id}`;
   const removedByAccount = new Map<number, DecimalInstance>();
   const leftOut: MsMoneyLeftOutRow[] = [];
   const kept: MnyTransaction[] = [];
+  const oneSidedLines = new Set<number>();
+
+  /** The account a left-out row's (or its split lines') KEPT transfer partner is in. */
+  const keptPartnerAccount = (t: MnyTransaction): string | undefined => {
+    const members = t.role === 'splitParent'
+      ? exp.transactions.filter(c => c.role === 'splitChild' && c.splitParentId === t.id)
+      : [t];
+    for (const m of members) {
+      const partner = m.transferPairTxnId != null ? byId.get(m.transferPairTxnId) : undefined;
+      if (partner && !isLeftOut(partner.id)) return nameOfAccount(partner.accountId);
+    }
+    return undefined;
+  };
 
   for (const t of exp.transactions) {
-    if (!futureGroups.has(find(t.id))) {
-      kept.push(t);
+    if (!isLeftOut(t.id)) {
+      // Kept. If its transfer partner was left out, the link is cut here so
+      // nothing written points at a row that is not there; the row stays a
+      // transfer (or a transfer line) with no other side yet.
+      const partnerGone = t.transferPairTxnId != null && isLeftOut(t.transferPairTxnId);
+      if (partnerGone && t.role === 'splitChild') oneSidedLines.add(t.id);
+      kept.push(partnerGone ? { ...t, transferPairTxnId: null } : t);
       continue;
     }
     // A split line's money is inside its parent's amount, which is what the
@@ -700,13 +760,17 @@ function setAsideRowsAfterToday(
       (removedByAccount.get(t.accountId) ?? toDecimal(0)).plus(toDecimal(t.amount))
     );
     const payee = t.payeeId != null ? payeeName.get(t.payeeId) : undefined;
+    const otherSide = keptPartnerAccount(t);
     leftOut.push({
       date: t.date ?? '',
-      account: accountName.get(t.accountId) ?? `Account ${t.accountId}`,
+      account: nameOfAccount(t.accountId),
       payee: (payee && payee.trim()) || (t.memo && t.memo.trim()) || 'Imported transaction',
       amount: t.amount,
       currency: accountCurrency.get(t.accountId) ?? 'GBP',
-      reason: t.date != null && isAfterToday(t.date, today) ? 'own-date' : 'joined',
+      // A split goes because one of its own parts is later; only half of a
+      // trade can go for its partner's date.
+      reason: isLater(t) || t.role === 'splitParent' ? 'own-date' : 'joined',
+      ...(otherSide !== undefined ? { otherSideImportedIn: otherSide } : {}),
     });
   }
 
@@ -719,7 +783,7 @@ function setAsideRowsAfterToday(
       : { ...a, reconstructedBalance: toDecimal(a.reconstructedBalance).minus(removed).toFixed(2) };
   });
 
-  return { kept: { ...exp, accounts, transactions: kept }, leftOut };
+  return { kept: { ...exp, accounts, transactions: kept }, leftOut, oneSidedLines };
 }
 
 // ── Top level ─────────────────────────────────────────────────────────────────
@@ -767,7 +831,7 @@ function buildTransferCategories(
 export function transformMsMoneyExport(file: MnyExport, nowIso: string): MsMoneyImportResult {
   // Before anything else reads the rows, so every figure below is worked out
   // from what is actually written. See setAsideRowsAfterToday.
-  const { kept: exp, leftOut } = setAsideRowsAfterToday(file, todayIsoDay(new Date(nowIso)));
+  const { kept: exp, leftOut, oneSidedLines } = setAsideRowsAfterToday(file, todayIsoDay(new Date(nowIso)));
 
   // Earliest ISO date per account (yyyy-MM-dd sorts lexically = chronologically).
   // Split children share their parent's date and are consumed into it, so they
@@ -782,7 +846,7 @@ export function transformMsMoneyExport(file: MnyExport, nowIso: string): MsMoney
   const { categories, hiddenCount, deletedAccountTransfers } = transformCategories(exp.categories);
   const transfer = buildTransferCategories(exp.accounts, exp.transactions);
   categories.push(...transfer.categories);
-  const { transactions, splits, counts, simplifications } = transformTransactions(exp, transfer.byAccount);
+  const { transactions, splits, counts, simplifications } = transformTransactions(exp, transfer.byAccount, oneSidedLines);
 
   // Said out loud rather than done quietly: the flag changes which line of every
   // report these transactions appear on, and the user should learn that here

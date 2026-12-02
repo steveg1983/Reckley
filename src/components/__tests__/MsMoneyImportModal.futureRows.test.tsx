@@ -26,15 +26,64 @@ const SYNTHETIC: MnyExport = {
   ],
 };
 
+/**
+ * A transfer whose money left on a day that has come and arrives on one that
+ * has not (owner, 2 Dec 2026: "keep the past side").
+ */
+const TRANSFER: MnyExport = {
+  accounts: [
+    {
+      id: 1, name: 'Synthetic Current', moneyType: 'bank', relatedAccountId: null, currencyCode: 'GBP',
+      openingBalance: '100.00', reconstructedBalance: '60.00', closed: false, openDate: null, closeDate: null, comment: null,
+    },
+    {
+      id: 2, name: 'Synthetic Savings', moneyType: 'savings', relatedAccountId: null, currencyCode: 'GBP',
+      openingBalance: '0.00', reconstructedBalance: '40.00', closed: false, openDate: null, closeDate: null, comment: null,
+    },
+  ],
+  categories: [],
+  payees: [],
+  transactions: [
+    { id: 10, accountId: 1, date: '2020-01-10', amount: '-40.00', categoryId: null, payeeId: null, memo: 'To savings', ref: null, clearedStatus: 0, linkAccountId: 2, role: 'transfer', transferPairTxnId: 11 },
+    { id: 11, accountId: 2, date: '2099-03-01', amount: '40.00', categoryId: null, payeeId: null, memo: 'To savings', ref: null, clearedStatus: 0, linkAccountId: 1, role: 'transfer', transferPairTxnId: 10 },
+  ],
+};
+
+let mockFile: MnyExport = SYNTHETIC;
+
 vi.mock('../../services/import/msMoney/mnyReader', () => ({
-  readMnyExport: () => SYNTHETIC,
+  readMnyExport: () => mockFile,
   MnyReadError: class MnyReadError extends Error {},
 }));
 
 const { default: MsMoneyImportModal } = await import('../MsMoneyImportModal');
 
+const chooseFile = (): void => {
+  const input = document.querySelector('input[type=file]');
+  if (!(input instanceof HTMLInputElement)) throw new Error('no file input');
+  const file = new File([new Uint8Array([1, 2, 3])], 'ledger.mny');
+  Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(new ArrayBuffer(3)) });
+  fireEvent.change(input, { target: { files: [file] } });
+};
+
 describe('MsMoneyImportModal: rows dated after today', () => {
+  it('keeps the side of a transfer that has happened, and says where it went beside the side that has not', async () => {
+    mockFile = TRANSFER;
+    const onExecute = vi.fn(async () => {});
+    render(
+      <MsMoneyImportModal isOpen onClose={vi.fn()} onBackup={vi.fn()} onExecute={onExecute} onImported={vi.fn()} />
+    );
+    chooseFile();
+
+    const list = await screen.findByRole('region', { name: 'Left out: dated after today' });
+    expect(within(list).getByText(/Synthetic Savings · To savings .* \(its other side was imported into Synthetic Current, as a transfer with no other side yet\)/)).toBeInTheDocument();
+    expect(within(list).getByText(/file it under the other account’s To\/From category: the app offers the imported side as its match, if the two are no more than 4 days apart\./)).toBeInTheDocument();
+    expect(screen.getByText('Transactions').parentElement).toHaveTextContent(/^Transactions1/);
+    mockFile = SYNTHETIC;
+  });
+
   it('lists them on their own before the import, and again when it is done', async () => {
+    mockFile = SYNTHETIC;
     const onExecute = vi.fn(async () => {});
     render(
       <MsMoneyImportModal isOpen onClose={vi.fn()} onBackup={vi.fn()} onExecute={onExecute} onImported={vi.fn()} />

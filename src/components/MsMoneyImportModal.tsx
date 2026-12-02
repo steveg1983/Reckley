@@ -19,6 +19,7 @@ import { formatShortDate } from '../utils/dateFormatter';
 import { formatCurrency } from '../utils/currency-decimal';
 import { toDecimal } from '../utils/decimal';
 import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
+import { TRANSFER_MATCH_WINDOW_DAYS } from '../utils/transferMatch';
 import type { MsMoneyLeftOutRow } from '../services/import/msMoney/transform';
 
 const logger = createScopedLogger('MsMoneyImport');
@@ -296,8 +297,10 @@ export default function MsMoneyImportModal({ isOpen, onClose, onBackup, onExecut
  * The rows left out for being dated after today (owner, 1-2 Dec 2026), on
  * their own and never folded into the notes above: shown before the import,
  * so nobody confirms a migration without knowing, and again when it is done.
- * A row marked "joined" has a date that has come, but is one side of a
- * transfer or split whose other part has not; it went with it, whole.
+ * A row marked "joined" has a date that has come, but is half of a trade
+ * whose other half has not; a trade goes whole. A row whose OTHER side of a
+ * transfer has happened says where that side went: it was imported, as a
+ * transfer with no other side yet (owner, 2 Dec 2026: "keep the past side").
  */
 function LeftOutAfterToday({ rows }: { rows: readonly MsMoneyLeftOutRow[] }) {
   if (rows.length === 0) return null;
@@ -313,10 +316,24 @@ function LeftOutAfterToday({ rows }: { rows: readonly MsMoneyLeftOutRow[] }) {
         {rows.map((row, i) => (
           <li key={i}>
             {formatShortDate(row.date)} · {row.account} · {row.payee} · {formatCurrency(toDecimal(row.amount), row.currency)}
-            {row.reason === 'joined' ? ' (the other side of a later transaction)' : ''}
+            {row.reason === 'joined' ? ' (half of a trade whose other half is dated after today)' : ''}
+            {row.otherSideImportedIn !== undefined
+              ? ` (its other side was imported into ${row.otherSideImportedIn}, as a transfer with no other side yet)`
+              : ''}
           </li>
         ))}
       </ul>
+      {/* Only what the app really does: Transfer Links counts the kept side,
+          and the editor's match-or-create offers it as the match once this
+          side is in the register and filed under its To/From (within
+          TRANSFER_MATCH_WINDOW_DAYS, utils/transferMatch). */}
+      {rows.some(row => row.otherSideImportedIn !== undefined) && (
+        <p className="mt-2 text-yellow-800 dark:text-yellow-200">
+          When that money has moved and this side is in your register, file it under the other
+          account&rsquo;s To/From category: the app offers the imported side as its match, if the two
+          are no more than {TRANSFER_MATCH_WINDOW_DAYS} days apart.
+        </p>
+      )}
     </section>
   );
 }

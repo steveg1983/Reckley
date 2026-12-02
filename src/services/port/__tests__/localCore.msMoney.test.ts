@@ -316,7 +316,7 @@ interface Migrated {
  * own, and the C-3 mutation below is the whole reason it can be handed in.
  */
 const migrate = async (
-  options: { steps?: readonly RestoreStep[] } = {}
+  options: { steps?: readonly RestoreStep[]; result?: MsMoneyImportResult } = {}
 ): Promise<Migrated> => {
   const file = files.create('msmoney');
   aLedgerAlreadyInUse(file);
@@ -334,7 +334,7 @@ const migrate = async (
   });
 
   const progress: ImportProgress[] = [];
-  await port.importMsMoney(parsedFile(), { onProgress: entry => progress.push(entry) });
+  await port.importMsMoney(options.result ?? parsedFile(), { onProgress: entry => progress.push(entry) });
   return { file, progress };
 };
 
@@ -661,6 +661,56 @@ describe('a Microsoft Money file, into a ledger file on this device', () => {
     expect(report.findings.filter(finding => finding.severity === 'warning').map(f => f.check))
       .toEqual(['card_account_sign_implausible']);
     expect(report.warnings).toBe(1);
+  });
+
+  /**
+   * "Keep the past side" (owner, 2 Dec 2026), on this engine. The file is the
+   * same, except that the Rainy Day side of both transfers is dated after the
+   * import's day: the split's transfer line and the plain transfer each keep
+   * their Everyday side, one-sided, and the crate's own integrity rules still
+   * find nothing broken (the same known gap as above aside).
+   */
+  it('keeps the side of a transfer that has happened when the other side is dated after the import', async () => {
+    const later = moneyFile();
+    const LATER = '2026-09-01';
+    later.transactions = later.transactions.map(t =>
+      t.id === SPLIT_COUNTERPART || t.id === TRANSFER_IN ? { ...t, date: LATER } : t
+    );
+    // The reader's own sum, as it would have read this file.
+    later.accounts = later.accounts.map(a => {
+      const sum = later.transactions
+        .filter(t => t.accountId === a.id && t.role !== 'splitChild')
+        .reduce((total, t) => total + Math.round(Number(t.amount) * 100), Math.round(Number(a.openingBalance) * 100));
+      return { ...a, reconstructedBalance: (sum / 100).toFixed(2) };
+    });
+    const result = transformMsMoneyExport(later, '2026-08-11T00:00:00.000Z');
+    expect(result.summary.leftOutAfterToday.map(r => [r.account, r.amount, r.otherSideImportedIn])).toEqual([
+      ['Rainy Day', '40.00', 'Everyday'],
+      ['Rainy Day', '25.00', 'Everyday'],
+    ]);
+
+    const { file } = await migrate({ result });
+    const { accounts, transactions, splits } = readBack(file);
+    const everyday = byName(accounts, 'Everyday');
+    const rainyDay = byName(accounts, 'Rainy Day');
+
+    const kept = transactions.filter(t => t.accountId === everyday.id && t.type === 'transfer');
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ amount: -25, transferAccountId: rainyDay.id });
+    expect(kept[0].linkedTransferId ?? null).toBeNull();
+    const line = splits.find(l => l.amount === -40);
+    expect(line?.transferAccountId).toBe(rainyDay.id);
+    expect(line?.linkedTransferId ?? null).toBeNull();
+    expect(transactions.filter(t => t.accountId === rainyDay.id && t.type === 'transfer')).toEqual([]);
+
+    const answer: unknown = await createSpawnTransport({ binary: bridge, database: file })
+      .call('verify_integrity', {});
+    const report = (answer as { answer: { findings: { check: string; severity: string }[] } }).answer;
+    const fired = report.findings
+      .filter(finding => finding.severity === 'violation')
+      .map(finding => finding.check)
+      .filter(check => check !== 'account_missing_transfer_category');
+    expect(fired).toEqual([]);
   });
 
   it('reports four phases, every one of them something that happened', async () => {

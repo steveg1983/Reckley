@@ -21,7 +21,9 @@
  * is one comes across; the row says so in words rather than leave a reader to
  * find a missing post-dated cheque. Opening balances now say "imported",
  * because the balance is rebuilt from the rows written, not every row in the
- * file.
+ * file. Later the same day (owner: "keep the past side"): a transfer's side
+ * whose date has come is imported even when its other side is left out, so
+ * the row now says so instead of "with the other side of any transfer".
  */
 
 export type Carried = '+' | '·' | '−';
@@ -35,7 +37,7 @@ export interface CarryRow {
 export const CARRY_ROWS: ReadonlyArray<CarryRow> = [
   { mark: '+', what: 'Accounts, open and closed', how: 'Closed accounts are kept and marked closed, with all their history.' },
   { mark: '+', what: 'Opening balances', how: 'Each balance is rebuilt from the opening balance and the transactions imported.' },
-  { mark: '+', what: 'Transactions', how: 'Date, amount, payee name and memo, for every year in the file, up to today. A row dated after today is not a transaction yet: it is left out, with the other side of any transfer or split it belongs to, and the import lists it.' },
+  { mark: '+', what: 'Transactions', how: 'Date, amount, payee name and memo, for every year in the file, up to today. A row dated after today is not a transaction yet: it is left out and the import lists it. A split goes whole, and so does a trade with its cash. When only one side of a transfer is dated after today, the side that has happened is imported, as a transfer whose other side is not in yet.' },
   { mark: '+', what: 'Splits', how: 'Kept as splits, each line with its own category and amount.' },
   { mark: '+', what: 'Transfers', how: 'Both sides linked to each other, including a transfer inside a split.' },
   { mark: '+', what: 'Categories', how: 'The whole tree, with income kept apart from expense.' },

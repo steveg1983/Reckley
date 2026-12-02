@@ -537,9 +537,16 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * Measured after merging main (#700) into the branch, with the restore's
  * exemption (SQL only, no renderer bytes) in place. Budgets hold at 3971 /
  * 1227.
+ *
+ *     + keep the past side    3942.3 KiB raw   1217.7 KiB gzip   +1.3 / +0.2
+ *
+ * Intended, the same day (owner: "keep the past side"): the side of a Money
+ * transfer whose date has come is imported, one-sided, while only its later
+ * side is left out; the list says where each one's other half went and how it
+ * is matched once the money has moved. Budgets hold at 3971 / 1227.
  */
-const BASELINE_TOTAL_RAW_KIB = 3941.0;
-const BASELINE_TOTAL_GZIP_KIB = 1217.5;
+const BASELINE_TOTAL_RAW_KIB = 3942.3;
+const BASELINE_TOTAL_GZIP_KIB = 1217.7;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that

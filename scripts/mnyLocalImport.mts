@@ -63,4 +63,8 @@ console.log(`     standalone ${s.transactions.standalone} | transfers ${s.transa
 console.log('  simplifications:');
 for (const line of s.simplifications) console.log(`     - ${line}`);
 console.log(`  left out, dated after today: ${s.leftOutAfterToday.length}`);
-for (const r of s.leftOutAfterToday) console.log(`     - ${r.date} ${r.account} ${r.payee} ${r.amount}${r.reason === 'joined' ? ' (joined to a later row)' : ''}`);
+for (const r of s.leftOutAfterToday) {
+  const joined = r.reason === 'joined' ? ' (half of a trade whose other half is later)' : '';
+  const other = r.otherSideImportedIn !== undefined ? ` (other side imported, one-sided, into ${r.otherSideImportedIn})` : '';
+  console.log(`     - ${r.date} ${r.account} ${r.payee} ${r.amount}${joined}${other}`);
+}

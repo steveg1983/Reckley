@@ -54,7 +54,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     date: '2026-12-02',
     area: 'App',
     title: 'A transaction cannot be dated after today',
-    body: 'A transaction records money that has moved, so the forms no longer accept a date after today. A statement import or a Microsoft Money import leaves such a row out and lists it.',
+    body: 'A transaction records money that has moved, so the forms no longer accept a date after today. A statement import or a Microsoft Money import leaves such a row out and lists it. When the other side of a Money transfer has already happened, that side is still imported, as a transfer whose other side is not in yet.',
   },
   {
     date: '2026-12-02',
