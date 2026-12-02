@@ -365,6 +365,42 @@ Claude connection. Until 30 Nov only the pricing screen knew that.
   and told every account bank feeds were not in its plan (#681). Before a
   screen is gated on any reading, prove that reading against real accounts.
 
+### No transaction dated after today (2026‑12‑02)
+
+The owner's ruling (1–2 Dec): "Nothing with a forward date can impact today's
+real balance." A transaction records money that has moved.
+
+- **The app's rule** is `src/utils/futureDate.ts` (#699): every form, the
+  register's Quick Add and row editor, reconciliation adjustments, holdings,
+  the three statement importers (a later row is left out and listed apart,
+  never paired as a duplicate) and the connector. "Today" is the person's
+  local day; the server reads Europe/London. A row already dated after today
+  keeps its date through an edit of anything else.
+- **The database's backstop** is `20261202120000_transactions_not_dated_after_today`:
+  a row trigger refusing, by name (`date_after_today`), a date after
+  `ledger_today() + 1`, on UPDATE only when the date moves. **One day of
+  tolerance** because the browser's clock can run ahead of London (abroad,
+  or a fast device at midnight) and the backstop must not overrule an honest
+  "today"; the app stays strict. It stands aside for the service role (bank
+  feed, statement-file imports, connector), as the plan guard does.
+  `ledger_today()` has **no pin**: a setting a test could set, a signed-in
+  session could set too. `scripts/local-db/future-date.test.sql` proves it as
+  the `authenticated` role with dates relative to `ledger_today()`. The browser
+  shows the field's sentence if it is reached (`handleSupabaseError`).
+- ⚠️ **Two browser writers are held to it**: restore from a backup and the
+  Microsoft Money import both write as the signed-in user. The Money import
+  leaves every row dated after today out of its plan before writing, whole
+  (both legs of a transfer, a split with its lines, a trade with its cash
+  leg), recomputes each account's balance from what it writes, and lists them
+  (`summary.leftOutAfterToday`, shown before and after); the history import
+  leaves future trades out too. **Restore is not changed yet** (the owner is
+  being asked): a backup carrying a row dated after tomorrow is refused. The
+  migration's header has a read-only pre-flight count; run it first.
+- **The owner applies the migration**: `npm run db:migrate` from the worktree
+  (see `supabase/migrations/README.md`). The local core does not refuse; the
+  parity lanes cannot see the guard (they run as superuser), so no divergence
+  is declared.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 Stripe has never taken a real payment. The owner has never run a transaction,

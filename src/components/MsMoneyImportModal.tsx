@@ -15,6 +15,11 @@ import { transformMsMoneyExport, type MsMoneyImportResult } from '../services/im
 import type { ImportProgress } from '../services/import/msMoney/msMoneyImport';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { formatCount } from '../utils/localeFormat';
+import { formatShortDate } from '../utils/dateFormatter';
+import { formatCurrency } from '../utils/currency-decimal';
+import { toDecimal } from '../utils/decimal';
+import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
+import type { MsMoneyLeftOutRow } from '../services/import/msMoney/transform';
 
 const logger = createScopedLogger('MsMoneyImport');
 const CONFIRM_WORD = 'DELETE';
@@ -185,6 +190,8 @@ export default function MsMoneyImportModal({ isOpen, onClose, onBackup, onExecut
                 </details>
               )}
 
+              <LeftOutAfterToday rows={s.leftOutAfterToday} />
+
               {/* Danger gate */}
               <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-4 space-y-3">
                 <div className="flex items-start gap-2">
@@ -251,6 +258,9 @@ export default function MsMoneyImportModal({ isOpen, onClose, onBackup, onExecut
               <p className="text-gray-600 dark:text-gray-400 mb-6">
                 {s.accounts.total} accounts and {formatCount(s.transactions.imported)} transactions are now in Reckley.
               </p>
+              <div className="text-left mb-6">
+                <LeftOutAfterToday rows={s.leftOutAfterToday} />
+              </div>
               <button onClick={handleClose}
                 className="px-5 py-2 bg-primary-action text-on-primary-action rounded-lg hover:bg-primary-action-hover font-medium">
                 Done
@@ -279,6 +289,35 @@ export default function MsMoneyImportModal({ isOpen, onClose, onBackup, onExecut
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The rows left out for being dated after today (owner, 1-2 Dec 2026), on
+ * their own and never folded into the notes above: shown before the import,
+ * so nobody confirms a migration without knowing, and again when it is done.
+ * A row marked "joined" has a date that has come, but is one side of a
+ * transfer or split whose other part has not; it went with it, whole.
+ */
+function LeftOutAfterToday({ rows }: { rows: readonly MsMoneyLeftOutRow[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <section aria-label="Left out: dated after today" className="rounded-xl border border-yellow-200 dark:border-yellow-800 bg-yellow-50 dark:bg-yellow-900/20 p-4 text-sm">
+      <p className="font-semibold text-yellow-900 dark:text-yellow-300">
+        {rows.length === 1
+          ? '1 transaction is dated after today'
+          : `${formatCount(rows.length)} transactions are dated after today`}
+      </p>
+      <p className="mt-1 text-yellow-800 dark:text-yellow-200">{FUTURE_ROWS_LEFT_OUT}</p>
+      <ul className="mt-2 space-y-1 text-gray-700 dark:text-gray-300">
+        {rows.map((row, i) => (
+          <li key={i}>
+            {formatShortDate(row.date)} · {row.account} · {row.payee} · {formatCurrency(toDecimal(row.amount), row.currency)}
+            {row.reason === 'joined' ? ' (the other side of a later transaction)' : ''}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

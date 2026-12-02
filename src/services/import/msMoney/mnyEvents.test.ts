@@ -48,6 +48,28 @@ const inv = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
 });
 
 describe('eventsFromMoneyTables', () => {
+  it('leaves a trade dated after today out of the events, the counts and the fold, and lists it', () => {
+    // The app refuses a future trade in its own forms (owner, 1-2 Dec 2026);
+    // a history import is held to the same rule. "Today" is injected.
+    const out = eventsFromMoneyTables(
+      [sec()],
+      [acct()],
+      [
+        trn(),
+        trn({ htrn: 101, act: 2, amt: -987.5, dt: new Date('2014-02-07T00:00:00Z'), sguid: 'guid-101' })
+      ],
+      [inv(), inv({ htrn: 101 })],
+      CRNC,
+      '2014-02-05'
+    );
+
+    expect(out.events.map(e => e.sourceRef)).toEqual(['guid-100']);
+    expect(out.afterToday.map(e => [e.sourceRef, e.date, e.kind])).toEqual([['guid-101', '2014-02-07', 'sell']]);
+    expect(out.to).toBe('2014-02-05');
+    // What is held today: the buy has happened and the sell has not.
+    expect(foldOpenPositions(out.events).map(p => p.quantity)).toEqual(['100']);
+  });
+
   it('reads a buy — quantity and price from TRN_INV, amount as a positive magnitude', () => {
     const out = eventsFromMoneyTables([sec()], [acct()], [trn()], [inv()], CRNC);
 

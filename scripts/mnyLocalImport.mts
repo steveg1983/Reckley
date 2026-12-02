@@ -62,3 +62,5 @@ console.log(`  transactions: ${s.transactions.imported} imported`);
 console.log(`     standalone ${s.transactions.standalone} | transfers ${s.transactions.transfers} | split ${s.transactions.splitTransactions} (${s.transactions.splitLines} lines)`);
 console.log('  simplifications:');
 for (const line of s.simplifications) console.log(`     - ${line}`);
+console.log(`  left out, dated after today: ${s.leftOutAfterToday.length}`);
+for (const r of s.leftOutAfterToday) console.log(`     - ${r.date} ${r.account} ${r.payee} ${r.amount}${r.reason === 'joined' ? ' (joined to a later row)' : ''}`);

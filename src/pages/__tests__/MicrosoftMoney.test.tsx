@@ -102,6 +102,14 @@ describe('what the table says comes across', () => {
   });
 });
 
+describe('rows dated after today (owner, 1-2 Dec 2026)', () => {
+  it('says the import leaves them out and lists them, for transactions and for trades', () => {
+    expect(CARRY_ROWS.find(r => r.what === 'Transactions')?.how).toMatch(/up to today\. A row dated after today .* left out, .* and the import lists it\./);
+    expect(CARRY_ROWS.find(r => r.what === 'Investment trades and prices')?.how).toMatch(/A trade dated after today is left out and listed\./);
+    expect(CARRY_ROWS.find(r => r.what === 'Opening balances')?.how).toMatch(/the transactions imported\./);
+  });
+});
+
 describe('the rows that have moved', () => {
   it('no longer says a loan arrives as "other", or that savings arrive as current', () => {
     renderPage();

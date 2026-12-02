@@ -22,7 +22,7 @@ import {
 } from '../utils/crossCurrencyTransfer';
 import MarkdownEditor from './MarkdownEditor';
 import { ValidationService } from '../services/validationService';
-import { futureDateRefusal, todayIsoDay } from '../utils/futureDate';
+import { FUTURE_DATE_MESSAGE, futureDateRefusal, todayIsoDay } from '../utils/futureDate';
 import { z } from 'zod';
 import { LoadingButton } from './loading/LoadingState';
 import { useToast } from '../contexts/ToastContext';
@@ -267,6 +267,13 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
             // Also show a toast for the first error
             const firstError = error.issues[0];
             showError(firstError.message);
+          } else if (error instanceof Error && error.message === FUTURE_DATE_MESSAGE) {
+            // The database's own refusal of the date (date_after_today, mapped
+            // to this sentence in handleSupabaseError). Said at the date field
+            // and in full on the toast, not as "try again": trying again is
+            // the one thing that cannot help.
+            showError(error);
+            setValidationErrors({ date: error.message });
           } else {
             // Show user-friendly error toast
             showError(error);

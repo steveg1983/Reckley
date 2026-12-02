@@ -48,6 +48,7 @@ function sampleResult(): MsMoneyImportResult {
       categories: { subs: 0, details: 2, hidden: 0 },
       transactions: { imported: 4, standalone: 1, transfers: 2, splitTransactions: 1, splitLines: 1 },
       simplifications: [],
+      leftOutAfterToday: [],
     },
   };
 }

@@ -1,4 +1,5 @@
-import { toDecimal } from '../../../utils/decimal';
+import { toDecimal, type DecimalInstance } from '../../../utils/decimal';
+import { isAfterToday, todayIsoDay } from '../../../utils/futureDate';
 import { isDeletedAccountTransferCategory } from '../../../utils/moneyCategoryArtefacts';
 import type { Account, Category, Transaction, TransactionSplit } from '../../../types';
 
@@ -116,6 +117,34 @@ export interface MsMoneyImportSummary {
     splitLines: number;
   };
   simplifications: string[];
+  /**
+   * Rows left out because they, or a row they are joined to, are dated after
+   * today. Never counted in `transactions` above, and never mixed into
+   * `simplifications`: a person checking the import must be able to see these
+   * apart. See `setAsideRowsAfterToday`.
+   */
+  leftOutAfterToday: MsMoneyLeftOutRow[];
+}
+
+/**
+ * One register row the import left out for its date, as a person would find
+ * it in Money: the day, the account, who was paid, and the signed amount.
+ * Split lines are not listed apart; they went with their split.
+ */
+export interface MsMoneyLeftOutRow {
+  date: string;
+  account: string;
+  payee: string;
+  /** Signed decimal string, exactly as Money held it. */
+  amount: string;
+  /** The account's currency, so the amount can be shown as money. */
+  currency: string;
+  /**
+   * 'own-date': this row is dated after today. 'joined': its own date has
+   * come, but it is one side of a transfer (or the far side of a split) whose
+   * other part is dated after today, and half a transfer is never written.
+   */
+  reason: 'own-date' | 'joined';
 }
 
 // Stable, traceable ids so a re-run is idempotent and rows are debuggable.
@@ -579,6 +608,120 @@ function transformTransactions(
   return { transactions, splits, counts, simplifications };
 }
 
+// ── Rows dated after today ────────────────────────────────────────────────────
+
+/**
+ * NO TRANSACTION DATED AFTER TODAY (owner, 1-2 Dec 2026; src/utils/futureDate).
+ * Money keeps post-dated cheques and rows its owner entered ahead of time; a
+ * transaction here records money that has moved, so such rows are LEFT OUT and
+ * listed, exactly as the three statement importers leave theirs out. The cloud
+ * database would refuse them anyway (20261202120000): this import writes as
+ * the signed-in person, so one post-dated row would fail the whole migration.
+ *
+ * WHOLE, NEVER IN PART. A row is left out with everything it is joined to, so
+ * nothing written is half of something:
+ *   * a split parent with all its lines (and a line with its parent);
+ *   * both legs of a transfer, including a leg whose partner is a split line,
+ *     which takes that whole split with it.
+ * The joins are followed to their end (a union of every row with its split
+ * parent and its transfer partner), and the group goes if ANY member is dated
+ * after today.
+ *
+ * A TRANSFER WITH ONE LEG IN THE PAST. When the money left one account on a
+ * day that has come and is dated to arrive in the other on a day that has
+ * not, both legs are left out and both are listed, the past one marked
+ * 'joined'. Writing the past leg alone would put an unmatched transfer leg in
+ * the register, a row every screen treats as broken and offers to repair, and
+ * the app has no "in transit" state to file it under. The person is told; when
+ * the money has moved, the file imports again or the transfer is added by hand.
+ *
+ * EVERYTHING DERIVED FROM THE ROWS FOLLOWS WHAT IS KEPT:
+ *   * an account's `reconstructedBalance` (opening + every row, the reader's
+ *     sum) loses exactly the rows left out, so the balance written agrees with
+ *     the rows written instead of quietly holding money no row explains. The
+ *     OPENING balance is Money's own figure and is never touched: it absorbs
+ *     nothing;
+ *   * the earliest-transaction date that dates an opening balance, and the
+ *     To/From categories, are worked out from the kept rows only.
+ *
+ * "Today" is the local day of the import's own instant (`nowIso`), so the
+ * transform stays a pure function of its inputs and every engine (cloud,
+ * browser store, desktop file) is handed the same plan.
+ */
+function setAsideRowsAfterToday(
+  exp: MnyExport,
+  today: string
+): { kept: MnyExport; leftOut: MsMoneyLeftOutRow[] } {
+  const byId = new Map<number, MnyTransaction>(exp.transactions.map(t => [t.id, t]));
+
+  // Union-find over the joins that make rows one thing.
+  const parent = new Map<number, number>();
+  const find = (id: number): number => {
+    let root = id;
+    while (parent.has(root) && parent.get(root) !== root) root = parent.get(root) as number;
+    parent.set(id, root);
+    return root;
+  };
+  const join = (a: number, b: number): void => {
+    if (!byId.has(a) || !byId.has(b)) return;
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  };
+  for (const t of exp.transactions) {
+    find(t.id);
+    if (t.role === 'splitChild' && t.splitParentId != null) join(t.id, t.splitParentId);
+    if (t.transferPairTxnId != null) join(t.id, t.transferPairTxnId);
+  }
+
+  const futureGroups = new Set<number>();
+  for (const t of exp.transactions) {
+    if (t.date != null && isAfterToday(t.date, today)) futureGroups.add(find(t.id));
+  }
+  if (futureGroups.size === 0) return { kept: exp, leftOut: [] };
+
+  const accountName = new Map<number, string>(exp.accounts.map(a => [a.id, a.name]));
+  const accountCurrency = new Map<number, string>(exp.accounts.map(a => [a.id, a.currencyCode || 'GBP']));
+  const payeeName = new Map<number, string>(exp.payees.map(p => [p.id, p.name]));
+  const removedByAccount = new Map<number, DecimalInstance>();
+  const leftOut: MsMoneyLeftOutRow[] = [];
+  const kept: MnyTransaction[] = [];
+
+  for (const t of exp.transactions) {
+    if (!futureGroups.has(find(t.id))) {
+      kept.push(t);
+      continue;
+    }
+    // A split line's money is inside its parent's amount, which is what the
+    // reader summed; so only top-level rows move a balance or are listed.
+    if (t.role === 'splitChild') continue;
+    removedByAccount.set(
+      t.accountId,
+      (removedByAccount.get(t.accountId) ?? toDecimal(0)).plus(toDecimal(t.amount))
+    );
+    const payee = t.payeeId != null ? payeeName.get(t.payeeId) : undefined;
+    leftOut.push({
+      date: t.date ?? '',
+      account: accountName.get(t.accountId) ?? `Account ${t.accountId}`,
+      payee: (payee && payee.trim()) || (t.memo && t.memo.trim()) || 'Imported transaction',
+      amount: t.amount,
+      currency: accountCurrency.get(t.accountId) ?? 'GBP',
+      reason: t.date != null && isAfterToday(t.date, today) ? 'own-date' : 'joined',
+    });
+  }
+
+  leftOut.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.account < b.account ? -1 : a.account > b.account ? 1 : 0));
+
+  const accounts = exp.accounts.map(a => {
+    const removed = removedByAccount.get(a.id);
+    return removed === undefined
+      ? a
+      : { ...a, reconstructedBalance: toDecimal(a.reconstructedBalance).minus(removed).toFixed(2) };
+  });
+
+  return { kept: { ...exp, accounts, transactions: kept }, leftOut };
+}
+
 // ── Top level ─────────────────────────────────────────────────────────────────
 
 /**
@@ -621,7 +764,11 @@ function buildTransferCategories(
   return { categories, byAccount };
 }
 
-export function transformMsMoneyExport(exp: MnyExport, nowIso: string): MsMoneyImportResult {
+export function transformMsMoneyExport(file: MnyExport, nowIso: string): MsMoneyImportResult {
+  // Before anything else reads the rows, so every figure below is worked out
+  // from what is actually written. See setAsideRowsAfterToday.
+  const { kept: exp, leftOut } = setAsideRowsAfterToday(file, todayIsoDay(new Date(nowIso)));
+
   // Earliest ISO date per account (yyyy-MM-dd sorts lexically = chronologically).
   // Split children share their parent's date and are consumed into it, so they
   // are skipped — matching the transactions the read-time resolver would see.
@@ -662,6 +809,7 @@ export function transformMsMoneyExport(exp: MnyExport, nowIso: string): MsMoneyI
     },
     transactions: counts,
     simplifications,
+    leftOutAfterToday: leftOut,
   };
 
   return { accounts, categories, transactions, transactionSplits: splits, summary };

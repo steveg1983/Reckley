@@ -38,6 +38,7 @@ import { TrendingUpIcon } from './icons';
 import type { MnyPriceHistory } from '../services/import/msMoney/mnyPrices';
 import type { MnyEventHistory, MnyEventRow, OpenPosition } from '../services/import/msMoney/mnyEvents';
 import { formatCount, compareText } from '../utils/localeFormat';
+import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
 
 type Step =
   | { at: 'idle' }
@@ -266,7 +267,7 @@ export default function MnyHistoryImportCard(): React.JSX.Element {
 
       {step.at === 'confirm' && (
         <div className="mt-4 border-t border-line dark:border-gray-700 pt-4 space-y-3">
-          {step.prices.prices.length === 0 && step.trades.events.length === 0 ? (
+          {step.prices.prices.length === 0 && step.trades.events.length === 0 && step.trades.afterToday.length === 0 ? (
             <p className="text-body text-gray-500 dark:text-gray-400">
               No investment history in this file.{' '}
               {priceSkipSentence(step.prices) ?? tradeSkipSentence(step.trades) ?? ''}
@@ -318,6 +319,27 @@ export default function MnyHistoryImportCard(): React.JSX.Element {
                   </p>
                 )}
               </div>
+
+              {/* Apart from every other count: these were left out because
+                  they have not happened yet (owner, 1-2 Dec 2026). */}
+              {step.trades.afterToday.length > 0 && (
+                <div>
+                  <p className="text-body text-gray-900 dark:text-white">
+                    {step.trades.afterToday.length === 1
+                      ? '1 trade is dated after today'
+                      : `${formatCount(step.trades.afterToday.length)} trades are dated after today`}
+                  </p>
+                  <p className="mt-1 text-body text-gray-500 dark:text-gray-400">{FUTURE_ROWS_LEFT_OUT}</p>
+                  <ul className="mt-2 space-y-1 text-body text-gray-600 dark:text-gray-300">
+                    {step.trades.afterToday.map((trade) => (
+                      <li key={trade.sourceRef}>
+                        {trade.date} · {trade.accountName} · {trade.securityName} · {trade.kind === 'write_off' ? 'write-off' : trade.kind}{' '}
+                        {trade.quantity}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {plan.openPositions.length > 0 && (
                 <div>

@@ -3,6 +3,18 @@
  * Converts technical errors into helpful, actionable messages for users
  */
 
+import { FUTURE_DATE_MESSAGE } from './futureDate';
+
+/**
+ * Sentences the app itself wrote for a person, which are shown whole however
+ * long they are. The length rule below exists to keep a database's or a
+ * library's long technical text off a toast; it was also swallowing the
+ * app's own refusals, so a date the database refused (date_after_today, see
+ * services/api/supabaseClient handleSupabaseError) reached the toast as "An
+ * error occurred" instead of the reason and the remedy.
+ */
+const WRITTEN_FOR_A_PERSON: ReadonlySet<string> = new Set([FUTURE_DATE_MESSAGE]);
+
 // Map of technical error codes/messages to user-friendly messages
 const errorMessageMap: Record<string, string> = {
   // Validation errors
@@ -67,6 +79,7 @@ export function getUserFriendlyError(error: unknown): string {
   // Handle Error objects
   if (error instanceof Error) {
     const message = error.message;
+    if (WRITTEN_FOR_A_PERSON.has(message)) return message;
     
     // Check for specific error types
     if (error.name === 'NetworkError' || message.includes('fetch')) {
