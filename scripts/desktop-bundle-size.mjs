@@ -485,7 +485,7 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * Spending Alerts panel measure a long budget as the person reads it
  * (owner, 11 Nov 2026). Budgets hold at 3919 / 1208.
  *
- * ── RE-RECORDED 2026-12-03: WHAT IS EXPECTED, AND THE FORECAST ─────────────
+ * ── RE-RECORDED 2026-12-02: WHAT IS EXPECTED, AND THE FORECAST ─────────────
  *
  *     + alerts by the reading 3879.9 KiB raw   1195.8 KiB gzip
  *     + main to #698          3907.9 KiB raw   1203.5 KiB gzip   +28.0 / +7.7
@@ -497,7 +497,7 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * the budget, so none was asked to say what it was, and between them they
  * left 11.1 KiB raw and 4.5 KiB gzip of headroom. Measured at c78eb75b.
  *
- * The second is intended (owner, 1 to 3 Dec 2026: "a prediction is never a
+ * The second is intended (owner, 1 and 2 Dec 2026: "a prediction is never a
  * transaction"): what the confirmed recurring patterns say is coming, listed
  * faded under each register; the Forecast tab's dated balance line with the
  * warning line and the lowest point, replacing a placeholder; one calendar-
@@ -508,12 +508,24 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * the renderer from the open ledger, so it is this edition's as much as the
  * cloud's.
  *
- * The owner ruled the raise on 3 Dec 2026. Budgets reset to the standing rule,
+ * The owner ruled the raise on 2 Dec 2026. Budgets reset to the standing rule,
  * ~1% above measured: 3971 / 1227 (+39.9 KiB raw, +1.01%; +12.2 KiB gzip,
  * +1.00%).
+ *
+ * ── 2026-12-02: THE DAY'S OTHER CHANGE, RECORDED AS IT MEETS THIS ONE ──────
+ *
+ *     + the forecast slice    3931.1 KiB raw   1214.8 KiB gzip
+ *     + no future dates       3938.7 KiB raw   1216.9 KiB gzip   +7.6 / +2.1
+ *
+ * "A transaction cannot be dated after today" (#699) merged the same morning:
+ * the one rule and its sentences, the calendars' last selectable day, and the
+ * importers' list of rows left out for a future date. It was measured where
+ * the two branches met, so it is written down here and not left to be found
+ * by the next person as drift. Budgets hold at 3971 / 1227, which the owner
+ * ruled that morning with this change already approved for merge.
  */
-const BASELINE_TOTAL_RAW_KIB = 3931.1;
-const BASELINE_TOTAL_GZIP_KIB = 1214.8;
+const BASELINE_TOTAL_RAW_KIB = 3938.7;
+const BASELINE_TOTAL_GZIP_KIB = 1216.9;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that

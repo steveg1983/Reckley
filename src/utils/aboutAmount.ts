@@ -1,5 +1,5 @@
 /**
- * An "about" figure, worded as part of the amount (owner, 3 Dec 2026).
+ * An "about" figure, worded as part of the amount (owner, 2 Dec 2026).
  *
  * A varying payment is forecast at a median and said to be "about" it. The
  * app writes money out in brackets, (£2,456.08), and "about (£2,456.08)" put

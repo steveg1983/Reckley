@@ -40,7 +40,7 @@ const isReport = process.argv.includes('--report');
 // 1503.0 after the demo's holdings, and the What's new and Feedback pages add
 // about 7 KB between them, in two chunks only their own visitors download.
 //
-// It became 1535 on 3 Dec 2026, on the owner's word: main measured 1515.3 at
+// It became 1535 on 2 Dec 2026, on the owner's word: main measured 1515.3 at
 // c78eb75b (the feedback inbox and the one duplicate rule), and the forecast
 // slice adds about 9 KB: the Expected list under each register, the Forecast
 // tab's balance line, regular income and transfers on Recurring Payments, and

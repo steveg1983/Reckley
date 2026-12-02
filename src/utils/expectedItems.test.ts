@@ -3,7 +3,7 @@ import { addDays, addMonths, daysBetween, expectedTotal, selectExpectedItems, ty
 import { detectRecurring, normalisePayeeKey } from './recurringDetection';
 import { dayOf } from './plWindow';
 import { recurringAnswerKey } from './suggestionDismissals';
-import { todayIsoDay } from './statementBankBalance';
+import { todayIsoDay } from './futureDate';
 
 /**
  * What is expected (owner, 1-2 Dec 2026). Every payee and figure invented:

@@ -3,7 +3,7 @@ import { preferences } from '../services/preferencesService';
 
 /**
  * Whether the Calendar's "Due next" and its day marks show expected TRANSFERS
- * between the person's own accounts (owner, 3 Dec 2026: "the user should have
+ * between the person's own accounts (owner, 2 Dec 2026: "the user should have
  * the option to either not see them, or see them both. It is a personal
  * preference").
  *

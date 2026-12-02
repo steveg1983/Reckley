@@ -47,7 +47,6 @@ import PendingAtBankList from '../components/banking/PendingAtBankList';
 import { useExpectedItems } from '../hooks/useExpectedItems';
 import ExpectedItemsList from '../components/forecast/ExpectedItemsList';
 import { addDays } from '../utils/expectedItems';
-import { todayIsoDay } from '../utils/statementBankBalance';
 import EmptyState from '../components/EmptyState';
 import FilteredEmptyState from '../components/FilteredEmptyState';
 import { compareChronological, compareTransactions, type TransactionSortField } from '../utils/transactionSort';

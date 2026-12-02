@@ -9,7 +9,7 @@ import { preferences, PORTABLE_PREFERENCE_KEYS } from '../../services/preference
 import { CALENDAR_TRANSFERS_KEY } from '../../hooks/useCalendarShowsTransfers';
 
 /**
- * TRANSFERS IN "DUE NEXT" ARE THE PERSON'S CHOICE (owner, 3 Dec 2026: "the
+ * TRANSFERS IN "DUE NEXT" ARE THE PERSON'S CHOICE (owner, 2 Dec 2026: "the
  * user should have the option to either not see them, or see them both. It
  * is a personal preference"). Off by default; on, both legs, each naming the
  * other account. Confirmed regular income is in the panel either way.

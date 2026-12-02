@@ -221,7 +221,7 @@ const figureFrom = (pattern: RecurringDetection, payments: readonly PaymentRow[]
     : pattern.amount.toDecimalPlaces(2);
 
 /**
- * ONE FIGURE PER PATTERN (owner, 3 Dec 2026): what one occurrence is expected
+ * ONE FIGURE PER PATTERN (owner, 2 Dec 2026): what one occurrence is expected
  * to be, as a magnitude, keyed by the pattern's key. The forecast, the
  * register's Expected list and the Recurring Payments page all read it, so a
  * card payment is "about" the same sum on every screen.

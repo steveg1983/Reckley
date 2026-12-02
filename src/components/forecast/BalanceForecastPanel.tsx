@@ -25,7 +25,7 @@ import { forecastBalance, lowestPointLabelSide, type ForecastLine } from '../../
 import { isCardAccountTypeValue } from '../../utils/accountNumberInput';
 import { formatDate } from '../../utils/dateFormatter';
 import { aboutAmount } from '../../utils/aboutAmount';
-import { todayIsoDay } from '../../utils/statementBankBalance';
+import { todayIsoDay } from '../../utils/futureDate';
 import { preserveDemoParam } from '../../utils/navigation';
 import type { Account } from '../../types';
 

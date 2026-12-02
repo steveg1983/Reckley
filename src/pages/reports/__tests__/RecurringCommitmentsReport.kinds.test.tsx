@@ -161,7 +161,7 @@ describe('Recurring Payments: three kinds of regular money', () => {
   });
 });
 
-describe('Recurring Payments: one figure for a varying pattern (owner, 3 Dec 2026)', () => {
+describe('Recurring Payments: one figure for a varying pattern (owner, 2 Dec 2026)', () => {
   it('a card payment shows the forecast median of its last six, not its latest payment', () => {
     // 300 380 395 410 455 520: the median is (395 + 410) / 2 = 402.50. The
     // latest payment, 410, is what the row used to show.

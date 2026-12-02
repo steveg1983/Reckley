@@ -12,7 +12,7 @@ import { formatDate, getDateLocale } from '../utils/dateFormatter';
 import { confirmedRecurringKeys } from '../utils/confirmedRecurring';
 import { addDays, selectExpectedItems, type ExpectedItem } from '../utils/expectedItems';
 import { dayOf } from '../utils/plWindow';
-import { todayIsoDay } from '../utils/statementBankBalance';
+import { todayIsoDay } from '../utils/futureDate';
 import { aboutAmount } from '../utils/aboutAmount';
 import { useCalendarShowsTransfers } from '../hooks/useCalendarShowsTransfers';
 import { computeIncomeExpense, buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
@@ -237,7 +237,7 @@ function CalendarView() {
       until: visibleMonthEnd > dueWindowEnd ? visibleMonthEnd : dueWindowEnd,
     })
       // Transfers between the person's own accounts are their choice (owner,
-      // 3 Dec 2026, a personal preference): off, the panel is payments and
+      // 2 Dec 2026, a personal preference): off, the panel is payments and
       // income as it always was; on, both legs show, each in its own account
       // and naming the other, so the pair reads as one movement seen from
       // two sides. The day marks below follow the same choice.

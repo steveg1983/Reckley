@@ -215,7 +215,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
   }, [transactions, confirmedKeys]);
 
   /**
-   * ONE FIGURE (owner, 3 Dec 2026): a pattern whose amounts vary is shown at
+   * ONE FIGURE (owner, 2 Dec 2026): a pattern whose amounts vary is shown at
    * the figure the forecast uses, the median of its last six payments
    * (utils/expectedItems' patternFigures), never its latest payment. Its
    * yearly figure is that median at the pattern's rhythm, so the row, the

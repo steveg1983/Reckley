@@ -46,7 +46,7 @@ describe('ExpectedItemsList', () => {
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent('WATER CO');
     expect(rows[0]).toHaveTextContent('Expected, not yet seen');
-    // "about" inside the brackets, as part of the figure (owner, 3 Dec 2026).
+    // "about" inside the brackets, as part of the figure (owner, 2 Dec 2026).
     expect(rows[1]).toHaveTextContent('(about £53.50)');
     expect(rows[1]).not.toHaveTextContent('not yet seen');
     expect(rows[2]).toHaveTextContent('(£10.99)');
