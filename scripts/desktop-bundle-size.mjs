@@ -523,9 +523,23 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * the two branches met, so it is written down here and not left to be found
  * by the next person as drift. Budgets hold at 3971 / 1227, which the owner
  * ruled that morning with this change already approved for merge.
+ *
+ * ── 2026-12-02, LATER: THE MONEY IMPORT'S LIST AND THE REFUSAL'S SENTENCE ──
+ *
+ *     + no future dates       3938.7 KiB raw   1216.9 KiB gzip
+ *     + Money's later rows    3941.0 KiB raw   1217.5 KiB gzip   +2.3 / +0.6
+ *
+ * Intended: the Microsoft Money migration leaves rows dated after today out
+ * of its plan, whole, and lists them before and after the import; the history
+ * import does the same for trades; and a date the database refuses is told in
+ * the app's own sentence, in full, on the toast. The migration and its list
+ * are reachable from a desktop window, so the bytes are this edition's too.
+ * Measured after merging main (#700) into the branch, with the restore's
+ * exemption (SQL only, no renderer bytes) in place. Budgets hold at 3971 /
+ * 1227.
  */
-const BASELINE_TOTAL_RAW_KIB = 3938.7;
-const BASELINE_TOTAL_GZIP_KIB = 1216.9;
+const BASELINE_TOTAL_RAW_KIB = 3941.0;
+const BASELINE_TOTAL_GZIP_KIB = 1217.5;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that

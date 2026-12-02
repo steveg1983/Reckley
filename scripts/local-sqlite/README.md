@@ -75,8 +75,10 @@ half-table.
   passes through the app's own rule (`src/utils/futureDate.ts`), and the
   database guard exists for writers that reach the cloud database without
   passing through the app, a door the local edition has no counterpart of.
-  Both guards are proved as the
-  browser's role in `scripts/local-db/plan-read-only.test.sql` and
+  A restore is let through the date guard in the cloud (it sets the
+  transaction-local `reckley.restoring`, 2 Dec 2026); the local core's
+  `restore_backup` needed nothing, because the core refuses no date. Both
+  guards are proved as the browser's role in `scripts/local-db/plan-read-only.test.sql` and
   `scripts/local-db/future-date.test.sql`.
 - **No collation-dependent behaviour.** The reference cluster is **SQL_ASCII**
   (`scripts/local-db/up.sh` must export `LC_ALL=C` or macOS aborts the

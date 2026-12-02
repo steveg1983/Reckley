@@ -13,7 +13,11 @@
 --       so a row from before the rule can still be edited;
 --   (e) an update that MOVES a date to after tomorrow is refused, and one
 --       that moves a later date back to today is accepted;
---   (f) the server (service role) is not held to it.
+--   (f) the server (service role) is not held to it;
+--   (g) a restore is let through (owner, 2 Dec 2026): a restore chunk carrying
+--       a row dated well after tomorrow is accepted as the browser's role, a
+--       direct insert of the same date straight afterwards is still refused,
+--       and the restore's flag does not outlive its own transaction.
 --
 -- Every date is stated relative to ledger_today(), so the proof holds on any
 -- day it runs and needs no pinned clock (the migration has none, on purpose).
@@ -126,6 +130,33 @@ SELECT
   public.zz_date_spec_try(format($q$UPDATE public.transactions SET date = %L WHERE id = 'fd400000-0000-0000-0000-000000000001'$q$,
     public.ledger_today())) = 'ok'
     AS e_moving_a_legacy_row_back_to_today_is_accepted_correct;
+
+-- ── (g) A restore is let through ────────────────────────────────────────────
+-- One chunk through the restore's own RPC, as the browser posts it. This login
+-- already holds rows: the restore refuses a non-empty login only on its
+-- `accounts` chunk, which is part of what the migration's header says plainly.
+SELECT
+  public.zz_date_spec_try(format($q$SELECT public.restore_user_chunk('transactions', jsonb_build_array(jsonb_build_object(
+      'id', 'fd400000-0000-0000-0000-000000000031',
+      'account_id', 'fd100000-0000-0000-0000-000000000001',
+      'description', 'Restored later row',
+      'amount', -12.00,
+      'type', 'expense',
+      'date', %L)))$q$,
+    public.ledger_today() + 40)) = 'ok'
+    AS g_a_restore_chunk_dated_after_tomorrow_is_accepted_correct;
+
+-- Its own statement, so its own transaction: what the restore set is gone.
+SELECT
+  coalesce(current_setting('reckley.restoring', true), '') = '' AS g_the_flag_did_not_leak_correct,
+  (SELECT date FROM public.transactions WHERE id = 'fd400000-0000-0000-0000-000000000031') = public.ledger_today() + 40
+    AS g_the_restored_row_kept_its_date_correct;
+
+SELECT
+  public.zz_date_spec_try(format($q$INSERT INTO public.transactions (id, user_id, account_id, description, amount, type, date)
+    VALUES ('fd400000-0000-0000-0000-000000000032', 'fd000000-0000-0000-0000-000000000001', 'fd100000-0000-0000-0000-000000000001', 'Not a restore', -1.00, 'expense', %L)$q$,
+    public.ledger_today() + 40)) = 'date_after_today'
+    AS g_a_direct_insert_of_the_same_date_is_still_refused_correct;
 
 -- ── (f) The server is not held to it ────────────────────────────────────────
 -- In production the service role bypasses row security; in this harness it

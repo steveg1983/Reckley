@@ -46,9 +46,10 @@ export default function ExpectedItemsList({ items, currency }: ExpectedItemsList
       <p className="px-3 text-xs text-gray-500 dark:text-gray-400">
         <span className="font-semibold text-gray-600 dark:text-gray-300">Expected</span>
         {' · '}
-        {count === 1 ? '1 payment' : `${formatCount(count)} payments`} over the next 30 days, from the recurring payments
-        you have confirmed. A forecast: not in your ledger and not counted in any balance here. The real payment
-        appears as a transaction when it arrives, and the amount can differ.
+        {/* "Items", not "payments": income and transfers are listed here too. */}
+        {count === 1 ? '1 item' : `${formatCount(count)} items`} over the next 30 days, from the regular payments,
+        income and transfers you have confirmed. A forecast: not in your ledger and not counted in any balance here.
+        The real one appears as a transaction when it arrives, and the amount can differ.
       </p>
 
       {count > 0 && (
