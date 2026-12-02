@@ -3,6 +3,7 @@ import {
   detectRecurring,
   normalisePayeeKey,
   recurringDirectionOf,
+  stepRecurringDate,
   MIN_PAYMENTS,
 } from './recurringDetection';
 
@@ -60,8 +61,11 @@ describe('detectRecurring — what qualifies', () => {
     expect(found.firstDate).toEqual(D(2025, 9, 3));
     expect(found.lastDate).toEqual(D(2026, 8, 3));
     expect(found.stopped).toBe(false);
-    // Next expected ≈ one rhythm on from the last payment.
-    expect(found.nextExpected?.getMonth()).toBe(8); // September
+    // Next expected: one calendar month on, on the same day. The expectation
+    // moved from "about a month" to the exact day on 2 Dec 2026, when the
+    // median-days step (which put this on 2 Sep or 3 Sep by the median's
+    // rounding) gave way to the one calendar-aware stepping rule.
+    expect(found.nextExpected).toEqual(D(2026, 9, 3));
   });
 
   it(`needs ${MIN_PAYMENTS} qualifying payments — two of anything is a coincidence`, () => {
@@ -87,10 +91,16 @@ describe('detectRecurring — what qualifies', () => {
     expect(found[0].count).toBe(3);
   });
 
-  it('transfers never qualify — a standing order to savings is not a commitment to anyone else', () => {
+  it('a standing order is detected as a TRANSFER, never as a payment', () => {
+    // Moved 2 Dec 2026: this said transfers never qualify. The owner ruled
+    // that a forecast must count the standing order to savings, so it is
+    // detected, and kept apart as its own kind: still not a commitment.
     const rows = monthlyRun('To Savings', 200, D(2026, 1, 1), 8)
       .map(row => ({ ...row, type: 'transfer' as const }));
-    expect(detectRecurring(rows, NOW)).toHaveLength(0);
+    const found = detectRecurring(rows, NOW);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'transfer', direction: 'out', cadence: 'monthly', amountsVary: false });
+    expect(found[0].key).toContain('::transfer::');
   });
 
   it('same-day duplicates are not a rhythm', () => {
@@ -342,5 +352,29 @@ describe('normalisePayeeKey', () => {
 
   it('an all-digit description keeps its raw form rather than collapsing to nothing', () => {
     expect(normalisePayeeKey('40291234')).toBe('40291234');
+  });
+});
+
+describe('stepRecurringDate: the one stepping rule (owner, 2 Dec 2026)', () => {
+  it('steps a monthly pattern by calendar months on its day, clamped to a short month', () => {
+    expect(stepRecurringDate(D(2026, 11, 5), 1, 'monthly', 30.5)).toEqual(D(2026, 12, 5));
+    expect(stepRecurringDate(D(2026, 11, 5), 3, 'monthly', 30.5)).toEqual(D(2027, 2, 5));
+    expect(stepRecurringDate(D(2027, 1, 31), 1, 'monthly', 31)).toEqual(D(2027, 2, 28));
+    expect(stepRecurringDate(D(2027, 1, 31), 2, 'monthly', 31)).toEqual(D(2027, 3, 31));
+  });
+
+  it('steps an annual pattern by years, and anything else by its median in whole days', () => {
+    expect(stepRecurringDate(D(2024, 2, 29), 1, 'annual', 365)).toEqual(D(2025, 2, 28));
+    expect(stepRecurringDate(D(2026, 10, 20), 2, 'weekly', 7)).toEqual(D(2026, 11, 3));
+    // Across the October clock change, still a local calendar day.
+    expect(stepRecurringDate(D(2026, 10, 24), 1, 'irregular', 9.6)).toEqual(D(2026, 11, 3));
+  });
+
+  it('is what nextExpected is: a monthly debit on the 5th is next due on the 5th, not the 4th or 6th', () => {
+    // 5 Jun to 5 Nov: intervals of 30 and 31 days, a median of 31, which the
+    // old median step put on 6 Dec while the register said 5 Dec.
+    const rows = monthlyRun('WATER BOARD', 40, D(2026, 6, 5), 6);
+    const [found] = detectRecurring(rows, D(2026, 11, 20));
+    expect(found.nextExpected).toEqual(D(2026, 12, 5));
   });
 });

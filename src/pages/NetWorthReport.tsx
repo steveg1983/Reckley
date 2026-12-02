@@ -21,7 +21,7 @@ import { lineMarkers, seriesWash, seriesWashFill } from '../components/charts/ri
 import { toDecimal } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
 import { preserveDemoParam } from '../utils/navigation';
-import { buildNetWorthSnapshots, netWorthAxisTicks, netWorthPointToken, netWorthValueAxis } from '../utils/netWorthSeries';
+import { buildNetWorthSnapshots, compactValueTick, netWorthAxisTicks, netWorthPointToken, netWorthValueAxis } from '../utils/netWorthSeries';
 import { buildReportDrillPath } from '../utils/reportDrillLink';
 import { withProvenance } from '../utils/navigationProvenance';
 import ConvertedTotalNote from '../components/ConvertedTotalNote';
@@ -110,14 +110,6 @@ function DecompositionLegend({ payload }: { payload?: readonly { value?: string 
 
 /** Names this report's wash in the document — stated once, used twice. */
 const NET_WORTH_CHART_KEY = 'net-worth-report';
-
-const compactTick = (value: number): string => {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? '-' : '';
-  if (abs >= 1_000_000) return `${sign}${formatDecimal(abs / 1_000_000, 1)}M`;
-  if (abs >= 1_000) return `${sign}${formatDecimal(abs / 1_000, 0)}K`;
-  return formatDecimal(value, 0);
-};
 
 export default function NetWorthReport({ picker, focus }: ReportViewProps): React.JSX.Element {
   const { accounts: openAccounts, transactions } = useApp();
@@ -688,7 +680,7 @@ export default function NetWorthReport({ picker, focus }: ReportViewProps): Reac
                     full tick step down. All three plotted series feed the
                     scale. */}
                 <YAxis
-                  tick={{ fill: '#6B7280', fontSize: 12 }} tickFormatter={compactTick} width={70}
+                  tick={{ fill: '#6B7280', fontSize: 12 }} tickFormatter={compactValueTick} width={70}
                   {...netWorthValueAxis(
                     // The scale covers what is DRAWN: the context series join
                     // it only when their lines are on, or the net line would

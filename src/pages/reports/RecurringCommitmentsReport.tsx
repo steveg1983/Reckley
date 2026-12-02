@@ -16,6 +16,8 @@ import {
   type RecurringDetection,
 } from '../../utils/recurringDetection';
 import { compareNames, compareText } from '../../utils/localeFormat';
+import { patternFigures } from '../../utils/expectedItems';
+import { aboutAmount } from '../../utils/aboutAmount';
 
 /**
  * "What I'm committed to" — recurring payments, detected from the register.
@@ -52,6 +54,25 @@ import { compareNames, compareText } from '../../utils/localeFormat';
  * No period picker: a rhythm needs the whole history to be seen, and a
  * window that hides half the payments would weaken every evidence line on
  * the page. Said on screen.
+ *
+ * ── THREE KINDS OF REGULAR MONEY, ONE PAGE (owner, 2 Dec 2026) ─────────────
+ * A forecast that leaves out the salary and the card payment is wrong, and
+ * the forecast is fed only by what is confirmed here. So the page confirms
+ * all three, each in a section of its own:
+ *
+ * - "What I'm committed to": regular payments OUT. The only rows in
+ *   "Committed each year", exactly as before.
+ * - "Regular income": regular payments IN, with "Regular income each year"
+ *   beside them, which answers its own question ("what can I count on?").
+ *   The two are never netted: a commitment is not paid for by a salary in
+ *   any sense this page can show.
+ * - "Regular transfers between your accounts": moving your own money is not
+ *   a commitment or income, so it is in no total at all. A linked transfer is
+ *   ONE row (its outgoing leg, naming the account it goes to), and one
+ *   verdict covers both legs.
+ *
+ * Stopped and "Not recurring" stay single bands across all three: neither
+ * carries a total, and a pattern is never hidden for its kind.
  */
 
 /**
@@ -174,22 +195,50 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
   );
 
   /**
-   * Outgoing only: this page answers "what am I committed to", and a
-   * commitment is money out. Recurring income (a salary) is detected too,
-   * but belongs to the calendar and the forecast, not the audit.
+   * Every pattern, all three kinds (the header's THREE KINDS note). The
+   * incoming leg of a linked transfer is left out when its outgoing leg is
+   * detected: the pair is one standing order and is shown once, from the
+   * side the money leaves.
    *
    * The confirmed verdicts feed BACK into detection: a payee the user has
    * vouched for is read leniently (every payment counts, two are enough),
    * so confirming is also what keeps a variable commitment on the page.
    */
-  const detections = useMemo(
-    () =>
-      detectRecurring(transactions, new Date(), {
-        isVouched: (accountId, direction, payeeKey) =>
-          confirmedKeys.has(recurringAnswerKey(accountId, direction, payeeKey)),
-      }).filter(d => d.direction === 'out'),
-    [transactions, confirmedKeys]
-  );
+  const detections = useMemo(() => {
+    const all = detectRecurring(transactions, new Date(), {
+      isVouched: (accountId, direction, payeeKey) =>
+        confirmedKeys.has(recurringAnswerKey(accountId, direction, payeeKey)),
+    });
+    const keys = new Set(all.map(d => d.key));
+    return all.filter(d =>
+      !(d.kind === 'transfer' && d.direction === 'in' && d.counterpart !== null && keys.has(d.counterpart.key)));
+  }, [transactions, confirmedKeys]);
+
+  /**
+   * ONE FIGURE (owner, 2 Dec 2026): a pattern whose amounts vary is shown at
+   * the figure the forecast uses, the median of its last six payments
+   * (utils/expectedItems' patternFigures), never its latest payment. Its
+   * yearly figure is that median at the pattern's rhythm, so the row, the
+   * section totals and the forecast cannot tell three stories. A steady
+   * pattern's figure is its run's, exactly as before.
+   */
+  const figures = useMemo(() => patternFigures(detections, transactions), [detections, transactions]);
+  const figureOf = (d: RecurringDetection): DecimalInstance =>
+    d.amountsVary ? (figures.get(d.key) ?? d.amount) : d.amount;
+  const annualOf = (d: RecurringDetection): DecimalInstance =>
+    d.amountsVary && !d.amount.isZero()
+      ? d.annualEquivalent.dividedBy(d.amount).times(figureOf(d)).toDecimalPlaces(2)
+      : d.annualEquivalent;
+  /** The per-payment figure as words: "about" inside it when the amounts vary. */
+  const paymentText = (d: RecurringDetection): string => {
+    const figure = formatCurrency(figureOf(d), displayCurrency);
+    return d.amountsVary ? aboutAmount(figure) : figure;
+  };
+
+  /** Which section a pattern belongs to. Only the first is a commitment. */
+  const isCommitment = (d: RecurringDetection): boolean => d.kind === 'payment' && d.direction === 'out';
+  const isIncome = (d: RecurringDetection): boolean => d.kind === 'payment' && d.direction === 'in';
+  const isTransfer = (d: RecurringDetection): boolean => d.kind === 'transfer';
 
   /** Where a NEW verdict is stored: always the current label's key. */
   const answerKeyOf = (d: RecurringDetection): string =>
@@ -205,6 +254,15 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
     for (const payee of d.payeeKeys) {
       const key = recurringAnswerKey(d.accountId, d.direction, payee);
       if (keys.has(key)) return key;
+    }
+    // A linked transfer's verdict may have been given on its other leg (in
+    // the register, say): one standing order, one verdict, wherever it lives.
+    const other = d.counterpart;
+    if (other) {
+      for (const payee of other.payeeKeys) {
+        const key = recurringAnswerKey(other.accountId, other.direction, payee);
+        if (keys.has(key)) return key;
+      }
     }
     return null;
   };
@@ -256,8 +314,12 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
   // seen to hide evidence). It moves to the collapsed band at the foot.
   const dismissed = detections.filter(d => storedKeyOf(d, notRecurringKeys) !== null);
   const considered = detections.filter(d => storedKeyOf(d, notRecurringKeys) === null);
-  const active = considered.filter(d => !d.stopped);
+  const activeAll = considered.filter(d => !d.stopped);
   const stopped = considered.filter(d => d.stopped);
+  // "Committed each year" and the cadence bands read commitments ONLY.
+  const active = activeAll.filter(isCommitment);
+  const incomeActive = activeAll.filter(isIncome);
+  const transferActive = activeAll.filter(isTransfer);
 
   /**
    * NAVIGATION (owner, 18 Aug): search, sort, and the Accounts page's
@@ -280,17 +342,20 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
     );
   };
   const shownActive = active.filter(matchesQuery);
+  const shownIncome = incomeActive.filter(matchesQuery);
+  const shownTransfers = transferActive.filter(matchesQuery);
   const shownStopped = stopped.filter(matchesQuery);
-  const hiddenBySearch = active.length + stopped.length - shownActive.length - shownStopped.length;
+  const shownCount = shownActive.length + shownIncome.length + shownTransfers.length + shownStopped.length;
+  const hiddenBySearch = activeAll.length + stopped.length - shownCount;
 
   const compare = (a: RecurringDetection, b: RecurringDetection): number => {
     switch (sortBy) {
       case 'az':
         return compareNames(a.description, b.description);
       case 'payment':
-        return b.amount.minus(a.amount).toNumber();
+        return figureOf(b).minus(figureOf(a)).toNumber();
       case 'largest':
-        return b.annualEquivalent.minus(a.annualEquivalent).toNumber();
+        return annualOf(b).minus(annualOf(a)).toNumber();
     }
   };
 
@@ -324,11 +389,15 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
 
   // Decimal throughout — these are money sums read against each other.
   const annualTotal = active.reduce(
-    (sum, d) => sum.plus(d.annualEquivalent), toDecimal(0)
+    (sum, d) => sum.plus(annualOf(d)), toDecimal(0)
+  );
+  // Its own figure for its own question, never netted against the above.
+  const incomeAnnualTotal = incomeActive.reduce(
+    (sum, d) => sum.plus(annualOf(d)), toDecimal(0)
   );
 
   const bandTotal = (band: RecurringDetection[]): DecimalInstance =>
-    band.reduce((sum, d) => sum.plus(d.annualEquivalent), toDecimal(0));
+    band.reduce((sum, d) => sum.plus(annualOf(d)), toDecimal(0));
 
   /** One detection, with its evidence in its resting state. */
   const DetectionRow = ({ detection }: { detection: RecurringDetection }): React.JSX.Element => {
@@ -360,10 +429,13 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
           {/* THE EVIDENCE LINE (§2) — not a tooltip, not a hover: what the
               claim rests on, where the claim is made. */}
           <p className="text-dense text-gray-500 dark:text-gray-400">
-            {detection.count} payments since {monthYear(detection.firstDate)}, most
+            {detection.count} {detection.kind === 'transfer' ? 'transfers' : 'payments'} since {monthYear(detection.firstDate)}, most
             recent {dayMonth(detection.lastDate)}
             {detection.nextExpected && <> · next expected {dayMonth(detection.nextExpected)}</>}
             {account && <> · {account}</>}
+            {detection.counterpart && accountName.get(detection.counterpart.accountId) && (
+              <> {detection.direction === 'out' ? 'to' : 'from'} {accountName.get(detection.counterpart.accountId)}</>
+            )}
             {/* A stitched pattern says where its earlier payments lived — the
                 claim of continuity across a bank's rename is checkable, so it
                 is stated. */}
@@ -373,6 +445,8 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
             {/* A claim resting on the user's own judgment must not dress as
                 one resting on the arithmetic. */}
             {detection.relaxed && <> · every payment counted because you marked this recurring</>}
+            {/* A transfer admitted by its rhythm says so, for the same reason. */}
+            {detection.amountsVary && !detection.relaxed && <> · the amount varies; read by its {detection.cadenceLabel} rhythm</>}
           </p>
           {detection.priceChange && (
             /* THREE FIGURES, TWO UNITS, AND THE OWNER READING IT TWICE
@@ -413,13 +487,23 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
           )}
         </div>
         <div className="text-right shrink-0">
-          {/* The annual figure lands; the per-payment figure explains it. */}
-          <p className="text-body font-semibold tabular-nums text-gray-900 dark:text-white">
-            {formatCurrency(detection.annualEquivalent, displayCurrency)} a year
-          </p>
-          <p className="text-dense tabular-nums text-gray-500 dark:text-gray-400">
-            {formatCurrency(detection.amount, displayCurrency)} {detection.cadenceLabel}
-          </p>
+          {/* The annual figure lands; the per-payment figure explains it. A
+              transfer is moving your own money and is in no yearly figure,
+              so it shows what one transfer moves, and nothing more. */}
+          {detection.kind === 'transfer' ? (
+            <p className="text-body font-semibold tabular-nums text-gray-900 dark:text-white">
+              {paymentText(detection)} {detection.cadenceLabel}
+            </p>
+          ) : (
+            <>
+              <p className="text-body font-semibold tabular-nums text-gray-900 dark:text-white">
+                {formatCurrency(annualOf(detection), displayCurrency)} a year
+              </p>
+              <p className="text-dense tabular-nums text-gray-500 dark:text-gray-400">
+                {paymentText(detection)} {detection.cadenceLabel}
+              </p>
+            </>
+          )}
           {/* THE TWO CONTROLS (§5), now wearing chrome — see the note above
               PRIMARY_ACTION_BUTTON for why, and for why neither is amber. */}
           {answersReady && (
@@ -499,7 +583,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
         </p>
       </div>
 
-      {active.length + stopped.length > 0 && (
+      {activeAll.length + stopped.length > 0 && (
         /* The controls change how the page is walked, never what it claims. */
         <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 flex flex-wrap items-center gap-x-4 gap-y-3">
           <div className="relative flex-1 min-w-[220px]">
@@ -580,7 +664,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
             then reads that payee's history as a commitment.
           </p>
         </div>
-      ) : trimmedQuery && shownActive.length + shownStopped.length === 0 ? (
+      ) : trimmedQuery && shownCount === 0 ? (
         /* The search hid everything — a filtered empty, with the count, the
            filter responsible and the way back (batch-7 rule). */
         <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
@@ -601,8 +685,8 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
         <>
           {hiddenBySearch > 0 && (
             <p className="text-dense text-gray-500 dark:text-gray-400">
-              Showing {shownActive.length + shownStopped.length} of{' '}
-              {active.length + stopped.length} recurring payments —{' '}
+              Showing {shownCount} of{' '}
+              {activeAll.length + stopped.length} recurring payments —{' '}
               {hiddenBySearch} hidden by the search.
             </p>
           )}
@@ -625,6 +709,63 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
               </ul>
             </div>
           ))}
+
+          {shownIncome.length > 0 && (
+            /* REGULAR INCOME (owner, 2 Dec 2026): confirmable here so the
+               forecast can count the salary. Its own yearly figure answers
+               "what can I count on coming in?"; it is never netted against
+               the committed figure above. */
+            <section
+              aria-labelledby="regular-income-heading"
+              className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                <h2 id="regular-income-heading" className="text-card font-semibold text-theme-heading dark:text-white">
+                  Regular income
+                  <span className="ml-2 text-dense font-normal text-gray-400 dark:text-gray-500">
+                    {shownIncome.length}
+                  </span>
+                </h2>
+                <span className="text-right">
+                  <span className="block text-label uppercase tracking-wider font-medium text-gray-500 dark:text-gray-400">
+                    Regular income each year
+                  </span>
+                  <span className="block text-body font-semibold tabular-nums text-gray-900 dark:text-white" data-testid="income-each-year">
+                    {formatCurrency(incomeAnnualTotal, displayCurrency)}
+                  </span>
+                </span>
+              </div>
+              <ul>
+                {[...shownIncome].sort(compare).map(d => <DetectionRow key={d.key} detection={d} />)}
+              </ul>
+            </section>
+          )}
+
+          {shownTransfers.length > 0 && (
+            /* REGULAR TRANSFERS (owner, 2 Dec 2026): standing orders to
+               savings, card payments. Moving your own money is not a
+               commitment or spending, so this section carries no total and
+               none of these is in any figure above. */
+            <section
+              aria-labelledby="regular-transfers-heading"
+              className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                <h2 id="regular-transfers-heading" className="text-card font-semibold text-theme-heading dark:text-white">
+                  Regular transfers between your accounts
+                  <span className="ml-2 text-dense font-normal text-gray-400 dark:text-gray-500">
+                    {shownTransfers.length}
+                  </span>
+                </h2>
+                <span className="text-dense text-gray-500 dark:text-gray-400">
+                  Your own money moving, so in no total here. One answer covers both sides.
+                </span>
+              </div>
+              <ul>
+                {[...shownTransfers].sort(compare).map(d => <DetectionRow key={d.key} detection={d} />)}
+              </ul>
+            </section>
+          )}
 
           {shownStopped.length > 0 && (
             /* Ran, and then didn't (§3.2) — either cancelled (good to know)

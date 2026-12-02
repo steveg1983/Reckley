@@ -44,6 +44,9 @@ import { TableSkeleton } from '../components/loading/TableSkeleton';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { usePendingAtBank } from '../hooks/usePendingAtBank';
 import PendingAtBankList from '../components/banking/PendingAtBankList';
+import { useExpectedItems } from '../hooks/useExpectedItems';
+import ExpectedItemsList from '../components/forecast/ExpectedItemsList';
+import { addDays } from '../utils/expectedItems';
 import EmptyState from '../components/EmptyState';
 import FilteredEmptyState from '../components/FilteredEmptyState';
 import { compareChronological, compareTransactions, type TransactionSortField } from '../utils/transactionSort';
@@ -440,6 +443,11 @@ export default function AccountTransactions() {
   // What the bank has authorised but not posted on this account, if it says.
   // Drawn beneath the register, after the last real row — never among them.
   const pendingAtBank = usePendingAtBank(accountId);
+  // What the confirmed recurring payments say is coming in the next 30 days.
+  // Drawn after the pending list, and like it never among the rows: a
+  // prediction is never a transaction (owner, 1-2 Dec 2026).
+  const expectedToday = todayIsoDay();
+  const expectedItems = useExpectedItems(accountId, expectedToday, addDays(expectedToday, 30));
   const formatRegisterMoney = useCallback(
     (amount: DecimalInstance | number) => formatCurrency(amount, registerCurrency),
     [formatCurrency, registerCurrency]
@@ -4049,6 +4057,7 @@ export default function AccountTransactions() {
       {!tableExpanded && pendingAtBank && (
         <PendingAtBankList pending={pendingAtBank} currency={registerCurrency} />
       )}
+      {!tableExpanded && <ExpectedItemsList items={expectedItems} currency={registerCurrency} />}
 
       {/* Bottom dock — ONE always-visible bar (hidden only in expanded mode).
           Editing a transaction happens up in the register now, on the row

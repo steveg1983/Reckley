@@ -39,6 +39,30 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    date: '2026-12-02',
+    area: 'App',
+    title: 'What is expected, and a forecast balance',
+    body: 'Under each account’s register, the regular payments, income and transfers you have confirmed are listed for the next 30 days, faded: they are not in your ledger or any balance. The Plan page’s Forecast tab draws the balance forward day by day, names its lowest point, and lists every item the line is made from.',
+  },
+  {
+    date: '2026-12-02',
+    area: 'App',
+    title: 'Regular income and transfers on Recurring Payments',
+    body: 'Recurring Payments now shows a salary and the standing orders and card payments between your own accounts beside what you are committed to. Confirm them there and they join the forecast. Every screen now gives the same next date for a bill.',
+  },
+  {
+    date: '2026-12-02',
+    area: 'App',
+    title: 'A transaction cannot be dated after today',
+    body: 'A transaction records money that has moved, so the forms no longer accept a date after today, and a statement import leaves such a row out and lists it.',
+  },
+  {
+    date: '2026-12-02',
+    area: 'Import',
+    title: 'One duplicate rule for CSV, OFX and QIF files',
+    body: 'A row matching one already in the account to the penny, on the same day or the day either side, is left out and listed. One two or three days apart is shown before the import as possibly already there, and is imported if you tick it.',
+  },
+  {
     date: '2026-12-01',
     area: 'Reckley',
     title: 'This page, and a way to tell us what you think',
