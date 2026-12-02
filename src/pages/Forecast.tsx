@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import PageWrapper from '../components/PageWrapper';
 import MixedCurrencyDisclosure from '../components/MixedCurrencyDisclosure';
 import { useApp } from '../contexts/AppContextSupabase';
@@ -6,18 +6,17 @@ import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { toDecimal } from '../utils/decimal';
 import { getDateLocale } from '../utils/dateFormatter';
 import { buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
-import { dismissedKeys } from '../utils/suggestionDismissals';
 import { buildPlWindow, bucketIndexOf, dayOf } from '../utils/plWindow';
 import type { PlWindowKind } from '../utils/plWindow';
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon } from '../components/icons';
 import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsContext';
 import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRedContext';
 import { DEPTH_LEVEL_1, DEPTH_LEVEL_2, DEPTH_LEVEL_2_STICKY } from '../styles/depthShading';
-import { dataPort } from '@data';
 import { useFlowConvert } from '../hooks/useFlowConvert';
 import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
-import type { ForecastAdjustment, Transaction } from '../types';
+import type { Transaction } from '../types';
 import { compareNames } from '../utils/localeFormat';
+import BalanceForecastPanel from '../components/forecast/BalanceForecastPanel';
 
 /**
  * CURRENT AND FORECAST — a P&L of what happened, and the room the scenario
@@ -59,17 +58,16 @@ import { compareNames } from '../utils/localeFormat';
  *   (last twelve months, calendar year, tax year in 6th-to-5th tax months,
  *   custom) live in utils/plWindow, where their boundaries are pinned.
  * - Forecast-exclusion verdicts do NOT thin this tab: a P&L of what
- *   happened shows what happened. The verdicts are kept — they belong to
- *   the forecast's base, and resurface with the redesigned Forecast tab.
+ *   happened shows what happened. The verdicts are kept in the ledger.
  *
- * ── THE FORECAST TAB IS DELIBERATELY EMPTY ─────────────────────────────────
+ * ── THE FORECAST TAB IS ONE ACCOUNT'S BALANCE, FORWARD ─────────────────────
  *
- * The scenario tool (stated deviations over a reviewed base — see
- * docs/forecast-direction.md and the 'forecast_adjustments' seam, which
- * both engines still keep) is being redesigned to the owner's brief. The
- * tab says so, and names what is already stored for it rather than
- * letting stated judgments look lost. Nothing here writes to Budget —
- * that ruling is unchanged.
+ * Owner, 1-2 Dec 2026: a dated forecast balance line per account, built from
+ * the recurring payments the user has confirmed, with the warning line and
+ * the lowest point (components/forecast/BalanceForecastPanel). It replaced a
+ * placeholder that only counted the stored forecast adjustments and
+ * exclusions; those stay where they are stored, and the 'forecast_adjustments'
+ * seam stays in both engines, for the scenario tool if it returns.
  */
 
 const UNFILED_LABEL = 'Uncategorised — not yet filed';
@@ -103,10 +101,7 @@ export default function Forecast(): React.JSX.Element {
 }
 
 function ForecastStatement(): React.JSX.Element {
-  const {
-    accounts, categories, transactions,
-    suggestionDismissals, suggestionDismissalsStatus, refreshSuggestionDismissals,
-  } = useApp();
+  const { accounts, categories, transactions } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
   // "Negatives in red" (owner, 14 Nov 2026). The NET figures follow it: a
   // month that ran at a loss is a figure below zero. Expenditure lines are
@@ -159,40 +154,6 @@ function ForecastStatement(): React.JSX.Element {
   const [showMonths, setShowMonths] = useState(false);
   /** Which category's rows are open, as `${side}:${entryKey}:${categoryId}`. */
   const [openCategory, setOpenCategory] = useState<string | null>(null);
-
-  // The exclusion verdicts are lazy-loaded and this page ASKS (the #353
-  // lesson) — the Forecast tab names how many are kept for the redesign.
-  useEffect(() => {
-    if (suggestionDismissalsStatus === 'idle') void refreshSuggestionDismissals();
-  }, [suggestionDismissalsStatus, refreshSuggestionDismissals]);
-
-  const excludedCount = useMemo(
-    () => dismissedKeys(suggestionDismissals, 'forecast-excluded').size,
-    [suggestionDismissals]
-  );
-
-  /**
-   * The scenario's stored deviations — read only to COUNT them on the
-   * Forecast tab while the tool is being redesigned. A failed read is said,
-   * never guessed at.
-   */
-  const [adjustments, setAdjustments] = useState<ForecastAdjustment[]>([]);
-  const [adjustmentsStatus, setAdjustmentsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  useEffect(() => {
-    let live = true;
-    void (async () => {
-      try {
-        const rows = await dataPort.listForecastAdjustments();
-        if (!live) return;
-        setAdjustments(rows);
-        setAdjustmentsStatus('ready');
-      } catch {
-        if (!live) return;
-        setAdjustmentsStatus('error');
-      }
-    })();
-    return () => { live = false; };
-  }, []);
 
   const categoryKinds = useMemo(() => buildCategoryKindLookup(categories), [categories]);
   const categoryById = useMemo(
@@ -688,16 +649,6 @@ function ForecastStatement(): React.JSX.Element {
     );
   };
 
-  /** What is already stored for the redesigned Forecast tab, in words. */
-  const keptParts = [
-    adjustmentsStatus === 'ready' && adjustments.length > 0
-      ? (adjustments.length === 1 ? '1 adjusted category' : `${adjustments.length} adjusted categories`)
-      : null,
-    suggestionDismissalsStatus === 'ready' && excludedCount > 0
-      ? (excludedCount === 1 ? '1 excluded one-off' : `${excludedCount} excluded one-offs`)
-      : null,
-  ].filter((part): part is string => part !== null);
-
   return (
     /* PLAN, not Forecast (Claude Design 22 Aug §9, owner-approved): the page
        is two things — a twelve-month actuals P&L and a projection from it —
@@ -802,10 +753,10 @@ function ForecastStatement(): React.JSX.Element {
                   §10): every sentence was worth keeping, which was the
                   problem — good writing at a density that makes it skippable.
                   The period statement and the exclusions stay here, where the
-                  numbers are; the Budget-relationship sentence moved to the
-                  Forecast tab, beside the place a scenario would actually be
-                  promoted — a reassurance at the point of action, not a
-                  disclaimer at the top of a page of history. */}
+                  numbers are. The Budget-relationship sentence moved to the
+                  Forecast tab's scenario placeholder, and left with it on
+                  2 Dec 2026: the balance forecast promotes nothing to Budget,
+                  so there is no point of action for it to reassure at. */}
               <p className="text-dense text-gray-500 dark:text-gray-400 mt-1">
                 {plWindow.label} — {windowSentence[windowKind]}. Category by
                 category, exactly as the register holds them.
@@ -925,31 +876,7 @@ function ForecastStatement(): React.JSX.Element {
             </div>
           </>
         ) : (
-          <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
-            <h2 className="text-card font-semibold text-theme-heading dark:text-white">The forecast</h2>
-            <p className="text-body text-gray-500 dark:text-gray-400 mt-1">
-              The scenario tool will live here — it is being designed.
-            </p>
-            {/* Moved here from the Actuals preamble (§10): this is where a
-                scenario would be written to Budget, so this is where the
-                promise belongs. When the promote control lands, the sentence
-                stands beside it. */}
-            <p className="text-dense text-gray-500 dark:text-gray-400 mt-2">
-              <span className="text-gray-700 dark:text-gray-300">Nothing here will write to your Budget</span>
-              {' '}— a scenario only ever becomes budgets by your explicit, per-category say-so.
-            </p>
-            {keptParts.length > 0 && (
-              <p className="text-dense text-gray-700 dark:text-gray-300 mt-2">
-                Kept for it: {keptParts.join(' and ')} — they will reappear when it lands.
-              </p>
-            )}
-            {adjustmentsStatus === 'error' && (
-              <p className="text-dense text-gray-500 dark:text-gray-400 mt-2">
-                Your stated adjustments could not be read just now; they are kept
-                in your ledger regardless.
-              </p>
-            )}
-          </div>
+          <BalanceForecastPanel />
         )}
       </div>
     </PageWrapper>

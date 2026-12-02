@@ -8,10 +8,11 @@ import PageWrapper from '../components/PageWrapper';
 import MixedCurrencyDisclosure from '../components/MixedCurrencyDisclosure';
 import PageTip from '../components/PageTip';
 import { toDecimal } from '../utils/decimal';
-import { getDateLocale } from '../utils/dateFormatter';
-import { detectRecurring } from '../utils/recurringDetection';
-import { projectRecurringSchedule } from '../utils/recurringSchedule';
-import { dismissedKeys, recurringAnswerKey } from '../utils/suggestionDismissals';
+import { formatDate, getDateLocale } from '../utils/dateFormatter';
+import { confirmedRecurringKeys } from '../utils/confirmedRecurring';
+import { addDays, selectExpectedItems } from '../utils/expectedItems';
+import { dayOf } from '../utils/plWindow';
+import { todayIsoDay } from '../utils/statementBankBalance';
 import { computeIncomeExpense, buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
 import { useFlowConvert } from '../hooks/useFlowConvert';
 import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
@@ -212,44 +213,52 @@ function CalendarView() {
    * like a payment that is going to happen (§5). Everything here is an
    * inference and is dressed as one: the word is "due", the styling is
    * quiet, and nothing joins the actual-money figures around it.
+   *
+   * ONE ANSWER (owner, 2 Dec 2026): the dates, the amounts and the overdue
+   * states come from utils/expectedItems, the selector the register's
+   * Expected list and the Forecast tab read, so no two screens can disagree
+   * about when a payment is due. An overdue payment is shown on its own date
+   * as "Expected, not yet seen" for a week, then drops out, exactly as it
+   * drops out of the forecast. (Until 2 Dec the first overdue occurrence was
+   * folded onto today whatever its age.)
    */
-  const confirmedPatterns = useMemo(() => {
-    const confirmed = dismissedKeys(suggestionDismissals, 'recurring-confirmed');
-    const isVouched = (accountId: string, direction: 'in' | 'out', payeeKey: string): boolean =>
-      confirmed.has(recurringAnswerKey(accountId, direction, payeeKey));
-    // The verdicts are handed to detection as well as applied after it: a
-    // vouched payee is read leniently (its amounts need not repeat), which is
-    // the whole point of marking a variable commitment recurring. Matched
-    // across every label the pattern has worn, so a Confirm given before the
-    // bank renamed the payee still reaches this calendar.
-    return detectRecurring(transactions, new Date(), { isVouched }).filter(
-      d => !d.stopped && d.payeeKeys.some(payee => isVouched(d.accountId, d.direction, payee))
-    );
-  }, [transactions, suggestionDismissals]);
+  const today = todayIsoDay();
+  const confirmedKeys = useMemo(() => confirmedRecurringKeys(suggestionDismissals), [suggestionDismissals]);
+  const dueWindowEnd = addDays(today, 30);
+  const visibleMonthEnd = dayOf(new Date(year, month + 1, 0));
+  const expected = useMemo(
+    () => selectExpectedItems({
+      transactions,
+      confirmedKeys,
+      today,
+      until: visibleMonthEnd > dueWindowEnd ? visibleMonthEnd : dueWindowEnd,
+    })
+      // Payments only, as this panel has always been: a linked transfer is
+      // two legs in two accounts, and an all-accounts list would show one
+      // standing order twice. Each register's Expected list and the Forecast
+      // tab carry transfers (2 Dec 2026).
+      .expected.filter(item => item.kind !== 'transfer'),
+    [transactions, confirmedKeys, today, visibleMonthEnd, dueWindowEnd]
+  );
 
   /** The panel's window: the next 30 days, from today wherever the grid is. */
-  const dueNext = useMemo(() => {
-    const from = new Date();
-    from.setHours(0, 0, 0, 0);
-    const until = new Date(from.getTime() + 30 * 86_400_000);
-    return projectRecurringSchedule(confirmedPatterns, from, until);
-  }, [confirmedPatterns]);
+  const dueNext = useMemo(() => expected.filter(item => item.date <= dueWindowEnd), [expected, dueWindowEnd]);
 
-  /** Expected items per day of the VISIBLE month, for the quiet cell marks. */
+  /**
+   * Expected items per day of the VISIBLE month, for the quiet cell marks. A
+   * late one is marked on today, where the forecast counts it.
+   */
   const dueByDay = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const monthStart = new Date(year, month, 1);
-    const from = monthStart > today ? monthStart : today;
-    const until = new Date(year, month + 1, 0, 23, 59, 59);
+    const monthStart = dayOf(new Date(year, month, 1));
     const byDay = new Map<number, number>();
-    for (const occurrence of projectRecurringSchedule(confirmedPatterns, from, until)) {
-      if (occurrence.date.getMonth() !== month || occurrence.date.getFullYear() !== year) continue;
-      const day = occurrence.date.getDate();
+    for (const item of expected) {
+      const placed = item.state === 'late' ? today : item.date;
+      if (placed < monthStart || placed > visibleMonthEnd) continue;
+      const day = Number(placed.slice(8, 10));
       byDay.set(day, (byDay.get(day) ?? 0) + 1);
     }
     return byDay;
-  }, [confirmedPatterns, year, month]);
+  }, [expected, today, year, month, visibleMonthEnd]);
 
   const accountNameById = useMemo(
     () => new Map(accounts.map(a => [a.id, a.name])),
@@ -696,35 +705,40 @@ function CalendarView() {
         ) : (
           <>
             <ul className="mt-2 divide-y divide-gray-50 dark:divide-gray-700/50">
-              {dueNext.map((occurrence) => (
+              {dueNext.map((item) => (
                 <li
-                  key={`${occurrence.detection.key}-${occurrence.date.getTime()}`}
+                  key={`${item.patternKey}-${item.date}`}
                   className="py-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5"
                 >
                   <span className="min-w-0 flex items-baseline gap-2">
                     <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400 w-14 shrink-0">
-                      {occurrence.date.toLocaleDateString(getDateLocale(), { day: 'numeric', month: 'short' })}
+                      {formatDate(`${item.date}T00:00:00`, { day: 'numeric', month: 'short' })}
                     </span>
                     <span className="text-sm text-gray-900 dark:text-white truncate">
-                      {occurrence.detection.description}
+                      {item.label}
                     </span>
-                    {accountNameById.get(occurrence.detection.accountId) && (
+                    {item.state === 'late' && (
+                      <span className="text-xs text-gray-500 dark:text-gray-400">Expected, not yet seen</span>
+                    )}
+                    {accountNameById.get(item.accountId) && (
                       <span className="text-xs text-gray-400 dark:text-gray-500 truncate">
-                        {accountNameById.get(occurrence.detection.accountId)}
+                        {accountNameById.get(item.accountId)}
                       </span>
                     )}
                   </span>
                   {/* An expected OUTGOING wears the expense convention —
                       red, (£X) — like every other expense figure in the app
-                      (owner, 18 Aug). Expected income is green with its +. */}
+                      (owner, 18 Aug). Expected income is green with its +.
+                      A varying payment's median is said to be "about". */}
                   <span className={`text-sm tabular-nums shrink-0 ${
-                    occurrence.detection.direction === 'out'
+                    item.direction === 'out'
                       ? 'text-red-600 dark:text-red-400'
                       : 'text-green-600 dark:text-green-400'
                   }`}>
-                    {occurrence.detection.direction === 'out'
-                      ? formatCurrency(-occurrence.amount.toNumber())
-                      : `+${formatCurrency(occurrence.amount.toNumber())}`}
+                    {item.about ? 'about ' : ''}
+                    {item.direction === 'out'
+                      ? formatCurrency(item.amount)
+                      : `+${formatCurrency(item.amount)}`}
                   </span>
                 </li>
               ))}

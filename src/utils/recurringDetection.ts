@@ -59,6 +59,30 @@ import { toDecimal, type DecimalInstance } from './decimal';
  * supplier swapped for another at the same price) deliberately does NOT
  * stitch — that is a question for the user, not an inference.
  *
+ * ── TRANSFERS ARE A KIND OF THEIR OWN (owner, 2 Dec 2026) ──────────────────
+ * A standing order to an ISA and a monthly card payment are regular money,
+ * and a forecast that leaves them out is wrong. They are detected by the same
+ * rules (account, direction, payee wording, rhythm, the same thresholds), but
+ * grouped APART from payments and marked `kind: 'transfer'`, so nothing that
+ * sums commitments or spending can count moving your own money as either.
+ *
+ * One difference, and why: a card payment is a different figure every month,
+ * so the identical-amounts rule would never see it, though a monthly payment
+ * from your current account to your card is not a habit that happens to
+ * repeat. Between your own accounts the RHYTHM is the evidence: a transfer
+ * group whose amounts never form a run still qualifies when every payment
+ * counts and the dates hold a weekly, monthly or annual rhythm. It is marked
+ * `amountsVary`, and forecast "about" a median. An irregular one does not
+ * qualify unless the user vouches for it, exactly as a payment would not.
+ *
+ * The two legs of a linked transfer are one standing order. Each leg is its
+ * own pattern in its own account (each register and each forecast moves by
+ * its own leg), and `counterpart` names the pattern on the other side: the
+ * group holding most of this group's linked rows (`linkedTransferId`). A
+ * verdict given to either leg is read as a verdict on both, so the user never
+ * confirms one standing order twice. A transfer with no linked other side
+ * (one leg imported, the other account not in the app) stands on its own.
+ *
  * ── WHAT THIS NEVER DOES ───────────────────────────────────────────────────
  * Reads the register; never writes it. A detection is not a transaction and
  * must never be edited into one (handover §5). Confirm/dismiss state lives
@@ -66,6 +90,18 @@ import { toDecimal, type DecimalInstance } from './decimal';
  */
 
 export type RecurringCadence = 'weekly' | 'monthly' | 'annual' | 'irregular';
+
+/** A payment to or from someone else, or money moved between your own accounts. */
+export type RecurringKind = 'payment' | 'transfer';
+
+/** The pattern on the other side of a linked transfer: the other leg. */
+export interface RecurringCounterpart {
+  key: string;
+  accountId: string;
+  direction: 'in' | 'out';
+  /** Every identity the other leg has worn, for matching its verdicts. */
+  payeeKeys: string[];
+}
 
 export interface RecurringPriceChange {
   /** Magnitudes, in the account's currency. */
@@ -116,7 +152,10 @@ export interface RecurringDetection {
   count: number;
   firstDate: Date;
   lastDate: Date;
-  /** last + the observed rhythm. null when the pattern has stopped. */
+  /**
+   * The last payment stepped once along the rhythm (stepRecurringDate), as a
+   * local calendar day. null when the pattern has stopped.
+   */
   nextExpected: Date | null;
   /** Ran, then didn't: more than two rhythms of silence. */
   stopped: boolean;
@@ -129,6 +168,16 @@ export interface RecurringDetection {
    * judgment must not dress as one resting on the arithmetic.
    */
   relaxed: boolean;
+  /** A payment (income or spending), or a transfer between your own accounts. */
+  kind: RecurringKind;
+  /**
+   * True when the figure is not one repeated amount: a vouched pattern read
+   * leniently (`relaxed`), or a transfer admitted by its rhythm. A forecast
+   * reads such a pattern "about" a median rather than at a price.
+   */
+  amountsVary: boolean;
+  /** The other leg of a linked transfer, or null. Always null for a payment. */
+  counterpart: RecurringCounterpart | null;
 }
 
 interface TransactionLike {
@@ -139,6 +188,10 @@ interface TransactionLike {
   type: string;
   /** The category id, when filed — one of the stitch's corroborators. */
   category?: string;
+  /** The row's own id, so a linked transfer's other leg can be found. */
+  id?: string;
+  /** The other leg's row id, on a linked transfer. */
+  linkedTransferId?: string | null;
 }
 
 export interface RecurringDetectionOptions {
@@ -232,6 +285,39 @@ function classifyCadence(medianDays: number, maxDeviation: number): {
   };
 }
 
+/**
+ * THE ONE STEPPING RULE: the k-th occurrence after `anchor` on a pattern's
+ * rhythm, as a local calendar day (owner, 2 Dec 2026: two screens disagreeing
+ * about a date is what one rule exists to prevent).
+ *
+ * A monthly pattern steps by calendar months on the anchor's day of the month,
+ * clamped to a short month's end, and an annual one by years. Stepping by the
+ * median instead (30 or 31 days) put a direct debit on the 5th one month and
+ * the 6th the next, and drifts five days over a year, which moves a salary past
+ * the bills it pays in a forecast. Every other rhythm steps by its median in
+ * whole calendar days, through local dates so a clock change cannot move it.
+ *
+ * `nextExpected` is this at k = 1, and utils/expectedItems walks it for every
+ * k, so the report, the register, the Calendar and the Forecast tab all read
+ * their dates from here.
+ */
+export function stepRecurringDate(
+  anchor: Date,
+  k: number,
+  cadence: RecurringCadence,
+  medianIntervalDays: number
+): Date {
+  const year = anchor.getFullYear();
+  const month = anchor.getMonth();
+  const day = anchor.getDate();
+  if (cadence === 'monthly' || cadence === 'annual') {
+    const first = new Date(year, month + (cadence === 'monthly' ? k : 12 * k), 1);
+    const lastDay = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    return new Date(first.getFullYear(), first.getMonth(), Math.min(day, lastDay));
+  }
+  return new Date(year, month, day + k * Math.round(medianIntervalDays));
+}
+
 interface QualifyingRow {
   date: Date;
   /** Magnitude, to the penny — the run identity. */
@@ -240,11 +326,14 @@ interface QualifyingRow {
   description: string;
   /** The category id, or null when the row is unfiled. */
   category: string | null;
+  id: string | null;
+  linkedId: string | null;
 }
 
 interface Group {
   accountId: string;
   direction: 'in' | 'out';
+  kind: RecurringKind;
   payeeKey: string;
   /** Sorted by date, oldest first, before the stitch pass runs. */
   rows: QualifyingRow[];
@@ -297,6 +386,7 @@ function stitchRenamedPayees(groups: Map<string, Group>): void {
       for (const [olderKey, older] of entries) {
         if (older === newer) continue;
         if (older.accountId !== newer.accountId || older.direction !== newer.direction) continue;
+        if (older.kind !== newer.kind) continue;
         if (older.rows.length < 2 || newer.rows.length < 2) continue;
         const olderLast = older.rows[older.rows.length - 1];
         const newerFirst = newer.rows[0];
@@ -321,6 +411,42 @@ function stitchRenamedPayees(groups: Map<string, Group>): void {
 }
 
 /**
+ * The other leg of each transfer group: the group, in ANOTHER account, that
+ * holds the most rows this group's rows are linked to. Ties go to the first
+ * found, which is stable for a given ledger. A group with no linked rows has
+ * no counterpart and stands on its own.
+ */
+function findTransferCounterparts(groups: ReadonlyMap<string, Group>): Map<string, RecurringCounterpart> {
+  const groupOfRow = new Map<string, string>();
+  for (const [key, group] of groups) {
+    if (group.kind !== 'transfer') continue;
+    for (const row of group.rows) if (row.id) groupOfRow.set(row.id, key);
+  }
+  const found = new Map<string, RecurringCounterpart>();
+  for (const [key, group] of groups) {
+    if (group.kind !== 'transfer') continue;
+    const tally = new Map<string, number>();
+    for (const row of group.rows) {
+      const other = row.linkedId ? groupOfRow.get(row.linkedId) : undefined;
+      if (other && other !== key) tally.set(other, (tally.get(other) ?? 0) + 1);
+    }
+    let best: string | null = null;
+    for (const [other, count] of tally) {
+      if (best === null || count > (tally.get(best) ?? 0)) best = other;
+    }
+    const other = best === null ? undefined : groups.get(best);
+    if (best === null || !other || other.accountId === group.accountId) continue;
+    found.set(key, {
+      key: best,
+      accountId: other.accountId,
+      direction: other.direction,
+      payeeKeys: [other.payeeKey, ...other.formerPayeeKeys],
+    });
+  }
+  return found;
+}
+
+/**
  * Find every recurring pattern in a transaction set.
  *
  * `now` is a parameter, not a read of the clock, so the same ledger always
@@ -332,18 +458,23 @@ export function detectRecurring(
   now: Date,
   options?: RecurringDetectionOptions
 ): RecurringDetection[] {
-  // Transfers move money between the user's own accounts — a standing order
-  // to savings is a rhythm, but not a commitment to anyone else, and the
-  // transfer pages already show it.
+  // Transfers are grouped apart from payments (the header's TRANSFERS note):
+  // a standing order to savings is a rhythm, never a commitment to anyone.
   const groups = new Map<string, Group>();
   for (const t of transactions) {
-    if (t.type !== 'income' && t.type !== 'expense') continue;
+    const kind: RecurringKind | null =
+      t.type === 'income' || t.type === 'expense' ? 'payment' : t.type === 'transfer' ? 'transfer' : null;
+    if (kind === null) continue;
     if (t.amount === 0) continue;
     const date = t.date instanceof Date ? t.date : new Date(t.date);
     if (Number.isNaN(date.getTime())) continue;
     const direction = recurringDirectionOf(t.amount);
     const payeeKey = normalisePayeeKey(t.description);
-    const key = `${t.accountId}::${direction}::${payeeKey}`;
+    // A payment's key is unchanged from before transfers were detected, so
+    // nothing keyed to one moves; a transfer's says what it is.
+    const key = kind === 'payment'
+      ? `${t.accountId}::${direction}::${payeeKey}`
+      : `${t.accountId}::${direction}::transfer::${payeeKey}`;
     const amount = toDecimal(t.amount).abs();
     const row: QualifyingRow = {
       date,
@@ -351,12 +482,14 @@ export function detectRecurring(
       amountKey: amount.toFixed(2),
       description: t.description,
       category: t.category ?? null,
+      id: t.id ?? null,
+      linkedId: t.linkedTransferId ?? null,
     };
     const group = groups.get(key);
     if (group) group.rows.push(row);
     else {
       groups.set(key, {
-        accountId: t.accountId, direction, payeeKey,
+        accountId: t.accountId, direction, kind, payeeKey,
         rows: [row], formerLabels: [], formerPayeeKeys: [],
       });
     }
@@ -367,16 +500,21 @@ export function detectRecurring(
   }
   stitchRenamedPayees(groups);
 
+  const counterparts = findTransferCounterparts(groups);
+  const vouchedUnder = (accountId: string, direction: 'in' | 'out', payeeKeys: readonly string[]): boolean =>
+    payeeKeys.some(k => options?.isVouched?.(accountId, direction, k) ?? false);
+
   const detections: RecurringDetection[] = [];
 
   for (const [key, group] of groups) {
-    const { accountId, direction, payeeKey, rows, formerLabels, formerPayeeKeys } = group;
+    const { accountId, direction, kind, payeeKey, rows, formerLabels, formerPayeeKeys } = group;
     const payeeKeys = [payeeKey, ...formerPayeeKeys];
+    const counterpart = counterparts.get(key) ?? null;
     // Vouched under ANY of its labels — a Confirm given before the bank
-    // renamed the payee still counts.
-    const vouched = payeeKeys.some(
-      k => options?.isVouched?.(accountId, direction, k) ?? false
-    );
+    // renamed the payee still counts; or, for a linked transfer, under the
+    // other leg's: one standing order, one verdict.
+    const vouched = vouchedUnder(accountId, direction, payeeKeys)
+      || (counterpart !== null && vouchedUnder(counterpart.accountId, counterpart.direction, counterpart.payeeKeys));
     if (rows.length < (vouched ? MIN_VOUCHED_PAYMENTS : MIN_PAYMENTS)) continue;
 
     // Runs of consecutive identical amounts. Only runs of two or more
@@ -398,6 +536,11 @@ export function detectRecurring(
     // user has said this IS a commitment, every payment counts as it stands.
     const relaxed = qualifying.length < MIN_PAYMENTS && vouched;
     if (relaxed) qualifying = rows;
+    // A transfer whose amounts never repeat (a card payment) is admitted by
+    // its rhythm alone: every payment counts, and below the dates must hold
+    // a weekly, monthly or annual rhythm.
+    const byRhythm = !relaxed && kind === 'transfer' && qualifying.length < MIN_PAYMENTS;
+    if (byRhythm) qualifying = rows;
     if (qualifying.length < (vouched ? MIN_VOUCHED_PAYMENTS : MIN_PAYMENTS)) continue;
 
     const intervals: number[] = [];
@@ -409,13 +552,15 @@ export function detectRecurring(
     const medianDays = median(intervals);
     const maxDeviation = Math.max(...intervals.map(days => Math.abs(days - medianDays)));
     const { cadence, label, annualFactor } = classifyCadence(medianDays, maxDeviation);
+    if (byRhythm && cadence === 'irregular') continue;
+    const amountsVary = relaxed || byRhythm;
 
     const first = qualifying[0];
     const last = qualifying[qualifying.length - 1];
     // Relaxed patterns have no runs to lean on: the current figure is simply
     // the latest payment's, and no price change is claimed — a delta between
     // two figures that were never sustained is not a price change.
-    const amount = relaxed
+    const amount = amountsVary
       ? last.amount
       : sustained[sustained.length - 1][0].amount;
 
@@ -428,8 +573,8 @@ export function detectRecurring(
     // Only a run at a DIFFERENT figure is a price change: two runs of the
     // same amount (a pattern briefly interrupted by a one-off) changed
     // nothing worth announcing.
-    const previousRun = !relaxed && sustained.length >= 2 ? sustained[sustained.length - 2] : null;
-    const currentRun = relaxed ? null : sustained[sustained.length - 1];
+    const previousRun = !amountsVary && sustained.length >= 2 ? sustained[sustained.length - 2] : null;
+    const currentRun = amountsVary ? null : sustained[sustained.length - 1];
     const priceChange: RecurringPriceChange | null =
       previousRun && currentRun && !previousRun[0].amount.equals(amount)
         ? {
@@ -455,11 +600,14 @@ export function detectRecurring(
       count: qualifying.length,
       firstDate: first.date,
       lastDate: last.date,
-      nextExpected: stopped ? null : new Date(last.date.getTime() + Math.round(medianDays) * DAY_MS),
+      nextExpected: stopped ? null : stepRecurringDate(last.date, 1, cadence, medianDays),
       stopped,
       priceChange,
       medianIntervalDays: medianDays,
       relaxed,
+      kind,
+      amountsVary,
+      counterpart,
     });
   }
 

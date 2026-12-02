@@ -22,10 +22,21 @@ export interface WarningLineAccount {
   lowBalanceThreshold?: number | null;
 }
 
+/**
+ * Where the line sits, as a balance in the app's sign, or null when there is
+ * no line. Exposed for the Forecast tab, which DRAWS the line (owner, 2 Dec
+ * 2026); the test below is written in terms of it so the drawn line and the
+ * warning can never disagree about where it is.
+ */
+export function warningLineLevel(account: WarningLineAccount): number | null {
+  if (account.lowBalanceAlertEnabled !== true) return null;
+  const threshold = account.lowBalanceThreshold;
+  if (threshold === null || threshold === undefined || !Number.isFinite(threshold)) return null;
+  return isCardAccountTypeValue(account.type) ? -threshold : threshold;
+}
+
 /** True when the warning is switched on and the balance is beyond the line. */
 export function isPastWarningLine(account: WarningLineAccount, balance: number): boolean {
-  if (account.lowBalanceAlertEnabled !== true) return false;
-  const threshold = account.lowBalanceThreshold;
-  if (threshold === null || threshold === undefined || !Number.isFinite(threshold)) return false;
-  return balance < (isCardAccountTypeValue(account.type) ? -threshold : threshold);
+  const level = warningLineLevel(account);
+  return level !== null && balance < level;
 }

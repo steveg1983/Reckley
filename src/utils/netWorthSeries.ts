@@ -4,6 +4,7 @@ import { resolveEffectiveOpeningDates } from './openingDates';
 import { endOfPoint, netWorthPoints } from './netWorthCadence';
 import type { PeriodRange } from '../hooks/usePeriod';
 import { getDateLocale } from '../utils/dateFormatter';
+import { formatDecimal } from './decimal-format';
 
 /**
  * How foreign-currency accounts join a net-worth sum (Claude Design, 22 Aug
@@ -297,6 +298,20 @@ const niceStep = (raw: number): number => {
  *
  * Chart geometry, not money arithmetic — floats are fine here.
  */
+/**
+ * A value axis's tick, compact: 12K, 1.5M. Shared by every chart that hands
+ * recharts the ticks netWorthValueAxis chooses (the net worth report, and the
+ * Forecast tab's balance line since 2 Dec 2026), so their axes read alike.
+ * Chart labelling, not money arithmetic.
+ */
+export const compactValueTick = (value: number): string => {
+  const abs = Math.abs(value);
+  const sign = value < 0 ? '-' : '';
+  if (abs >= 1_000_000) return `${sign}${formatDecimal(abs / 1_000_000, 1)}M`;
+  if (abs >= 1_000) return `${sign}${formatDecimal(abs / 1_000, 0)}K`;
+  return formatDecimal(value, 0);
+};
+
 export function netWorthValueAxis(values: number[]): { domain: [number, number]; ticks: number[] } {
   const max = Math.max(0, ...values);
   const min = Math.min(0, ...values);

@@ -1,0 +1,283 @@
+import { toDecimal, type DecimalInstance } from './decimal';
+import { dayOf } from './plWindow';
+import { compareText } from './localeFormat';
+import { confirmedRecurringPatterns } from './confirmedRecurring';
+import {
+  normalisePayeeKey,
+  recurringDirectionOf,
+  stepRecurringDate,
+  type RecurringCadence,
+  type RecurringDetection,
+  type RecurringKind,
+} from './recurringDetection';
+
+/**
+ * WHAT IS EXPECTED: the one answer to "what is expected on this account
+ * between these dates", for every surface that shows one (the register's
+ * Expected list and the Forecast tab today; the Calendar, the Dashboard and
+ * the pushes later).
+ *
+ * ── A PREDICTION IS NEVER A TRANSACTION (owner, 1-2 Dec 2026) ──────────────
+ * Nothing returned here is in the ledger or in any balance, and nothing here
+ * writes anything: it reads the rows and the verdicts it is handed. An
+ * expected item cannot be ticked, reconciled or edited, because there is
+ * nothing to tick. When the real payment arrives the item simply stops being
+ * expected.
+ *
+ * ── ONE SOURCE, FOR NOW ─────────────────────────────────────────────────────
+ * The recurring patterns the user has CONFIRMED (utils/confirmedRecurring):
+ * income, spending, and transfers between the user's own accounts (each leg
+ * in its own account, `kind: 'transfer'`). Hand-made expected items and a
+ * per-occurrence skip or change are later slices; each would join here as
+ * another source of `ExpectedItem`s, so the shape carries the pattern's key
+ * rather than assuming every item has one forever.
+ *
+ * ── THE STATES ──────────────────────────────────────────────────────────────
+ * A payment three weeks overdue is probably not coming, and adding it today
+ * would push a forecast down by money that will not leave. So every
+ * occurrence since the last payment is classified by its age (owner, 2 Dec
+ * 2026), and every surface, the Calendar's "Due next" included, reads the
+ * same states:
+ *
+ *   upcoming  after today;
+ *   due       today;
+ *   late      its date has passed, no real payment has arrived, and it is at
+ *             most LATE_GRACE_DAYS old. Still likely to come, so the forecast
+ *             counts it, on today's date. On screen: "Expected, not yet seen";
+ *   dropped   older than that and still unseen. NOT counted; returned apart
+ *             so the screen can say so. It does not stop the LATER occurrences
+ *             of the same pattern being projected: only detection's own
+ *             "stopped" ends a pattern.
+ *
+ * ── WHEN A PAYMENT COUNTS AS SEEN ───────────────────────────────────────────
+ * Any real row on the account, in the same direction, under any label the
+ * pattern has worn, dated within half a rhythm either side of the occurrence.
+ * Any amount: the first payment at a new price is not part of the pattern's
+ * run yet (detection needs it to repeat), but it IS the payment, and counting
+ * the occurrence as well would take the money twice. A real row dated in the
+ * future counts the same way, so an entered-ahead payment is not doubled.
+ *
+ * ── THE RHYTHM ──────────────────────────────────────────────────────────────
+ * stepRecurringDate in utils/recurringDetection, the one stepping rule: the
+ * first occurrence walked here is exactly the pattern's `nextExpected`.
+ *
+ * ── THE AMOUNT (owner, 2 Dec 2026) ──────────────────────────────────────────
+ * A steady pattern is forecast at its current run's figure, so a price rise
+ * carries forward once the new amount has repeated. A pattern whose amounts
+ * vary (detection's `amountsVary`: the user's own vouching, or a transfer such
+ * as a card payment admitted by its rhythm) is forecast at the MEDIAN of its
+ * last six payments and marked `about`.
+ */
+
+/** How long an unseen occurrence stays in the forecast (owner, 2 Dec 2026). */
+export const LATE_GRACE_DAYS = 7;
+
+/** How many recent payments a varying pattern's figure is the median of. */
+export const VARYING_AMOUNT_SAMPLE = 6;
+
+export type ExpectedState = 'upcoming' | 'due' | 'late' | 'dropped';
+
+export interface ExpectedItem {
+  accountId: string;
+  /** The day it is expected, YYYY-MM-DD: its OWN date, even when late. */
+  date: string;
+  /** The payee as the bank last worded it. */
+  label: string;
+  /** Signed, in the app's sign: money out is negative. Two decimal places. */
+  amount: number;
+  direction: 'in' | 'out';
+  /** The pattern this occurrence is projected from. */
+  patternKey: string;
+  /** A payment, or one leg of a transfer between the user's own accounts. */
+  kind: RecurringKind;
+  cadence: RecurringCadence;
+  /** "monthly", or in words when irregular. */
+  cadenceLabel: string;
+  /** True when the figure is a median of varying payments, not a fixed price. */
+  about: boolean;
+  state: ExpectedState;
+}
+
+export interface ExpectedItems {
+  /** Upcoming, due and late, in date order (so the late come first). */
+  expected: ExpectedItem[];
+  /** Unseen for longer than the grace: not in any forecast. Date order. */
+  dropped: ExpectedItem[];
+  /** How many confirmed, running patterns the answer was drawn from. */
+  patternCount: number;
+}
+
+export interface ExpectedSourceTransaction {
+  accountId: string;
+  description: string;
+  amount: number;
+  date: Date | string;
+  type: string;
+  category?: string;
+  id?: string;
+  linkedTransferId?: string | null;
+}
+
+export interface ExpectedItemsInput {
+  transactions: readonly ExpectedSourceTransaction[];
+  /** The stored answer keys of the confirmed patterns (confirmedRecurringKeys). */
+  confirmedKeys: ReadonlySet<string>;
+  /** The user's LOCAL calendar day, YYYY-MM-DD (todayIsoDay). */
+  today: string;
+  /** The last day to project into, inclusive, YYYY-MM-DD. */
+  until: string;
+  /** One account's items only; every account's when omitted. */
+  accountId?: string;
+}
+
+const DAY_MS = 86_400_000;
+
+/** A guard against a malformed rhythm walking forever. */
+const MAX_OCCURRENCES = 2000;
+
+const dayParts = (day: string): [number, number, number] => {
+  const [year, month, date] = day.split('-').map(Number);
+  return [year, month, date];
+};
+
+/** A day key plus whole calendar days, through local dates so DST cannot shift it. */
+export const addDays = (day: string, days: number): string => {
+  const [year, month, date] = dayParts(day);
+  return dayOf(new Date(year, month - 1, date + days));
+};
+
+/** Whole calendar days from one day key to another (negative when earlier). */
+export const daysBetween = (from: string, to: string): number => {
+  const [fy, fm, fd] = dayParts(from);
+  const [ty, tm, td] = dayParts(to);
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / DAY_MS);
+};
+
+/** A day key plus whole months, on `dayOfMonth` clamped to the month's end. */
+export const addMonths = (day: string, months: number, dayOfMonth: number): string => {
+  const [year, month] = dayParts(day);
+  const first = new Date(year, month - 1 + months, 1);
+  const lastDate = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  return dayOf(new Date(first.getFullYear(), first.getMonth(), Math.min(dayOfMonth, lastDate)));
+};
+
+const dayToLocalDate = (day: string): Date => {
+  const [year, month, date] = dayParts(day);
+  return new Date(year, month - 1, date);
+};
+
+/** The k-th occurrence after the anchor, on the pattern's own rhythm. */
+const occurrenceAfter = (anchor: string, k: number, detection: RecurringDetection): string =>
+  dayOf(stepRecurringDate(dayToLocalDate(anchor), k, detection.cadence, detection.medianIntervalDays));
+
+interface PaymentRow {
+  day: string;
+  magnitude: DecimalInstance;
+}
+
+/** The median of a non-empty list of magnitudes, in Decimal, to the penny. */
+const medianMagnitude = (values: readonly DecimalInstance[]): DecimalInstance => {
+  const sorted = [...values].sort((a, b) => a.comparedTo(b));
+  const mid = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 === 1 ? sorted[mid] : sorted[mid - 1].plus(sorted[mid]).dividedBy(2);
+  return median.toDecimalPlaces(2);
+};
+
+/**
+ * One account's rows, plus the other legs of its linked transfers. The other
+ * legs are there only so detection can find this account's counterpart
+ * patterns and read a verdict given on the other side (one standing order,
+ * one verdict); only this account's patterns are kept.
+ */
+const scopeToAccount = (
+  transactions: readonly ExpectedSourceTransaction[],
+  accountId: string
+): ExpectedSourceTransaction[] => {
+  const own = transactions.filter(t => t.accountId === accountId);
+  const ownIds = new Set(own.flatMap(t => (t.id ? [t.id] : [])));
+  const linkedIds = new Set(own.flatMap(t => (t.linkedTransferId ? [t.linkedTransferId] : [])));
+  if (linkedIds.size === 0 && ownIds.size === 0) return own;
+  const otherLegs = transactions.filter(t =>
+    t.accountId !== accountId
+    && ((t.id !== undefined && linkedIds.has(t.id)) || (t.linkedTransferId != null && ownIds.has(t.linkedTransferId))));
+  return otherLegs.length === 0 ? own : [...own, ...otherLegs];
+};
+
+export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
+  const { confirmedKeys, today, until, accountId } = input;
+  const transactions = accountId === undefined ? input.transactions : scopeToAccount(input.transactions, accountId);
+
+  const patterns = confirmedRecurringPatterns(transactions, confirmedKeys, dayToLocalDate(today))
+    .filter(pattern => accountId === undefined || pattern.accountId === accountId);
+
+  // The real payments each pattern could be met by, read once per account.
+  const rowsByAccount = new Map<string, ExpectedSourceTransaction[]>();
+  for (const t of transactions) {
+    if ((t.type !== 'income' && t.type !== 'expense' && t.type !== 'transfer') || t.amount === 0) continue;
+    const list = rowsByAccount.get(t.accountId);
+    if (list) list.push(t);
+    else rowsByAccount.set(t.accountId, [t]);
+  }
+
+  const expected: ExpectedItem[] = [];
+  const dropped: ExpectedItem[] = [];
+
+  for (const pattern of patterns) {
+    const labels = new Set(pattern.payeeKeys);
+    const payments: PaymentRow[] = (rowsByAccount.get(pattern.accountId) ?? [])
+      .filter(t =>
+        (t.type === 'transfer') === (pattern.kind === 'transfer')
+        && recurringDirectionOf(t.amount) === pattern.direction
+        && labels.has(normalisePayeeKey(t.description)))
+      .map(t => ({ day: dayOf(t.date), magnitude: toDecimal(t.amount).abs() }))
+      .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+
+    const magnitude = pattern.amountsVary && payments.length > 0
+      ? medianMagnitude(payments.slice(-VARYING_AMOUNT_SAMPLE).map(p => p.magnitude))
+      : pattern.amount.toDecimalPlaces(2);
+    const amount = (pattern.direction === 'out' ? magnitude.negated() : magnitude).plus(0).toNumber();
+    const halfRhythm = pattern.medianIntervalDays / 2;
+    if (!(halfRhythm > 0)) continue;
+
+    const anchor = dayOf(pattern.lastDate);
+    for (let k = 1; k <= MAX_OCCURRENCES; k++) {
+      const date = occurrenceAfter(anchor, k, pattern);
+      if (date > until && date > today) break;
+      const seen = payments.some(p => {
+        const offset = daysBetween(date, p.day);
+        return offset > -halfRhythm && offset <= halfRhythm;
+      });
+      if (seen) continue;
+
+      const age = daysBetween(date, today);
+      const state: ExpectedState =
+        age < 0 ? 'upcoming' : age === 0 ? 'due' : age <= LATE_GRACE_DAYS ? 'late' : 'dropped';
+      const item: ExpectedItem = {
+        accountId: pattern.accountId,
+        date,
+        label: pattern.description,
+        amount,
+        direction: pattern.direction,
+        patternKey: pattern.key,
+        kind: pattern.kind,
+        cadence: pattern.cadence,
+        cadenceLabel: pattern.cadenceLabel,
+        about: pattern.amountsVary,
+        state,
+      };
+      (state === 'dropped' ? dropped : expected).push(item);
+    }
+  }
+
+  const byDate = (a: ExpectedItem, b: ExpectedItem): number =>
+    (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || compareText(a.label, b.label);
+  return {
+    expected: expected.sort(byDate),
+    dropped: dropped.sort(byDate),
+    patternCount: patterns.length,
+  };
+}
+
+/** The sum of some items' amounts, in Decimal: never a float fold over money. */
+export const expectedTotal = (items: readonly Pick<ExpectedItem, 'amount'>[]): number =>
+  items.reduce((sum, item) => sum.plus(toDecimal(item.amount)), toDecimal(0)).toDecimalPlaces(2).plus(0).toNumber();
