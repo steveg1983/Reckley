@@ -3,11 +3,11 @@ import { smartCategorizationService } from './smartCategorizationService';
 import { parseMoneyInput } from '../utils/decimal';
 import { findAccountByOfxIdentifiers } from '../utils/ofxAccountIdentifiers';
 import { isSelfTransferCategory } from '../utils/transferMatch';
+import type { IncomingStatementRow } from '../utils/statementDuplicates';
 import {
-  findStatementDuplicates,
-  type IncomingStatementRow,
-  type StatementDuplicateResult
-} from '../utils/statementDuplicates';
+  findStatementDuplicatesUpToToday,
+  type DatedStatementDuplicateResult
+} from '../utils/statementFutureRows';
 import type { StatementBalance } from '../utils/statementBankBalance';
 
 interface OFXTransaction {
@@ -590,6 +590,8 @@ export class OFXImportService {
        * transaction.
        */
       importAnywayFitIds?: readonly string[];
+      /** The day rows may not be dated after, YYYY-MM-DD; the local day unless a spec holds it still. */
+      today?: string;
     } = {}
   ): Promise<{
     transactions: Omit<Transaction, 'id'>[];
@@ -633,9 +635,14 @@ export class OFXImportService {
      * sides, `close` is the same account and pence 0 or 1 day apart, and
      * `possible` is the same 2 or 3 days apart, for the person to decide.
      * Reported whether or not `skipDuplicates` acted on them.
+     *
+     * `afterToday` names the rows dated after today. They are left out
+     * whatever `skipDuplicates` says, because a transaction records money that
+     * has moved (owner, 1 to 2 Dec 2026), and they take no part in the
+     * pairing (utils/statementFutureRows).
      */
-    duplicateMatches: StatementDuplicateResult;
-    /** How many rows were left out as already held. */
+    duplicateMatches: DatedStatementDuplicateResult;
+    /** How many rows were left out as already held. Rows dated after today are not counted here. */
     duplicates: number;
     newTransactions: number;
     /**
@@ -772,10 +779,11 @@ export class OFXImportService {
       });
     }
 
-    const duplicateMatches = findStatementDuplicates(
+    const duplicateMatches = findStatementDuplicatesUpToToday(
       statementRows,
       existingTransactions,
-      destinationAccountId
+      destinationAccountId,
+      options.today
     );
 
     // Which drafts to leave out: every tier, by default. FITID matches are the
@@ -794,7 +802,8 @@ export class OFXImportService {
       }
     }
 
-    const transactions = drafts.filter((_, index) => !skipped.has(index));
+    const afterToday = new Set(duplicateMatches.afterToday);
+    const transactions = drafts.filter((_, index) => !skipped.has(index) && !afterToday.has(index));
 
     return {
       transactions,

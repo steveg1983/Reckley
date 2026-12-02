@@ -36,6 +36,7 @@ import {
   type CrossCurrency,
 } from '../utils/crossCurrencyTransfer';
 import { amountWithCurrencyCode } from '../utils/crossCurrencyLabel';
+import { futureDateRefusal, todayIsoDay } from '../utils/futureDate';
 import type { Account, Transaction } from '../types';
 
 /**
@@ -661,8 +662,19 @@ export function QuickEditRowProvider({
       showError(new Error('Enter a valid date.'));
       return null;
     }
+    // No transaction after today (owner, 1 to 2 Dec 2026). The row's own date
+    // stands even if it already is one, so a row future-dated before the rule
+    // can still be filed and saved from here; only a NEW date is held to it.
+    // A string, not an Error: the toast shortens an Error's long message.
+    const dateRefusal = futureDateRefusal(date, {
+      unchangedFrom: transaction ? toDateInputValue(transaction.date) : undefined,
+    });
+    if (dateRefusal !== null) {
+      showError(dateRefusal);
+      return null;
+    }
     return { date: parsedDate, description: description.trim(), notes };
-  }, [date, description, notes, showError]);
+  }, [date, description, notes, showError, transaction]);
 
   const save = useCallback(async (advance: boolean): Promise<void> => {
     if (!transaction || isSaving) return;
@@ -1352,6 +1364,7 @@ export function QuickEditFieldCell({ field }: { field: QuickEditField }): React.
           // see the prop's own note. F2 still opens it, because F2 goes through
           // focus() and means "I want to edit this row".
           focusWithoutCalendarToken={dateFocusToken}
+          max={todayIsoDay()}
         />
       </QuickEditCellShell>
     );

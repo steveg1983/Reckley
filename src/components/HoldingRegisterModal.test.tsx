@@ -8,6 +8,7 @@ import type { InvestmentHolding } from '../services/investments/holding';
 // drawn, a revalue written with manual provenance and the series re-read.
 
 import { __setAppContextValue, __resetAppContextValue } from '../test/mocks/AppContextSupabase';
+import { FUTURE_DATE_MESSAGE } from '../utils/futureDate';
 
 const mockUpdateTransaction = vi.fn(async () => {});
 const mockDeleteTransaction = vi.fn(async () => ({ outcome: 'deleted' }));
@@ -360,6 +361,19 @@ describe('HoldingRegisterModal — moving a trade\u2019s date', () => {
     await waitFor(() => expect(mockMoveEventDate).toHaveBeenCalled());
     expect(mockUpdateTransaction).not.toHaveBeenCalled();
     expect(await screen.findByText(/No register row was found on its old date/)).toBeInTheDocument();
+  });
+
+  it('refuses a move to after today with the transaction rule’s sentence, and moves nothing', async () => {
+    render(<HoldingRegisterModal holding={holding()} onClose={vi.fn()} onPricesChanged={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /change the date of this buy/i }));
+    // After today whatever the suite's clock says.
+    fireEvent.change(screen.getByLabelText('This trade actually happened on'), { target: { value: '01/03/2099' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Move the trade' }));
+
+    expect(await screen.findByText(FUTURE_DATE_MESSAGE)).toBeInTheDocument();
+    expect(mockMoveEventDate).not.toHaveBeenCalled();
+    expect(mockUpdateTransaction).not.toHaveBeenCalled();
   });
 });
 

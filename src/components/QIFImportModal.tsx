@@ -3,7 +3,8 @@ import { useApp } from '../contexts/AppContextSupabase';
 import { qifImportService } from '../services/qifImportService';
 import { dataPort, type BulkImportResult } from '@data';
 import type { Account } from '../types';
-import type { QIFDuplicateRow, QIFParseResult } from '../services/qifImportService';
+import type { QIFDuplicateRow, QIFFutureRow, QIFParseResult } from '../services/qifImportService';
+import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
 import { possibleDuplicateSentence, type StatementDuplicateMatch } from '../utils/statementDuplicates';
 import { formatShortDate } from '../utils/dateFormatter';
 import { Modal, ModalBody } from './common/Modal';
@@ -48,6 +49,8 @@ type ImportOutcome =
       duplicates: number;
       /** The rows behind `duplicates`, so the count can be checked against the file. */
       leftOut: QIFDuplicateRow[];
+      /** Rows left out for being dated after today; never counted as duplicates. */
+      futureDated: QIFFutureRow[];
       invalidDates: number;
       matchedCategories: number;
       unmatchedCategories: { name: string; count: number }[];
@@ -176,9 +179,19 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
     return qifImportService.findDuplicates(parseResult.transactions, selectedAccountId, transactions);
   }, [parseResult, selectedAccountId, skipDuplicates, transactions]);
 
-  const keptOut = duplicatePlan
+  /**
+   * Rows dated after today, which no import writes (owner, 1 to 2 Dec 2026).
+   * Asked whatever the duplicate setting, because this is not a duplicate
+   * rule: the row has not happened yet.
+   */
+  const futureRows = useMemo(
+    () => (parseResult ? qifImportService.futureDatedRows(parseResult.transactions) : []),
+    [parseResult]
+  );
+
+  const keptOut = (duplicatePlan
     ? [...duplicatePlan.close, ...duplicatePlan.possible].filter(match => !importAnyway.has(match.incomingIndex)).length
-    : 0;
+    : 0) + futureRows.length;
 
   const toggleImportAnyway = useCallback((index: number) => {
     setImportAnyway(previous => {
@@ -322,6 +335,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
         imported: outcome.inserted,
         duplicates: result.duplicates,
         leftOut: [...result.skippedDuplicates, ...result.possibleDuplicates],
+        futureDated: result.futureDated,
         invalidDates: result.invalidDates,
         matchedCategories: result.matchedCategories,
         unmatchedCategories: result.unmatchedCategories,
@@ -510,6 +524,27 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
               </fieldset>
             )}
 
+            {/* The third list, apart from the two above: these are left out
+                because they have not happened yet, not because this account
+                holds them, and they cannot be ticked back in. */}
+            {futureRows.length > 0 && (
+              <fieldset className="border border-yellow-200 dark:border-yellow-800 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-4">
+                <legend className="px-2 text-sm font-semibold text-yellow-900 dark:text-yellow-300">
+                  {futureRows.length === 1
+                    ? '1 transaction is dated after today'
+                    : `${formatCount(futureRows.length)} transactions are dated after today`}
+                </legend>
+                <p className="text-sm text-yellow-800 dark:text-yellow-200 mb-3">{FUTURE_ROWS_LEFT_OUT}</p>
+                <ul className="space-y-1 text-sm text-gray-700 dark:text-gray-300">
+                  {futureRows.map(row => (
+                    <li key={row.index}>
+                      {formatShortDate(row.date)} · {row.description} · {formatCurrency(row.amount)}
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+            )}
+
             {keptOut > 0 && (
               <p className="text-sm text-gray-600 dark:text-gray-400">
                 {formatCount(parseResult.transactions.length - keptOut)} of{' '}
@@ -617,6 +652,24 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
                           {row.dayGap > 1
                             ? ` (${formatCount(row.dayGap)} days from “${row.existingDescription}”)`
                             : ` (already here as “${row.existingDescription}”)`}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+
+                {importResult.futureDated.length > 0 && (
+                  <details className="mb-6 text-left max-w-md mx-auto text-sm">
+                    <summary className="cursor-pointer text-gray-700 dark:text-gray-300">
+                      {importResult.futureDated.length === 1
+                        ? 'Left out 1 transaction dated after today'
+                        : `Left out ${formatCount(importResult.futureDated.length)} transactions dated after today`}
+                    </summary>
+                    <p className="mt-2 text-gray-600 dark:text-gray-400">{FUTURE_ROWS_LEFT_OUT}</p>
+                    <ul className="mt-2 space-y-1 text-gray-600 dark:text-gray-400">
+                      {importResult.futureDated.map(row => (
+                        <li key={row.index}>
+                          {formatShortDate(row.date)} · {row.description} · {formatCurrency(row.amount)}
                         </li>
                       ))}
                     </ul>

@@ -30,6 +30,7 @@ import type { InvestmentEvent } from '../services/investments/events';
 import type { InvestmentHolding } from '../services/investments/holding';
 import { formatCurrency, formatUnitPrice } from '../utils/currency-decimal';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
+import { FUTURE_DATE_MESSAGE, isAfterToday, todayIsoDay } from '../utils/futureDate';
 
 /** A live buy, as the register's form collects it (slice 4). */
 export interface LiveBuyDetails {
@@ -74,7 +75,13 @@ const SOURCE_WORD: Record<HoldingPricePoint['source'] | 'purchase', string> = {
   import: 'Revaluation — imported'
 };
 
-const today = (): string => new Date().toISOString().slice(0, 10);
+/**
+ * The person's own day, from the one rule every dated entry asks
+ * (utils/futureDate). This was toISOString()'s UTC day, which in British
+ * Summer Time is yesterday from midnight until one in the morning: a trade
+ * done then was refused as "in the future" and the default date was a day out.
+ */
+const today = (): string => todayIsoDay();
 
 export default function HoldingRegisterModal({
   holding,
@@ -168,8 +175,14 @@ export default function HoldingRegisterModal({
     if (movingEventId === null) return;
     const event = events?.find((candidate) => candidate.id === movingEventId) ?? null;
     if (event === null) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(moveDate) || moveDate > today()) {
-      setSaveError('Pick the day this trade actually happened — a real one, not in the future.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(moveDate)) {
+      setSaveError('Pick the day this trade actually happened.');
+      return;
+    }
+    // Moving a trade re-dates its register rows, which are transactions: the
+    // shared rule and its sentence (owner, 1 to 2 Dec 2026).
+    if (isAfterToday(moveDate, today())) {
+      setSaveError(FUTURE_DATE_MESSAGE);
       return;
     }
     if (moveDate === event.date) {
@@ -298,7 +311,9 @@ export default function HoldingRegisterModal({
       setSaveError('Enter the price of one unit — a plain number, 0 or more.');
       return;
     }
-    if (revalueDate > today()) {
+    // A price is not a transaction, so it keeps its own sentence; the day it
+    // is measured against is the shared one.
+    if (isAfterToday(revalueDate, today())) {
       setSaveError('A price cannot be dated in the future.');
       return;
     }
@@ -357,8 +372,10 @@ export default function HoldingRegisterModal({
       setSaveError(`Only ${holding.quantity.toString()} units are held.`);
       return;
     }
-    if (tradeDate > today()) {
-      setSaveError('A trade cannot be dated in the future.');
+    // A trade writes register rows (the cash leg, the opening position), so
+    // it is held to the transaction rule and says its sentence.
+    if (isAfterToday(tradeDate, today())) {
+      setSaveError(FUTURE_DATE_MESSAGE);
       return;
     }
     setIsSaving(true);
@@ -520,6 +537,7 @@ export default function HoldingRegisterModal({
             value={tradeDate}
             onChange={setTradeDate}
             aria-label="Trade date"
+            max={today()}
             className={fieldClass}
             usePortal
           />
@@ -601,6 +619,7 @@ export default function HoldingRegisterModal({
             value={revalueDate}
             onChange={setRevalueDate}
             aria-label="Price date"
+            max={today()}
             className={fieldClass}
             usePortal
           />
@@ -716,6 +735,7 @@ export default function HoldingRegisterModal({
                     value={moveDate}
                     onChange={setMoveDate}
                     aria-label="This trade actually happened on"
+                    max={today()}
                     className={fieldClass}
                     usePortal
                   />

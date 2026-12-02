@@ -95,6 +95,7 @@ import AccountSelector from '../components/common/AccountSelector';
 import type { Account, Transaction } from '../types';
 import { preferences, type PreferenceStorage } from '../services/preferencesService';
 import { formatShortDate } from '../utils/dateFormatter';
+import { futureDateRefusal, todayIsoDay } from '../utils/futureDate';
 
 /**
  * The app's one full "add a transaction" editor — the same component Layout
@@ -833,7 +834,9 @@ export default function AccountTransactions() {
   
   // State for quick add form
   const [quickAddForm, setQuickAddForm] = useState({
-    date: new Date().toISOString().split('T')[0],
+    // The person's own day. toISOString() is the UTC day, which in British
+    // Summer Time is yesterday from midnight until one in the morning.
+    date: todayIsoDay(),
     description: '',
     amount: '',
     type: 'expense' as 'income' | 'expense' | 'transfer',
@@ -853,7 +856,7 @@ export default function AccountTransactions() {
    * one box owns (the save itself came back with an error).
    */
   const [quickAddError, setQuickAddError] = useState<
-    { field: 'description' | 'amount' | 'category' | 'form'; message: string } | null
+    { field: 'date' | 'description' | 'amount' | 'category' | 'form'; message: string } | null
   >(null);
   const clearQuickAddError = useCallback((): void => setQuickAddError(null), []);
   /**
@@ -1820,7 +1823,7 @@ export default function AccountTransactions() {
       row.accountId
     );
     setQuickAddForm({
-      date: new Date().toISOString().split('T')[0],
+      date: todayIsoDay(),
       description: row.description,
       // Decimal, not Math.abs on a float: the form re-parses this string into
       // the amount that gets written, and money never round-trips through
@@ -2447,7 +2450,7 @@ export default function AccountTransactions() {
       clearQuickAddError();
       setCrossTypeCategories(false);
       setQuickAddForm({
-        date: new Date().toISOString().split('T')[0],
+        date: todayIsoDay(),
         description: '',
         amount: '',
         type: 'expense',
@@ -2490,6 +2493,16 @@ export default function AccountTransactions() {
   const submitQuickAdd = async (): Promise<void> => {
     clearQuickAddError();
     if (!account) return;
+
+    // The date is the bar's first box, so it is read first. A transaction
+    // records money that has moved, so none is dated after today (owner, 1 to
+    // 2 Dec 2026; utils/futureDate). Already said as the date was chosen; said
+    // again here because this is the only route into commitQuickAdd.
+    const dateRefusal = futureDateRefusal(quickAddForm.date);
+    if (dateRefusal !== null) {
+      setQuickAddError({ field: 'date', message: dateRefusal });
+      return;
+    }
 
     if (!quickAddForm.description.trim()) {
       setQuickAddError({ field: 'description', message: 'Please enter a description' });
@@ -4121,8 +4134,20 @@ export default function AccountTransactions() {
               <DatePicker
                 id="quick-add-date"
                 value={quickAddForm.date}
-                onChange={(val) => { clearQuickAddError(); setQuickAddForm({ ...quickAddForm, date: val }); }}
-                className="h-auto sm:h-[32px] bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg dark:text-white text-xs"
+                onChange={(val) => {
+                  // Said the moment a day after today is typed, at this box,
+                  // rather than only when + Add is pressed.
+                  const refusal = futureDateRefusal(val);
+                  if (refusal !== null) setQuickAddError({ field: 'date', message: refusal });
+                  else clearQuickAddError();
+                  setQuickAddForm({ ...quickAddForm, date: val });
+                }}
+                max={todayIsoDay()}
+                aria-invalid={quickAddError?.field === 'date' ? true : undefined}
+                aria-describedby={quickAddError?.field === 'date' ? QUICK_ADD_ERROR_ID : undefined}
+                className={`h-auto sm:h-[32px] bg-white dark:bg-gray-700 border ${
+                  quickAddError?.field === 'date' ? 'border-red-500 dark:border-red-400' : 'border-gray-300 dark:border-gray-600'
+                } rounded-lg dark:text-white text-xs`}
               />
             </div>
 

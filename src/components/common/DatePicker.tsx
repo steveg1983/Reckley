@@ -64,6 +64,17 @@ interface DatePickerProps {
    * merely mounts with the prop wired up never steals the cursor.
    */
   focusWithoutCalendarToken?: number;
+  /**
+   * The last day the calendar offers, YYYY-MM-DD. Days after it are drawn
+   * and cannot be picked.
+   *
+   * For a transaction's date, which may not be after today (owner, 1 to 2 Dec
+   * 2026; utils/futureDate). Only the calendar is limited: a later day TYPED
+   * into the field still reaches the form, because the form is what says why
+   * it is refused, and a keystroke that silently went nowhere would say
+   * nothing. Absent, every day is offered, as before.
+   */
+  max?: string;
 }
 
 /** The calendar's own size, needed to decide whether it fits below the field. */
@@ -152,6 +163,7 @@ export default function DatePicker({
   usePortal = false,
   showIcon = true,
   focusWithoutCalendarToken,
+  max,
 }: DatePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -404,6 +416,10 @@ export default function DatePicker({
     selectedMonth === viewMonth &&
     selectedDay === day;
 
+  // String order is day order for YYYY-MM-DD.
+  const isBeyondMax = (day: number, isCurrent: boolean): boolean =>
+    isCurrent && max !== undefined && toYMD(viewYear, viewMonth, day) > max;
+
   const isToday = (day: number, isCurrent: boolean) => {
     if (!isCurrent) return false;
     const now = new Date();
@@ -562,18 +578,21 @@ export default function DatePicker({
                 {cells.map((cell, i) => {
                   const selected = isSelected(cell.day, cell.current);
                   const today = isToday(cell.day, cell.current);
+                  const beyondMax = isBeyondMax(cell.day, cell.current);
+                  const pickable = cell.current && !beyondMax;
                   return (
                     <button
                       key={i}
                       type="button"
-                      onClick={() => cell.current && selectDay(cell.day)}
-                      disabled={!cell.current}
+                      onClick={() => pickable && selectDay(cell.day)}
+                      disabled={!pickable}
                       className={`
                         w-9 h-9 text-sm rounded-lg flex items-center justify-center transition-colors
-                        ${!cell.current ? 'text-gray-300 dark:text-gray-600 cursor-default' : 'hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer'}
+                        ${!pickable && !selected ? 'text-gray-300 dark:text-gray-600 cursor-default' : ''}
+                        ${pickable ? 'hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer' : ''}
                         ${selected ? 'bg-[#1a2332] text-white hover:bg-secondary' : ''}
                         ${today && !selected ? 'border border-primary text-primary font-semibold' : ''}
-                        ${cell.current && !selected && !today ? 'text-gray-700 dark:text-gray-200' : ''}
+                        ${pickable && !selected && !today ? 'text-gray-700 dark:text-gray-200' : ''}
                       `}
                     >
                       {cell.day}

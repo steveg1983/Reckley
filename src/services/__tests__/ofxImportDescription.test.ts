@@ -7,9 +7,17 @@
  * `memo || name`, so the register showed a column of "DD"s, and every row's
  * notes began with a 31-digit FITID nobody asked for.
  */
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { ofxImportService, memoWorthKeeping, investecPayee, noteFromMemo } from '../ofxImportService';
 import type { Account } from '../../types';
+
+// The statements below are dated in 2026 and the test setup's clock stands at
+// January 2025 (src/test/browserShims.ts). A row dated after today is never
+// imported (owner, 1 to 2 Dec 2026; tested in ofxImportDuplicates.test.ts), so
+// the clock is put after the fixtures here.
+beforeEach(() => {
+  vi.setSystemTime(new Date('2027-06-30T12:00:00Z'));
+});
 
 const ACCOUNT_ID = 'acc-hsbc';
 const accounts: Account[] = [

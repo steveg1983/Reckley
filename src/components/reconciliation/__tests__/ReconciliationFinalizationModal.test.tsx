@@ -4,6 +4,7 @@ import { screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '../../../test/testUtils';
 import ReconciliationFinalizationModal from '../ReconciliationFinalizationModal';
 import { deriveAdjustment } from '../../../utils/reconciliation';
+import { FUTURE_DATE_MESSAGE } from '../../../utils/futureDate';
 
 describe('deriveAdjustment', () => {
   it('bank above cleared → income with a positive signed amount', () => {
@@ -111,6 +112,21 @@ describe('ReconciliationFinalizationModal', () => {
     const amountInput = screen.getByLabelText(/Amount/);
     fireEvent.change(amountInput, { target: { value: '0' } });
     expect(screen.getByText('Enter an amount greater than zero.')).toBeInTheDocument();
+    expect(screen.getByText('Create Adjustment')).toBeDisabled();
+  });
+
+  it('refuses an adjustment dated after today, saying why at the date', () => {
+    // An adjustment is a transaction and counts in the cleared balance at
+    // once, so it is held to the rule every transaction is (owner, 1 to 2 Dec
+    // 2026). "Today" is the real clock here, so the later day is in 2099.
+    renderModal({ confirmedBalance: 87.96, clearedBalance: 100 });
+    const dateInput = screen.getByLabelText('Date');
+    expect(screen.queryByText(FUTURE_DATE_MESSAGE)).not.toBeInTheDocument();
+
+    fireEvent.change(dateInput, { target: { value: '01/03/2099' } });
+
+    expect(screen.getByRole('alert')).toHaveTextContent(FUTURE_DATE_MESSAGE);
+    expect(dateInput).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Create Adjustment')).toBeDisabled();
   });
 });

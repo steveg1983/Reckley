@@ -1,9 +1,10 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import QIFImportModal from './QIFImportModal';
 import { qifImportService } from '../services/qifImportService';
 import type { QIFParseResult } from '../services/qifImportService';
+import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
 import { dataPort } from '../services/port';
 import { formatCurrency as formatCurrencyDecimal } from '../utils/currency-decimal';
 
@@ -102,7 +103,8 @@ vi.mock('../services/qifImportService', async () => {
     qifImportService: {
       parseQIF: vi.fn(),
       importTransactions: vi.fn(),
-      findDuplicates: real.findDuplicates.bind(real)
+      findDuplicates: real.findDuplicates.bind(real),
+      futureDatedRows: real.futureDatedRows.bind(real)
     }
   };
 });
@@ -523,6 +525,7 @@ describe('QIFImportModal', () => {
         duplicates: 0,
         skippedDuplicates: [],
         possibleDuplicates: [],
+        futureDated: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []
@@ -563,6 +566,7 @@ describe('QIFImportModal', () => {
           duplicates: 0,
           skippedDuplicates: [],
           possibleDuplicates: [],
+          futureDated: [],
           invalidDates: 0,
           matchedCategories: 0,
           unmatchedCategories: []
@@ -623,6 +627,7 @@ describe('QIFImportModal', () => {
         duplicates: 3,
         skippedDuplicates: [],
         possibleDuplicates: [],
+        futureDated: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []
@@ -679,6 +684,7 @@ describe('QIFImportModal', () => {
         duplicates: 0,
         skippedDuplicates: [],
         possibleDuplicates: [],
+        futureDated: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []
@@ -706,6 +712,7 @@ describe('QIFImportModal', () => {
         duplicates: 0,
         skippedDuplicates: [],
         possibleDuplicates: [],
+        futureDated: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []
@@ -785,6 +792,7 @@ describe('QIFImportModal', () => {
       duplicates: 0,
       skippedDuplicates: [],
       possibleDuplicates: [],
+      futureDated: [],
       newTransactions: transactions.length,
       invalidDates: 0,
       matchedCategories: 0,
@@ -1021,6 +1029,7 @@ describe('QIFImportModal', () => {
         duplicates: 0,
         skippedDuplicates: [],
         possibleDuplicates: [],
+        futureDated: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []
@@ -1067,6 +1076,7 @@ describe('QIFImportModal', () => {
         duplicates: 0,
         skippedDuplicates: [],
         possibleDuplicates: [],
+        futureDated: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []
@@ -1328,6 +1338,22 @@ describe('QIFImportModal', () => {
       payee: 'FASTER PAYMENT REF 0042'
     });
 
+    it('lists a row dated after today on its own, apart from the duplicates, before anything is written', async () => {
+      // The test clock stands in January 2025, so 2099 is after today.
+      await openWith([sameMoney('2024-01-01'), { date: '2099-03-01', amount: 25, payee: 'SYNTHETIC LATER ROW' }]);
+      chooseAccount(CURRENT_ACCOUNT);
+
+      const futureList = screen.getByText('1 transaction is dated after today').closest('fieldset');
+      if (!futureList) throw new Error('the dated-after-today list is not a fieldset');
+      expect(within(futureList).getByText(FUTURE_ROWS_LEFT_OUT)).toBeInTheDocument();
+      expect(within(futureList).getByText(/SYNTHETIC LATER ROW/)).toBeInTheDocument();
+      expect(within(futureList).queryByText(/FASTER PAYMENT REF 0042/)).not.toBeInTheDocument();
+      // The duplicate list holds only the duplicate; the later row has no tick.
+      expect(screen.getByText('1 transaction is already in this account')).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: /SYNTHETIC LATER ROW/ })).not.toBeInTheDocument();
+      expect(screen.getByText('0 of 2 transactions in this file will be imported.')).toBeInTheDocument();
+    });
+
     it('lists a row on the same day as already in this account, left out unless ticked', async () => {
       await openWith([sameMoney('2024-01-01')]);
       chooseAccount(CURRENT_ACCOUNT);
@@ -1354,6 +1380,7 @@ describe('QIFImportModal', () => {
         duplicates: 0,
         skippedDuplicates: [],
         possibleDuplicates: [],
+        futureDated: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []

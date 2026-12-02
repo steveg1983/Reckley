@@ -3,7 +3,6 @@ import {
   formatStatementDay,
   isIsoDay,
   planStatementBankBalance,
-  todayIsoDay,
   type BankBalanceRecord,
   type StatementBalance
 } from './statementBankBalance';
@@ -189,21 +188,6 @@ describe('isIsoDay', () => {
     expect(isIsoDay('2026-03-31T00:00:00Z')).toBe(false);
     expect(isIsoDay(null)).toBe(false);
     expect(isIsoDay(undefined)).toBe(false);
-  });
-});
-
-describe('todayIsoDay', () => {
-  it('is the day where the user is, not the UTC day', () => {
-    // 09:00 in Auckland (UTC+13) is still the previous day in UTC. Typing a
-    // bank balance in the morning must not date it yesterday.
-    const morningInAuckland = new Date(2026, 2, 31, 9, 0, 0);
-
-    expect(todayIsoDay(morningInAuckland)).toBe('2026-03-31');
-    expect(isIsoDay(todayIsoDay(morningInAuckland))).toBe(true);
-  });
-
-  it('pads single-digit months and days', () => {
-    expect(todayIsoDay(new Date(2026, 0, 5, 12, 0, 0))).toBe('2026-01-05');
   });
 });
 

@@ -10,11 +10,12 @@ import {
 import { keepLastFour } from '../utils/accountNumberInput';
 import { formatStatementDay, planStatementBankBalance } from '../utils/statementBankBalance';
 import {
-  findStatementDuplicates,
   possibleDuplicateSentence,
   type IncomingStatementRow,
   type StatementDuplicateMatch
 } from '../utils/statementDuplicates';
+import { findStatementDuplicatesUpToToday } from '../utils/statementFutureRows';
+import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
 import { formatShortDate } from '../utils/dateFormatter';
 import { formatCount } from '../utils/localeFormat';
 // The account's OWN currency, not the user's display currency: a statement
@@ -84,6 +85,8 @@ type ImportOutcome =
       duplicates: number;
       /** How many of those the user looked at and chose to leave out. */
       reviewedOut: number;
+      /** Rows left out for being dated after today; never counted as duplicates. */
+      futureDated: IncomingStatementRow[];
       account: Account | null;
       /** Set when the import also filled in the account's blank bank details. */
       savedDetails?: { accountName: string; summary: string };
@@ -291,8 +294,19 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
   // user's to change and the answer is different for every account.
   const duplicatePlan = useMemo(() => {
     if (!parseResult || !selectedAccountId) return null;
-    return findStatementDuplicates(parseResult.statementRows, transactions, selectedAccountId);
+    return findStatementDuplicatesUpToToday(parseResult.statementRows, transactions, selectedAccountId);
   }, [parseResult, selectedAccountId, transactions]);
+
+  /**
+   * Rows dated after today: left out whatever the duplicate setting and
+   * whichever account, because the row has not happened yet (owner, 1 to 2 Dec
+   * 2026). Read off the parse, which asked the same rule.
+   */
+  const futureRows = useMemo(
+    (): IncomingStatementRow[] =>
+      parseResult ? parseResult.duplicateMatches.afterToday.map(index => parseResult.statementRows[index]) : [],
+    [parseResult]
+  );
 
   /** The bank's own id on both sides — proof, so these are simply counted. */
   const alreadyImportedCount = duplicatePlan?.certain.length ?? 0;
@@ -324,8 +338,12 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
 
   const willImport = parseResult
     ? parseResult.statementRows.length -
+      futureRows.length -
       (skipDuplicates ? alreadyImportedCount + keptOut : 0)
     : 0;
+
+  /** Rows the account already holds, apart from the ones left out for their date. */
+  const alreadyHeld = parseResult ? parseResult.statementRows.length - futureRows.length - willImport : 0;
 
   const toggleImportAnyway = useCallback((fitId: string | null) => {
     if (fitId === null) return;
@@ -580,6 +598,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
         reviewedOut: [...result.duplicateMatches.close, ...result.duplicateMatches.possible].filter(
           match => match.fitId === null || !importAnywayFitIds.has(match.fitId)
         ).length,
+        futureDated: result.duplicateMatches.afterToday.map(index => result.statementRows[index]),
         account,
         savedDetails,
         savedDetailsError,
@@ -871,6 +890,30 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
               </fieldset>
             )}
 
+            {/* The third list, apart from the duplicates: left out because
+                the row has not happened yet, so there is nothing to tick. */}
+            {futureRows.length > 0 && (
+              <fieldset className="border border-yellow-200 dark:border-yellow-800 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-4">
+                <legend className="px-2 text-sm font-semibold text-yellow-900 dark:text-yellow-300">
+                  {futureRows.length === 1
+                    ? '1 transaction is dated after today'
+                    : `${formatCount(futureRows.length)} transactions are dated after today`}
+                </legend>
+                <p className="text-sm text-yellow-800 dark:text-yellow-200 mb-3">{FUTURE_ROWS_LEFT_OUT}</p>
+                <ul className="space-y-1 text-sm text-gray-700 dark:text-gray-300">
+                  {futureRows.map((row, position) => (
+                    <li key={position}>
+                      {formatShortDate(row.date instanceof Date ? row.date : new Date(String(row.date)))}
+                      {' · '}
+                      {row.description}
+                      {' · '}
+                      {formatCurrency(row.amount, selectedAccount?.currency ?? 'GBP')}
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+            )}
+
             {/* ONE SENTENCE, not two equal cards (Design, 24 Aug §2): two
                 large neutral figures side by side made the eye read the
                 numbers before it read which was which, and left the
@@ -884,8 +927,11 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
                 of {parseResult.statementRows.length}{' '}
                 {parseResult.statementRows.length === 1 ? 'transaction' : 'transactions'} in this
                 file {parseResult.statementRows.length === 1 ? 'is' : 'are'} new
-                {parseResult.statementRows.length - willImport > 0 &&
-                  ` — you already have the ${parseResult.statementRows.length - willImport === 1 ? 'other one' : `other ${parseResult.statementRows.length - willImport}`}`}
+                {alreadyHeld > 0 && (futureRows.length === 0
+                  ? ` — you already have the ${alreadyHeld === 1 ? 'other one' : `other ${alreadyHeld}`}`
+                  : `: you already have ${formatCount(alreadyHeld)}`)}
+                {futureRows.length > 0 &&
+                  `${alreadyHeld > 0 ? ', and' : ':'} ${futureRows.length === 1 ? '1 is' : `${formatCount(futureRows.length)} are`} dated after today`}
               </p>
             </div>
             
@@ -976,6 +1022,15 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
                     {importResult.reviewedOut > 0 && (
                       ` ${importResult.reviewedOut} of those matched on date and amount rather than on the bank's own id — you can add any of them by hand if the wording made you doubt the match.`
                     )}
+                  </p>
+                )}
+
+                {importResult.futureDated.length > 0 && (
+                  <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+                    {importResult.futureDated.length === 1
+                      ? 'Left out 1 transaction dated after today. '
+                      : `Left out ${formatCount(importResult.futureDated.length)} transactions dated after today. `}
+                    {FUTURE_ROWS_LEFT_OUT}
                   </p>
                 )}
 

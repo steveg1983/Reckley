@@ -5,6 +5,7 @@ import {
   sanitizeMarkdown
 } from '../security/xss-protection';
 import Decimal from 'decimal.js';
+import { futureDateRefusal } from '../utils/futureDate';
 
 type DecimalType = InstanceType<typeof Decimal>;
 
@@ -214,8 +215,33 @@ export const emailSchema = z.string()
 
 // Validation helper functions
 export class ValidationService {
-  static validateTransaction(data: unknown): z.infer<typeof transactionSchema> {
-    return transactionSchema.parse(data);
+  /**
+   * The shape check, then the one rule a schema cannot hold on its own: no
+   * transaction dated after today (owner, 1 to 2 Dec 2026; see
+   * utils/futureDate). Both add forms and the edit form come through here, so
+   * the rule lives here rather than in each of them.
+   *
+   * `unchangedDate` is the date the row being edited already carries. A row
+   * dated after today from before the rule must not trap its owner: saving a
+   * new category or note keeps that date, and only setting or moving a date to
+   * a day after today is refused. `today` is injectable for the specs.
+   *
+   * The refusal is thrown as a ZodError on `date`, so every caller's existing
+   * handling of a field error puts the sentence at the date field.
+   */
+  static validateTransaction(
+    data: unknown,
+    options: { unchangedDate?: string; today?: string } = {}
+  ): z.infer<typeof transactionSchema> {
+    const parsed = transactionSchema.parse(data);
+    const refusal = futureDateRefusal(parsed.date, {
+      today: options.today,
+      unchangedFrom: options.unchangedDate,
+    });
+    if (refusal !== null) {
+      throw new z.ZodError([{ code: 'custom', path: ['date'], message: refusal, input: parsed.date }]);
+    }
+    return parsed;
   }
 
   static validateAccount(data: unknown): z.infer<typeof accountSchema> {

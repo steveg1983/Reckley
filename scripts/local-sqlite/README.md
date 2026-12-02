@@ -1655,7 +1655,9 @@ That is what closed means. Here is what it does not.
 * **`formatStatementDay` and `todayIsoDay`**
   (`admission/statement_bank_balance.rs`): they decide what is SHOWN, which is
   the other side of the dividing line, and both carry a timezone argument that
-  belongs in the TypeScript's own tests.
+  belongs in the TypeScript's own tests. (`todayIsoDay` moved to
+  `src/utils/futureDate.ts` on 2 Dec 2026, where the no-future-dated-transaction
+  rule reads it; it is still not ported.)
 
 And two half-ports, both recorded in `scripts/port-coverage/manifest.json` as
 `pending` **with a note** rather than flipped: `transferMatch.ts` (TS-I8 is

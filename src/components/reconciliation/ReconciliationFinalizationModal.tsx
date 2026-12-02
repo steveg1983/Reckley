@@ -8,6 +8,7 @@ import { parseMoneyInput, toDecimal } from '../../utils/decimal';
 import { deriveAdjustment } from '../../utils/reconciliation';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
 import { formatCount } from '../../utils/localeFormat';
+import { futureDateRefusal, todayIsoDay } from '../../utils/futureDate';
 
 interface ReconciliationFinalizationModalProps {
   isOpen: boolean;
@@ -82,9 +83,8 @@ export default function ReconciliationFinalizationModal({
   // "Account Adjustment" is the exact payee Microsoft Money used for these.
   const [adjustmentDescription, setAdjustmentDescription] = useState('Account Adjustment');
   const [adjustmentCategory, setAdjustmentCategory] = useState('');
-  const [adjustmentDate, setAdjustmentDate] = useState(
-    new Date().toISOString().split('T')[0]
-  );
+  // The person's own day, not toISOString()'s UTC one (utils/futureDate).
+  const [adjustmentDate, setAdjustmentDate] = useState(todayIsoDay);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // While the user is editing the amount, a background clearedBalance change
   // (e.g. a toggle RPC resolving) must not clobber what they typed.
@@ -109,9 +109,13 @@ export default function ReconciliationFinalizationModal({
   const parsedAmount = parseMoneyInput(adjustmentAmount);
   const { type: adjustmentType, signedAmount } = deriveAdjustment(difference, parsedAmount ?? null);
   const amountValid = signedAmount != null && Math.abs(signedAmount) > 0;
+  // An adjustment is a transaction like any other, so it is held to the same
+  // rule (owner, 1 to 2 Dec 2026): it is counted in the cleared balance the
+  // moment it exists, and a balance may not move on a day that has not come.
+  const dateRefusal = futureDateRefusal(adjustmentDate);
 
   const handleCreateAdjustment = async () => {
-    if (isSubmitting || !amountValid || signedAmount == null || !adjustmentCategory || !adjustmentDescription.trim()) {
+    if (isSubmitting || !amountValid || signedAmount == null || !adjustmentCategory || !adjustmentDescription.trim() || dateRefusal !== null) {
       return;
     }
 
@@ -268,7 +272,15 @@ export default function ReconciliationFinalizationModal({
                   value={adjustmentDate}
                   onChange={setAdjustmentDate}
                   className="text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 dark:text-white"
+                  max={todayIsoDay()}
+                  aria-invalid={dateRefusal !== null ? true : undefined}
+                  aria-describedby={dateRefusal !== null ? 'adjustment-date-error' : undefined}
                 />
+                {dateRefusal !== null && (
+                  <p id="adjustment-date-error" role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">
+                    {dateRefusal}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -281,7 +293,7 @@ export default function ReconciliationFinalizationModal({
               </button>
               <button
                 onClick={() => void handleCreateAdjustment()}
-                disabled={isSubmitting || !amountValid || !adjustmentCategory || !adjustmentDescription.trim()}
+                disabled={isSubmitting || !amountValid || !adjustmentCategory || !adjustmentDescription.trim() || dateRefusal !== null}
                 className="flex-1 justify-center px-4 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-secondary transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? 'Creating…' : 'Create Adjustment'}

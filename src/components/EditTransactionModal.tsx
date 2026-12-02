@@ -28,6 +28,7 @@ import { dismissedKeys, recurringAnswerKey } from '../utils/suggestionDismissals
 import { normalisePayeeKey, recurringDirectionOf } from '../utils/recurringDetection';
 import AccountSelector from './common/AccountSelector';
 import DatePicker from './common/DatePicker';
+import { FUTURE_DATED_ROW_NOTE, futureDateRefusal, isAfterToday, todayIsoDay, transactionDayOf } from '../utils/futureDate';
 import { useToast } from '../contexts/ToastContext';
 import CategorySelector from './CategorySelector';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
@@ -162,7 +163,8 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
     cleared: transaction.cleared || false,
     reconciledWith: transaction.reconciledWith || ''
   } : {
-    date: new Date().toISOString().split('T')[0],
+    // The person's own day, not the UTC one (see utils/futureDate).
+    date: todayIsoDay(),
     description: '',
     amount: '',
     type: 'expense',
@@ -231,6 +233,17 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
             throw new Error('To record a new transfer, use the Transfer type above — it creates both sides.');
           }
 
+          // NO TRANSACTION AFTER TODAY (owner, 1 to 2 Dec 2026). Checked here
+          // as well as in ValidationService so the refusal reaches the form's
+          // message as the sentence itself; the field already shows it. The
+          // date the row ALREADY carries stands, so a row future-dated before
+          // the rule can still have its category or note changed.
+          const unchangedDate = transaction ? transactionDayOf(transaction.date) ?? undefined : undefined;
+          const dateRefusal = futureDateRefusal(data.date, { unchangedFrom: unchangedDate });
+          if (dateRefusal !== null) {
+            throw new Error(dateRefusal);
+          }
+
           const validatedData = ValidationService.validateTransaction({
             id: transaction?.id,
             description: data.description,
@@ -241,7 +254,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
             date: data.date,
             tags: data.tags.length > 0 ? data.tags : undefined,
             notes: data.notes.trim() || undefined,
-          });
+          }, { unchangedDate });
 
           // Split saves only exist for EDITS of income/expense rows; the rule
           // is enforced before any write so a lopsided split never half-saves.
@@ -613,10 +626,9 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
         currentCategory.type !== transaction.type
       );
     } else {
-      // Reset form for new transaction
-      const today = new Date().toISOString().split('T')[0];
+      // Reset form for new transaction, on the person's own day.
       setFormData({
-        date: today,
+        date: todayIsoDay(),
         description: '',
         amount: '',
         type: 'expense',
@@ -1067,6 +1079,15 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
     if (result.kind === 'one-deleted') showWarning(result.message, 'Only one side was deleted');
   };
 
+  /**
+   * The date field's two sentences (owner, 1 to 2 Dec 2026). A date SET after
+   * today is refused, said at the field before Save. A row that ALREADY
+   * carries one, from before the rule, is told so, and keeps saving: only a
+   * new date is held to the rule.
+   */
+  const rowDate = transaction ? transactionDayOf(transaction.date) : null;
+  const dateRefusal = futureDateRefusal(formData.date, { unchangedFrom: rowDate });
+  const futureDatedRowOpen = rowDate !== null && formData.date === rowDate && isAfterToday(rowDate);
 
   return (
     <>
@@ -1091,7 +1112,16 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
                 className="min-w-0 h-12 sm:h-[42px] text-base sm:text-sm bg-white dark:bg-gray-700 border-2 border-gray-300 dark:border-gray-500 rounded-lg focus:border-transparent dark:text-white"
                 required
                 aria-label="Transaction date"
+                max={todayIsoDay()}
+                aria-invalid={dateRefusal !== null ? true : undefined}
+                aria-describedby={dateRefusal !== null ? 'edit-date-error' : futureDatedRowOpen ? 'edit-date-note' : undefined}
               />
+              {dateRefusal !== null && (
+                <p id="edit-date-error" className="mt-1 text-sm text-red-500" role="alert">{dateRefusal}</p>
+              )}
+              {dateRefusal === null && futureDatedRowOpen && (
+                <p id="edit-date-note" className="mt-1 text-sm text-gray-600 dark:text-gray-400">{FUTURE_DATED_ROW_NOTE}</p>
+              )}
             </div>
 
             {/* Account */}

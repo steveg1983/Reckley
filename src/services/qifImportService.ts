@@ -3,11 +3,11 @@ import { smartCategorizationService } from './smartCategorizationService';
 import { buildCategoryMatcher } from '../utils/qifCategoryMatch';
 import { isSelfTransferCategory } from '../utils/transferMatch';
 import { toDecimal, toNumber } from '../utils/decimal';
+import type { StatementDuplicateMatch } from '../utils/statementDuplicates';
 import {
-  findStatementDuplicates,
-  type StatementDuplicateMatch,
-  type StatementDuplicateResult
-} from '../utils/statementDuplicates';
+  findStatementDuplicatesUpToToday,
+  type DatedStatementDuplicateResult
+} from '../utils/statementFutureRows';
 
 export interface QIFTransaction {
   date: string;
@@ -48,6 +48,21 @@ export interface QIFDuplicateRow {
   existingDate: Date;
   /** Whole calendar days between the two dates. */
   dayGap: number;
+}
+
+/**
+ * A file row left out because it is dated after today: a transaction records
+ * money that has moved (owner, 1 to 2 Dec 2026; utils/statementFutureRows).
+ * Listed apart from the duplicates, because it was left out for another
+ * reason.
+ */
+export interface QIFFutureRow {
+  /** Position in the parsed file's transactions. */
+  index: number;
+  /** The file's date, as the parser read it (YYYY-MM-DD). */
+  date: string;
+  description: string;
+  amount: number;
 }
 
 export class QIFImportService {
@@ -325,13 +340,17 @@ export class QIFImportService {
    * a renamed payee imported twice; and it matched an expense stored positive
    * by magnitude, so a refund could hide behind an old row. Amounts are now
    * compared signed, to the exact penny, in this account only.
+   *
+   * A row dated after `today` pairs with nothing and is named in
+   * `afterToday` instead: it is left out whatever the register holds.
    */
   findDuplicates(
     rows: readonly QIFTransaction[],
     targetAccountId: string,
-    existingTransactions: readonly Transaction[]
-  ): StatementDuplicateResult {
-    return findStatementDuplicates(
+    existingTransactions: readonly Transaction[],
+    today?: string
+  ): DatedStatementDuplicateResult {
+    return findStatementDuplicatesUpToToday(
       rows.map(row => ({
         date: row.date,
         amount: row.amount,
@@ -340,8 +359,23 @@ export class QIFImportService {
         fitId: null
       })),
       existingTransactions,
-      targetAccountId
+      targetAccountId,
+      today
     );
+  }
+
+  /**
+   * The file's rows dated after `today`, which no import writes (see
+   * QIFFutureRow). Public so the dialog can list them before the import, from
+   * the same rule the import then applies.
+   */
+  futureDatedRows(rows: readonly QIFTransaction[], today?: string): QIFFutureRow[] {
+    return this.findDuplicates(rows, '', [], today).afterToday.map(index => ({
+      index,
+      date: rows[index].date,
+      description: this.describe(rows[index]),
+      amount: rows[index].amount
+    }));
   }
 
   /**
@@ -361,6 +395,8 @@ export class QIFImportService {
        * lets a person bring back.
        */
       importAnyway?: readonly number[];
+      /** The day rows may not be dated after, YYYY-MM-DD; the local day unless a spec holds it still. */
+      today?: string;
     } = {}
   ): Promise<{
     transactions: Omit<Transaction, 'id'>[];
@@ -370,6 +406,8 @@ export class QIFImportService {
     skippedDuplicates: QIFDuplicateRow[];
     /** Left out: the same pence 2 or 3 days from a row this account holds. */
     possibleDuplicates: QIFDuplicateRow[];
+    /** Left out: dated after today. Not counted in `duplicates`. */
+    futureDated: QIFFutureRow[];
     newTransactions: number;
     invalidDates: number;
     /** How many rows inherited an existing app category from their QIF category. */
@@ -380,7 +418,7 @@ export class QIFImportService {
     const parseResult = this.parseQIF(qifContent);
     const transactions: Omit<Transaction, 'id'>[] = [];
 
-    const found = this.findDuplicates(parseResult.transactions, targetAccountId, existingTransactions);
+    const found = this.findDuplicates(parseResult.transactions, targetAccountId, existingTransactions, options.today);
     const importAnyway = new Set(options.importAnyway ?? []);
     const asRow = (match: StatementDuplicateMatch): QIFDuplicateRow => {
       const row = parseResult.transactions[match.incomingIndex];
@@ -401,7 +439,9 @@ export class QIFImportService {
     const possibleDuplicates = found.possible
       .filter(match => !importAnyway.has(match.incomingIndex))
       .map(asRow);
-    const leftOut = new Set([...skippedDuplicates, ...possibleDuplicates].map(row => row.index));
+    const futureDated = this.futureDatedRows(parseResult.transactions, options.today);
+    const duplicateIndexes = new Set([...skippedDuplicates, ...possibleDuplicates].map(row => row.index));
+    const leftOut = new Set([...duplicateIndexes, ...found.afterToday]);
 
     // Match the QIF file's own categories to the app's existing ones.
     const categoryMatcher = options.categories && options.categories.length > 0
@@ -488,9 +528,10 @@ export class QIFImportService {
     
     return {
       transactions,
-      duplicates: leftOut.size,
+      duplicates: duplicateIndexes.size,
       skippedDuplicates,
       possibleDuplicates,
+      futureDated,
       newTransactions: transactions.length,
       invalidDates: parseResult.invalidDateCount,
       matchedCategories: matchedCategoryCount,
