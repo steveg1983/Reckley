@@ -48,6 +48,7 @@ import { isAwaitingReview, isUnfiled } from '../../../src/utils/transactionRevie
 import { signTransactionAmount } from '../../../src/utils/transactionAmount.js';
 import { toDecimal } from '../../../src/utils/decimal.js';
 import { BUDGET_VIEW_KEY, measureBudget, parseBudgetView } from '../../../src/utils/budgetView.js';
+import { isAfterToday, isoDayIn, SERVER_TIME_ZONE } from '../../../src/utils/futureDate.js';
 import { PortRefusal, type PortAccount, type ReckleyPort, type ReviewFilter, type TransactionPatch } from './port.js';
 import { budgetLabel, categoryPath, evaluateRunningBudgets, localDay } from '../budget-status.js';
 import { balancesAt, netWorthSeriesByCurrency, type SeriesAccount } from './netWorthSeries.js';
@@ -1178,7 +1179,7 @@ Use reckley_search_transactions with review='awaiting' and an account_id for the
 
   // ── Write tools: only a token carrying the write scope is shown them ─────
   if (options.scopes.includes(WRITE_SCOPE)) {
-    registerWriteTools(server, port, lookups);
+    registerWriteTools(server, port, lookups, now);
   }
 
   return server;
@@ -1205,7 +1206,12 @@ const rowIds = (rows: Transaction[]): string => rows.map(row => row.id).join(', 
  * refusal means nothing was changed — the same stance as the row editor and
  * the sweep, which refuse a stale list rather than act on it.
  */
-function registerWriteTools(server: McpServer, port: ReckleyPort, lookups: () => Promise<Lookups>): void {
+function registerWriteTools(
+  server: McpServer,
+  port: ReckleyPort,
+  lookups: () => Promise<Lookups>,
+  now: () => Date
+): void {
   /** The named rows, every one of them; an unknown id refuses the call. */
   const rowsFor = async (ids: string[]): Promise<Transaction[]> => {
     const unique = [...new Set(ids)];
@@ -1445,7 +1451,7 @@ Use when the other account has no row for this movement. When it already has one
 
 Give the amount as a positive number; kind decides the sign ('expense' for money out, 'income' for money in). A transfer between the person's own accounts is not added here: record one side and use reckley_create_transfer_counterpart.
 
-A category given without confirm=true is a suggestion and the row waits in To Review; with no category the row is unfiled and also waits. Pass confirm=true only when the person chose the category themselves. Refuses, changing nothing, for an unknown or closed account or an unusable category.`,
+A category given without confirm=true is a suggestion and the row waits in To Review; with no category the row is unfiled and also waits. Pass confirm=true only when the person chose the category themselves. Refuses, changing nothing, for an unknown or closed account, an unusable category, or a date after today (UK time): a transaction records money that has already moved.`,
       inputSchema: z.strictObject({
         account_id: z.string().min(1).describe('The account, from reckley_list_accounts'),
         date: isoDay,
@@ -1459,6 +1465,17 @@ A category given without confirm=true is a suggestion and the row waits in To Re
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
     async ({ account_id, date, description, amount, kind, category_id, notes, confirm }) => attempt(async () => {
+      // NO TRANSACTION AFTER TODAY (owner, 1 to 2 Dec 2026; src/utils/futureDate).
+      // The server cannot read the person's clock, and the app is UK-only for
+      // now, so "today" is the calendar day in Europe/London, named through
+      // Intl rather than worked out from UTC: the UTC day is yesterday from
+      // midnight until one in the morning all summer.
+      const today = isoDayIn(SERVER_TIME_ZONE, now());
+      if (isAfterToday(date, today)) {
+        throw new PortRefusal(
+          `${date} is after today (${today}, UK time). A transaction records money that has moved, so use today or an earlier day. Nothing was changed.`
+        );
+      }
       const look = await lookups();
       const account = look.accounts.get(account_id);
       if (!account) throw new PortRefusal(`No account has id ${account_id}. Nothing was changed; find ids with reckley_list_accounts.`);

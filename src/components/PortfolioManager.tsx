@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { toDecimal, parseMoneyInput, parseUnitPriceInput, type DecimalInstance } from '../utils/decimal';
+import { FUTURE_DATE_MESSAGE, isAfterToday, todayIsoDay } from '../utils/futureDate';
 import { useFxQuote } from '../hooks/useFxQuote';
 import {
   AMOUNT_DP,
@@ -726,6 +727,16 @@ export default function PortfolioManager({
       return;
     }
 
+    // The purchase date is where the position starts: the buy event, the
+    // opening-position row and any funding transfer are all dated by it, and
+    // those rows are transactions. None is dated after today (owner, 1 to 2
+    // Dec 2026; utils/futureDate). An edit does not move the date, so only an
+    // add is asked.
+    if (!editing && isAfterToday(purchaseDate)) {
+      setFormError(FUTURE_DATE_MESSAGE);
+      return;
+    }
+
     /**
      * THE REVERSE ENTRY'S CONVERSION. The boxes were speaking the account's
      * money; the holding is stored in the instrument's currency (its quotes
@@ -1412,6 +1423,7 @@ export default function PortfolioManager({
                     className={inputClass}
                     aria-label="Purchase date"
                     usePortal
+                    max={todayIsoDay()}
                   />
                   <p className={helperClass}>
                     When you bought it — where its value starts counting.

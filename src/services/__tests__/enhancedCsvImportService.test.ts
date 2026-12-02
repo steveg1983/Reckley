@@ -31,6 +31,12 @@ describe('EnhancedCsvImportService (deterministic)', () => {
   };
 
   beforeEach(() => {
+    // The fixtures below are dated through 2026, and the test setup's clock
+    // stands at January 2025 (src/test/browserShims.ts). A row dated after
+    // today is never imported (owner, 1 to 2 Dec 2026), so without this every
+    // fixture would be "in the future". The rule itself is tested at the foot
+    // of this file with an injected day.
+    vi.setSystemTime(new Date('2027-06-30T12:00:00Z'));
     logger.warn.mockReset();
     logger.error.mockReset();
     categorizationService.learnFromTransactions.mockReset();
@@ -1825,6 +1831,71 @@ describe('the possible tier: the same money two or three days apart (owner, 2 De
     expect(plan.skipped).toEqual(result.skippedDuplicates);
     expect(plan.possible).toEqual(result.possibleDuplicates);
     expect(plan.possible.map(row => [row.line, row.existingId, row.dayGap])).toEqual([[4, 'held-2', 2]]);
+  });
+});
+
+/**
+ * A row dated after today is left out, listed apart from the duplicates, and
+ * kept out of the pairing (owner, 1 to 2 Dec 2026). "Today" is injected.
+ */
+describe('rows dated after today', () => {
+  const mappings: ColumnMapping[] = [
+    { sourceColumn: 'Date', targetField: 'date' },
+    { sourceColumn: 'Description', targetField: 'description' },
+    { sourceColumn: 'Amount', targetField: 'amount' }
+  ];
+  const TODAY = '2026-06-10';
+  const held = {
+    id: 'held-1',
+    accountId: 'current-1',
+    date: '2026-06-10',
+    description: 'Corner Shop',
+    amount: -42.1,
+    type: 'expense',
+    category: 'food',
+    cleared: true
+  } as Transaction;
+  // The future row comes FIRST: in a pairing that let it in, it would claim
+  // the held row (same gap, same words, file order breaks the tie) and the
+  // real row on line 3 would import as new.
+  const csv = 'Date,Description,Amount\n11/06/2026,CARD PAYMENT CS LTD,-42.10\n09/06/2026,CARD PAYMENT CS LTD,-42.10';
+  const options = { skipDuplicates: true, destinationAccountId: 'current-1', dateFormat: 'DD/MM/YYYY' as const, today: TODAY };
+
+  it('leaves the row out and lists it apart, never as a duplicate', async () => {
+    const service = createService();
+    const result = await service.importTransactions(csv, mappings, [held], new Map(), options);
+
+    expect(result.futureDatedRows).toEqual([
+      expect.objectContaining({ line: 2, description: 'CARD PAYMENT CS LTD', amount: -42.1 })
+    ]);
+    expect(result.futureDatedRows?.[0].date.toISOString().slice(0, 10)).toBe('2026-06-11');
+    expect(result.success).toBe(0);
+    expect(result.failed).toBe(0);
+    expect(result.duplicates).toBe(1);
+  });
+
+  it('does not let it take part in duplicate pairing', async () => {
+    const service = createService();
+    const result = await service.importTransactions(csv, mappings, [held], new Map(), options);
+
+    expect(result.skippedDuplicates).toEqual([expect.objectContaining({ line: 3, existingId: 'held-1' })]);
+  });
+
+  it('is left out even with the duplicate check off', async () => {
+    const service = createService();
+    const result = await service.importTransactions(csv, mappings, [], new Map(), { ...options, skipDuplicates: false });
+
+    expect(result.futureDatedRows?.map(row => row.line)).toEqual([2]);
+    expect(result.success).toBe(1);
+  });
+
+  it('is planned before the import exactly as the import then leaves it out', async () => {
+    const service = createService();
+    const plan = await service.planDuplicates(csv, mappings, [held], new Map(), options);
+    const result = await service.importTransactions(csv, mappings, [held], new Map(), options);
+
+    expect(plan.futureDated).toEqual(result.futureDatedRows);
+    expect(plan.skipped).toEqual(result.skippedDuplicates);
   });
 });
 });

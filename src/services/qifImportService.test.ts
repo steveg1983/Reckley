@@ -1203,3 +1203,64 @@ PSupermarket
     });
   });
 });
+
+/**
+ * A row dated after today is left out, listed apart from the duplicates, and
+ * kept out of the pairing (owner, 1 to 2 Dec 2026). "Today" is injected.
+ */
+describe('QIFImportService: rows dated after today', () => {
+  const TODAY = '2026-11-14';
+  const held: Transaction = {
+    id: 'held-grocer',
+    date: new Date('2026-11-14'),
+    description: 'Synthetic Grocer',
+    amount: -20,
+    type: 'expense',
+    accountId: 'acc1',
+    category: '',
+    cleared: false,
+  };
+  // The future row comes FIRST, so in a pairing that let it in it would claim
+  // the held row (ties go to file order) and the real row behind it would
+  // import as new.
+  const file = `!Type:Bank
+D11/15/2026
+T-20.00
+PSynthetic Grocer
+^
+D11/13/2026
+T-20.00
+PSynthetic Grocer
+^`;
+
+  it('leaves the row out, lists it apart, and does not count it as a duplicate', async () => {
+    const result = await qifImportService.importTransactions(file, 'acc1', [held], { today: TODAY });
+
+    expect(result.futureDated).toEqual([
+      { index: 0, date: '2026-11-15', description: 'Synthetic Grocer', amount: -20 },
+    ]);
+    expect(result.transactions).toHaveLength(0);
+    expect(result.duplicates).toBe(1);
+  });
+
+  it('does not let the future row take part in duplicate pairing', async () => {
+    const result = await qifImportService.importTransactions(file, 'acc1', [held], { today: TODAY });
+
+    // The real row, a day from the held one, is the one matched to it.
+    expect(result.skippedDuplicates.map(row => row.index)).toEqual([1]);
+    expect(result.skippedDuplicates[0].existingId).toBe('held-grocer');
+  });
+
+  it('imports a row dated today', async () => {
+    const result = await qifImportService.importTransactions(
+      '!Type:Bank\nD11/14/2026\nT-7.00\nPSynthetic Baker\n^', 'acc1', [], { today: TODAY }
+    );
+    expect(result.futureDated).toEqual([]);
+    expect(result.transactions).toHaveLength(1);
+  });
+
+  it('lists the same rows for the dialog before the import', () => {
+    const parsed = qifImportService.parseQIF(file);
+    expect(qifImportService.futureDatedRows(parsed.transactions, TODAY).map(row => row.index)).toEqual([0]);
+  });
+});

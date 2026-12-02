@@ -829,5 +829,46 @@ describe('reckley_add_transaction', () => {
     const search = await call('reckley_search_transactions', { text: 'x', response_format: 'json' });
     expect((search.structuredContent as { total: number }).total).toBe(0);
   });
+
+  // A transaction records money that has moved, so none is dated after today
+  // (owner, 1 to 2 Dec 2026). NOW is 15 October 2026.
+  it('refuses a date after today, writing nothing, and accepts today itself', async () => {
+    const tomorrow = await call('reckley_add_transaction', {
+      account_id: 'acc-current', date: '2026-10-16', description: 'Not yet', amount: 5, kind: 'expense',
+    });
+    expect(tomorrow.isError).toBe(true);
+    expect(textOf(tomorrow)).toMatch(/2026-10-16 is after today \(2026-10-15, UK time\)/);
+    expect(textOf(tomorrow)).toMatch(/Nothing was changed/);
+    const search = await call('reckley_search_transactions', { text: 'Not yet', response_format: 'json' });
+    expect((search.structuredContent as { total: number }).total).toBe(0);
+
+    const today = await call('reckley_add_transaction', {
+      account_id: 'acc-current', date: '2026-10-15', description: 'Today', amount: 5, kind: 'expense',
+    });
+    expect(today.isError).toBeFalsy();
+  });
+
+  it('reads today as the London day, not the UTC one', async () => {
+    // 23:30 UTC on 30 June is already 1 July in London (BST). A row dated
+    // 1 July is today there, and 2 July is still tomorrow.
+    await client.close();
+    await handler.close();
+    const lateJune = new Date(Date.UTC(2026, 5, 30, 23, 30));
+    handler = createMcpHandler(() => createReckleyServer({ port: fakePort(), scopes: [READ_SCOPE, WRITE_SCOPE], now: () => lateJune }));
+    const transport = new StreamableHTTPClientTransport(new URL('http://test.local/api/mcp'), {
+      fetch: (url, init) => handler.fetch(new Request(url, init)),
+    });
+    client = new Client({ name: 'spec-harness', version: '1.0.0' }, { versionNegotiation: { mode: 'auto' } });
+    await client.connect(transport);
+
+    const londonToday = await call('reckley_add_transaction', {
+      account_id: 'acc-current', date: '2026-07-01', description: 'London today', amount: 5, kind: 'expense',
+    });
+    expect(londonToday.isError).toBeFalsy();
+    const londonTomorrow = await call('reckley_add_transaction', {
+      account_id: 'acc-current', date: '2026-07-02', description: 'London tomorrow', amount: 5, kind: 'expense',
+    });
+    expect(londonTomorrow.isError).toBe(true);
+  });
 });
 

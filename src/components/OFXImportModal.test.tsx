@@ -1,10 +1,11 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import OFXImportModal from './OFXImportModal';
 import { ofxImportService } from '../services/ofxImportService';
 import { dataPort } from '../services/port';
 import type { Account } from '../types';
+import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
 
 type ImportTransactionsResult = Awaited<ReturnType<typeof ofxImportService.importTransactions>>;
 
@@ -24,7 +25,7 @@ const createMockImportResult = (
   ofxAccount: OFX_BANK_ACCOUNT,
   matchConfidence: null,
   statementRows: [],
-  duplicateMatches: { certain: [], close: [], possible: [] },
+  duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
   duplicates: 0,
   newTransactions: 0,
   unreadableRows: 0,
@@ -692,7 +693,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         duplicates: 0,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
       };
@@ -721,7 +722,7 @@ describe('OFXImportModal', () => {
       const mockImportResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         newTransactions: 1,
         duplicates: 0,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
@@ -754,7 +755,7 @@ describe('OFXImportModal', () => {
       const mockImportResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         newTransactions: 1,
         duplicates: 3,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
@@ -1147,7 +1148,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         duplicates: 0,
         matchedAccount: null,
       };
@@ -1171,7 +1172,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         duplicates: 0,
         matchedAccount: null,
       };
@@ -1207,7 +1208,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         duplicates: 0,
         matchedAccount: null
       };
@@ -1236,7 +1237,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         duplicates: 0,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
       };
@@ -1244,7 +1245,7 @@ describe('OFXImportModal', () => {
       const mockImportResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         newTransactions: 1,
         duplicates: 0,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
@@ -1282,7 +1283,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         duplicates: 0,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
       };
@@ -1290,7 +1291,7 @@ describe('OFXImportModal', () => {
       const mockImportResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         newTransactions: 1,
         duplicates: 0,
         matchedAccount: { id: 'acc1', name: 'Current Account' }
@@ -1379,7 +1380,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [],
         statementRows: mockStatementRows(0),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         duplicates: 0,
         matchedAccount: null,
       };
@@ -1405,7 +1406,7 @@ describe('OFXImportModal', () => {
       const mockParseResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         duplicates: 0,
         matchedAccount: null,
       };
@@ -1413,7 +1414,7 @@ describe('OFXImportModal', () => {
       const mockImportResult = {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         statementRows: mockStatementRows(1),
-        duplicateMatches: { certain: [], close: [], possible: [] },
+        duplicateMatches: { certain: [], close: [], possible: [], afterToday: [] },
         newTransactions: 1,
         duplicates: 0,
         matchedAccount: null // No matched account in result
@@ -1804,6 +1805,41 @@ describe('OFXImportModal', () => {
         expect(screen.getByText('test.ofx')).toBeInTheDocument();
       });
     };
+
+    it('lists a row dated after today on its own, apart from the duplicates, with nothing to tick', async () => {
+      const later: ImportTransactionsResult['statementRows'][number] = {
+        date: new Date('2099-03-01'),
+        amount: -25,
+        description: 'SYNTHETIC LATER ROW',
+        fitId: 'fit-later'
+      };
+      vi.mocked(ofxImportService.importTransactions).mockResolvedValueOnce(
+        createMockImportResult({
+          transactions: [sampleTransaction],
+          statementRows: [sameMoneyDifferentWords, later],
+          duplicateMatches: { certain: [], close: [], possible: [], afterToday: [1] },
+          matchedAccount: mockAccounts[0],
+          newTransactions: 1
+        })
+      );
+      render(<OFXImportModal {...defaultProps} />);
+      fireEvent.change(document.getElementById('ofx-upload')!, {
+        target: { files: [new File(['OFX content'], 'test.ofx', { type: 'application/ofx' })] }
+      });
+      await waitFor(() => {
+        expect(screen.getByText('test.ofx')).toBeInTheDocument();
+      });
+
+      const futureList = screen.getByText('1 transaction is dated after today').closest('fieldset');
+      if (!futureList) throw new Error('the dated-after-today list is not a fieldset');
+      expect(within(futureList).getByText(/SYNTHETIC LATER ROW/)).toBeInTheDocument();
+      expect(within(futureList).getByText(FUTURE_ROWS_LEFT_OUT)).toBeInTheDocument();
+      expect(within(futureList).queryByRole('checkbox')).not.toBeInTheDocument();
+      // The same-day row is still the only duplicate, and the summary counts
+      // the later row as neither new nor already here.
+      expect(screen.getByText('1 transaction is already in this account')).toBeInTheDocument();
+      expect(summary()).toHaveTextContent(/^0of 2 transactions in this file are new: you already have 1, and 1 is dated after today$/);
+    });
 
     it('lists the row against the transaction it matches, and leaves it out by default', async () => {
       await openPreview();

@@ -76,6 +76,11 @@ const csvFile = (content: string, name = 'statement.csv'): File =>
 describe('the CSV wizard against a real bank file', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The statements in this file are dated in 2026 and the test setup's clock
+    // stands at January 2025 (src/test/browserShims.ts). A row dated after
+    // today is never imported (owner, 1 to 2 Dec 2026), so the clock is put
+    // after the fixtures; the rule is tested in the service's own suite.
+    vi.setSystemTime(new Date('2027-06-30T12:00:00Z'));
     window.localStorage.clear();
     for (const profile of enhancedCsvImportService.getProfiles()) {
       enhancedCsvImportService.deleteProfile(profile.id);

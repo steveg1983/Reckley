@@ -10,6 +10,7 @@ import {
   type PossibleDuplicate
 } from '../services/enhancedCsvImportService';
 import { possibleDuplicateSentence } from '../utils/statementDuplicates';
+import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
 import { formatCount } from '../utils/localeFormat';
 import { dataPort, type BulkImportResult } from '@data';
 import { summariseMissingRows, type MissingRowsSummary } from '../utils/partialImportSummary';
@@ -2266,6 +2267,35 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                         </span>
                         <span className="text-xs text-gray-400 dark:text-gray-500">
                           {possibleDuplicateSentence(possible.dayGap)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+
+              {/* The third list, never mixed with the two above: rows left
+                  out because they are dated after today, not because this
+                  account holds them (owner, 1 to 2 Dec 2026). */}
+              {(importResult.parsed.futureDatedRows?.length ?? 0) > 0 && (
+                <details className="mb-6 rounded-lg border border-line dark:border-gray-700 p-4">
+                  <summary className="cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">
+                    {importResult.parsed.futureDatedRows?.length === 1
+                      ? '1 row dated after today was left out'
+                      : `${formatCount(importResult.parsed.futureDatedRows?.length ?? 0)} rows dated after today were left out`}
+                  </summary>
+                  <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">{FUTURE_ROWS_LEFT_OUT}</p>
+                  <ul className="mt-3 space-y-1 text-sm">
+                    {importResult.parsed.futureDatedRows?.map((future) => (
+                      <li key={future.line} className="flex flex-wrap items-baseline gap-x-3 text-gray-700 dark:text-gray-300">
+                        <span className="text-xs text-gray-400 dark:text-gray-500">line {future.line}</span>
+                        <span>{formatShortDate(future.date)}</span>
+                        <span className="min-w-0 truncate">{future.description}</span>
+                        <span className="tabular-nums">
+                          {formatCurrency(
+                            future.amount,
+                            accounts.find(account => account.id === destinationAccountId)?.currency ?? 'GBP'
+                          )}
                         </span>
                       </li>
                     ))}

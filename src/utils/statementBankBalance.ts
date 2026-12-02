@@ -78,19 +78,6 @@ export const formatStatementDay = (isoDay: string): string => {
   return `${Number(day)} ${monthName} ${year}`;
 };
 
-/**
- * Today, where the user is, as a calendar day.
- *
- * Local parts rather than toISOString().slice(0, 10): the latter is the UTC
- * day, which is yesterday for anyone far enough east in the morning — and this
- * day is compared against statement dates to decide which figure is newer.
- */
-export const todayIsoDay = (now: Date = new Date()): string => {
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
-};
-
 export interface StatementBankBalanceOptions {
   /**
    * True when a person has settled which account this statement belongs to —
