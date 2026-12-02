@@ -51,6 +51,7 @@ import type { InvestmentHolding } from '../../investments/holding';
 import { toDecimal } from '../../../utils/decimal';
 import type {
   Account,
+  ExpectedPlanItemDraft,
   Budget,
   Category,
   CustomReport,
@@ -256,6 +257,15 @@ export const DATA_PORT_OPERATIONS: readonly (keyof DataPort)[] = [
   // Forecast scenario writes — the dismissal family's company
   'setForecastAdjustment',
   'clearForecastAdjustment',
+  // What is expected, as stored (owner, 2 Dec 2026): items made by hand and
+  // the says about one occurrence. The dismissal family's company again.
+  'listExpectedItems',
+  'createExpectedItem',
+  'updateExpectedItem',
+  'deleteExpectedItem',
+  'listExpectedSays',
+  'setExpectedSay',
+  'clearExpectedSay',
   // Backup lifecycle
   'financialDataIsEmpty',
   'collectBackup',
@@ -2453,6 +2463,90 @@ export function runDataPortContract(name: string, harness: DataPortContractHarne
           await expect(
             port.setForecastAdjustment('99999999-9999-4999-8999-999999999999', 90000)
           ).rejects.toThrow();
+        }
+      );
+    });
+
+    describe('what is expected, as stored', () => {
+      // Owner, 2 Dec 2026: "A prediction is never a transaction." Every
+      // engine keeps these, so the same rules hold in all of them.
+      const anExpectedItem = (overrides: Partial<ExpectedPlanItemDraft> = {}): ExpectedPlanItemDraft => ({
+        accountId: ACCOUNT_A,
+        counterpartAccountId: null,
+        description: 'Window cleaner',
+        amountMinor: 2000,
+        direction: 'out',
+        categoryId: null,
+        firstDate: '2099-01-10',
+        repeats: 'monthly',
+        endsOn: null,
+        ...overrides,
+      });
+
+      rule(
+        ['createExpectedItem', 'listExpectedItems', 'updateExpectedItem', 'deleteExpectedItem'],
+        'round-trips an item made by hand, changes only what an update names, and deletes it whole',
+        async () => {
+          const { port, read } = await harness.create({ accounts: threeAccounts() });
+
+          const made = await port.createExpectedItem(anExpectedItem({ counterpartAccountId: ACCOUNT_B }));
+          expect(made.id).toBeTruthy();
+          expect(made).toMatchObject({
+            accountId: ACCOUNT_A, counterpartAccountId: ACCOUNT_B, amountMinor: 2000,
+            direction: 'out', firstDate: '2099-01-10', repeats: 'monthly', endsOn: null,
+          });
+
+          const changed = await port.updateExpectedItem(made.id, { amountMinor: 2500, endsOn: '2099-12-10' });
+          expect(changed).toMatchObject({ id: made.id, amountMinor: 2500, endsOn: '2099-12-10', description: 'Window cleaner' });
+          expect((await port.listExpectedItems()).map(item => [item.id, item.amountMinor])).toEqual([[made.id, 2500]]);
+
+          // Nothing about it is a transaction: no row, no balance moved.
+          expect((await read()).transactions).toEqual([]);
+
+          await port.deleteExpectedItem(made.id);
+          await port.deleteExpectedItem(made.id);
+          expect(await port.listExpectedItems()).toEqual([]);
+        }
+      );
+
+      rule(
+        ['updateExpectedItem', 'createExpectedItem'],
+        'refuses an update of an item nobody has, by name, and an item in an account the ledger does not hold',
+        async () => {
+          const { port } = await harness.create({ accounts: threeAccounts() });
+          await expect(port.updateExpectedItem('99999999-9999-4999-8999-999999999999', { amountMinor: 1 }))
+            .rejects.toThrow('Expected item not found');
+          await expect(port.createExpectedItem(anExpectedItem({ accountId: '99999999-9999-4999-8999-999999999999' })))
+            .rejects.toThrow();
+          expect(await port.listExpectedItems()).toEqual([]);
+        }
+      );
+
+      rule(
+        ['setExpectedSay', 'listExpectedSays', 'clearExpectedSay', 'deleteExpectedItem'],
+        'keeps one say per occurrence, replaces it in place, withdraws it, and drops an item’s says with the item',
+        async () => {
+          const { port } = await harness.create({ accounts: threeAccounts() });
+          const item = await port.createExpectedItem(anExpectedItem());
+          const onItem = { accountId: ACCOUNT_A, patternSubject: null, expectedItemId: item.id, occurrenceDate: '2099-02-10' };
+          const onPattern = { accountId: ACCOUNT_A, patternSubject: 'out::energy co', expectedItemId: null, occurrenceDate: '2099-01-05' };
+
+          const skipped = await port.setExpectedSay(onItem, 'skip', null);
+          const changed = await port.setExpectedSay(onItem, 'amount', 2500);
+          expect(changed.id).toBe(skipped.id);
+          expect(changed).toMatchObject({ say: 'amount', amountMinor: 2500, expectedItemId: item.id });
+
+          const patternSay = await port.setExpectedSay(onPattern, 'keep', null);
+          expect(patternSay).toMatchObject({ say: 'keep', patternSubject: 'out::energy co', amountMinor: null });
+          expect((await port.listExpectedSays()).map(say => say.id).sort()).toEqual([changed.id, patternSay.id].sort());
+
+          // The app's sentence, before the store is asked.
+          await expect(port.setExpectedSay(onPattern, 'amount', null)).rejects.toThrow('Enter an amount above zero.');
+
+          await port.clearExpectedSay(patternSay.id);
+          await port.clearExpectedSay(patternSay.id);
+          await port.deleteExpectedItem(item.id);
+          expect(await port.listExpectedSays()).toEqual([]);
         }
       );
     });

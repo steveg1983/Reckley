@@ -11,6 +11,7 @@ import { toDecimal } from '../utils/decimal';
 import { formatDate, getDateLocale } from '../utils/dateFormatter';
 import { confirmedRecurringKeys } from '../utils/confirmedRecurring';
 import { addDays, selectExpectedItems, type ExpectedItem } from '../utils/expectedItems';
+import { useExpectedInputs } from '../hooks/useExpectedItems';
 import { dayOf } from '../utils/plWindow';
 import { todayIsoDay } from '../utils/futureDate';
 import { aboutAmount } from '../utils/aboutAmount';
@@ -227,6 +228,9 @@ function CalendarView() {
   const today = todayIsoDay();
   const [showTransfers, setShowTransfers] = useCalendarShowsTransfers();
   const confirmedKeys = useMemo(() => confirmedRecurringKeys(suggestionDismissals), [suggestionDismissals]);
+  // The stored half (owner, 2 Dec 2026): items made by hand, and the owner's
+  // says about single occurrences, obeyed here as on every other surface.
+  const { plans: expectedPlans } = useExpectedInputs();
   const dueWindowEnd = addDays(today, 30);
   const visibleMonthEnd = dayOf(new Date(year, month + 1, 0));
   const expected = useMemo(
@@ -235,6 +239,8 @@ function CalendarView() {
       confirmedKeys,
       today,
       until: visibleMonthEnd > dueWindowEnd ? visibleMonthEnd : dueWindowEnd,
+      handMade: expectedPlans.items,
+      says: expectedPlans.says,
     })
       // Transfers between the person's own accounts are their choice (owner,
       // 2 Dec 2026, a personal preference): off, the panel is payments and
@@ -242,7 +248,7 @@ function CalendarView() {
       // and naming the other, so the pair reads as one movement seen from
       // two sides. The day marks below follow the same choice.
       .expected.filter(item => showTransfers || item.kind !== 'transfer'),
-    [transactions, confirmedKeys, today, visibleMonthEnd, dueWindowEnd, showTransfers]
+    [transactions, confirmedKeys, today, visibleMonthEnd, dueWindowEnd, showTransfers, expectedPlans]
   );
 
   /** The panel's window: the next 30 days, from today wherever the grid is. */
@@ -699,13 +705,14 @@ function CalendarView() {
             Show transfers between my accounts
           </label>
           <span className="text-xs text-gray-400 dark:text-gray-500">
-            Only patterns you have confirmed on{' '}
+            Patterns you have confirmed on{' '}
             <Link
               to={preserveDemoParam('/recurring-payments', location.search)}
               className="text-primary hover:underline"
             >
               What I&rsquo;m committed to
             </Link>
+            , and what you added as expected
           </span>
         </div>
         {dueNext.length === 0 ? (
@@ -726,7 +733,7 @@ function CalendarView() {
             <ul className="mt-2 divide-y divide-gray-50 dark:divide-gray-700/50">
               {dueNext.map((item) => (
                 <li
-                  key={`${item.patternKey}-${item.date}`}
+                  key={`${item.key}-${item.accountId}-${item.date}`}
                   className="py-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5"
                 >
                   <span className="min-w-0 flex items-baseline gap-2">

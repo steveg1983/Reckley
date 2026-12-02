@@ -508,6 +508,36 @@ const FORECAST_ADJUSTMENTS: &[Column] = &[
             stamp("updated_at"),
 ];
 
+        // What is expected, as stored (`20261202180000`). `amount_minor`
+        // travels under one name in both engines, the cloud's bigint of
+        // pennies, as `monthly_minor` does above; the dates are calendar days.
+const EXPECTED_ITEMS: &[Column] = &[
+            text("id"),
+            text("account_id"),
+            text("counterpart_account_id"),
+            text("description"),
+            ordinal("amount_minor"),
+            text("direction"),
+            text("category_id"),
+            date("first_date"),
+            text("repeats"),
+            date("ends_on"),
+            stamp("created_at"),
+            stamp("updated_at"),
+];
+
+const EXPECTED_ITEM_SAYS: &[Column] = &[
+            text("id"),
+            text("account_id"),
+            text("pattern_subject"),
+            text("expected_item_id"),
+            date("occurrence_date"),
+            text("say"),
+            ordinal("amount_minor"),
+            stamp("created_at"),
+            stamp("updated_at"),
+];
+
 const CUSTOM_REPORTS: &[Column] = &[
             text("id"),
             text("name"),
@@ -584,6 +614,12 @@ pub enum Entity {
     /// than a document precisely so THIS machinery's plainest case (a uuid
     /// column) is the one that carries its category reference.
     ForecastAdjustments,
+    /// Items made by hand with a date after today (`20261202180000`): the
+    /// seventeenth. Restored after the accounts and categories it names.
+    ExpectedItems,
+    /// The owner's say about one expected occurrence: the eighteenth, after
+    /// the items it may name.
+    ExpectedItemSays,
 }
 
 impl Entity {
@@ -595,7 +631,7 @@ impl Entity {
     /// walks it, and so does the exhaustiveness test below. A file whose
     /// sections came out in a different order from the cloud's would be a
     /// different file for no reason a reader could see.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Accounts,
         Self::Categories,
         Self::Transactions,
@@ -612,6 +648,8 @@ impl Entity {
         Self::SuggestionDismissals,
         Self::CustomReports,
         Self::ForecastAdjustments,
+        Self::ExpectedItems,
+        Self::ExpectedItemSays,
     ];
 
     /// The table this entity is stored in.
@@ -634,6 +672,8 @@ impl Entity {
             Self::SuggestionDismissals => "suggestion_dismissals",
             Self::CustomReports => "custom_reports",
             Self::ForecastAdjustments => "forecast_adjustments",
+            Self::ExpectedItems => "expected_items",
+            Self::ExpectedItemSays => "expected_item_says",
         }
     }
 
@@ -665,6 +705,8 @@ impl Entity {
             "suggestion_dismissals" => Self::SuggestionDismissals,
             "custom_reports" => Self::CustomReports,
             "forecast_adjustments" => Self::ForecastAdjustments,
+            "expected_items" => Self::ExpectedItems,
+            "expected_item_says" => Self::ExpectedItemSays,
             other => {
                 return Err(CoreError::refuse(
                     "restore_entity_unknown",
@@ -698,6 +740,8 @@ impl Entity {
             Self::SuggestionDismissals => SUGGESTION_DISMISSALS,
             Self::CustomReports => CUSTOM_REPORTS,
             Self::ForecastAdjustments => FORECAST_ADJUSTMENTS,
+            Self::ExpectedItems => EXPECTED_ITEMS,
+            Self::ExpectedItemSays => EXPECTED_ITEM_SAYS,
         }
     }
 
@@ -1637,8 +1681,9 @@ mod tests {
         // `ALL` is what the collector walks, so an entity missing from it would
         // be a table exported by nobody — the silent half of the same mistake
         // the exhaustive `columns()` match catches on the way in. SIXTEEN
-        // since forecast_adjustments (20260819150000).
-        assert_eq!(Entity::ALL.len(), 16);
+        // since forecast_adjustments (20260819150000), EIGHTEEN since the
+        // expected pair (20261202180000).
+        assert_eq!(Entity::ALL.len(), 18);
         let mut seen = std::collections::BTreeSet::new();
         for entity in Entity::ALL {
             assert!(seen.insert(entity.as_str()), "{} is in ALL twice", entity.as_str());

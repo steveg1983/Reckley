@@ -72,6 +72,8 @@ export const initializeDemoData = async (): Promise<void> => {
     { key: STORAGE_KEYS.CATEGORIES, value: ledger.categories },
     { key: STORAGE_KEYS.BUDGETS, value: ledger.budgets },
     { key: STORAGE_KEYS.GOALS, value: [] },
+    // What the household expects, made by hand: never transactions.
+    { key: STORAGE_KEYS.EXPECTED_ITEMS, value: ledger.expectedItems },
   ]);
   // Holdings have no key in that store. The demo keeps them beside it, in
   // memory, where the data layer's holdings branch finds them.

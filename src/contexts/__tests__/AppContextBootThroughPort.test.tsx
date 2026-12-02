@@ -240,6 +240,17 @@ vi.mock('../../services/port', () => {
     listInvestments: answer('listInvestments', []),
     setForecastAdjustment: refuse('setForecastAdjustment'),
     clearForecastAdjustment: refuse('clearForecastAdjustment'),
+    // Reads the boot must NOT make either: what is expected is asked for by
+    // the first surface that shows it (the register's list, the Forecast tab,
+    // the Calendar), never by the boot. They LOG, so a boot that started
+    // reaching for them would show in the call list below.
+    listExpectedItems: answer('listExpectedItems', []),
+    listExpectedSays: answer('listExpectedSays', []),
+    createExpectedItem: refuse('createExpectedItem'),
+    updateExpectedItem: refuse('updateExpectedItem'),
+    deleteExpectedItem: refuse('deleteExpectedItem'),
+    setExpectedSay: refuse('setExpectedSay'),
+    clearExpectedSay: refuse('clearExpectedSay'),
     /**
      * The composite, answering with all six at once — which is exactly what an
      * engine is free to do, and what the local edition will do from one

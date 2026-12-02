@@ -3,6 +3,13 @@ import { dayOf } from './plWindow';
 import { compareText } from './localeFormat';
 import { confirmedRecurringPatterns } from './confirmedRecurring';
 import {
+  expectedOccurrencesBetween,
+  expectedRepeatCadence,
+  expectedRepeatIntervalDays,
+  expectedRepeatLabel,
+} from './expectedRepeat';
+import type { ExpectedPlanItem, ExpectedSay, ExpectedSayKind } from '../types';
+import {
   normalisePayeeKey,
   recurringDirectionOf,
   stepRecurringDate,
@@ -24,13 +31,39 @@ import {
  * nothing to tick. When the real payment arrives the item simply stops being
  * expected.
  *
- * ── ONE SOURCE, FOR NOW ─────────────────────────────────────────────────────
+ * ── TWO SOURCES ─────────────────────────────────────────────────────────────
  * The recurring patterns the user has CONFIRMED (utils/confirmedRecurring):
  * income, spending, and transfers between the user's own accounts (each leg
- * in its own account, `kind: 'transfer'`). Hand-made expected items and a
- * per-occurrence skip or change are later slices; each would join here as
- * another source of `ExpectedItem`s, so the shape carries the pattern's key
- * rather than assuming every item has one forever.
+ * in its own account, `kind: 'transfer'`). And the items the user MADE BY
+ * HAND by giving a form a date after today (owner, 2 Dec 2026: "the date
+ * decides"); an expected transfer made by hand has a leg in each account.
+ *
+ * ── THE OWNER'S SAY ABOUT ONE OCCURRENCE (owner, 2 Dec 2026) ───────────────
+ * Skip this one, change this one's amount, or put back one that was dropped.
+ * Stored per occurrence (the pattern's key without its account prefix, or
+ * the hand-made item's id, plus the date) and applied HERE, so every surface
+ * that asks what is expected obeys it. A changed amount is exact, never
+ * "about". A skipped occurrence is returned apart, uncounted, so the screen
+ * can offer its undo.
+ *
+ * When a pattern's computed dates shift (a payment arrived a day late and the
+ * rhythm re-anchored), a say FOLLOWS its occurrence: it applies to the
+ * nearest occurrence of the same item within half the rhythm, never more than
+ * SAY_REACH_DAYS. One say per occurrence, one occurrence per say. A say that
+ * reaches no occurrence does nothing; it is never pruned by a reader, and
+ * goes when its account or its hand-made item is deleted. On a transfer
+ * between the user's own accounts, a say on one leg is a say on the other
+ * leg's nearest occurrence too: one standing order, one say.
+ *
+ * ── WHEN A HAND-MADE ITEM IS MET (owner, 2 Dec 2026) ────────────────────────
+ * Derived here from the real rows, nothing stored. A real row in the same
+ * account and direction, dated from MEET_BEFORE_DAYS before to MEET_AFTER_DAYS
+ * after the occurrence, meets it when the amount is equal to the penny, or
+ * when the payee wording matches whatever the amount (said once, as "came in
+ * at X, expected Y"). Nearer date first; one row meets at most one
+ * occurrence, and one occurrence is met by at most one row. A met occurrence
+ * leaves the list and the forecast. Unmet occurrences older than
+ * HAND_MADE_LOOKBACK_DAYS are no longer listed at all.
  *
  * ── THE STATES ──────────────────────────────────────────────────────────────
  * A payment three weeks overdue is probably not coming, and adding it today
@@ -75,22 +108,45 @@ export const LATE_GRACE_DAYS = 7;
 /** How many recent payments a varying pattern's figure is the median of. */
 export const VARYING_AMOUNT_SAMPLE = 6;
 
+/** The furthest a say follows an occurrence whose computed date moved. */
+export const SAY_REACH_DAYS = 7;
+
+/** A real row meets a hand-made occurrence from this many days before it… */
+export const MEET_BEFORE_DAYS = 3;
+/** …to this many days after it (owner, 2 Dec 2026). */
+export const MEET_AFTER_DAYS = 5;
+
+/** How far back a hand-made item's unmet occurrences are still listed. */
+export const HAND_MADE_LOOKBACK_DAYS = 31;
+
 export type ExpectedState = 'upcoming' | 'due' | 'late' | 'dropped';
 
+/** The say applied to an occurrence: what it says, and its stored id for the undo. */
+export interface AppliedSay {
+  id: string;
+  say: ExpectedSayKind;
+}
+
 export interface ExpectedItem {
+  /** What the occurrence belongs to: the pattern's key, or `item:` and the hand-made item's id. */
+  key: string;
+  /** Where it came from: a confirmed pattern, or an item made by hand. */
+  source: 'pattern' | 'hand';
   accountId: string;
   /** The day it is expected, YYYY-MM-DD: its OWN date, even when late. */
   date: string;
-  /** The payee as the bank last worded it. */
+  /** The payee as the bank last worded it, or as the user wrote it. */
   label: string;
   /** Signed, in the app's sign: money out is negative. Two decimal places. */
   amount: number;
   direction: 'in' | 'out';
-  /** The pattern this occurrence is projected from. */
-  patternKey: string;
+  /** The pattern this occurrence is projected from; null for a hand-made item. */
+  patternKey: string | null;
+  /** The hand-made item; null for a pattern. */
+  itemId: string | null;
   /** A payment, or one leg of a transfer between the user's own accounts. */
   kind: RecurringKind;
-  /** For a linked transfer, the account its other leg is in; otherwise null. */
+  /** For a transfer, the account its other leg is in; otherwise null. */
   counterpartAccountId: string | null;
   cadence: RecurringCadence;
   /** "monthly", or in words when irregular. */
@@ -98,6 +154,17 @@ export interface ExpectedItem {
   /** True when the figure is a median of varying payments, not a fixed price. */
   about: boolean;
   state: ExpectedState;
+  /** The owner's say about this occurrence, if one reached it. */
+  say: AppliedSay | null;
+  /** The figure before an amount say changed it; null when unchanged. */
+  changedFrom: number | null;
+}
+
+/** A hand-made occurrence a real row met by its wording at another amount. */
+export interface ExpectedMetDifferently {
+  item: ExpectedItem;
+  /** What the real row came in at, signed. */
+  actualAmount: number;
 }
 
 export interface ExpectedItems {
@@ -105,9 +172,24 @@ export interface ExpectedItems {
   expected: ExpectedItem[];
   /** Unseen for longer than the grace: not in any forecast. Date order. */
   dropped: ExpectedItem[];
+  /** Skipped by the owner's say: not in any forecast, listed for the undo. Date order. */
+  skipped: ExpectedItem[];
+  /** Hand-made occurrences met at another amount in the last week, said once. */
+  metDifferently: ExpectedMetDifferently[];
   /** How many confirmed, running patterns the answer was drawn from. */
   patternCount: number;
+  /** How many hand-made items the answer was drawn from. */
+  handMadeCount: number;
 }
+
+export const NOTHING_EXPECTED: ExpectedItems = {
+  expected: [],
+  dropped: [],
+  skipped: [],
+  metDifferently: [],
+  patternCount: 0,
+  handMadeCount: 0,
+};
 
 export interface ExpectedSourceTransaction {
   accountId: string;
@@ -130,6 +212,10 @@ export interface ExpectedItemsInput {
   until: string;
   /** One account's items only; every account's when omitted. */
   accountId?: string;
+  /** The items made by hand. */
+  handMade?: readonly ExpectedPlanItem[];
+  /** The owner's says about single occurrences. */
+  says?: readonly ExpectedSay[];
 }
 
 const DAY_MS = 86_400_000;
@@ -255,8 +341,196 @@ const scopeToAccount = (
   return otherLegs.length === 0 ? own : [...own, ...otherLegs];
 };
 
+/** The pattern's key without its account prefix: what a say about it stores. */
+export function patternSubjectOf(patternKey: string, accountId: string): string {
+  const prefix = `${accountId}::`;
+  return patternKey.startsWith(prefix) ? patternKey.slice(prefix.length) : patternKey;
+}
+
+/** The key a hand-made item's occurrences carry. */
+export const handMadeKey = (itemId: string): string => `item:${itemId}`;
+
+/** Pennies, a positive magnitude, as a signed figure in the app's sign. */
+const signedFromMinor = (minor: number, direction: 'in' | 'out'): DecimalInstance => {
+  const magnitude = toDecimal(minor).abs().dividedBy(100).toDecimalPlaces(2);
+  return direction === 'out' ? magnitude.negated() : magnitude;
+};
+
+/** How far a say may follow an occurrence of a rhythm `intervalDays` long. */
+const sayReach = (intervalDays: number): number =>
+  intervalDays > 0 ? Math.min(SAY_REACH_DAYS, Math.floor(intervalDays / 2)) : SAY_REACH_DAYS;
+
+const compareDays = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Which say reaches which occurrence date: nearest first, one each way. Says
+ * listed earlier win a tie, so a leg's own say beats its other leg's.
+ */
+const pairSays = (
+  dates: readonly string[],
+  says: readonly ExpectedSay[],
+  reach: number
+): Map<string, ExpectedSay> => {
+  const pairs: { date: string; say: ExpectedSay; distance: number; rank: number }[] = [];
+  says.forEach((say, rank) => {
+    for (const date of dates) {
+      const distance = Math.abs(daysBetween(say.occurrenceDate, date));
+      if (distance <= reach) pairs.push({ date, say, distance, rank });
+    }
+  });
+  pairs.sort((a, b) => a.distance - b.distance || a.rank - b.rank || compareDays(a.date, b.date));
+  const byDate = new Map<string, ExpectedSay>();
+  const used = new Set<string>();
+  for (const pair of pairs) {
+    if (byDate.has(pair.date) || used.has(pair.say.id)) continue;
+    byDate.set(pair.date, pair.say);
+    used.add(pair.say.id);
+  }
+  return byDate;
+};
+
+/** The state an unseen occurrence is in on `today`. */
+const stateOn = (date: string, today: string): ExpectedState => {
+  const age = daysBetween(date, today);
+  return age < 0 ? 'upcoming' : age === 0 ? 'due' : age <= LATE_GRACE_DAYS ? 'late' : 'dropped';
+};
+
+/** An occurrence with the owner's say laid on it. */
+const withSay = (item: ExpectedItem, say: ExpectedSay | undefined): ExpectedItem => {
+  if (!say) return item;
+  const applied: ExpectedItem = { ...item, say: { id: say.id, say: say.say } };
+  if (say.say === 'amount' && say.amountMinor !== null) {
+    return {
+      ...applied,
+      amount: signedFromMinor(say.amountMinor, item.direction).plus(0).toNumber(),
+      about: false,
+      changedFrom: item.amount,
+    };
+  }
+  if (say.say === 'keep' && item.state === 'dropped') return { ...applied, state: 'late' };
+  return applied;
+};
+
+/** One leg of one hand-made occurrence, before meeting is decided. */
+interface HandMadeLeg {
+  item: ExpectedItem;
+  description: string;
+}
+
+/**
+ * The hand-made items' occurrences, from the lookback to `until`, each leg in
+ * its own account, with the says laid on.
+ */
+const handMadeLegs = (
+  items: readonly ExpectedPlanItem[],
+  says: readonly ExpectedSay[],
+  today: string,
+  until: string,
+  accountId: string | undefined
+): HandMadeLeg[] => {
+  const from = addDays(today, -HAND_MADE_LOOKBACK_DAYS);
+  const legs: HandMadeLeg[] = [];
+  for (const plan of items) {
+    const dates = expectedOccurrencesBetween(plan, from, until);
+    if (dates.length === 0) continue;
+    const paired = pairSays(
+      dates,
+      says.filter(say => say.expectedItemId === plan.id),
+      sayReach(expectedRepeatIntervalDays(plan.repeats))
+    );
+    const sides: { account: string; direction: 'in' | 'out'; other: string | null }[] = [
+      { account: plan.accountId, direction: plan.direction, other: plan.counterpartAccountId },
+    ];
+    if (plan.counterpartAccountId !== null) {
+      sides.push({
+        account: plan.counterpartAccountId,
+        direction: plan.direction === 'out' ? 'in' : 'out',
+        other: plan.accountId,
+      });
+    }
+    for (const side of sides) {
+      if (accountId !== undefined && side.account !== accountId) continue;
+      for (const date of dates) {
+        const base: ExpectedItem = {
+          key: handMadeKey(plan.id),
+          source: 'hand',
+          accountId: side.account,
+          date,
+          label: plan.description,
+          amount: signedFromMinor(plan.amountMinor, side.direction).plus(0).toNumber(),
+          direction: side.direction,
+          patternKey: null,
+          itemId: plan.id,
+          kind: side.other === null ? 'payment' : 'transfer',
+          counterpartAccountId: side.other,
+          cadence: expectedRepeatCadence(plan.repeats),
+          cadenceLabel: expectedRepeatLabel(plan.repeats),
+          about: false,
+          state: stateOn(date, today),
+          say: null,
+          changedFrom: null,
+        };
+        legs.push({ item: withSay(base, paired.get(date)), description: plan.description });
+      }
+    }
+  }
+  return legs;
+};
+
+interface Meeting {
+  exact: boolean;
+  actualAmount: number;
+}
+
+/**
+ * Which hand-made legs real rows have met, and how (owner, 2 Dec 2026), keyed
+ * by leg index. Nearer date first, then the penny before the wording; each
+ * row meets one leg at most and each leg is met by one row at most.
+ */
+const meetHandMade = (
+  legs: readonly HandMadeLeg[],
+  rowsByAccount: ReadonlyMap<string, readonly ExpectedSourceTransaction[]>
+): Map<number, Meeting> => {
+  const candidates: { leg: number; row: number; distance: number; rowDay: string; meeting: Meeting }[] = [];
+  const rowIndex = new Map<ExpectedSourceTransaction, number>();
+  legs.forEach((leg, legIndex) => {
+    const expected = toDecimal(leg.item.amount).abs().toDecimalPlaces(2);
+    const wording = normalisePayeeKey(leg.description);
+    for (const row of rowsByAccount.get(leg.item.accountId) ?? []) {
+      if (recurringDirectionOf(row.amount) !== leg.item.direction) continue;
+      const rowDay = dayOf(row.date);
+      const offset = daysBetween(leg.item.date, rowDay);
+      if (offset < -MEET_BEFORE_DAYS || offset > MEET_AFTER_DAYS) continue;
+      const exact = toDecimal(row.amount).abs().toDecimalPlaces(2).equals(expected);
+      if (!exact && (wording === '' || normalisePayeeKey(row.description) !== wording)) continue;
+      let index = rowIndex.get(row);
+      if (index === undefined) {
+        index = rowIndex.size;
+        rowIndex.set(row, index);
+      }
+      candidates.push({ leg: legIndex, row: index, distance: Math.abs(offset), rowDay, meeting: { exact, actualAmount: row.amount } });
+    }
+  });
+  candidates.sort((a, b) =>
+    a.distance - b.distance
+    || Number(b.meeting.exact) - Number(a.meeting.exact)
+    || compareDays(legs[a.leg].item.date, legs[b.leg].item.date)
+    || compareDays(a.rowDay, b.rowDay)
+    || a.leg - b.leg
+    || a.row - b.row);
+  const met = new Map<number, Meeting>();
+  const usedRows = new Set<number>();
+  for (const candidate of candidates) {
+    if (met.has(candidate.leg) || usedRows.has(candidate.row)) continue;
+    met.set(candidate.leg, candidate.meeting);
+    usedRows.add(candidate.row);
+  }
+  return met;
+};
+
 export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
   const { confirmedKeys, today, until, accountId } = input;
+  const says = input.says ?? [];
   const transactions = accountId === undefined ? input.transactions : scopeToAccount(input.transactions, accountId);
 
   const patterns = confirmedRecurringPatterns(transactions, confirmedKeys, dayToLocalDate(today))
@@ -267,6 +541,17 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
 
   const expected: ExpectedItem[] = [];
   const dropped: ExpectedItem[] = [];
+  const skipped: ExpectedItem[] = [];
+  const metDifferently: ExpectedMetDifferently[] = [];
+
+  const place = (item: ExpectedItem): void => {
+    if (item.say?.say === 'skip') skipped.push(item);
+    else if (item.state === 'dropped') dropped.push(item);
+    else expected.push(item);
+  };
+
+  const saysAbout = (subject: string, account: string): ExpectedSay[] =>
+    says.filter(say => say.expectedItemId === null && say.accountId === account && say.patternSubject === subject);
 
   for (const pattern of patterns) {
     const payments = paymentsOf(pattern, rowsByAccount.get(pattern.accountId) ?? []);
@@ -276,6 +561,7 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
     if (!(halfRhythm > 0)) continue;
 
     const anchor = dayOf(pattern.lastDate);
+    const unseen: string[] = [];
     for (let k = 1; k <= MAX_OCCURRENCES; k++) {
       const date = occurrenceAfter(anchor, k, pattern);
       if (date > until && date > today) break;
@@ -283,35 +569,59 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
         const offset = daysBetween(date, p.day);
         return offset > -halfRhythm && offset <= halfRhythm;
       });
-      if (seen) continue;
+      if (!seen) unseen.push(date);
+    }
 
-      const age = daysBetween(date, today);
-      const state: ExpectedState =
-        age < 0 ? 'upcoming' : age === 0 ? 'due' : age <= LATE_GRACE_DAYS ? 'late' : 'dropped';
-      const item: ExpectedItem = {
+    // A leg's own says first, so they win a tie with the other leg's.
+    const counterpart = pattern.counterpart;
+    const paired = pairSays(unseen, [
+      ...saysAbout(patternSubjectOf(pattern.key, pattern.accountId), pattern.accountId),
+      ...(counterpart ? saysAbout(patternSubjectOf(counterpart.key, counterpart.accountId), counterpart.accountId) : []),
+    ], sayReach(pattern.medianIntervalDays));
+
+    for (const date of unseen) {
+      place(withSay({
+        key: pattern.key,
+        source: 'pattern',
         accountId: pattern.accountId,
         date,
         label: pattern.description,
         amount,
         direction: pattern.direction,
         patternKey: pattern.key,
+        itemId: null,
         kind: pattern.kind,
         counterpartAccountId: pattern.counterpart?.accountId ?? null,
         cadence: pattern.cadence,
         cadenceLabel: pattern.cadenceLabel,
         about: pattern.amountsVary,
-        state,
-      };
-      (state === 'dropped' ? dropped : expected).push(item);
+        state: stateOn(date, today),
+        say: null,
+        changedFrom: null,
+      }, paired.get(date)));
     }
   }
 
+  const legs = handMadeLegs(input.handMade ?? [], says, today, until, accountId);
+  const met = meetHandMade(legs, rowsByAccount);
+  legs.forEach((leg, index) => {
+    const meeting = met.get(index);
+    if (!meeting) {
+      place(leg.item);
+    } else if (!meeting.exact && daysBetween(leg.item.date, today) <= LATE_GRACE_DAYS) {
+      metDifferently.push({ item: leg.item, actualAmount: meeting.actualAmount });
+    }
+  });
+
   const byDate = (a: ExpectedItem, b: ExpectedItem): number =>
-    (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || compareText(a.label, b.label);
+    compareDays(a.date, b.date) || compareText(a.label, b.label);
   return {
     expected: expected.sort(byDate),
     dropped: dropped.sort(byDate),
+    skipped: skipped.sort(byDate),
+    metDifferently: metDifferently.sort((a, b) => byDate(a.item, b.item)),
     patternCount: patterns.length,
+    handMadeCount: new Set(legs.map(leg => leg.item.itemId)).size,
   };
 }
 

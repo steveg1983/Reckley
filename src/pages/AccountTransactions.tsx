@@ -95,10 +95,13 @@ import { buildAccountBankLinks } from '../hooks/accountBankLinks';
 import { useBankConnectionSnapshot } from '@service';
 import { dataPort } from '@data';
 import AccountSelector from '../components/common/AccountSelector';
-import type { Account, Transaction } from '../types';
+import type { Account, ExpectedRepeat, Transaction } from '../types';
 import { preferences, type PreferenceStorage } from '../services/preferencesService';
 import { formatShortDate } from '../utils/dateFormatter';
-import { futureDateRefusal, todayIsoDay } from '../utils/futureDate';
+import { todayIsoDay } from '../utils/futureDate';
+import { EXPECTED_DATE_NOTE, dateMakesExpected, expectedDraftFrom } from '../utils/expectedDraft';
+import ExpectedRepeatFields from '../components/forecast/ExpectedRepeatFields';
+import ExpectedItemControls from '../components/forecast/ExpectedItemControls';
 
 /**
  * The app's one full "add a transaction" editor — the same component Layout
@@ -412,6 +415,9 @@ export default function AccountTransactions() {
     // SAME ones the reconciliation screen and the archive manager use — a key
     // must never be a second, quieter way to change the ledger.
     setTransactionsCleared, setTransactionArchived,
+    // "The date decides" (owner, 2 Dec 2026): a date after today in the add
+    // bar saves an expected item, never a transaction.
+    createExpectedItem,
   } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
   const identityKey = useIdentityKey();
@@ -867,6 +873,15 @@ export default function AccountTransactions() {
     { field: 'date' | 'description' | 'amount' | 'category' | 'form'; message: string } | null
   >(null);
   const clearQuickAddError = useCallback((): void => setQuickAddError(null), []);
+  /**
+   * How an EXPECTED item made here repeats, and when it ends: read only while
+   * the date is after today (owner, 2 Dec 2026, "the date decides"). Kept
+   * beside the draft rather than in it, so the many places that reset or fill
+   * the draft need not know about them.
+   */
+  const [quickAddRepeats, setQuickAddRepeats] = useState<ExpectedRepeat>('none');
+  const [quickAddEndsOn, setQuickAddEndsOn] = useState('');
+  const quickAddIsExpected = dateMakesExpected(quickAddForm.date);
   /**
    * The draft waiting on "…add anyway?". Non-null only while the dialog is up.
    *
@@ -2480,6 +2495,81 @@ export default function AccountTransactions() {
   };
 
   /**
+   * The bar with a date after today: an EXPECTED item, never a transaction
+   * (owner, 2 Dec 2026). The same fields, read by the one rule the Add form
+   * reads them by (utils/expectedDraft). A transfer category chosen under
+   * Exp/Inc is a transfer here too, as it is for a real row.
+   */
+  const commitExpectedQuickAdd = async (): Promise<void> => {
+    if (!account) return;
+    if (quickAddInFlightRef.current) return;
+    let type = quickAddForm.type;
+    let counterpart = type === 'transfer' ? quickAddForm.category : '';
+    let categoryId = type === 'transfer' ? '' : quickAddForm.category;
+    if (type !== 'transfer' && categoryId) {
+      const choice = classifyTransferCategoryChoice(categories, categoryId, account.id);
+      if (choice.kind === 'refuse') {
+        setQuickAddError({ field: 'category', message: choice.message });
+        return;
+      }
+      if (choice.kind === 'convert') {
+        type = 'transfer';
+        counterpart = choice.targetAccountId;
+        categoryId = '';
+      }
+    }
+    const built = expectedDraftFrom({
+      accountId: account.id,
+      counterpartAccountId: counterpart,
+      description: quickAddForm.description,
+      amount: quickAddForm.amount,
+      type,
+      categoryId,
+      date: quickAddForm.date,
+      repeats: quickAddRepeats,
+      endsOn: quickAddEndsOn,
+    });
+    if (!built.ok) {
+      const field = built.field === 'account' || built.field === 'ends' ? 'form' : built.field;
+      setQuickAddError({ field, message: built.message });
+      if (field === 'description' || field === 'amount') focusQuickAddField(field);
+      return;
+    }
+    if (built.draft.counterpartAccountId !== null
+      && crossedCurrencies(accounts, account.id, built.draft.counterpartAccountId)) {
+      setQuickAddError({
+        field: 'category',
+        message: 'An expected transfer between accounts in different currencies cannot be saved. Choose today or an earlier day to record it with its rate.',
+      });
+      return;
+    }
+    quickAddInFlightRef.current = true;
+    try {
+      await createExpectedItem(built.draft);
+      clearQuickAddError();
+      setCrossTypeCategories(false);
+      setQuickAddRepeats('none');
+      setQuickAddEndsOn('');
+      setQuickAddForm({
+        date: todayIsoDay(),
+        description: '',
+        amount: '',
+        type: 'expense',
+        category: '',
+        tags: [],
+        notes: ''
+      });
+    } catch (error) {
+      setQuickAddError({
+        field: 'form',
+        message: error instanceof Error ? error.message : 'The expected item could not be saved. Please try again.',
+      });
+    } finally {
+      quickAddInFlightRef.current = false;
+    }
+  };
+
+  /**
    * The guards, in the order the row is read — and the ONLY route into
    * commitQuickAdd, so the + Add button and the Enter key cannot come to
    * different conclusions about the same draft.
@@ -2504,11 +2594,11 @@ export default function AccountTransactions() {
 
     // The date is the bar's first box, so it is read first. A transaction
     // records money that has moved, so none is dated after today (owner, 1 to
-    // 2 Dec 2026; utils/futureDate). Already said as the date was chosen; said
-    // again here because this is the only route into commitQuickAdd.
-    const dateRefusal = futureDateRefusal(quickAddForm.date);
-    if (dateRefusal !== null) {
-      setQuickAddError({ field: 'date', message: dateRefusal });
+    // 2 Dec 2026; utils/futureDate): a date after today makes this an EXPECTED
+    // item instead (owner, 2 Dec 2026, "the date decides"), already said under
+    // the bar as the date was chosen. It never reaches commitQuickAdd.
+    if (quickAddIsExpected) {
+      await commitExpectedQuickAdd();
       return;
     }
 
@@ -4057,7 +4147,13 @@ export default function AccountTransactions() {
       {!tableExpanded && pendingAtBank && (
         <PendingAtBankList pending={pendingAtBank} currency={registerCurrency} />
       )}
-      {!tableExpanded && <ExpectedItemsList items={expectedItems} currency={registerCurrency} />}
+      {!tableExpanded && (
+        <ExpectedItemsList
+          items={expectedItems}
+          currency={registerCurrency}
+          renderControls={(item) => <ExpectedItemControls item={item} />}
+        />
+      )}
 
       {/* Bottom dock — ONE always-visible bar (hidden only in expanded mode).
           Editing a transaction happens up in the register now, on the row
@@ -4144,14 +4240,11 @@ export default function AccountTransactions() {
                 id="quick-add-date"
                 value={quickAddForm.date}
                 onChange={(val) => {
-                  // Said the moment a day after today is typed, at this box,
-                  // rather than only when + Add is pressed.
-                  const refusal = futureDateRefusal(val);
-                  if (refusal !== null) setQuickAddError({ field: 'date', message: refusal });
-                  else clearQuickAddError();
+                  // A day after today is not refused here: it makes this an
+                  // expected item, and the bar says so under the row.
+                  clearQuickAddError();
                   setQuickAddForm({ ...quickAddForm, date: val });
                 }}
-                max={todayIsoDay()}
                 aria-invalid={quickAddError?.field === 'date' ? true : undefined}
                 aria-describedby={quickAddError?.field === 'date' ? QUICK_ADD_ERROR_ID : undefined}
                 className={`h-auto sm:h-[32px] bg-white dark:bg-gray-700 border ${
@@ -4329,9 +4422,28 @@ export default function AccountTransactions() {
               title="Add Transaction"
             >
               <PlusIcon size={14} />
-              Add
+              {quickAddIsExpected ? 'Save as expected' : 'Add'}
             </button>
           </div>
+
+          {/* "The date decides" (owner, 2 Dec 2026): said before anything is
+              saved, the moment the date is after today, with how the expected
+              item repeats beside it. */}
+          {quickAddIsExpected && (
+            <div className="mt-2 space-y-2">
+              <p role="status" data-testid="quick-add-expected-note" className="text-xs text-gray-600 dark:text-gray-300">
+                {EXPECTED_DATE_NOTE}
+              </p>
+              <ExpectedRepeatFields
+                idPrefix="quick-add-expected"
+                compact
+                repeats={quickAddRepeats}
+                endsOn={quickAddEndsOn}
+                onRepeatsChange={setQuickAddRepeats}
+                onEndsOnChange={setQuickAddEndsOn}
+              />
+            </div>
+          )}
 
           {/* The bar's message, immediately under the row it is about — and
               under the box at fault, which is outlined, marked aria-invalid,

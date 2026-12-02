@@ -87,6 +87,12 @@ import type {
   Budget,
   CustomReport,
   DismissalKind,
+  ExpectedPlanItem,
+  ExpectedPlanItemDraft,
+  ExpectedPlans,
+  ExpectedSay,
+  ExpectedSayKind,
+  ExpectedSayTarget,
   Goal,
   RecurringTransaction,
   SuggestionDismissal,
@@ -482,6 +488,24 @@ export interface AppContextType extends AppState {
   ) => Promise<void>;
   /** Undo a refusal: the suggestion comes back from the next scan. */
   restoreSuggestion: (kind: DismissalKind, subjectKey: string) => Promise<void>;
+  /**
+   * What is expected, as far as it is STORED (owner, 2 Dec 2026): the items
+   * made by hand and the owner's says about single occurrences. Never a
+   * transaction and never in a balance; utils/expectedItems reads them beside
+   * the ledger. Loaded on demand, like the dismissals.
+   */
+  expectedPlans: ExpectedPlans;
+  expectedPlansStatus: 'idle' | 'loading' | 'ready' | 'error';
+  /** Re-read the stored plans. Never throws. */
+  refreshExpectedPlans: () => Promise<void>;
+  createExpectedItem: (draft: ExpectedPlanItemDraft) => Promise<ExpectedPlanItem>;
+  updateExpectedItem: (id: string, changes: Partial<ExpectedPlanItemDraft>) => Promise<ExpectedPlanItem>;
+  /** The whole item, and every say about it. */
+  deleteExpectedItem: (id: string) => Promise<void>;
+  /** Say something about one occurrence, replacing any earlier say about it. */
+  setExpectedSay: (target: ExpectedSayTarget, say: ExpectedSayKind, amountMinor: number | null) => Promise<ExpectedSay>;
+  /** Withdraw a say: the occurrence goes back to what the item says. */
+  clearExpectedSay: (id: string) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -580,6 +604,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // nothing else reads them, and the boot is already the slowest thing here.
   const [suggestionDismissals, setSuggestionDismissals] = useState<SuggestionDismissal[]>([]);
   const [suggestionDismissalsStatus, setSuggestionDismissalsStatus] =
+    useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  // The stored half of what is expected. Loaded when a surface that shows
+  // what is expected first asks, for the dismissals' reason.
+  const [expectedPlans, setExpectedPlans] = useState<ExpectedPlans>({ items: [], says: [] });
+  const [expectedPlansStatus, setExpectedPlansStatus] =
     useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
 
   const [isLoading, setIsLoading] = useState(true);
@@ -1787,6 +1816,81 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const refreshExpectedPlans = useCallback(async () => {
+    setExpectedPlansStatus('loading');
+    try {
+      const [items, says] = await Promise.all([dataPort.listExpectedItems(), dataPort.listExpectedSays()]);
+      setExpectedPlans({ items, says });
+      setExpectedPlansStatus('ready');
+    } catch (error) {
+      // Never thrown on: the register and the forecast still open, built from
+      // the confirmed patterns alone, and say nothing they cannot back.
+      appLogger.error('Failed to load expected items', error);
+      setExpectedPlans({ items: [], says: [] });
+      setExpectedPlansStatus('error');
+    }
+  }, []);
+
+  const createExpectedItem = useCallback(async (draft: ExpectedPlanItemDraft) => {
+    try {
+      const created = await dataPort.createExpectedItem(draft);
+      setExpectedPlans(prev => ({ ...prev, items: [...prev.items, created] }));
+      return created;
+    } catch (error) {
+      appLogger.error('Failed to save an expected item', error);
+      throw error;
+    }
+  }, []);
+
+  const updateExpectedItem = useCallback(async (id: string, changes: Partial<ExpectedPlanItemDraft>) => {
+    try {
+      const updated = await dataPort.updateExpectedItem(id, changes);
+      setExpectedPlans(prev => ({ ...prev, items: prev.items.map(item => (item.id === id ? updated : item)) }));
+      return updated;
+    } catch (error) {
+      appLogger.error('Failed to change an expected item', error);
+      throw error;
+    }
+  }, []);
+
+  const deleteExpectedItem = useCallback(async (id: string) => {
+    try {
+      await dataPort.deleteExpectedItem(id);
+      setExpectedPlans(prev => ({
+        items: prev.items.filter(item => item.id !== id),
+        says: prev.says.filter(say => say.expectedItemId !== id),
+      }));
+    } catch (error) {
+      appLogger.error('Failed to delete an expected item', error);
+      throw error;
+    }
+  }, []);
+
+  const setExpectedSay = useCallback(async (
+    target: ExpectedSayTarget,
+    say: ExpectedSayKind,
+    amountMinor: number | null
+  ) => {
+    try {
+      const stored = await dataPort.setExpectedSay(target, say, amountMinor);
+      setExpectedPlans(prev => ({ ...prev, says: [...prev.says.filter(s => s.id !== stored.id), stored] }));
+      return stored;
+    } catch (error) {
+      appLogger.error('Failed to save a say about an expected item', error);
+      throw error;
+    }
+  }, []);
+
+  const clearExpectedSay = useCallback(async (id: string) => {
+    try {
+      await dataPort.clearExpectedSay(id);
+      setExpectedPlans(prev => ({ ...prev, says: prev.says.filter(say => say.id !== id) }));
+    } catch (error) {
+      appLogger.error('Failed to withdraw a say about an expected item', error);
+      throw error;
+    }
+  }, []);
+
   const dismissSuggestion = useCallback(async (
     kind: DismissalKind,
     subjectKey: string,
@@ -2490,6 +2594,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshSuggestionDismissals,
     dismissSuggestion,
     restoreSuggestion,
+
+    // What is expected, as stored: hand-made items and per-occurrence says
+    expectedPlans,
+    expectedPlansStatus,
+    refreshExpectedPlans,
+    createExpectedItem,
+    updateExpectedItem,
+    deleteExpectedItem,
+    setExpectedSay,
+    clearExpectedSay,
 
     // Budget operations
     addBudget,

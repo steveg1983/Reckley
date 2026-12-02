@@ -13,6 +13,8 @@ import { buildInvestmentValuation } from '../services/investments/investmentValu
 import { toDecimal } from '../utils/decimal';
 import { buildShowcaseLedger } from './showcaseLedger';
 import { buildShowcaseBrowserLedger, showcaseAccountId } from './showcaseSeed';
+import { expectedItemFromRow } from '../services/expectedPlans/rows';
+import { addDays, selectExpectedItems } from '../utils/expectedItems';
 
 const TODAY = '2026-12-01';
 const ledger = buildShowcaseBrowserLedger(TODAY);
@@ -235,5 +237,32 @@ describe('the investment accounts: registers at cost, the gain in the holdings',
       .toNumber();
     expect(balances + gain).toBeGreaterThan(1_700_000);
     expect(balances + gain).toBeLessThan(1_850_000);
+  });
+});
+
+describe('what the demo household expects (owner, 2 Dec 2026)', () => {
+  const handMade = ledger.expectedItems.flatMap(row => {
+    const item = expectedItemFromRow(row);
+    return item ? [item] : [];
+  });
+
+  it('holds items made by hand, every one after the day it was built for, and none of them a transaction', () => {
+    expect(handMade).toHaveLength(ledger.expectedItems.length);
+    expect(handMade.every(item => item.firstDate > TODAY)).toBe(true);
+    const transactionIds = new Set(ledger.transactions.map(t => t.id));
+    expect(handMade.some(item => transactionIds.has(item.id))).toBe(false);
+  });
+
+  it('shows them in the current account and the saver through the one selector', () => {
+    const transactions = ledger.transactions.map(t => ({ ...t, date: new Date(`${t.date}T00:00:00`) }));
+    const select = (accountId: string) => selectExpectedItems({
+      transactions, confirmedKeys: new Set(), today: TODAY, until: addDays(TODAY, 30), accountId, handMade,
+    });
+    expect(select(showcaseAccountId('current')).expected.map(item => item.label)).toEqual([
+      'Window cleaner', 'Top up the saver', 'Car service',
+    ]);
+    expect(select(showcaseAccountId('saver')).expected.map(item => [item.label, item.amount])).toEqual([
+      ['Top up the saver', 500],
+    ]);
   });
 });

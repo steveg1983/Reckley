@@ -16,7 +16,9 @@ import {
   type RecurringDetection,
 } from '../../utils/recurringDetection';
 import { compareNames, compareText } from '../../utils/localeFormat';
-import { patternFigures } from '../../utils/expectedItems';
+import { addDays, patternFigures, selectExpectedItems } from '../../utils/expectedItems';
+import { useExpectedInputs } from '../../hooks/useExpectedItems';
+import { todayIsoDay } from '../../utils/futureDate';
 import { aboutAmount } from '../../utils/aboutAmount';
 
 /**
@@ -223,6 +225,34 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
    * pattern's figure is its run's, exactly as before.
    */
   const figures = useMemo(() => patternFigures(detections, transactions), [detections, transactions]);
+
+  /**
+   * THE NEXT DATE OBEYS THE OWNER'S SAY (owner, 2 Dec 2026). For a confirmed
+   * pattern the "next expected" date is the first occurrence the one shared
+   * selector still expects, so a skipped one is passed over here exactly as
+   * it is on the register, the Forecast tab and the Calendar. An unconfirmed
+   * pattern keeps detection's own next date: nothing is expected of it.
+   */
+  const { plans: expectedPlans } = useExpectedInputs();
+  const nextExpectedDay = useMemo(() => {
+    const today = todayIsoDay();
+    const answer = selectExpectedItems({
+      transactions, confirmedKeys, today, until: addDays(today, 400), says: expectedPlans.says,
+    });
+    const next = new Map<string, string>();
+    for (const item of answer.expected) {
+      if (item.patternKey !== null && !next.has(item.patternKey)) next.set(item.patternKey, item.date);
+    }
+    return next;
+  }, [transactions, confirmedKeys, expectedPlans.says]);
+  const nextExpectedOf = (d: RecurringDetection, confirmed: boolean): Date | null => {
+    const day = nextExpectedDay.get(d.key);
+    if (day !== undefined) {
+      const [year, month, date] = day.split('-').map(Number);
+      return new Date(year, month - 1, date);
+    }
+    return confirmed ? null : d.nextExpected;
+  };
   const figureOf = (d: RecurringDetection): DecimalInstance =>
     d.amountsVary ? (figures.get(d.key) ?? d.amount) : d.amount;
   const annualOf = (d: RecurringDetection): DecimalInstance =>
@@ -402,6 +432,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
   /** One detection, with its evidence in its resting state. */
   const DetectionRow = ({ detection }: { detection: RecurringDetection }): React.JSX.Element => {
     const account = accountName.get(detection.accountId);
+    const nextDate = nextExpectedOf(detection, storedKeyOf(detection, confirmedKeys) !== null);
     return (
       <li className="py-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-gray-50 dark:border-gray-700/50 first:border-0">
         <div className="min-w-0">
@@ -431,7 +462,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
           <p className="text-dense text-gray-500 dark:text-gray-400">
             {detection.count} {detection.kind === 'transfer' ? 'transfers' : 'payments'} since {monthYear(detection.firstDate)}, most
             recent {dayMonth(detection.lastDate)}
-            {detection.nextExpected && <> · next expected {dayMonth(detection.nextExpected)}</>}
+            {nextDate && <> · next expected {dayMonth(nextDate)}</>}
             {account && <> · {account}</>}
             {detection.counterpart && accountName.get(detection.counterpart.accountId) && (
               <> {detection.direction === 'out' ? 'to' : 'from'} {accountName.get(detection.counterpart.accountId)}</>

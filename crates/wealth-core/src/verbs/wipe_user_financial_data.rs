@@ -321,8 +321,19 @@ pub fn wipe_user_financial_data(
 
     // Counted by nothing, exactly as the RPC counts them by nothing: these are
     // UI state, and a number telling a user how many dismissed suggestions they
-    // just lost is not a number anybody wants.
-    for table in ["suggestion_dismissals", "forecast_adjustments", "dashboard_layouts", "widget_preferences", "notifications"] {
+    // just lost is not a number anybody wants. The expected pair (2 Dec 2026)
+    // is already gone by the time it is reached: the accounts' cascade took
+    // it, as it does in the cloud. Named anyway, so a row that somehow
+    // outlived its account is refused as `wipe_incomplete` rather than kept.
+    for table in [
+        "suggestion_dismissals",
+        "forecast_adjustments",
+        "expected_item_says",
+        "expected_items",
+        "dashboard_layouts",
+        "widget_preferences",
+        "notifications",
+    ] {
         delete(table)?;
     }
 

@@ -642,6 +642,7 @@ mod delete_investment;
 mod delete_transaction;
 mod delete_unused_categories;
 mod dismiss_suggestion;
+mod expected_plans;
 mod set_forecast_adjustment;
 mod finalize_reconciliation;
 mod finalize_user_restore;
@@ -743,6 +744,15 @@ pub use clear_forecast_adjustment::{
 // uncounted by the wipe — set_forecast_adjustment's docs carry the argument.
 pub use set_forecast_adjustment::{
     set_forecast_adjustment, SetForecastAdjustment, SetForecastAdjustmentResult,
+};
+// What is expected, as stored (owner, 2 Dec 2026): items made by hand and the
+// owner's say about one occurrence. The dismissals' company again: no money
+// moves, so no audit entry and no wipe count. expected_plans' docs carry it.
+pub use expected_plans::{
+    clear_expected_say, create_expected_item, delete_expected_item, list_expected_items,
+    list_expected_says, set_expected_say, update_expected_item, CreateExpectedItem,
+    DeleteExpectedRow, ExpectedItemPatch, ExpectedItemWritten, ExpectedItems, ExpectedRowRemoved,
+    ExpectedSayWritten, ExpectedSays, SetExpectedSay, UpdateExpectedItem,
 };
 pub use create_custom_report::{
     create_custom_report, CreateCustomReport, CreateCustomReportResult, CustomReportDraft,

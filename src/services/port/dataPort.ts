@@ -82,6 +82,11 @@ import type {
   Category,
   CategoryMergeResult,
   CustomReport,
+  ExpectedPlanItem,
+  ExpectedPlanItemDraft,
+  ExpectedSay,
+  ExpectedSayKind,
+  ExpectedSayTarget,
   ForecastAdjustment,
   DismissalKind,
   Goal,
@@ -1434,6 +1439,41 @@ export interface DataPortDismissalWrites {
 }
 
 /**
+ * WHAT IS EXPECTED, AS FAR AS IT IS STORED (owner, 2 Dec 2026).
+ *
+ * Items made by hand ("the date decides": a form given a date after today
+ * saves one of these, never a transaction) and the owner's says about single
+ * occurrences. Neither is ledger data: nothing here moves a balance, and
+ * nothing here can be ticked or reconciled. Which occurrences a real row has
+ * met is DERIVED at read time (utils/expectedItems) and never stored.
+ *
+ * Money is PENNIES, a positive integer magnitude with a direction, the figure
+ * all three engines hold exactly. An account, a counterpart account or a
+ * category the engine does not hold is refused by the store's own foreign
+ * keys, not by a check each implementation repeats.
+ */
+export interface DataPortExpectedPlans {
+  /** Every hand-made item, oldest first. */
+  listExpectedItems(): Promise<ExpectedPlanItem[]>;
+  createExpectedItem(draft: ExpectedPlanItemDraft): Promise<ExpectedPlanItem>;
+  /** Changes what is given; an item nobody has is refused by name. */
+  updateExpectedItem(id: string, changes: Partial<ExpectedPlanItemDraft>): Promise<ExpectedPlanItem>;
+  /** The whole item and every say about it. An id nobody has is a successful nothing. */
+  deleteExpectedItem(id: string): Promise<void>;
+  /** Every say, oldest first. */
+  listExpectedSays(): Promise<ExpectedSay[]>;
+  /**
+   * Say something about one occurrence, replacing any earlier say about the
+   * same occurrence (same item or pattern, same account, same date): the
+   * stored row keeps its id. `amountMinor` is required for `amount` and
+   * refused for the others.
+   */
+  setExpectedSay(target: ExpectedSayTarget, say: ExpectedSayKind, amountMinor: number | null): Promise<ExpectedSay>;
+  /** Withdraw one say. An id nobody has is a successful nothing. */
+  clearExpectedSay(id: string): Promise<void>;
+}
+
+/**
  * What a finished restore looks like, whichever engine did it.
  *
  * Derived from the outcome the restore already reports rather than restated, so
@@ -1843,6 +1883,7 @@ export interface DataPort extends
   DataPortReportWrites,
   DataPortInvestmentWrites,
   DataPortDismissalWrites,
+  DataPortExpectedPlans,
   DataPortBackupLifecycle,
   DataPortMigration,
   DataPortLifecycle,

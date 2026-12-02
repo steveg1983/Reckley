@@ -20,8 +20,9 @@ const row = (day: string, amount: number, description = 'Shop'): ForecastTransac
   ({ accountId: 'acc-1', description, amount, date: on(day) });
 
 const item = (date: string, amount: number, state: ExpectedState, label = 'Bill', about = false): ExpectedItem => ({
-  accountId: 'acc-1', date, label, amount, direction: amount < 0 ? 'out' : 'in',
-  patternKey: `k-${label}`, kind: 'payment', counterpartAccountId: null, cadence: 'monthly', cadenceLabel: 'monthly', about, state,
+  key: `k-${label}`, source: 'pattern', accountId: 'acc-1', date, label, amount, direction: amount < 0 ? 'out' : 'in',
+  patternKey: `k-${label}`, itemId: null, kind: 'payment', counterpartAccountId: null, cadence: 'monthly', cadenceLabel: 'monthly',
+  about, state, say: null, changedFrom: null,
 });
 
 const run = (overrides: Partial<Parameters<typeof forecastBalance>[0]> = {}) => forecastBalance({
@@ -42,7 +43,7 @@ describe('forecastBalance: where it starts', () => {
     expect(forecast.balanceToday).toBe(850);
     expect(forecast.startingBalance).toBe(850);
     expect(forecast.lines).toEqual([
-      { date: '2026-12-10', dueDate: '2026-12-10', kind: 'entered', label: 'Entered ahead', amount: -200, about: false, balance: 650 },
+      { date: '2026-12-10', dueDate: '2026-12-10', kind: 'entered', label: 'Entered ahead', amount: -200, about: false, balance: 650, expected: null },
     ]);
     expect(forecast.series[0]).toEqual({ date: TODAY, balance: 850 });
     expect(forecast.series.find(p => p.date === '2026-12-09')?.balance).toBe(850);

@@ -65,6 +65,11 @@
 //! * **3 → 4** (7 Nov 2026, once more): `rollover_to` with
 //!   `budgets_rollover_to_check` — where a surplus goes. Nullable, left NULL
 //!   by the copy; nothing is translated.
+//! * **4 → 5** (2 Dec 2026): two NEW tables, `expected_items` and
+//!   `expected_item_says` (what is expected, as stored). Nothing is rebuilt
+//!   for them: each is made from `schema.sql`'s own statement when the file
+//!   lacks it, with its indexes, so an older file gains them empty and a file
+//!   merely stamped low keeps the rows it already holds.
 
 use rusqlite::Connection;
 
@@ -72,7 +77,7 @@ use crate::error::{CoreError, CoreResult};
 
 /// The version `schema.sql` stamps into a file it makes, and the one this
 /// build upgrades to. Raised in the same commit as the change it names.
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 /// The columns whose meaning moved between versions: the new column, the old
 /// one it is read from, and the expression that reads it. Today the one such
@@ -126,6 +131,7 @@ fn step_to_current(connection: &mut Connection) -> CoreResult<()> {
     let transaction = connection.transaction()?;
     if file_version(&transaction)? < SCHEMA_VERSION {
         rebuild_budgets(&transaction)?;
+        add_missing_tables(&transaction)?;
     }
     let violations: i64 = transaction.query_row(
         "SELECT COUNT(*) FROM pragma_foreign_key_check",
@@ -182,6 +188,42 @@ fn rebuild_budgets(transaction: &rusqlite::Transaction<'_>) -> CoreResult<()> {
         into.join(", "),
         from.join(", "),
     ))?;
+    Ok(())
+}
+
+/// The tables a later version ADDED, as `schema.sql` states them, with their
+/// indexes: the opening of each statement and its terminator. Order matters,
+/// because the says name the items.
+const ADDED_TABLES: &[(&str, &[(&str, &str)])] = &[
+    (
+        "expected_items",
+        &[
+            ("CREATE TABLE expected_items (", ") STRICT;"),
+            ("CREATE INDEX idx_expected_items_user ON expected_items(", ";"),
+            ("CREATE UNIQUE INDEX expected_items_id_user_unique ON expected_items(", ";"),
+        ],
+    ),
+    (
+        "expected_item_says",
+        &[
+            ("CREATE TABLE expected_item_says (", ") STRICT;"),
+            ("CREATE INDEX idx_expected_item_says_user ON expected_item_says(", ";"),
+        ],
+    ),
+];
+
+/// Every table a later version added that this file lacks, made empty from
+/// `schema.sql`'s own statements, inside the caller's transaction. A table
+/// the file already has is left exactly as it is, rows and all.
+fn add_missing_tables(transaction: &rusqlite::Transaction<'_>) -> CoreResult<()> {
+    for (table, statements) in ADDED_TABLES {
+        if !column_names(transaction, table)?.is_empty() {
+            continue;
+        }
+        for (opening, terminator) in *statements {
+            transaction.execute_batch(&schema_statement(opening, terminator)?)?;
+        }
+    }
     Ok(())
 }
 
@@ -580,6 +622,81 @@ mod tests {
         connection
             .execute("UPDATE budgets SET rollover_to = 'b-elsewhere' WHERE id = 'b-9'", [])
             .unwrap();
+    }
+
+    #[test]
+    fn a_version_four_file_gains_the_expected_tables_empty_and_their_rules_live() {
+        // Version 4 is the current shape less the two expected tables: made
+        // here by dropping them from a current file and stamping it 4.
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("v4.db");
+        let connection = Connection::open(&path).unwrap();
+        crate::db::configure(&connection).unwrap();
+        crate::apply_schema(&connection).unwrap();
+        connection
+            .execute_batch(&format!(
+                "INSERT INTO users (id, email) VALUES ('{OWNER}', 'device@local');
+                 INSERT INTO accounts (id, user_id, name, type) VALUES ('a-1', '{OWNER}', 'Current', 'checking');
+                 DROP TABLE expected_item_says;
+                 DROP TABLE expected_items;
+                 PRAGMA user_version = 4;"
+            ))
+            .unwrap();
+        drop(connection);
+
+        let mut connection = crate::db::open(&path).unwrap();
+        assert_eq!(file_version(&connection).unwrap(), 4);
+        assert_eq!(columns_of(&connection, "expected_items"), Vec::<String>::new());
+        assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
+        assert!(columns_of(&connection, "expected_items").iter().any(|c| c == "amount_minor"));
+        assert!(columns_of(&connection, "expected_item_says").iter().any(|c| c == "pattern_subject"));
+
+        connection
+            .execute(
+                "INSERT INTO expected_items (id, user_id, account_id, description, amount_minor, direction, first_date)
+                 VALUES ('e-1', ?1, 'a-1', 'Window cleaner', 2000, 'out', '2027-01-10')",
+                [OWNER],
+            )
+            .unwrap();
+        // The ownership pairing is live: an account nobody has is refused.
+        let refused = connection.execute(
+            "INSERT INTO expected_items (id, user_id, account_id, description, amount_minor, direction, first_date)
+             VALUES ('e-2', ?1, 'a-elsewhere', 'Nowhere', 100, 'out', '2027-01-10')",
+            [OWNER],
+        );
+        assert!(refused.unwrap_err().to_string().contains("FOREIGN KEY"));
+        // And the cascade: the account's items go with it.
+        connection.execute("DELETE FROM accounts WHERE id = 'a-1'", []).unwrap();
+        let left: i64 = connection
+            .query_row("SELECT COUNT(*) FROM expected_items", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn a_file_stamped_four_that_already_has_the_expected_tables_keeps_their_rows() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("stamped-four.db");
+        let connection = Connection::open(&path).unwrap();
+        crate::db::configure(&connection).unwrap();
+        crate::apply_schema(&connection).unwrap();
+        connection
+            .execute_batch(&format!(
+                "INSERT INTO users (id, email) VALUES ('{OWNER}', 'device@local');
+                 INSERT INTO accounts (id, user_id, name, type) VALUES ('a-1', '{OWNER}', 'Current', 'checking');
+                 INSERT INTO expected_items (id, user_id, account_id, description, amount_minor, direction, first_date)
+                   VALUES ('e-1', '{OWNER}', 'a-1', 'Window cleaner', 2000, 'out', '2027-01-10');
+                 PRAGMA user_version = 4;"
+            ))
+            .unwrap();
+        drop(connection);
+
+        let mut connection = crate::db::open(&path).unwrap();
+        assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
+        let kept: i64 = connection
+            .query_row("SELECT COUNT(*) FROM expected_items", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(kept, 1);
     }
 
     #[test]

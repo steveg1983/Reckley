@@ -327,6 +327,10 @@ describe('restore ordering', () => {
       // Adjustments reference categories through a REAL foreign key, so this
       // one's position IS a constraint: after the categories exist.
       'forecast_adjustments',
+      // After the accounts and categories they name; the says after the
+      // items they name.
+      'expected_items',
+      'expected_item_says',
     ]);
   });
 

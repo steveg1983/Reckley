@@ -48,7 +48,11 @@ beforeEach(async () => {
 
 describe('the move table agrees with STORAGE_KEYS', () => {
   it('every renamed STORAGE_KEYS member has a move, and every move lands on one', () => {
-    const renamed = Object.values(STORAGE_KEYS).filter(value => value.startsWith(`${KEY_PREFIX}_`));
+    // Keys born after the rename never had an old name, so there is nothing
+    // to move: the expected pair arrived on 2 Dec 2026, long after phase 7.
+    const bornAfterTheRename: readonly string[] = [STORAGE_KEYS.EXPECTED_ITEMS, STORAGE_KEYS.EXPECTED_ITEM_SAYS];
+    const renamed = Object.values(STORAGE_KEYS)
+      .filter(value => value.startsWith(`${KEY_PREFIX}_`) && !bornAfterTheRename.includes(value));
     const targets = RECORD_MOVES.map(([, to]) => to);
     expect([...targets].sort()).toEqual([...renamed].sort());
   });

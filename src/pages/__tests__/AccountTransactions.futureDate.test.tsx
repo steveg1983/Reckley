@@ -9,13 +9,16 @@ import { __setAppContextValue, __resetAppContextValue } from '../../test/mocks/A
 import { DataService } from '../../services/api/dataService';
 import AccountTransactions from '../AccountTransactions';
 import { FUTURE_DATE_MESSAGE } from '../../utils/futureDate';
+import { EXPECTED_DATE_NOTE } from '../../utils/expectedDraft';
 import type { Account, Category } from '../../types';
 
 /**
  * The register's Quick Add and the date (owner, 1 to 2 Dec 2026).
  *
- *   * A transaction records money that has moved, so the bar refuses a date
- *     after today, at the Date box, and + Add writes nothing.
+ *   * A transaction records money that has moved, so the bar never writes one
+ *     dated after today: such a date makes it save an EXPECTED item instead
+ *     (owner, 2 Dec 2026, "the date decides"), said under the bar before
+ *     anything is saved.
  *   * The bar opens on the person's own day. It used to open on
  *     toISOString()'s UTC day, which in British Summer Time is yesterday from
  *     midnight until one in the morning.
@@ -35,6 +38,7 @@ const CATEGORIES: Category[] = [
 ];
 
 const addTransaction = vi.fn().mockResolvedValue({ id: 'txn-new' });
+const createExpectedItem = vi.fn(async (draft: object) => ({ id: 'expected-new', ...draft }));
 
 const renderRegister = (): void => {
   render(
@@ -60,7 +64,9 @@ const originalTz = process.env.TZ;
 beforeEach(() => {
   localStorage.clear();
   addTransaction.mockClear();
+  createExpectedItem.mockClear();
   __setAppContextValue({
+    createExpectedItem,
     accounts: [ACCOUNT],
     transactions: [],
     categories: CATEGORIES,
@@ -80,20 +86,41 @@ afterEach(() => {
 });
 
 describe('Quick Add: no transaction after today', () => {
-  it('says why at the Date box as soon as a later day is typed, and + Add writes nothing', async () => {
+  it('a later day says it will be saved as expected, offers Repeats, and saves no transaction', async () => {
     renderRegister();
     await screen.findByRole('heading', { level: 1, name: 'Synthetic Register' });
 
     fireEvent.change(dateBox(), { target: { value: '01/03/2099' } });
-    expect(within(addBar()).getByRole('alert')).toHaveTextContent(FUTURE_DATE_MESSAGE);
-    expect(dateBox()).toHaveAttribute('aria-invalid', 'true');
+    expect(within(addBar()).getByTestId('quick-add-expected-note')).toHaveTextContent(EXPECTED_DATE_NOTE);
+    expect(within(addBar()).queryByText(FUTURE_DATE_MESSAGE)).not.toBeInTheDocument();
+    expect(dateBox()).not.toHaveAttribute('aria-invalid');
 
     fireEvent.change(within(addBar()).getByLabelText('Description'), { target: { value: 'Synthetic Bakery' } });
     fireEvent.change(within(addBar()).getByLabelText('Amount'), { target: { value: '4.20' } });
-    fireEvent.click(within(addBar()).getByRole('button', { name: 'Add' }));
+    fireEvent.change(within(addBar()).getByLabelText('Repeats'), { target: { value: 'weekly' } });
+    fireEvent.click(within(addBar()).getByRole('button', { name: 'Save as expected' }));
 
-    expect(await within(addBar()).findByRole('alert')).toHaveTextContent(FUTURE_DATE_MESSAGE);
+    await vi.waitFor(() => expect(createExpectedItem).toHaveBeenCalledTimes(1));
+    expect(createExpectedItem).toHaveBeenCalledWith({
+      accountId: ACCOUNT.id,
+      counterpartAccountId: null,
+      description: 'Synthetic Bakery',
+      amountMinor: 420,
+      direction: 'out',
+      categoryId: null,
+      firstDate: '2099-03-01',
+      repeats: 'weekly',
+      endsOn: null,
+    });
     expect(addTransaction).not.toHaveBeenCalled();
+  });
+
+  it('today is a transaction: no note, no Repeats', async () => {
+    renderRegister();
+    await screen.findByRole('heading', { level: 1, name: 'Synthetic Register' });
+    expect(within(addBar()).queryByTestId('quick-add-expected-note')).not.toBeInTheDocument();
+    expect(within(addBar()).queryByLabelText('Repeats')).not.toBeInTheDocument();
+    expect(within(addBar()).getByRole('button', { name: 'Add' })).toBeInTheDocument();
   });
 
   it('opens on the local day when the UTC day is still yesterday', async () => {

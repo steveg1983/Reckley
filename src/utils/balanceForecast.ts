@@ -53,6 +53,8 @@ export interface ForecastLine {
   about: boolean;
   /** The forecast balance once this item has landed. */
   balance: number;
+  /** The expected occurrence this line is, so a screen can offer its say; null for an entered row. */
+  expected: ExpectedItem | null;
 }
 
 export interface ForecastPoint {
@@ -116,7 +118,7 @@ export function forecastBalance(input: BalanceForecastInput): BalanceForecast {
     if (day <= today) {
       balanceToday = balanceToday.plus(toDecimal(row.amount));
     } else if (day <= until) {
-      entered.push({ date: day, dueDate: day, kind: 'entered', label: row.description, amount: row.amount, about: false });
+      entered.push({ date: day, dueDate: day, kind: 'entered', label: row.description, amount: row.amount, about: false, expected: null });
     }
   }
 
@@ -126,9 +128,9 @@ export function forecastBalance(input: BalanceForecastInput): BalanceForecast {
     if (item.state === 'late') {
       // Still likely to come, so counted, and on today: it has not left yet,
       // and today is the earliest it now can.
-      projected.push({ date: today, dueDate: item.date, kind: 'late', label: item.label, amount: item.amount, about: item.about });
+      projected.push({ date: today, dueDate: item.date, kind: 'late', label: item.label, amount: item.amount, about: item.about, expected: item });
     } else if (item.date <= until) {
-      projected.push({ date: item.date, dueDate: item.date, kind: 'expected', label: item.label, amount: item.amount, about: item.about });
+      projected.push({ date: item.date, dueDate: item.date, kind: 'expected', label: item.label, amount: item.amount, about: item.about, expected: item });
     }
   }
 

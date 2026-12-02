@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-02',
     area: 'App',
+    title: 'Skip a payment, change one, or add what you expect',
+    body: 'Options on a row of the Expected list, under a register or on the Forecast tab, lets you skip that one payment, change its amount, or put back one that was dropped, and undo any of them. Give Quick Add or Add Transaction a date after today and it is saved as expected, not as a transaction, and it can repeat weekly, every 2 or 4 weeks, monthly, quarterly or yearly. When the real payment arrives, it takes the expected one’s place.',
+  },
+  {
+    date: '2026-12-02',
+    area: 'App',
     title: 'What is expected, and a forecast balance',
     body: 'Under each account’s register, the regular payments, income and transfers you have confirmed are listed for the next 30 days, faded: they are not in your ledger or any balance. The Plan page’s Forecast tab draws the balance forward day by day, names its lowest point, and lists every item the line is made from.',
   },
@@ -54,7 +60,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     date: '2026-12-02',
     area: 'App',
     title: 'A transaction cannot be dated after today',
-    body: 'A transaction records money that has moved, so the forms no longer accept a date after today. A statement import or a Microsoft Money import leaves such a row out and lists it. When the other side of a Money transfer has already happened, that side is still imported, as a transfer whose other side is not in yet.',
+    body: 'A transaction records money that has moved, so no form saves a transaction dated after today. A statement import or a Microsoft Money import leaves such a row out and lists it. When the other side of a Money transfer has already happened, that side is still imported, as a transfer whose other side is not in yet.',
   },
   {
     date: '2026-12-02',
