@@ -34,24 +34,24 @@ export default {
   result: {
     // Not one is proof: no held row carries a FITID, which is the whole defect.
     certain: [],
-    possible: [
+    close: [
       {
         incoming_index: 0, fit_id: 'fit-0', held_id: 'held-0',
         held_description: 'Sweep Transfer from account 5566', held_date: '2027-02-07',
         held_amount: '9876.54', held_cleared: true, basis: 'amount-and-date',
-        day_gap: 0, description_similarity: 0.6666666666666666,
+        day_gap: 0, description_similarity: 0.6666666666666666, wording_affinity: 0.8,
       },
       {
         incoming_index: 1, fit_id: 'fit-1', held_id: 'held-1',
         held_description: 'Direct Debit - STREAMCO', held_date: '2027-02-07',
         held_amount: '-63.20', held_cleared: true, basis: 'amount-and-date',
-        day_gap: 0, description_similarity: 0.75,
+        day_gap: 0, description_similarity: 0.75, wording_affinity: 1,
       },
       {
         incoming_index: 2, fit_id: 'fit-2', held_id: 'held-2',
         held_description: 'SAMPLE PERSON A', held_date: '2027-02-07',
         held_amount: '-2500.00', held_cleared: true, basis: 'amount-and-date',
-        day_gap: 0, description_similarity: 0.2,
+        day_gap: 0, description_similarity: 0.2, wording_affinity: 0.5,
       },
       {
         incoming_index: 3, fit_id: 'fit-3', held_id: 'held-3',
@@ -59,14 +59,15 @@ export default {
         held_amount: '-410.00', held_cleared: true, basis: 'amount-and-date',
         // Nothing in common with the bank's wording. Any rule that required the
         // descriptions to be similar would have missed this and doubled £410.
-        day_gap: 0, description_similarity: 0,
+        day_gap: 0, description_similarity: 0, wording_affinity: 0,
       },
       {
         incoming_index: 4, fit_id: 'fit-4', held_id: 'held-4',
         held_description: 'Direct Debit - TELCO LTD  447', held_date: '2027-02-07',
         held_amount: '-77.45', held_cleared: true, basis: 'amount-and-date',
-        day_gap: 0, description_similarity: 0.5714285714285714,
+        day_gap: 0, description_similarity: 0.5714285714285714, wording_affinity: 0.8,
       },
     ],
+    possible: [],
   },
 };

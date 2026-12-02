@@ -213,7 +213,7 @@ job a check belongs in: **cost and environment, never importance.**
 | job | runs | needs |
 | --- | --- | --- |
 | `desktop-renderer` | `desktop:ui`, `desktop:greps`, `bundle:check:desktop` | Node |
-| `local-core` | `cargo clippy`, `cargo test` (468), the release bridge, `test:local-contract` (127), `test:local-admission` (109) | Node + a Rust toolchain |
+| `local-core` | `cargo clippy`, `cargo test` (468), the release bridge, `test:local-contract` (127), `test:local-admission` (113) | Node + a Rust toolchain |
 
 Two jobs and not one, because *"which half broke"* is the first question anyone
 asks a red build and a single job cannot answer it. The renderer half also

@@ -1699,4 +1699,132 @@ describe('the same money is the same money whatever the bank called it (owner, 1
     expect(result.skippedDuplicates).toEqual([]);
   });
 });
+
+describe('the possible tier: the same money two or three days apart (owner, 2 Dec 2026)', () => {
+  const mappings: ColumnMapping[] = [
+    { sourceColumn: 'Date', targetField: 'date' },
+    { sourceColumn: 'Description', targetField: 'description' },
+    { sourceColumn: 'Amount', targetField: 'amount' }
+  ];
+  const held = (over: Partial<Transaction> = {}): Transaction =>
+    ({
+      id: 'held-1',
+      accountId: 'current-1',
+      date: '2026-06-10',
+      description: 'Corner Shop',
+      amount: -42.1,
+      type: 'expense',
+      category: 'food',
+      cleared: true,
+      ...over
+    }) as Transaction;
+  const fileOn = (day: string, description = 'CARD PAYMENT CS LTD'): string =>
+    `Date,Description,Amount\n${day}/06/2026,${description},-42.10`;
+  const options = { skipDuplicates: true, destinationAccountId: 'current-1', dateFormat: 'DD/MM/YYYY' as const };
+
+  it('leaves out a row two days from a held one by default, and lists it with the held row', async () => {
+    const service = createService();
+    const result = await service.importTransactions(fileOn('12'), mappings, [held()], new Map(), options);
+
+    expect(result.success).toBe(0);
+    expect(result.duplicates).toBe(1);
+    expect(result.skippedDuplicates).toEqual([]);
+    expect(result.possibleDuplicates).toEqual([
+      expect.objectContaining({ line: 2, existingId: 'held-1', existingDescription: 'Corner Shop', dayGap: 2 })
+    ]);
+  });
+
+  it('imports it when the person chooses its line', async () => {
+    const service = createService();
+    const result = await service.importTransactions(fileOn('12'), mappings, [held()], new Map(), {
+      ...options,
+      importAnywayLines: [2]
+    });
+
+    expect(result.success).toBe(1);
+    expect(result.duplicates).toBe(0);
+    expect(result.possibleDuplicates).toEqual([]);
+  });
+
+  it('one day apart is decided, not possible', async () => {
+    const service = createService();
+    const result = await service.importTransactions(fileOn('11'), mappings, [held()], new Map(), options);
+
+    expect(result.skippedDuplicates).toEqual([expect.objectContaining({ line: 2, reason: 'same-money' })]);
+    expect(result.possibleDuplicates).toEqual([]);
+  });
+
+  it('three days apart is possible; four days apart is nothing', async () => {
+    const service = createService();
+    const three = await service.importTransactions(fileOn('13'), mappings, [held()], new Map(), options);
+    expect(three.possibleDuplicates?.map(row => row.dayGap)).toEqual([3]);
+
+    const four = await service.importTransactions(fileOn('14'), mappings, [held()], new Map(), options);
+    expect(four.possibleDuplicates).toEqual([]);
+    expect(four.success).toBe(1);
+  });
+
+  it('never in another account', async () => {
+    const service = createService();
+    const result = await service.importTransactions(
+      fileOn('12'), mappings, [held({ accountId: 'savings-9' })], new Map(), options
+    );
+    expect(result.possibleDuplicates).toEqual([]);
+    expect(result.success).toBe(1);
+  });
+
+  it('lets the two decisive rules go first: matching words two days apart are skipped, not asked about', async () => {
+    const service = createService();
+    const result = await service.importTransactions(
+      fileOn('12', 'Corner Shop'), mappings, [held()], new Map(), options
+    );
+    expect(result.skippedDuplicates).toEqual([expect.objectContaining({ reason: 'similar-words' })]);
+    expect(result.possibleDuplicates).toEqual([]);
+  });
+
+  it('offers a held row only once: the one a close match took is not offered again', async () => {
+    const service = createService();
+    const csv = 'Date,Description,Amount\n10/06/2026,CARD PAYMENT CS LTD,-42.10\n12/06/2026,CARD PAYMENT CS LTD,-42.10';
+    const result = await service.importTransactions(csv, mappings, [held()], new Map(), options);
+
+    expect(result.skippedDuplicates?.map(row => row.line)).toEqual([2]);
+    expect(result.possibleDuplicates).toEqual([]);
+    expect(result.success).toBe(1);
+  });
+
+  it('a threshold above 95 turns the possible tier off with the close one: money alone proves nothing', async () => {
+    const service = createService();
+    const strict = { ...options, duplicateThreshold: 96 };
+    const close = await service.importTransactions(fileOn('11'), mappings, [held()], new Map(), strict);
+    const possible = await service.importTransactions(fileOn('12'), mappings, [held()], new Map(), strict);
+
+    expect(close.duplicates).toBe(0);
+    expect(possible.duplicates).toBe(0);
+    expect(possible.possibleDuplicates).toEqual([]);
+    expect(possible.success).toBe(1);
+  });
+
+  it('a file naming no account and given no destination is matched as before, with no possible tier', async () => {
+    const service = createService();
+    const result = await service.importTransactions(fileOn('12'), mappings, [held()], new Map(), {
+      skipDuplicates: true,
+      dateFormat: 'DD/MM/YYYY'
+    });
+    expect(result.possibleDuplicates).toEqual([]);
+    expect(result.success).toBe(1);
+  });
+
+  it('plans before the import exactly what the import then leaves out', async () => {
+    const service = createService();
+    const csv = `${fileOn('11')}\n12/06/2026,CARD PAYMENT OTHER,-9.99\n13/06/2026,CARD PAYMENT CS LTD,-42.10`;
+    const register = [held(), held({ id: 'held-2', date: '2026-06-15' })];
+
+    const plan = await service.planDuplicates(csv, mappings, register, new Map(), options);
+    const result = await service.importTransactions(csv, mappings, register, new Map(), options);
+
+    expect(plan.skipped).toEqual(result.skippedDuplicates);
+    expect(plan.possible).toEqual(result.possibleDuplicates);
+    expect(plan.possible.map(row => [row.line, row.existingId, row.dayGap])).toEqual([[4, 'held-2', 2]]);
+  });
+});
 });

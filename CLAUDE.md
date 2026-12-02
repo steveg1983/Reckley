@@ -31,9 +31,9 @@ Every one of them refuses to run without what it needs rather than skipping.
 
 | Check | Command | Status | Notes |
 | --- | --- | --- | --- |
-| Ledger core | `cargo test --manifest-path crates/Cargo.toml --all-features` | ✅ | 537 tests, 26 suites. The money lints (`unwrap_used`, `panic`, `float_arithmetic`, …) are `deny` in `Cargo.toml`; clippy is what enforces them |
+| Ledger core | `cargo test --manifest-path crates/Cargo.toml --all-features` | ✅ | 550 tests, 26 suites. The money lints (`unwrap_used`, `panic`, `float_arithmetic`, …) are `deny` in `Cargo.toml`; clippy is what enforces them |
 | Contract | `npm run test:local-contract` | ✅ | 149 checks, 5 files — the real crate against real SQLite files through `DataPort` |
-| Admission | `npm run test:local-admission` | ✅ | 109 specs: the shipping TypeScript against the Rust port of it |
+| Admission | `npm run test:local-admission` | ✅ | 113 specs: the shipping TypeScript against the Rust port of it |
 | Constraint parity | `npm run test:local-sqlite` | ✅ | 67 specs, 16 declared divergences. **Needs `bash scripts/local-db/up.sh`** |
 | Verb parity | `npm run test:local-verbs` | ✅ | 513 specs, 29 declared divergences, 26 single-engine. Same cluster |
 

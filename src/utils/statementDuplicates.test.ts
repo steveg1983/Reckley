@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   descriptionSimilarity,
   findStatementDuplicates,
+  possibleDuplicateSentence,
   readFitId,
+  wordingAffinity,
   type HeldTransactionRow,
   type IncomingStatementRow
 } from './statementDuplicates';
@@ -89,8 +91,10 @@ describe('findStatementDuplicates', () => {
     const result = findStatementDuplicates(fileRows, heldRows, ACCOUNT);
 
     expect(result.certain).toHaveLength(0);
-    expect(result.possible.map(match => match.incomingIndex)).toEqual([0, 1, 2, 3, 4]);
-    expect(result.possible.map(match => match.heldId)).toEqual([
+    // Same day, same pence: already in this account, whatever the words.
+    expect(result.possible).toHaveLength(0);
+    expect(result.close.map(match => match.incomingIndex)).toEqual([0, 1, 2, 3, 4]);
+    expect(result.close.map(match => match.heldId)).toEqual([
       'held-0', 'held-1', 'held-2', 'held-3', 'held-4'
     ]);
   });
@@ -107,10 +111,11 @@ describe('findStatementDuplicates', () => {
       ACCOUNT
     );
 
-    expect(result.possible).toHaveLength(1);
-    expect(result.possible[0].heldDescription).toBe('Nadia');
-    expect(result.possible[0].descriptionSimilarity).toBe(0);
-    expect(result.possible[0].heldCleared).toBe(true);
+    expect(result.close).toHaveLength(1);
+    expect(result.close[0].heldDescription).toBe('Nadia');
+    expect(result.close[0].descriptionSimilarity).toBe(0);
+    expect(result.close[0].wordingAffinity).toBe(0);
+    expect(result.close[0].heldCleared).toBe(true);
   });
 
   it('flags only as many rows as the register could actually account for', () => {
@@ -126,8 +131,8 @@ describe('findStatementDuplicates', () => {
       ACCOUNT
     );
 
-    expect(result.possible).toHaveLength(1);
-    expect(result.possible[0].incomingIndex).toBe(0);
+    expect(result.close).toHaveLength(1);
+    expect(result.close[0].incomingIndex).toBe(0);
   });
 
   it('never pairs a row with a transaction in a different account', () => {
@@ -137,6 +142,7 @@ describe('findStatementDuplicates', () => {
       ACCOUNT
     );
 
+    expect(result.close).toHaveLength(0);
     expect(result.possible).toHaveLength(0);
   });
 
@@ -148,7 +154,7 @@ describe('findStatementDuplicates', () => {
       [held({ id: 'fee', amount: -0.3, description: 'Fee' })],
       ACCOUNT
     );
-    expect(same.possible).toHaveLength(1);
+    expect(same.close).toHaveLength(1);
 
     // And a penny apart is a different transaction, however close it looks.
     const apart = findStatementDuplicates(
@@ -156,10 +162,10 @@ describe('findStatementDuplicates', () => {
       [held({ id: 'telco', amount: -77.45, description: 'Direct Debit - TELCO LTD  447' })],
       ACCOUNT
     );
-    expect(apart.possible).toHaveLength(0);
+    expect(apart.close).toHaveLength(0);
   });
 
-  it('allows the settlement-date gap, and stops', () => {
+  it('offers a three-day settlement gap as possible, and stops at four', () => {
     const fileRow = incoming({ date: '2027-02-07', amount: -63.2, description: 'Direct Debit - STREAMCO  00110022330044', fitId: 'fit-1' });
 
     const withinWindow = findStatementDuplicates(
@@ -189,8 +195,10 @@ describe('findStatementDuplicates', () => {
       ACCOUNT
     );
 
-    expect(result.possible).toHaveLength(1);
-    expect(result.possible[0].heldId).toBe('near-right-words');
+    // One day apart is close; the words choose between the two held rows on it.
+    expect(result.close).toHaveLength(1);
+    expect(result.close[0].heldId).toBe('near-right-words');
+    expect(result.possible).toHaveLength(0);
   });
 
   it('reports a FITID pair as proof, and does not offer it for review', () => {
@@ -202,6 +210,7 @@ describe('findStatementDuplicates', () => {
 
     expect(result.certain).toHaveLength(1);
     expect(result.certain[0].basis).toBe('fitid');
+    expect(result.close).toHaveLength(0);
     expect(result.possible).toHaveLength(0);
   });
 
@@ -221,7 +230,7 @@ describe('findStatementDuplicates', () => {
     );
 
     expect(result.certain.map(match => match.heldId)).toEqual(['identified']);
-    expect(result.possible.map(match => match.heldId)).toEqual(['plain']);
+    expect(result.close.map(match => match.heldId)).toEqual(['plain']);
   });
 
   it('treats a row with an unreadable date as a duplicate of nothing', () => {
@@ -230,14 +239,14 @@ describe('findStatementDuplicates', () => {
       [held({ id: 'held', amount: -20, description: 'Cash' })],
       ACCOUNT
     );
-    expect(unreadable.possible).toHaveLength(0);
+    expect(unreadable.close).toHaveLength(0);
 
     const heldUnreadable = findStatementDuplicates(
       [incoming({ amount: -20, description: 'Cash', fitId: 'fit-1' })],
       [held({ id: 'held', date: 'not a date', amount: -20, description: 'Cash' })],
       ACCOUNT
     );
-    expect(heldUnreadable.possible).toHaveLength(0);
+    expect(heldUnreadable.close).toHaveLength(0);
   });
 
   it('has nothing to compare against without a destination account', () => {
@@ -247,6 +256,166 @@ describe('findStatementDuplicates', () => {
       ''
     );
     expect(result.certain).toHaveLength(0);
+    expect(result.close).toHaveLength(0);
     expect(result.possible).toHaveLength(0);
+  });
+});
+
+describe('the one rule, three tiers (owner, 2 Dec 2026)', () => {
+  const at = (date: string): IncomingStatementRow =>
+    incoming({ date, amount: -42.1, description: 'CARD PAYMENT TO CORNER SHOP' });
+  const heldOn = (date: string): HeldTransactionRow =>
+    held({ id: 'shop', date, amount: -42.1, description: 'Corner Shop' });
+
+  it('one day apart is close; two days apart is possible', () => {
+    const oneDay = findStatementDuplicates([at('2027-03-11')], [heldOn('2027-03-10')], ACCOUNT);
+    expect(oneDay.close.map(match => match.dayGap)).toEqual([1]);
+    expect(oneDay.possible).toHaveLength(0);
+
+    const twoDays = findStatementDuplicates([at('2027-03-12')], [heldOn('2027-03-10')], ACCOUNT);
+    expect(twoDays.close).toHaveLength(0);
+    expect(twoDays.possible.map(match => match.dayGap)).toEqual([2]);
+  });
+
+  it('three days apart is possible; four days apart is nothing', () => {
+    const threeDays = findStatementDuplicates([at('2027-03-07')], [heldOn('2027-03-10')], ACCOUNT);
+    expect(threeDays.possible.map(match => match.dayGap)).toEqual([3]);
+
+    const fourDays = findStatementDuplicates([at('2027-03-06')], [heldOn('2027-03-10')], ACCOUNT);
+    expect(fourDays.close).toHaveLength(0);
+    expect(fourDays.possible).toHaveLength(0);
+  });
+
+  it('never matches a row in a different account, at any distance', () => {
+    const result = findStatementDuplicates(
+      [at('2027-03-10'), at('2027-03-12')],
+      [
+        held({ id: 'elsewhere-a', accountId: OTHER_ACCOUNT, date: '2027-03-10', amount: -42.1, description: 'Corner Shop' }),
+        held({ id: 'elsewhere-b', accountId: OTHER_ACCOUNT, date: '2027-03-10', amount: -42.1, description: 'Corner Shop' })
+      ],
+      ACCOUNT
+    );
+    expect(result).toEqual({ certain: [], close: [], possible: [] });
+  });
+
+  it('pairs across the file: a later same-day row wins its match over an earlier row a day away', () => {
+    // A row at a time, the fee listed first would claim the held row (the
+    // day either side counts) and the row that IS the held one would import
+    // as new.
+    const result = findStatementDuplicates(
+      [
+        incoming({ date: '2027-05-22', amount: -2, description: 'MONTHLY ACCOUNT FEE' }),
+        incoming({ date: '2027-05-21', amount: -2, description: 'TOWN CAR PARK' })
+      ],
+      [held({ id: 'parking', date: '2027-05-21', amount: -2, description: 'Town car park' })],
+      ACCOUNT
+    );
+
+    expect(result.close).toHaveLength(1);
+    expect(result.close[0]).toMatchObject({ incomingIndex: 1, heldId: 'parking', dayGap: 0 });
+  });
+
+  it('pairs a close match before a possible one, whatever the words or the file order', () => {
+    const result = findStatementDuplicates(
+      [
+        incoming({ date: '2027-05-23', amount: -2, description: 'TOWN CAR PARK' }),
+        incoming({ date: '2027-05-22', amount: -2, description: 'MONTHLY ACCOUNT FEE' })
+      ],
+      [held({ id: 'parking', date: '2027-05-21', amount: -2, description: 'Town car park' })],
+      ACCOUNT
+    );
+
+    // The fee is a day from the held row, the car park two: the nearer date
+    // wins, although the car park's words are the better match.
+    expect(result.close.map(match => match.incomingIndex)).toEqual([1]);
+    expect(result.possible).toHaveLength(0);
+  });
+
+  it('pairs five same-amount rows against three held ones by their wording', () => {
+    const fileRows = [
+      'A WALKER , DINNER , FP 02/05/27',
+      'B FINCH , VIA MOBILE - PYMT',
+      'DUNN P & Q , HOLIDAY , VIA MOBILE',
+      'ROSE TALLIS , THEATRE , FP 02/05/27',
+      'IVY MARSH , FOOD , FP 02/05/27 0819'
+    ].map(description => incoming({ date: '2027-05-05', amount: 10, description }));
+    const heldRows = [
+      held({ id: 'dunn', date: '2027-05-05', amount: 10, description: 'PETRA DUNN' }),
+      held({ id: 'tallis', date: '2027-05-05', amount: 10, description: 'ROSE TALLIS' }),
+      held({ id: 'marsh', date: '2027-05-05', amount: 10, description: 'IVY MARSH' })
+    ];
+
+    const result = findStatementDuplicates(fileRows, heldRows, ACCOUNT);
+
+    const pairing = new Map(result.close.map(match => [match.heldId, match.incomingIndex]));
+    expect(pairing).toEqual(new Map([['dunn', 2], ['tallis', 3], ['marsh', 4]]));
+    // The two strangers are left to import.
+    expect(result.possible).toHaveLength(0);
+  });
+
+  it('gives the same pairing on every run, ties going to file order then register order', () => {
+    const fileRows = [at('2027-03-10'), at('2027-03-10')];
+    const heldRows = [
+      held({ id: 'first-held', date: '2027-03-10', amount: -42.1, description: 'Corner Shop' }),
+      held({ id: 'second-held', date: '2027-03-10', amount: -42.1, description: 'Corner Shop' })
+    ];
+
+    const first = findStatementDuplicates(fileRows, heldRows, ACCOUNT);
+    const second = findStatementDuplicates(fileRows, heldRows, ACCOUNT);
+
+    expect(first.close.map(match => [match.incomingIndex, match.heldId])).toEqual([
+      [0, 'first-held'],
+      [1, 'second-held']
+    ]);
+    expect(second).toEqual(first);
+  });
+
+  it('counts one to one across the tiers: three file rows against one held row match once', () => {
+    const result = findStatementDuplicates(
+      [at('2027-03-10'), at('2027-03-11'), at('2027-03-12')],
+      [heldOn('2027-03-10')],
+      ACCOUNT
+    );
+    expect(result.close).toHaveLength(1);
+    expect(result.close[0].incomingIndex).toBe(0);
+    expect(result.possible).toHaveLength(0);
+  });
+
+  it('lists possible matches in file order, each held row used once', () => {
+    const result = findStatementDuplicates(
+      [at('2027-03-12'), at('2027-03-20')],
+      [
+        held({ id: 'held-0', date: '2027-03-10', amount: -42.1, description: 'Corner Shop' }),
+        held({ id: 'held-1', date: '2027-03-18', amount: -42.1, description: 'Corner Shop' })
+      ],
+      ACCOUNT
+    );
+    expect(result.close).toHaveLength(0);
+    expect(result.possible.map(match => [match.incomingIndex, match.heldId, match.dayGap])).toEqual([
+      [0, 'held-0', 2],
+      [1, 'held-1', 2]
+    ]);
+  });
+});
+
+describe('wordingAffinity', () => {
+  it("counts the held row's words found whole in the file line", () => {
+    // Token overlap alone dilutes a surname in a long line.
+    expect(descriptionSimilarity('DUNN P & Q , HOLIDAY , VIA MOBILE', 'PETRA DUNN')).toBeLessThan(0.5);
+    expect(wordingAffinity('DUNN P & Q , HOLIDAY , VIA MOBILE', 'PETRA DUNN')).toBe(0.5);
+    // Whole words only: a fragment is not the word.
+    expect(wordingAffinity('DUNNINGTON STORES', 'PETRA DUNN')).toBe(0);
+  });
+
+  it('is never below the token overlap', () => {
+    expect(wordingAffinity('Direct Debit - STREAMCO', 'Direct Debit - STREAMCO')).toBe(1);
+  });
+});
+
+describe('possibleDuplicateSentence', () => {
+  it('says how far apart the two are, and that the row is left out unless chosen', () => {
+    expect(possibleDuplicateSentence(2)).toBe(
+      'Possibly already in this account: the same amount, 2 days apart. Left out unless you choose to import it.'
+    );
   });
 });

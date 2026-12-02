@@ -101,6 +101,9 @@ vi.mock('../services/enhancedCsvImportService', async () => {
     // app. The walk test exercises the recognising path against a real file.
     recogniseTemplate: real.recogniseTemplate.bind(real),
     statementStyleApplies: real.statementStyleApplies.bind(real),
+    // Real too: the Preview step asks it which rows are possibly already
+    // held, and the register here is empty, so it answers "none".
+    planDuplicates: real.planDuplicates.bind(real),
     // The whole ParsedCsv shape, because the wizard now uses all of it: the
     // physical line each row starts on (printed in every refusal), where the
     // headings were found, and what sat above them. Built by parsedCsv() below

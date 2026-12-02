@@ -1,21 +1,35 @@
 //! TS-I7 / TS-I6 — "is this statement row already in the register?"
 //!
-//! Port of `src/utils/statementDuplicates.ts`. Nothing here writes anything and
-//! nothing here decides anything either: it reports two tiers, and the caller
-//! chooses.
+//! Port of `src/utils/statementDuplicates.ts`, the one rule the three statement
+//! importers (OFX, QIF, CSV) share since the owner's ruling of 2 Dec 2026.
+//! Nothing here writes anything and nothing here decides anything either: it
+//! reports three tiers, and the caller chooses.
 //!
-//! # Two tiers, because they are not equally certain
+//! # Three tiers, because they are not equally certain
 //!
-//! 1. **FITID on both sides** — the bank's own per-transaction id, saying "this
-//!    is the same transaction". Proof. Reported as `certain`, and TS-I6 says it
-//!    is never overridable by an "import anyway" tick, because there the bank
-//!    itself is the one asserting the identity.
-//! 2. **Same account, same amount to the exact penny, date within tolerance** —
-//!    strong evidence, not proof. Reported as `possible`, for a person to
-//!    confirm.
+//! A file row is compared only with held rows IN THE SAME ACCOUNT.
+//!
+//! 1. **certain**: FITID on both sides, the bank's own per-transaction id
+//!    saying "this is the same transaction". Proof, and TS-I6 says it is never
+//!    overridable by an "import anyway" tick.
+//! 2. **close**: the same amount to the exact penny, dates 0 or 1 calendar day
+//!    apart ([`CLOSE_MATCH_DAYS`]), whatever the words say. A duplicate.
+//! 3. **possible**: the same amount to the exact penny, dates 2 or 3 calendar
+//!    days apart ([`POSSIBLE_MATCH_DAYS`]). For a person to decide.
 //!
 //! The FITID pass runs first and claims its rows first, so a pairing the bank
 //! named can never be broken up by the weaker rule.
+//!
+//! # Paired across the whole file, nearest date first
+//!
+//! The amount rule runs as four passes, one per day gap (0, 1, 2, 3), each over
+//! the WHOLE file and only over what earlier passes left unclaimed. Within a
+//! pass the pairs whose wording agrees best are taken first
+//! ([`wording_affinity`], ordered exactly; see [`super::text::Score`] for why
+//! that order is the TypeScript's float order, ties included), and ties go to
+//! file order, then register order. A row-at-a-time pairing let a fee listed
+//! first claim the held row its neighbour actually was; this is the fix the
+//! TypeScript's header records.
 //!
 //! # Why description cannot be a gate, and is not
 //!
@@ -38,8 +52,8 @@
 //! # Why genuine same-day same-amount pairs survive
 //!
 //! Two £20 cash withdrawals on one day is a real thing. Matching is strictly
-//! 1:1 and greedy: each held row is claimed by at most one file row and each
-//! file row claims at most one held row. If the register holds ONE £20
+//! 1:1: each held row is claimed by at most one file row and each file row
+//! claims at most one held row. If the register holds ONE £20
 //! withdrawal and the file carries TWO, exactly one is flagged and the other
 //! imports. The count of flagged rows can never exceed the count of held rows
 //! that could account for them.
@@ -68,13 +82,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use super::day::Day;
-use super::text::description_similarity;
+use super::text::{description_similarity, wording_affinity, Score};
 use crate::money::Money;
 
-/// Feeds post on the settlement date; a hand-entered or Money-sourced row
-/// carries the transaction date. Three days is what `findFeedOverlap` settled
-/// on for the same reason, and the 1:1 rule bounds what a wider window costs.
-pub const DEFAULT_DATE_TOLERANCE_DAYS: i64 = 3;
+/// Dates this many calendar days apart, or fewer, are a `close` match.
+pub const CLOSE_MATCH_DAYS: i64 = 1;
+
+/// Dates more than [`CLOSE_MATCH_DAYS`] and up to this many apart are
+/// `possible`. Feeds post on the settlement date while a hand-entered or
+/// Money-sourced row carries the transaction date; three days is what
+/// `findFeedOverlap` settled on for the same reason.
+pub const POSSIBLE_MATCH_DAYS: i64 = 3;
 
 /// A row arriving from the file. Identified by its position in the list.
 #[derive(Debug, Clone, Deserialize)]
@@ -151,8 +169,11 @@ pub struct DuplicateMatch {
     pub basis: MatchBasis,
     /// Whole days between the two dates (0 = same day).
     pub day_gap: i64,
-    /// 0–1 token overlap of the two descriptions. Ranking and display only.
+    /// 0–1 token overlap of the two descriptions. Display only.
     pub description_similarity: f64,
+    /// 0–1, see [`wording_affinity`]. What decided this pairing over another;
+    /// rendered here as the double the TypeScript holds.
+    pub wording_affinity: f64,
 }
 
 /// Which rows of an incoming statement the register already holds.
@@ -162,10 +183,6 @@ pub struct PlanStatementDuplicates {
     /// The destination. An empty one matches nothing: an import with no
     /// destination has no register to compare against.
     pub account_id: String,
-    /// Days of settlement slack. Absent means [`DEFAULT_DATE_TOLERANCE_DAYS`];
-    /// a negative one is clamped to zero.
-    #[serde(default)]
-    pub date_tolerance_days: Option<i64>,
     /// The file's rows, in file order.
     pub incoming: Vec<IncomingRow>,
     /// What the register holds. May be the whole register; only rows in
@@ -173,12 +190,14 @@ pub struct PlanStatementDuplicates {
     pub held: Vec<HeldRow>,
 }
 
-/// The two tiers, reported separately.
+/// The three tiers, reported separately, each in file order.
 #[derive(Debug, Clone, Serialize)]
 pub struct PlanStatementDuplicatesResult {
     /// Proven duplicates — the bank's own id on both sides.
     pub certain: Vec<DuplicateMatch>,
-    /// Same account, exact amount, near date. For a human to confirm.
+    /// Same account, exact amount, 0 or 1 day apart. A duplicate.
+    pub close: Vec<DuplicateMatch>,
+    /// Same account, exact amount, 2 or 3 days apart. For a person to decide.
     pub possible: Vec<DuplicateMatch>,
 }
 
@@ -233,15 +252,14 @@ fn day_of(text: Option<&str>) -> Option<Day> {
 
 fn to_match(
     incoming_index: usize,
-    fit_id: Option<String>,
+    incoming: &IncomingRow,
     held: &HeldRow,
     basis: MatchBasis,
     day_gap: i64,
-    similarity: f64,
 ) -> DuplicateMatch {
     DuplicateMatch {
         incoming_index,
-        fit_id,
+        fit_id: incoming.fit_id.clone(),
         held_id: held.id.clone(),
         held_description: held.description.clone(),
         held_date: day_of(held.date.as_deref()).map(Day::to_iso),
@@ -249,8 +267,49 @@ fn to_match(
         held_cleared: held.cleared == Some(true),
         basis,
         day_gap,
-        description_similarity: similarity,
+        description_similarity: description_similarity(&incoming.description, &held.description),
+        wording_affinity: wording_affinity(&incoming.description, &held.description).to_f64(),
     }
+}
+
+/// One pairing a pass could take, with the key that orders it.
+struct Pairing<'a> {
+    index: usize,
+    held: &'a HeldRow,
+    affinity: Score,
+    /// File order, then register order: the loops below run that way.
+    order: usize,
+}
+
+/// Held rows by the FITID in their notes, in register order.
+type ByFitId<'a> = BTreeMap<String, Vec<&'a HeldRow>>;
+/// Held rows with a readable date, by exact minor units, in register order.
+type ByAmount<'a> = BTreeMap<i64, Vec<Candidate<'a>>>;
+
+/// The destination's held rows, indexed both ways.
+fn index_held(command: &PlanStatementDuplicates) -> (ByFitId<'_>, ByAmount<'_>) {
+    let mut by_fit_id: ByFitId<'_> = BTreeMap::new();
+    let mut by_amount: ByAmount<'_> = BTreeMap::new();
+    for row in &command.held {
+        if row.account_id != command.account_id {
+            continue;
+        }
+        if let Some(held_fit_id) = read_fit_id(row.notes.as_deref()) {
+            by_fit_id.entry(held_fit_id).or_default().push(row);
+        }
+        // A row whose date cannot be read is a duplicate of nothing on the
+        // amount tiers: it has no position on the calendar to compare, and
+        // guessing one would pair it with whatever happened to share its
+        // amount. It stays indexed by FITID, where the bank has already said
+        // the two are the same and the date is not being used as evidence.
+        if let Some(day) = day_of(row.date.as_deref()) {
+            by_amount
+                .entry(row.amount.minor())
+                .or_default()
+                .push(Candidate { row, day });
+        }
+    }
+    (by_fit_id, by_amount)
 }
 
 /// Report which rows of an incoming statement the register already holds.
@@ -262,45 +321,25 @@ pub fn plan_statement_duplicates(
     command: &PlanStatementDuplicates,
 ) -> PlanStatementDuplicatesResult {
     let mut certain: Vec<DuplicateMatch> = Vec::new();
+    let mut close: Vec<DuplicateMatch> = Vec::new();
     let mut possible: Vec<DuplicateMatch> = Vec::new();
     if command.account_id.is_empty() {
-        return PlanStatementDuplicatesResult { certain, possible };
+        return PlanStatementDuplicatesResult {
+            certain,
+            close,
+            possible,
+        };
     }
 
-    let tolerance = command
-        .date_tolerance_days
-        .unwrap_or(DEFAULT_DATE_TOLERANCE_DAYS)
-        .max(0);
-
-    let mut by_fit_id: BTreeMap<String, Vec<&HeldRow>> = BTreeMap::new();
-    let mut by_amount: BTreeMap<i64, Vec<Candidate<'_>>> = BTreeMap::new();
-
-    for row in &command.held {
-        if row.account_id != command.account_id {
-            continue;
-        }
-        if let Some(held_fit_id) = read_fit_id(row.notes.as_deref()) {
-            by_fit_id.entry(held_fit_id).or_default().push(row);
-        }
-        // A row whose date cannot be read is a duplicate of nothing on the
-        // amount tier: it has no position on the calendar to compare, and
-        // guessing one would pair it with whatever happened to share its
-        // amount. It stays indexed by FITID, where the bank has already said
-        // the two are the same and the date is not being used as evidence.
-        if let Some(day) = day_of(row.date.as_deref()) {
-            by_amount
-                .entry(row.amount.minor())
-                .or_default()
-                .push(Candidate { row, day });
-        }
-    }
+    let (by_fit_id, by_amount) = index_held(command);
 
     // Held ids already accounted for. Each may explain at most one file row.
     let mut claimed: BTreeSet<String> = BTreeSet::new();
+    // File rows already explained.
+    let mut matched: BTreeSet<usize> = BTreeSet::new();
 
-    // ── Pass 1: the bank's own id, on both sides ────────────────────────────
+    // ── The bank's own id, on both sides ────────────────────────────────────
     // First, so a FITID pair can never be broken up by the weaker rule below.
-    let mut matched_incoming: BTreeSet<usize> = BTreeSet::new();
     for (index, row) in command.incoming.iter().enumerate() {
         let Some(fit_id) = row.fit_id.as_deref() else {
             continue;
@@ -315,76 +354,264 @@ pub fn plan_statement_duplicates(
             continue;
         };
         claimed.insert(held.id.clone());
-        matched_incoming.insert(index);
+        matched.insert(index);
         let gap = match (day_of(row.date.as_deref()), day_of(held.date.as_deref())) {
             (Some(left), Some(right)) => left.gap(right),
             // `Number.isFinite(gap) ? gap : 0` — an unreadable date on either
             // side leaves the gap unstated rather than invented.
             _ => 0,
         };
-        certain.push(to_match(
-            index,
-            row.fit_id.clone(),
-            held,
-            MatchBasis::FitId,
-            gap,
-            description_similarity(&row.description, &held.description),
-        ));
+        certain.push(to_match(index, row, held, MatchBasis::FitId, gap));
     }
 
-    // ── Pass 2: same account, exact pence, near date ─────────────────────────
-    for (index, row) in command.incoming.iter().enumerate() {
-        if matched_incoming.contains(&index) {
-            continue;
-        }
-        let Some(day) = day_of(row.date.as_deref()) else {
-            continue;
-        };
+    let incoming_days: Vec<Option<Day>> = command
+        .incoming
+        .iter()
+        .map(|row| day_of(row.date.as_deref()))
+        .collect();
 
-        let mut best: Option<(&HeldRow, i64, f64)> = None;
-        for candidate in by_amount.get(&row.amount.minor()).into_iter().flatten() {
-            if claimed.contains(&candidate.row.id) {
+    // ── Same account, exact pence, one day-gap at a time ───────────────────
+    for gap in 0..=POSSIBLE_MATCH_DAYS {
+        let mut pairings: Vec<Pairing<'_>> = Vec::new();
+        for (index, row) in command.incoming.iter().enumerate() {
+            if matched.contains(&index) {
                 continue;
             }
-            let gap = candidate.day.gap(day);
-            if gap > tolerance {
+            let Some(Some(day)) = incoming_days.get(index).copied() else {
                 continue;
-            }
-            let similarity = description_similarity(&row.description, &candidate.row.description);
-            // Nearest date wins; description breaks ties, so when several held
-            // rows are eligible the most plausible pairing is the one offered.
-            let better = match best {
-                None => true,
-                Some((_, best_gap, best_similarity)) => {
-                    gap < best_gap || (gap == best_gap && similarity > best_similarity)
-                }
             };
-            if better {
-                best = Some((candidate.row, gap, similarity));
+            for candidate in by_amount.get(&row.amount.minor()).into_iter().flatten() {
+                if claimed.contains(&candidate.row.id) || candidate.day.gap(day) != gap {
+                    continue;
+                }
+                let order = pairings.len();
+                pairings.push(Pairing {
+                    index,
+                    held: candidate.row,
+                    affinity: wording_affinity(&row.description, &candidate.row.description),
+                    order,
+                });
             }
         }
 
-        let Some((held, gap, similarity)) = best else {
-            continue;
-        };
-        claimed.insert(held.id.clone());
-        possible.push(to_match(
-            index,
-            row.fit_id.clone(),
-            held,
-            MatchBasis::AmountAndDate,
-            gap,
-            similarity,
-        ));
+        // Best wording first; ties by file order, then register order.
+        pairings.sort_by(|left, right| {
+            right
+                .affinity
+                .cmp(&left.affinity)
+                .then(left.order.cmp(&right.order))
+        });
+        for pairing in pairings {
+            if matched.contains(&pairing.index) || claimed.contains(&pairing.held.id) {
+                continue;
+            }
+            let Some(row) = command.incoming.get(pairing.index) else {
+                continue;
+            };
+            matched.insert(pairing.index);
+            claimed.insert(pairing.held.id.clone());
+            let found = to_match(pairing.index, row, pairing.held, MatchBasis::AmountAndDate, gap);
+            if gap <= CLOSE_MATCH_DAYS {
+                close.push(found);
+            } else {
+                possible.push(found);
+            }
+        }
     }
 
-    PlanStatementDuplicatesResult { certain, possible }
+    close.sort_by_key(|found| found.incoming_index);
+    possible.sort_by_key(|found| found.incoming_index);
+    PlanStatementDuplicatesResult {
+        certain,
+        close,
+        possible,
+    }
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::read_fit_id;
+    use super::{plan_statement_duplicates, read_fit_id, PlanStatementDuplicatesResult};
+
+    const ACCOUNT: &str = "current-account";
+
+    /// `(date, amount, description)` file rows and `(id, account, date, amount,
+    /// description)` held rows, as the bridge would receive them.
+    fn plan(
+        incoming: &[(&str, &str, &str)],
+        held: &[(&str, &str, &str, &str, &str)],
+    ) -> PlanStatementDuplicatesResult {
+        let command = serde_json::json!({
+            "account_id": ACCOUNT,
+            "incoming": incoming.iter().map(|(date, amount, description)| serde_json::json!({
+                "date": date, "amount": amount, "description": description,
+            })).collect::<Vec<_>>(),
+            "held": held.iter().map(|(id, account, date, amount, description)| serde_json::json!({
+                "id": id, "account_id": account, "date": date, "amount": amount,
+                "description": description,
+            })).collect::<Vec<_>>(),
+        });
+        plan_statement_duplicates(&serde_json::from_value(command).expect("command"))
+    }
+
+    fn gaps(found: &[super::DuplicateMatch]) -> Vec<i64> {
+        found.iter().map(|found| found.day_gap).collect()
+    }
+
+    fn pairs(found: &[super::DuplicateMatch]) -> Vec<(usize, String)> {
+        found
+            .iter()
+            .map(|found| (found.incoming_index, found.held_id.clone()))
+            .collect()
+    }
+
+    const SHOP: &str = "CARD PAYMENT TO CORNER SHOP";
+
+    #[test]
+    fn one_day_apart_is_close_and_two_days_apart_is_possible() {
+        let held = [("shop", ACCOUNT, "2027-03-10", "-42.10", "Corner Shop")];
+        let one = plan(&[("2027-03-11", "-42.10", SHOP)], &held);
+        assert_eq!(gaps(&one.close), vec![1]);
+        assert!(one.possible.is_empty());
+
+        let two = plan(&[("2027-03-12", "-42.10", SHOP)], &held);
+        assert!(two.close.is_empty());
+        assert_eq!(gaps(&two.possible), vec![2]);
+    }
+
+    #[test]
+    fn three_days_apart_is_possible_and_four_is_nothing() {
+        let held = [("shop", ACCOUNT, "2027-03-10", "-42.10", "Corner Shop")];
+        assert_eq!(gaps(&plan(&[("2027-03-07", "-42.10", SHOP)], &held).possible), vec![3]);
+        let four = plan(&[("2027-03-06", "-42.10", SHOP)], &held);
+        assert!(four.close.is_empty() && four.possible.is_empty());
+    }
+
+    #[test]
+    fn never_matches_a_row_in_a_different_account() {
+        let found = plan(
+            &[("2027-03-10", "-42.10", SHOP), ("2027-03-12", "-42.10", SHOP)],
+            &[
+                ("elsewhere-a", "savings", "2027-03-10", "-42.10", "Corner Shop"),
+                ("elsewhere-b", "savings", "2027-03-10", "-42.10", "Corner Shop"),
+            ],
+        );
+        assert!(found.certain.is_empty() && found.close.is_empty() && found.possible.is_empty());
+    }
+
+    #[test]
+    fn a_later_same_day_row_wins_its_match_over_an_earlier_row_a_day_away() {
+        let found = plan(
+            &[
+                ("2027-05-22", "-2.00", "MONTHLY ACCOUNT FEE"),
+                ("2027-05-21", "-2.00", "TOWN CAR PARK"),
+            ],
+            &[("parking", ACCOUNT, "2027-05-21", "-2.00", "Town car park")],
+        );
+        assert_eq!(pairs(&found.close), vec![(1, "parking".to_owned())]);
+        assert_eq!(gaps(&found.close), vec![0]);
+    }
+
+    #[test]
+    fn the_nearer_date_beats_the_better_words() {
+        let found = plan(
+            &[
+                ("2027-05-23", "-2.00", "TOWN CAR PARK"),
+                ("2027-05-22", "-2.00", "MONTHLY ACCOUNT FEE"),
+            ],
+            &[("parking", ACCOUNT, "2027-05-21", "-2.00", "Town car park")],
+        );
+        assert_eq!(pairs(&found.close), vec![(1, "parking".to_owned())]);
+        assert!(found.possible.is_empty());
+    }
+
+    #[test]
+    fn five_same_amount_rows_against_three_held_pair_by_their_wording() {
+        let found = plan(
+            &[
+                ("2027-05-05", "10.00", "A WALKER , DINNER , FP 02/05/27"),
+                ("2027-05-05", "10.00", "B FINCH , VIA MOBILE - PYMT"),
+                ("2027-05-05", "10.00", "DUNN P & Q , HOLIDAY , VIA MOBILE"),
+                ("2027-05-05", "10.00", "ROSE TALLIS , THEATRE , FP 02/05/27"),
+                ("2027-05-05", "10.00", "IVY MARSH , FOOD , FP 02/05/27 0819"),
+            ],
+            &[
+                ("dunn", ACCOUNT, "2027-05-05", "10.00", "PETRA DUNN"),
+                ("tallis", ACCOUNT, "2027-05-05", "10.00", "ROSE TALLIS"),
+                ("marsh", ACCOUNT, "2027-05-05", "10.00", "IVY MARSH"),
+            ],
+        );
+        assert_eq!(
+            pairs(&found.close),
+            vec![
+                (2, "dunn".to_owned()),
+                (3, "tallis".to_owned()),
+                (4, "marsh".to_owned()),
+            ]
+        );
+        assert!(found.possible.is_empty());
+    }
+
+    #[test]
+    fn ties_go_to_file_order_then_register_order() {
+        let found = plan(
+            &[("2027-03-10", "-42.10", SHOP), ("2027-03-10", "-42.10", SHOP)],
+            &[
+                ("first-held", ACCOUNT, "2027-03-10", "-42.10", "Corner Shop"),
+                ("second-held", ACCOUNT, "2027-03-10", "-42.10", "Corner Shop"),
+            ],
+        );
+        assert_eq!(
+            pairs(&found.close),
+            vec![(0, "first-held".to_owned()), (1, "second-held".to_owned())]
+        );
+    }
+
+    #[test]
+    fn equal_ratios_reached_two_ways_tie_and_register_order_breaks_it() {
+        // 1 of 2 words against 2 of 4: the same score, so the first held row
+        // in register order is taken. A field-by-field comparison of the two
+        // counts would rank 2/4 higher and take the second.
+        let found = plan(
+            &[("2027-03-10", "-30.00", "ALPHA BETA")],
+            &[
+                ("one-of-two", ACCOUNT, "2027-03-10", "-30.00", "ALPHA GAMMA"),
+                ("two-of-four", ACCOUNT, "2027-03-10", "-30.00", "ALPHA BETA GAMMA DELTA"),
+            ],
+        );
+        assert_eq!(pairs(&found.close), vec![(0, "one-of-two".to_owned())]);
+    }
+
+    #[test]
+    fn counts_one_to_one_across_the_tiers() {
+        let found = plan(
+            &[
+                ("2027-03-10", "-42.10", SHOP),
+                ("2027-03-11", "-42.10", SHOP),
+                ("2027-03-12", "-42.10", SHOP),
+            ],
+            &[("shop", ACCOUNT, "2027-03-10", "-42.10", "Corner Shop")],
+        );
+        assert_eq!(pairs(&found.close), vec![(0, "shop".to_owned())]);
+        assert!(found.possible.is_empty());
+    }
+
+    #[test]
+    fn lists_possible_matches_in_file_order_each_held_row_used_once() {
+        let found = plan(
+            &[("2027-03-12", "-42.10", SHOP), ("2027-03-20", "-42.10", SHOP)],
+            &[
+                ("held-0", ACCOUNT, "2027-03-10", "-42.10", "Corner Shop"),
+                ("held-1", ACCOUNT, "2027-03-18", "-42.10", "Corner Shop"),
+            ],
+        );
+        assert!(found.close.is_empty());
+        assert_eq!(
+            pairs(&found.possible),
+            vec![(0, "held-0".to_owned()), (1, "held-1".to_owned())]
+        );
+        assert_eq!(gaps(&found.possible), vec![2, 2]);
+    }
 
     #[test]
     fn reads_the_id_the_ofx_importer_writes_and_only_a_whole_one() {

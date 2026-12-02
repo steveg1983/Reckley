@@ -44,12 +44,13 @@ export default {
   divergentResult: {
     typescript: {
       certain: [],
-      possible: [{
+      close: [{
         incoming_index: 0, fit_id: 'fit-1', held_id: 'held',
         held_description: 'Cash', held_date: '2027-02-07', held_amount: '-20.00',
-        held_cleared: false, basis: 'amount-and-date', day_gap: 0, description_similarity: 1,
+        held_cleared: false, basis: 'amount-and-date', day_gap: 0, description_similarity: 1, wording_affinity: 1,
       }],
+      possible: [],
     },
-    rust: { certain: [], possible: [] },
+    rust: { certain: [], close: [], possible: [] },
   },
 };

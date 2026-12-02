@@ -11,10 +11,12 @@ import { keepLastFour } from '../utils/accountNumberInput';
 import { formatStatementDay, planStatementBankBalance } from '../utils/statementBankBalance';
 import {
   findStatementDuplicates,
+  possibleDuplicateSentence,
   type IncomingStatementRow,
   type StatementDuplicateMatch
 } from '../utils/statementDuplicates';
 import { formatShortDate } from '../utils/dateFormatter';
+import { formatCount } from '../utils/localeFormat';
 // The account's OWN currency, not the user's display currency: a statement
 // states a figure in the currency the account is held in, and the reconciliation
 // screen compares it in that currency too.
@@ -295,8 +297,20 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
   /** The bank's own id on both sides — proof, so these are simply counted. */
   const alreadyImportedCount = duplicatePlan?.certain.length ?? 0;
 
-  /** Same day, same pence, different words. Evidence, so these get reviewed. */
-  const reviewRows = useMemo((): DuplicateReviewRow[] => {
+  /**
+   * Same pence, same day or the day either side: already in this account
+   * (owner, 2 Dec 2026). Left out and listed, each with its own way back in.
+   */
+  const closeRows = useMemo((): DuplicateReviewRow[] => {
+    if (!parseResult || !duplicatePlan) return [];
+    return duplicatePlan.close.map(match => ({
+      incoming: parseResult.statementRows[match.incomingIndex],
+      match
+    }));
+  }, [duplicatePlan, parseResult]);
+
+  /** Same pence, two or three days apart: possibly already here, the person decides. */
+  const possibleRows = useMemo((): DuplicateReviewRow[] => {
     if (!parseResult || !duplicatePlan) return [];
     return duplicatePlan.possible.map(match => ({
       incoming: parseResult.statementRows[match.incomingIndex],
@@ -304,7 +318,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
     }));
   }, [duplicatePlan, parseResult]);
 
-  const keptOut = reviewRows.filter(
+  const keptOut = [...closeRows, ...possibleRows].filter(
     row => row.match.fitId === null || !importAnywayFitIds.has(row.match.fitId)
   ).length;
 
@@ -322,6 +336,48 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
       return next;
     });
   }, []);
+
+  /**
+   * One pairing on a review list: the file's row, the held row it resembles,
+   * and the tick that imports it anyway. `verdict` is the possible tier's
+   * sentence; an already-here row needs none, its list says it.
+   */
+  const renderReviewRow = (
+    { incoming, match }: DuplicateReviewRow,
+    account: Account,
+    verdict: string | null
+  ): React.JSX.Element => (
+    <li key={match.fitId ?? `${match.incomingIndex}`}>
+      <label className="flex items-start gap-3 p-3 bg-white dark:bg-gray-800 border border-yellow-200 dark:border-yellow-800 rounded-lg cursor-pointer">
+        <input
+          type="checkbox"
+          checked={match.fitId !== null && importAnywayFitIds.has(match.fitId)}
+          onChange={() => toggleImportAnyway(match.fitId)}
+          className="mt-1 rounded border-gray-300 text-primary"
+        />
+        <span className="flex-1 min-w-0 text-sm">
+          <span className="block font-medium text-gray-900 dark:text-white">
+            {formatShortDate(incoming.date instanceof Date ? incoming.date : new Date(String(incoming.date)))}
+            {' · '}
+            {incoming.description}
+            {' · '}
+            {formatCurrency(incoming.amount, account.currency)}
+          </span>
+          <span className="block text-gray-600 dark:text-gray-400">
+            Already here as &ldquo;{match.heldDescription}&rdquo; on{' '}
+            {formatShortDate(match.heldDate)}
+            {match.heldCleared ? ', reconciled' : ''}
+          </span>
+          {verdict !== null && (
+            <span className="block text-yellow-800 dark:text-yellow-200">{verdict}</span>
+          )}
+          <span className="block text-xs text-gray-500 dark:text-gray-400">
+            Import anyway if this is a second, separate payment of the same amount.
+          </span>
+        </span>
+      </label>
+    </li>
+  );
 
   const handleAccountChange = useCallback((accountId: string) => {
     setSelectedAccountId(accountId);
@@ -521,7 +577,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
         imported: outcome.inserted - outcome.alreadyPresent,
         alreadyPresent: outcome.alreadyPresent,
         duplicates: result.duplicates,
-        reviewedOut: result.duplicateMatches.possible.filter(
+        reviewedOut: [...result.duplicateMatches.close, ...result.duplicateMatches.possible].filter(
           match => match.fitId === null || !importAnywayFitIds.has(match.fitId)
         ).length,
         account,
@@ -776,52 +832,41 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
               </p>
             )}
 
-            {/* The review list. Nothing here is deleted and nothing is decided
-                without the user: these rows are simply left out unless ticked. */}
-            {skipDuplicates && reviewRows.length > 0 && selectedAccount && (
+            {/* The two review lists. Nothing here is deleted and nothing is
+                decided without the user: these rows are simply left out unless
+                ticked. Already here (0 or 1 day apart) and possibly here (2 or
+                3 days apart) are listed apart because they are not equally
+                sure (owner, 2 Dec 2026). */}
+            {skipDuplicates && closeRows.length > 0 && selectedAccount && (
               <fieldset className="border border-yellow-200 dark:border-yellow-800 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-4">
                 <legend className="px-2 text-sm font-semibold text-yellow-900 dark:text-yellow-300">
-                  {reviewRows.length === 1
-                    ? '1 transaction looks like one you already have'
-                    : `${reviewRows.length} transactions look like ones you already have`}
+                  {closeRows.length === 1
+                    ? '1 transaction is already in this account'
+                    : `${formatCount(closeRows.length)} transactions are already in this account`}
                 </legend>
                 <p className="text-sm text-yellow-800 dark:text-yellow-200 mb-3">
                   Each of these matches a transaction already in {selectedAccount.name}
-                  {' '}to the penny, on the same day. The wording differs because payees
-                  get renamed and older rows were shortened by whatever imported them, so
-                  the description is no guide. They will <strong>not</strong> be imported —
-                  tick any that are genuinely a second, separate payment.
+                  {' '}to the penny, on the same day or the day either side. The wording
+                  differs because payees get renamed and older rows were shortened by
+                  whatever imported them, so the description is no guide. They will
+                  {' '}<strong>not</strong> be imported: tick any that is genuinely a
+                  second, separate payment.
                 </p>
                 <ul className="space-y-2">
-                  {reviewRows.map(({ incoming, match }) => (
-                    <li key={match.fitId ?? `${match.incomingIndex}`}>
-                      <label className="flex items-start gap-3 p-3 bg-white dark:bg-gray-800 border border-yellow-200 dark:border-yellow-800 rounded-lg cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={match.fitId !== null && importAnywayFitIds.has(match.fitId)}
-                          onChange={() => toggleImportAnyway(match.fitId)}
-                          className="mt-1 rounded border-gray-300 text-primary"
-                        />
-                        <span className="flex-1 min-w-0 text-sm">
-                          <span className="block font-medium text-gray-900 dark:text-white">
-                            {formatShortDate(incoming.date instanceof Date ? incoming.date : new Date(String(incoming.date)))}
-                            {' · '}
-                            {incoming.description}
-                            {' · '}
-                            {formatCurrency(incoming.amount, selectedAccount.currency)}
-                          </span>
-                          <span className="block text-gray-600 dark:text-gray-400">
-                            Already here as &ldquo;{match.heldDescription}&rdquo; on{' '}
-                            {formatShortDate(match.heldDate)}
-                            {match.heldCleared ? ', reconciled' : ''}
-                          </span>
-                          <span className="block text-xs text-gray-500 dark:text-gray-400">
-                            Import anyway if this is a second, separate payment of the same amount.
-                          </span>
-                        </span>
-                      </label>
-                    </li>
-                  ))}
+                  {closeRows.map(row => renderReviewRow(row, selectedAccount, null))}
+                </ul>
+              </fieldset>
+            )}
+
+            {skipDuplicates && possibleRows.length > 0 && selectedAccount && (
+              <fieldset className="border border-yellow-200 dark:border-yellow-800 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-4">
+                <legend className="px-2 text-sm font-semibold text-yellow-900 dark:text-yellow-300">
+                  {possibleRows.length === 1
+                    ? '1 transaction is possibly already in this account'
+                    : `${formatCount(possibleRows.length)} transactions are possibly already in this account`}
+                </legend>
+                <ul className="space-y-2">
+                  {possibleRows.map(row => renderReviewRow(row, selectedAccount, possibleDuplicateSentence(row.match.dayGap)))}
                 </ul>
               </fieldset>
             )}

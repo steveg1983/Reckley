@@ -98,11 +98,7 @@ function statementDuplicates(payload) {
     notes: row.notes ?? undefined,
     cleared: row.cleared ?? undefined,
   }));
-  const options = payload.date_tolerance_days === undefined || payload.date_tolerance_days === null
-    ? {}
-    : { dateToleranceDays: payload.date_tolerance_days };
-
-  const found = findStatementDuplicates(incoming, held, payload.account_id, options);
+  const found = findStatementDuplicates(incoming, held, payload.account_id);
   const asMatch = (match) => ({
     incoming_index: match.incomingIndex,
     fit_id: match.fitId,
@@ -114,8 +110,13 @@ function statementDuplicates(payload) {
     basis: match.basis,
     day_gap: match.dayGap,
     description_similarity: match.descriptionSimilarity,
+    wording_affinity: match.wordingAffinity,
   });
-  return { certain: found.certain.map(asMatch), possible: found.possible.map(asMatch) };
+  return {
+    certain: found.certain.map(asMatch),
+    close: found.close.map(asMatch),
+    possible: found.possible.map(asMatch),
+  };
 }
 
 // ── plan_statement_bank_balance ─────────────────────────────────────────────

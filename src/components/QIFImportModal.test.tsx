@@ -90,13 +90,22 @@ vi.mock('../contexts/AppContextSupabase', () => ({
   })
 }));
 
-// Mock QIF import service
-vi.mock('../services/qifImportService', () => ({
-  qifImportService: {
-    parseQIF: vi.fn(),
-    importTransactions: vi.fn()
-  }
-}));
+// Mock QIF import service. The duplicate finder is the real one: it is a pure
+// function of the rows and the register, and the review lists are what the
+// tests below read.
+vi.mock('../services/qifImportService', async () => {
+  const actual = await vi.importActual<typeof import('../services/qifImportService')>(
+    '../services/qifImportService'
+  );
+  const real = actual.qifImportService;
+  return {
+    qifImportService: {
+      parseQIF: vi.fn(),
+      importTransactions: vi.fn(),
+      findDuplicates: real.findDuplicates.bind(real)
+    }
+  };
+});
 
 /**
  * THE WRITE, which is now one door rather than two.
@@ -446,7 +455,7 @@ describe('QIFImportModal', () => {
     it('shows skip duplicates option checked by default', () => {
       const checkbox = screen.getByRole('checkbox', { name: /Skip potential duplicates/ });
       expect(checkbox).toBeChecked();
-      expect(screen.getByText('Checks for transactions with the same date, amount, and payee')).toBeInTheDocument();
+      expect(screen.getByText(/Compares with the chosen account only/)).toBeInTheDocument();
     });
 
     it('allows toggling skip duplicates option', () => {
@@ -512,6 +521,8 @@ describe('QIFImportModal', () => {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         newTransactions: 1,
         duplicates: 0,
+        skippedDuplicates: [],
+        possibleDuplicates: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []
@@ -550,6 +561,8 @@ describe('QIFImportModal', () => {
           transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
           newTransactions: 1,
           duplicates: 0,
+          skippedDuplicates: [],
+          possibleDuplicates: [],
           invalidDates: 0,
           matchedCategories: 0,
           unmatchedCategories: []
@@ -608,6 +621,8 @@ describe('QIFImportModal', () => {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         newTransactions: 1,
         duplicates: 3,
+        skippedDuplicates: [],
+        possibleDuplicates: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []
@@ -622,7 +637,7 @@ describe('QIFImportModal', () => {
       
       await waitFor(() => {
         expect(screen.getByText('Import Successful!')).toBeInTheDocument();
-        expect(screen.getByText('Skipped 3 potential duplicate transactions')).toBeInTheDocument();
+        expect(screen.getByText('Left out 3 transactions this account already holds')).toBeInTheDocument();
       });
     });
 
@@ -662,6 +677,8 @@ describe('QIFImportModal', () => {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         newTransactions: 1,
         duplicates: 0,
+        skippedDuplicates: [],
+        possibleDuplicates: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []
@@ -687,6 +704,8 @@ describe('QIFImportModal', () => {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         newTransactions: 1,
         duplicates: 0,
+        skippedDuplicates: [],
+        possibleDuplicates: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []
@@ -764,6 +783,8 @@ describe('QIFImportModal', () => {
     ): QIFImportResult => ({
       transactions,
       duplicates: 0,
+      skippedDuplicates: [],
+      possibleDuplicates: [],
       newTransactions: transactions.length,
       invalidDates: 0,
       matchedCategories: 0,
@@ -998,6 +1019,8 @@ describe('QIFImportModal', () => {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         newTransactions: 1,
         duplicates: 0,
+        skippedDuplicates: [],
+        possibleDuplicates: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []
@@ -1042,6 +1065,8 @@ describe('QIFImportModal', () => {
         transactions: [{ id: 'trans1', amount: 100, description: 'Test' }],
         newTransactions: 1,
         duplicates: 0,
+        skippedDuplicates: [],
+        possibleDuplicates: [],
         invalidDates: 0,
         matchedCategories: 0,
         unmatchedCategories: []
@@ -1277,6 +1302,88 @@ describe('QIFImportModal', () => {
 
       expect(screen.getByText('Upload QIF File')).toBeInTheDocument();
       expect(qifImportService.parseQIF).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * The review lists, before anything is written (owner, 2 Dec 2026).
+   * `mockTransactions` gives Current Account one £100 row on 2024-01-01; the
+   * file rows below carry the same money under other words.
+   */
+  describe('Duplicate review', () => {
+    const openWith = async (rows: QIFParseResult['transactions']): Promise<void> => {
+      vi.mocked(qifImportService.parseQIF).mockReturnValueOnce(createMockParseResult({ transactions: rows }));
+      render(<QIFImportModal {...defaultProps} />);
+      fireEvent.change(document.getElementById('qif-upload')!, {
+        target: { files: [new File(['QIF content'], 'test.qif', { type: 'application/qif' })] }
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('loading-button')).toBeInTheDocument();
+      });
+    };
+
+    const sameMoney = (date: string): QIFParseResult['transactions'][number] => ({
+      date,
+      amount: 100,
+      payee: 'FASTER PAYMENT REF 0042'
+    });
+
+    it('lists a row on the same day as already in this account, left out unless ticked', async () => {
+      await openWith([sameMoney('2024-01-01')]);
+      chooseAccount(CURRENT_ACCOUNT);
+
+      expect(screen.getByText('1 transaction is already in this account')).toBeInTheDocument();
+      expect(screen.getByText(/Already here as “Test Transaction”/)).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: /FASTER PAYMENT REF 0042/ })).not.toBeChecked();
+      expect(screen.getByText('0 of 1 transactions in this file will be imported.')).toBeInTheDocument();
+    });
+
+    it('lists a row two days away as possibly here, and imports it only when chosen', async () => {
+      await openWith([sameMoney('2024-01-03')]);
+      chooseAccount(CURRENT_ACCOUNT);
+
+      expect(screen.getByText('1 transaction is possibly already in this account')).toBeInTheDocument();
+      expect(
+        screen.getByText('Possibly already in this account: the same amount, 2 days apart. Left out unless you choose to import it.')
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('checkbox', { name: /FASTER PAYMENT REF 0042/ }));
+      vi.mocked(qifImportService.importTransactions).mockResolvedValueOnce({
+        transactions: [],
+        newTransactions: 0,
+        duplicates: 0,
+        skippedDuplicates: [],
+        possibleDuplicates: [],
+        invalidDates: 0,
+        matchedCategories: 0,
+        unmatchedCategories: []
+      });
+      fireEvent.click(screen.getByTestId('loading-button'));
+
+      await waitFor(() => {
+        expect(qifImportService.importTransactions).toHaveBeenCalled();
+      });
+      expect(vi.mocked(qifImportService.importTransactions).mock.calls[0][3]).toEqual(
+        expect.objectContaining({ importAnyway: [0] })
+      );
+    });
+
+    it('compares with the chosen account only', async () => {
+      await openWith([sameMoney('2024-01-01')]);
+      chooseAccount(SAVINGS_ACCOUNT);
+
+      expect(screen.queryByText(/already in this account/)).not.toBeInTheDocument();
+    });
+
+    it('forgets a choice when the destination account changes', async () => {
+      await openWith([sameMoney('2024-01-03')]);
+      chooseAccount(CURRENT_ACCOUNT);
+      fireEvent.click(screen.getByRole('checkbox', { name: /FASTER PAYMENT REF 0042/ }));
+
+      chooseAccount(SAVINGS_ACCOUNT);
+      chooseAccount(CURRENT_ACCOUNT);
+
+      expect(screen.getByRole('checkbox', { name: /FASTER PAYMENT REF 0042/ })).not.toBeChecked();
     });
   });
 });

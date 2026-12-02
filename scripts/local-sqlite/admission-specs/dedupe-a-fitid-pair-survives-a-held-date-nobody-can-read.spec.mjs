@@ -31,8 +31,9 @@ export default {
       // report either. The two arrive at the same answer from opposite ends.
       held_date: null,
       held_amount: '-63.20', held_cleared: false, basis: 'fitid',
-      day_gap: 0, description_similarity: 0,
+      day_gap: 0, description_similarity: 0, wording_affinity: 0,
     }],
+    close: [],
     possible: [],
   },
 };

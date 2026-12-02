@@ -377,13 +377,13 @@ PCoffee beans
       );
     });
 
-    it('detects and skips duplicate transactions', async () => {
+    it('leaves out a row with the same signed amount on the same day in this account, and names it', async () => {
       const existingWithDuplicate: Transaction[] = [
         {
           id: '1',
           date: '2024-01-15',
           description: 'Tesco Stores purchase',
-          amount: 25.50,
+          amount: -25.50,
           type: 'expense',
           accountId: 'acc1',
           category: 'food',
@@ -400,6 +400,18 @@ PCoffee beans
 
       expect(result.duplicates).toBe(1);
       expect(result.newTransactions).toBe(3);
+      expect(result.skippedDuplicates).toEqual([
+        expect.objectContaining({
+          index: 0,
+          date: '2024-01-15',
+          description: 'Tesco Stores - Grocery shopping',
+          amount: -25.5,
+          existingId: '1',
+          existingDescription: 'Tesco Stores purchase',
+          dayGap: 0
+        })
+      ]);
+      expect(result.possibleDuplicates).toEqual([]);
     });
 
     it('does not dedupe a same-day refund (+X) of a signed expense (-X)', async () => {
@@ -471,7 +483,7 @@ PTesco Stores
       expect(result.newTransactions).toBe(0);
     });
 
-    it('still dedupes against a legacy positive-stored expense', async () => {
+    it('compares amounts signed: an expense stored positive is a different amount, not a duplicate', async () => {
       const existingLegacyExpense: Transaction[] = [
         {
           id: '1',
@@ -498,11 +510,13 @@ PTesco Stores
         existingLegacyExpense
       );
 
-      expect(result.duplicates).toBe(1);
-      expect(result.newTransactions).toBe(0);
+      // The magnitude fallback is gone (owner, 2 Dec 2026): +25.50 held is
+      // money in, and cannot account for -25.50 going out.
+      expect(result.duplicates).toBe(0);
+      expect(result.newTransactions).toBe(1);
     });
 
-    it('does not dedupe on date + amount alone when the incoming row has no payee', async () => {
+    it('the words never gate a match: same day and same signed amount is a duplicate with no payee at all', async () => {
       const existingSignedExpense: Transaction[] = [
         {
           id: '1',
@@ -528,8 +542,87 @@ T-25.50
         existingSignedExpense
       );
 
-      expect(result.duplicates).toBe(0);
-      expect(result.newTransactions).toBe(1);
+      expect(result.duplicates).toBe(1);
+      expect(result.newTransactions).toBe(0);
+    });
+
+    describe('the one duplicate rule (owner, 2 Dec 2026)', () => {
+      const heldExpense = (over: Partial<Transaction> = {}): Transaction => ({
+        id: 'held-1',
+        date: '2024-03-10',
+        description: 'Corner Shop',
+        amount: -42.1,
+        type: 'expense',
+        accountId: 'acc1',
+        category: 'food',
+        cleared: false,
+        recurring: false,
+        ...over
+      });
+      const fileOn = (date: string): string => `!Type:Bank
+D${date}
+T-42.10
+PCARD PAYMENT TO CORNER SHOP
+^`;
+
+      it('compares with the destination account only: the same money in another account is not a duplicate', async () => {
+        const result = await qifImportService.importTransactions(
+          fileOn('03/10/2024'),
+          'acc1',
+          [heldExpense({ accountId: 'acc2' })]
+        );
+
+        // Before the ruling this was left out: the check read every account's rows.
+        expect(result.duplicates).toBe(0);
+        expect(result.newTransactions).toBe(1);
+      });
+
+      it('leaves out a row a day from a held one', async () => {
+        const result = await qifImportService.importTransactions(fileOn('03/11/2024'), 'acc1', [heldExpense()]);
+        expect(result.skippedDuplicates.map(row => row.dayGap)).toEqual([1]);
+        expect(result.newTransactions).toBe(0);
+      });
+
+      it('leaves out a row two days from a held one as possible, and imports it when chosen', async () => {
+        const byDefault = await qifImportService.importTransactions(fileOn('03/12/2024'), 'acc1', [heldExpense()]);
+        expect(byDefault.skippedDuplicates).toEqual([]);
+        expect(byDefault.possibleDuplicates).toEqual([
+          expect.objectContaining({ index: 0, existingId: 'held-1', existingDescription: 'Corner Shop', dayGap: 2 })
+        ]);
+        expect(byDefault.duplicates).toBe(1);
+        expect(byDefault.newTransactions).toBe(0);
+
+        const chosen = await qifImportService.importTransactions(fileOn('03/12/2024'), 'acc1', [heldExpense()], {
+          importAnyway: [0]
+        });
+        expect(chosen.possibleDuplicates).toEqual([]);
+        expect(chosen.duplicates).toBe(0);
+        expect(chosen.newTransactions).toBe(1);
+      });
+
+      it('matches nothing four days apart', async () => {
+        const result = await qifImportService.importTransactions(fileOn('03/14/2024'), 'acc1', [heldExpense()]);
+        expect(result.duplicates).toBe(0);
+        expect(result.newTransactions).toBe(1);
+      });
+
+      it('pairs one to one: two identical file rows against one held row are one duplicate and one new', async () => {
+        const result = await qifImportService.importTransactions(
+          `${fileOn('03/10/2024')}\n${fileOn('03/10/2024').replace('!Type:Bank\n', '')}`,
+          'acc1',
+          [heldExpense()]
+        );
+        expect(result.duplicates).toBe(1);
+        expect(result.newTransactions).toBe(1);
+      });
+
+      it('finds before the import what the import then leaves out', () => {
+        const parsed = qifImportService.parseQIF(fileOn('03/12/2024'));
+        const found = qifImportService.findDuplicates(parsed.transactions, 'acc1', [heldExpense()]);
+        expect(found.close).toEqual([]);
+        expect(found.possible.map(match => match.incomingIndex)).toEqual([0]);
+        expect(qifImportService.findDuplicates(parsed.transactions, 'acc2', [heldExpense()]).possible).toEqual([]);
+      });
     });
 
     it('auto-categorizes transactions when enabled', async () => {

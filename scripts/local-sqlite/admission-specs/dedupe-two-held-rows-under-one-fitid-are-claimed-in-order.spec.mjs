@@ -33,14 +33,15 @@ export default {
       {
         incoming_index: 0, fit_id: 'shared', held_id: 'first',
         held_description: 'Cash', held_date: '2027-02-07', held_amount: '-20.00',
-        held_cleared: false, basis: 'fitid', day_gap: 0, description_similarity: 1,
+        held_cleared: false, basis: 'fitid', day_gap: 0, description_similarity: 1, wording_affinity: 1,
       },
       {
         incoming_index: 1, fit_id: 'shared', held_id: 'second',
         held_description: 'Cash', held_date: '2027-02-07', held_amount: '-20.00',
-        held_cleared: false, basis: 'fitid', day_gap: 0, description_similarity: 1,
+        held_cleared: false, basis: 'fitid', day_gap: 0, description_similarity: 1, wording_affinity: 1,
       },
     ],
+    close: [],
     possible: [],
   },
 };

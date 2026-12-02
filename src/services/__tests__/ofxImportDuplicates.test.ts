@@ -105,28 +105,30 @@ describe('OFX re-import of a period already held', () => {
       accountId: ACCOUNT_ID
     });
 
-    expect(result.duplicateMatches.possible).toHaveLength(5);
+    expect(result.duplicateMatches.close).toHaveLength(5);
     expect(result.duplicates).toBe(5);
     expect(result.transactions).toHaveLength(0);
     expect(result.newTransactions).toBe(0);
 
     // Each one paired with the right held row, not merely "something".
-    expect(result.duplicateMatches.possible.map(match => match.heldDescription)).toEqual(
+    expect(result.duplicateMatches.close.map(match => match.heldDescription)).toEqual(
       PAIRS.map(pair => pair.held)
     );
   });
 
-  it('offers them for review rather than deciding alone', async () => {
+  it('lists same-day matches as already here, each with both sides and a way back in', async () => {
     const result = await ofxImportService.importTransactions(STATEMENT, accounts, alreadyHeld, {
       accountId: ACCOUNT_ID
     });
 
-    // Nothing here is proof — the bank's own id is on one side only — so every
-    // match is reviewable, carries both descriptions and says how far apart the
-    // two dates are. That is what the preview list is built from.
+    // Nothing here is proof (the bank's own id is on one side only), so every
+    // match carries both descriptions, says how far apart the two dates are,
+    // and keeps its FITID so the person can import it anyway. Same day is the
+    // close tier (owner, 2 Dec 2026), not the possible one.
     expect(result.duplicateMatches.certain).toHaveLength(0);
-    expect(result.duplicateMatches.possible).toHaveLength(5);
-    for (const match of result.duplicateMatches.possible) {
+    expect(result.duplicateMatches.possible).toHaveLength(0);
+    expect(result.duplicateMatches.close).toHaveLength(5);
+    for (const match of result.duplicateMatches.close) {
       expect(match.basis).toBe('amount-and-date');
       expect(match.dayGap).toBe(0);
       expect(match.heldCleared).toBe(true);
@@ -157,7 +159,7 @@ describe('OFX re-import of a period already held', () => {
     expect(result.duplicates).toBe(0);
     // Turning the check off decides what to DO, not what is true: the caller
     // still gets the finding, so the screen can still say it.
-    expect(result.duplicateMatches.possible).toHaveLength(5);
+    expect(result.duplicateMatches.close).toHaveLength(5);
   });
 
   it('adds a second, genuinely separate payment of the same amount on the same day', async () => {
@@ -182,7 +184,58 @@ describe('OFX re-import of a period already held', () => {
       accountId: ACCOUNT_ID
     });
 
-    expect(result.duplicateMatches.possible).toHaveLength(1);
+    expect(result.duplicateMatches.close).toHaveLength(1);
+    expect(result.transactions).toHaveLength(1);
+  });
+
+  it('leaves a possible match (two or three days apart) out by default, and imports it when chosen', async () => {
+    // Settled two days after the held row was written: possibly the same
+    // payment, so not added unless the person says it is a second one.
+    const file = ofxFile([stmtTrn('20270212001', '20270212', '-63.20', 'Direct Debit - STREAMCO  00110022330044')]);
+    const register: Transaction[] = [{
+      id: 'streamco',
+      date: new Date('2027-02-10'),
+      description: 'Streamco',
+      amount: -63.2,
+      type: 'expense',
+      accountId: ACCOUNT_ID,
+      category: 'general',
+      cleared: false
+    }];
+
+    const byDefault = await ofxImportService.importTransactions(file, accounts, register, {
+      accountId: ACCOUNT_ID
+    });
+    expect(byDefault.duplicateMatches.close).toHaveLength(0);
+    expect(byDefault.duplicateMatches.possible.map(match => match.dayGap)).toEqual([2]);
+    expect(byDefault.transactions).toHaveLength(0);
+    expect(byDefault.duplicates).toBe(1);
+
+    const chosen = await ofxImportService.importTransactions(file, accounts, register, {
+      accountId: ACCOUNT_ID,
+      importAnywayFitIds: ['20270212001']
+    });
+    expect(chosen.transactions).toHaveLength(1);
+    expect(chosen.duplicates).toBe(0);
+  });
+
+  it('matches nothing four days apart', async () => {
+    const file = ofxFile([stmtTrn('20270214001', '20270214', '-63.20', 'Direct Debit - STREAMCO  00110022330044')]);
+    const register: Transaction[] = [{
+      id: 'streamco',
+      date: new Date('2027-02-10'),
+      description: 'Streamco',
+      amount: -63.2,
+      type: 'expense',
+      accountId: ACCOUNT_ID,
+      category: 'general',
+      cleared: false
+    }];
+
+    const result = await ofxImportService.importTransactions(file, accounts, register, {
+      accountId: ACCOUNT_ID
+    });
+    expect(result.duplicateMatches).toEqual({ certain: [], close: [], possible: [] });
     expect(result.transactions).toHaveLength(1);
   });
 
@@ -219,6 +272,7 @@ describe('OFX re-import of a period already held', () => {
       accountId: ACCOUNT_ID
     });
 
+    expect(result.duplicateMatches.close).toHaveLength(0);
     expect(result.duplicateMatches.possible).toHaveLength(0);
     expect(result.transactions).toHaveLength(5);
   });
