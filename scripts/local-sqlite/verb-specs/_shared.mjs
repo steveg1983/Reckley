@@ -2993,6 +2993,11 @@ export function listedTransaction(fields) {
     type: 'expense',
     updated_at: MADE_AT,
     transfer_account_id: null,
+    // Where the row came from (20261203090000): unknown unless a writer said.
+    origin: null,
+    origin_expected_item_id: null,
+    origin_pattern_subject: null,
+    origin_occurrence_date: null,
     ...fields,
   };
 }

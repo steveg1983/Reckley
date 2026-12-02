@@ -18,7 +18,8 @@ import {
 import {
   findStatementDuplicates,
   type HeldTransactionRow,
-  type IncomingStatementRow
+  type IncomingStatementRow,
+  type StatementMatchBasis
 } from '../utils/statementDuplicates';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
@@ -132,11 +133,15 @@ export interface ImportProfile {
  *   similar-words  same account, same amount, within three days, and the
  *                  descriptions agree — the older rule, for the settlement
  *                  that lands two or three days after the statement date
+ *   entered-from-expected
+ *                  same account, same amount, two to five days from a row the
+ *                  person entered from an expected item, with no other
+ *                  reading (utils/statementDuplicates, owner 2 Dec 2026)
  */
-export type DuplicateReason = 'same-money' | 'transfer-leg' | 'similar-words';
+export type DuplicateReason = 'same-money' | 'transfer-leg' | 'similar-words' | 'entered-from-expected';
 
 /** A `possible` pairing, before it is placed on a line of the file. */
-export type PossibleMatch = Pick<PossibleDuplicate, 'existingId' | 'existingDescription' | 'existingDate' | 'dayGap'>;
+export type PossibleMatch = Pick<PossibleDuplicate, 'existingId' | 'existingDescription' | 'existingDate' | 'dayGap' | 'fromExpected'>;
 
 export interface DuplicateCheckResult {
   isDuplicate: boolean;
@@ -179,8 +184,14 @@ export interface PossibleDuplicate {
   existingId: string;
   existingDescription: string;
   existingDate: Date;
-  /** Whole calendar days between the two, 2 or 3. */
+  /** Whole calendar days between the two: 2 or 3, or up to 5 for an entered row. */
   dayGap: number;
+  /**
+   * True when the held row was entered from an expected item and the match
+   * is in doubt (basis 'expected-doubt'). Such a row is IMPORTED unless the
+   * person leaves it out: the wizard starts it ticked.
+   */
+  fromExpected: boolean;
 }
 
 /**
@@ -2169,6 +2180,15 @@ export class EnhancedCsvImportService {
     const isTransferLeg = (existing: Transaction): boolean =>
       existing.type === 'transfer' ||
       (typeof existing.linkedTransferId === 'string' && existing.linkedTransferId !== '');
+    const closeVerdict = (existing: Transaction, basis: StatementMatchBasis): DuplicateCheckResult => ({
+      isDuplicate: true,
+      confidence: 95,
+      matches: [{ id: existing.id, field: 'transaction', similarity: 95 }],
+      bestMatchId: existing.id,
+      reason: basis === 'expected-entry'
+        ? 'entered-from-expected'
+        : isTransferLeg(existing) ? 'transfer-leg' : 'same-money'
+    });
     const toIncoming = (row: Partial<Transaction>): IncomingStatementRow => ({
       date: row.date,
       amount: row.amount ?? 0,
@@ -2201,13 +2221,7 @@ export class EnhancedCsvImportService {
           const existing = existingById.get(match.heldId);
           if (!existing) continue;
           claimed.add(existing.id);
-          verdicts.set(rowIndexes[match.incomingIndex], {
-            isDuplicate: true,
-            confidence: 95,
-            matches: [{ id: existing.id, field: 'transaction', similarity: 95 }],
-            bestMatchId: existing.id,
-            reason: isTransferLeg(existing) ? 'transfer-leg' : 'same-money'
-          });
+          verdicts.set(rowIndexes[match.incomingIndex], closeVerdict(existing, match.basis));
         }
       }
     }
@@ -2233,12 +2247,20 @@ export class EnhancedCsvImportService {
           unclaimed,
           account
         );
+        // A row entered from an expected item can first be decided here, once
+        // step 2 has claimed what it claims: left out, as in step 1.
+        for (const match of found.close) {
+          const existing = existingById.get(match.heldId);
+          if (!existing || match.basis !== 'expected-entry') continue;
+          verdicts.set(left[match.incomingIndex], closeVerdict(existing, match.basis));
+        }
         for (const match of found.possible) {
           possible.set(left[match.incomingIndex], {
             existingId: match.heldId,
             existingDescription: match.heldDescription,
             existingDate: match.heldDate,
-            dayGap: match.dayGap
+            dayGap: match.dayGap,
+            fromExpected: match.basis === 'expected-doubt'
           });
         }
       }

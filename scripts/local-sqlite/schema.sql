@@ -764,6 +764,23 @@ CREATE TABLE transactions (
   created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
 
+  -- Where the row came from (20261203090000_transaction_origin.sql; schema
+  -- version 6). typed, imported, fed, or expected (entered from an expected
+  -- occurrence with "Enter it now"); NULL is unknown and never guessed. For
+  -- expected, the occurrence it remembers: a hand-made item's id OR a
+  -- confirmed pattern's subject (exactly one), and the occurrence's date.
+  -- Information about the row, never money.
+  --
+  -- The LAST columns, one per line, because the 5 -> 6 upgrade adds them with
+  -- ADD COLUMN, lifting each line from here (crate::upgrade), and ADD COLUMN
+  -- appends. The occurrence rule sits on the last of them so it can be added
+  -- with it. No foreign key on the item id, as in the cloud: a restore sends
+  -- transactions before expected_items.
+  origin                  TEXT CONSTRAINT transactions_origin_known CHECK (origin IS NULL OR origin IN ('typed','imported','fed','expected')),
+  origin_expected_item_id TEXT,
+  origin_pattern_subject  TEXT,
+  origin_occurrence_date  TEXT CONSTRAINT transactions_origin_occurrence CHECK (CASE WHEN origin = 'expected' THEN origin_occurrence_date IS NOT NULL AND origin_occurrence_date LIKE '____-__-__' AND (origin_expected_item_id IS NULL) <> (origin_pattern_subject IS NULL) AND (origin_pattern_subject IS NULL OR length(origin_pattern_subject) BETWEEN 1 AND 1000) ELSE origin_expected_item_id IS NULL AND origin_pattern_subject IS NULL AND origin_occurrence_date IS NULL END),
+
   -- 20260722170000:60-63 — both or neither.
   CONSTRAINT transactions_import_provenance_complete
     CHECK ((import_source IS NULL) = (import_source_id IS NULL)),
@@ -2367,7 +2384,9 @@ CREATE VIEW v_integrity_ok AS
 --   3  budgets.pace_shape with budgets_pace_check (same day again)
 --   4  budgets.rollover_to with budgets_rollover_to_check (and again)
 --   5  expected_items and expected_item_says, two new tables (2 Dec 2026)
+--   6  transactions.origin and the occurrence an entered row remembers: four
+--      columns added at the end, with their two CHECKs (3 Dec 2026)
 --
 -- Raise it in the SAME commit as the change it names, with the upgrade step
 -- beside it in the crate.
-PRAGMA user_version = 5;
+PRAGMA user_version = 6;

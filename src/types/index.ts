@@ -304,7 +304,31 @@ export interface Transaction {
    * here is held for the record, not for the register's hot path.
    */
   metadata?: Record<string, unknown>;
+
+  /**
+   * Where the row came from (owner, 2 Dec 2026): typed by hand, imported from
+   * a file, brought in by a bank feed, or entered from an expected occurrence
+   * with "Enter it now". Information about the row, never money: no balance,
+   * reconcile, budget or report reads it.
+   *
+   * Null or absent is "unknown", which is every row written before the column
+   * existed. Nothing backfills it or guesses it.
+   */
+  origin?: TransactionOrigin | null;
+  /**
+   * For `origin: 'expected'`: the occurrence the row was entered from. The
+   * hand-made item's id, or a confirmed pattern's subject (its key without
+   * the account prefix; the account is the row's own), plus the
+   * occurrence's date, YYYY-MM-DD. The selector treats that occurrence as met
+   * by this row whatever its date or amount (utils/expectedItems).
+   */
+  originExpectedItemId?: string | null;
+  originPatternSubject?: string | null;
+  originOccurrenceDate?: string | null;
 }
+
+/** Where a transaction came from. See {@link Transaction.origin}. */
+export type TransactionOrigin = 'typed' | 'imported' | 'fed' | 'expected';
 
 /**
  * One category line of a split transaction. A split transaction stays a

@@ -111,3 +111,43 @@ describe('a row the owner typed in himself is recognised the same way', () => {
     expect(inserts).toHaveLength(1);
   });
 });
+
+describe('a row entered from an expected item gets five days, and only it', () => {
+  // Owner, 2 Dec 2026: a row made from a prediction "remembers it and gets a
+  // wider match (a few days), asking when in doubt, never silently".
+  const entered = (id: string, date: string, amount: number, account = 'acc-a') => ({
+    ...row(id, date, amount, account), origin: 'expected',
+  });
+
+  it("the bank dates it five days later: the entered row becomes the bank's row", () => {
+    const { inserts, adoptions } = resolveImportedRowAdoption(
+      [cand('bank-1', '2026-11-30', -20)],
+      [entered('entered', '2026-11-25', -20)]
+    );
+    expect(adoptions).toEqual([{ existingRowId: 'entered', candidate: cand('bank-1', '2026-11-30', -20) }]);
+    expect(inserts).toEqual([]);
+  });
+
+  it('six days, or a typed row two days away, or a penny out: nothing is adopted', () => {
+    expect(resolveImportedRowAdoption([cand('bank-1', '2026-12-01', -20)], [entered('entered', '2026-11-25', -20)]).adoptions).toEqual([]);
+    expect(resolveImportedRowAdoption([cand('bank-1', '2026-11-27', -20)], [{ ...row('typed', '2026-11-25', -20), origin: 'typed' }]).adoptions).toEqual([]);
+    expect(resolveImportedRowAdoption([cand('bank-1', '2026-11-27', -20)], [row('unknown', '2026-11-25', -20)]).adoptions).toEqual([]);
+    expect(resolveImportedRowAdoption([cand('bank-1', '2026-11-27', -20.01)], [entered('entered', '2026-11-25', -20)]).adoptions).toEqual([]);
+  });
+
+  it('two bank rows for one entered row, or two entered rows for one bank row: nothing merged, all inserted', () => {
+    const two = resolveImportedRowAdoption(
+      [cand('bank-1', '2026-11-27', -20), cand('bank-2', '2026-11-28', -20)],
+      [entered('entered', '2026-11-25', -20)]
+    );
+    expect(two.adoptions).toEqual([]);
+    expect(two.inserts).toHaveLength(2);
+
+    const twoEntered = resolveImportedRowAdoption(
+      [cand('bank-1', '2026-11-27', -20)],
+      [entered('first', '2026-11-24', -20), entered('second', '2026-11-30', -20)]
+    );
+    expect(twoEntered.adoptions).toEqual([]);
+    expect(twoEntered.inserts).toHaveLength(1);
+  });
+});

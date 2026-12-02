@@ -16,7 +16,7 @@ import { SyncRefusal } from './sync-outcome.js';
 import { cardAmountToAppSigned } from '../../src/services/banking/cardNormalization.js';
 import { resolveIdChurn, type ExistingBankRow } from '../../src/services/banking/idChurn.js';
 import { resolveTransferAdoption } from '../../src/services/banking/transferAdoption.js';
-import { resolveImportedRowAdoption } from '../../src/services/banking/importedRowAdoption.js';
+import { EXPECTED_ENTRY_ADOPTION_DAYS, resolveImportedRowAdoption } from '../../src/services/banking/importedRowAdoption.js';
 import { partitionOfferedRows } from '../../src/services/banking/ownerDeletions.js';
 import { applyFeedRules } from '../../src/services/banking/feedRules.js';
 import { stampBackfillDecision } from '../../src/services/banking/backfillStamp.js';
@@ -535,20 +535,38 @@ export const runTransactionSync = async (
       d.setUTCDate(d.getUTCDate() + days);
       return d.toISOString().slice(0, 10);
     };
-    const importedRowsResult = await supabase
+    // Wide enough for a row entered from an expected item (±5 days); the
+    // resolver holds every other row to ±1. `origin` arrives with
+    // 20261203090000: on a database without it the read is asked again
+    // without the column, and every row keeps the one-day rule.
+    const fromDay = widenBy(dateRange.from.slice(0, 10), -EXPECTED_ENTRY_ADOPTION_DAYS);
+    const toDay = widenBy(dateRange.to.slice(0, 10), EXPECTED_ENTRY_ADOPTION_DAYS);
+    const withOrigin = await supabase
       .from('transactions')
-      .select('id, account_id, date, amount, metadata')
+      .select('id, account_id, date, amount, metadata, origin')
       .eq('user_id', userId)
       .neq('type', 'transfer')
       .is('external_transaction_id', null)
       .in('account_id', adoptionAccountIds)
-      .gte('date', widenBy(dateRange.from.slice(0, 10), -1))
-      .lte('date', widenBy(dateRange.to.slice(0, 10), 1));
+      .gte('date', fromDay)
+      .lte('date', toDay);
+    const importedRowsResult = withOrigin.error?.code === '42703'
+      ? await supabase
+        .from('transactions')
+        .select('id, account_id, date, amount, metadata')
+        .eq('user_id', userId)
+        .neq('type', 'transfer')
+        .is('external_transaction_id', null)
+        .in('account_id', adoptionAccountIds)
+        .gte('date', fromDay)
+        .lte('date', toDay)
+      : withOrigin;
     if (importedRowsResult.error) {
       throw new Error(`Failed to load imported rows for adoption check: ${importedRowsResult.error.message}`);
     }
     const importedRows = (importedRowsResult.data ?? []) as Array<{
       id: string; account_id: string; date: string; amount: number;
+      origin?: string | null;
       metadata: Record<string, unknown> | null;
     }>;
     const importedMetadataById = new Map(importedRows.map((row) => [row.id, row.metadata]));

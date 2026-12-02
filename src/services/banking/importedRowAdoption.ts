@@ -32,6 +32,16 @@
  *    old caution returns: a ±1-day match adopts only when it is one-to-one,
  *    because there a wrong pairing would move a real payment's identity to
  *    the wrong day.
+ *
+ * A ROW ENTERED FROM AN EXPECTED ITEM (owner, 2 Dec 2026): a row whose origin
+ * is `expected` was entered with "Enter it now" on a date the person chose,
+ * so the bank may date the same money a few days away. For such a row only,
+ * the cross-day window is ±{@link EXPECTED_ENTRY_ADOPTION_DAYS} days instead
+ * of one, under the same one-to-one, mutually unique rule: one clear match is
+ * adopted exactly as today (the entered row becomes the bank's row, its
+ * category and notes kept); two candidates either way adopt nothing, and the
+ * bank's row comes in as an ordinary new row for review. Rows of any other
+ * origin, and of none, keep ±1 day.
  */
 
 export interface ImportedRowCandidate {
@@ -49,7 +59,12 @@ export interface ImportedRow {
   /** YYYY-MM-DD */
   date: string;
   amount: number;
+  /** Where the row came from; only `expected` widens its window. */
+  origin?: string | null;
 }
+
+/** How far either side the bank's row may be from a row entered from an expected item. */
+export const EXPECTED_ENTRY_ADOPTION_DAYS = 5;
 
 export interface ImportedRowAdoption<C extends ImportedRowCandidate> {
   existingRowId: string;
@@ -108,7 +123,8 @@ export function resolveImportedRowAdoption<C extends ImportedRowCandidate>(
       if (candidateRow.account_id !== candidate.account_id) return false;
       if (pence(candidateRow.amount) !== pence(candidate.amount)) return false;
       const diff = Math.abs(new Date(candidate.date).getTime() - new Date(candidateRow.date).getTime());
-      return diff > 0 && diff <= DAY_MS;
+      const window = candidateRow.origin === 'expected' ? EXPECTED_ENTRY_ADOPTION_DAYS * DAY_MS : DAY_MS;
+      return diff > 0 && diff <= window;
     });
   const nearMap = new Map(undecided.map((candidate) => [candidate, nearRowsOf(candidate)]));
   for (const candidate of undecided) {

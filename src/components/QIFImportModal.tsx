@@ -5,7 +5,7 @@ import { dataPort, type BulkImportResult } from '@data';
 import type { Account } from '../types';
 import type { QIFDuplicateRow, QIFFutureRow, QIFParseResult } from '../services/qifImportService';
 import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
-import { possibleDuplicateSentence, type StatementDuplicateMatch } from '../utils/statementDuplicates';
+import { expectedEntrySentence, possibleMatchSentence, type StatementDuplicateMatch } from '../utils/statementDuplicates';
 import { formatShortDate } from '../utils/dateFormatter';
 import { Modal, ModalBody } from './common/Modal';
 import {
@@ -206,6 +206,15 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
     setSelectedAccountId(accountId);
     setImportAnyway(new Set());
   }, []);
+
+  // A doubtful match to a row entered from an expected item is imported
+  // unless the person leaves it out, so it starts ticked. Asked again with
+  // the plan, which forgets earlier choices as a change of account does.
+  useEffect(() => {
+    const enteredDoubts = (duplicatePlan?.possible ?? [])
+      .flatMap(match => (match.basis === 'expected-doubt' ? [match.incomingIndex] : []));
+    setImportAnyway(new Set(enteredDoubts));
+  }, [duplicatePlan]);
 
   /**
    * One pairing on a review list: the file's row, the held row it resembles,
@@ -506,7 +515,10 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
                   imported: tick any that is genuinely a second, separate payment.
                 </p>
                 <ul className="space-y-2">
-                  {duplicatePlan.close.map(match => renderReviewRow(match, null))}
+                  {duplicatePlan.close.map(match => renderReviewRow(
+                    match,
+                    match.basis === 'expected-entry' ? expectedEntrySentence(match.dayGap) : null
+                  ))}
                 </ul>
               </fieldset>
             )}
@@ -519,7 +531,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
                     : `${formatCount(duplicatePlan.possible.length)} transactions are possibly already in this account`}
                 </legend>
                 <ul className="space-y-2">
-                  {duplicatePlan.possible.map(match => renderReviewRow(match, possibleDuplicateSentence(match.dayGap)))}
+                  {duplicatePlan.possible.map(match => renderReviewRow(match, possibleMatchSentence(match)))}
                 </ul>
               </fieldset>
             )}

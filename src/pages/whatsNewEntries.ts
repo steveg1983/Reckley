@@ -39,6 +39,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    date: '2026-12-03',
+    area: 'App',
+    title: 'Enter an expected payment once it has happened',
+    body: 'Options on an expected item due today or earlier now has Enter it now: it records the payment as a transaction, unticked, on its date or any earlier day, at its amount or the one you type. An expected transfer is recorded in both accounts. When the bank’s own copy arrives up to five days from the date you chose, at the same amount, it takes that transaction’s place instead of being added twice; if two could match, or the amount is out by pennies, nothing is merged and you are asked.',
+  },
+  {
     date: '2026-12-02',
     area: 'App',
     title: 'Skip a payment, change one, or add what you expect',

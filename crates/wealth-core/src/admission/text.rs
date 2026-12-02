@@ -135,6 +135,13 @@ impl Score {
     pub fn to_f64(self) -> f64 {
         self.numerator as f64 / self.denominator as f64
     }
+
+    /// Whether the score is exactly one: every word counted was found. The
+    /// TypeScript asks `=== 1` of the same division, which is exact here.
+    #[must_use]
+    pub const fn is_whole(self) -> bool {
+        self.denominator > 0 && self.numerator == self.denominator
+    }
 }
 
 impl Ord for Score {

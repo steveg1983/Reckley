@@ -252,9 +252,11 @@ export function buildShowcaseBrowserLedger(today: string): ShowcaseBrowserLedger
   }));
 
   // ── What the household expects, made by hand ───────────────────────────────
-  // Dated from `today`, so they are always ahead of the visitor: a one-off, a
-  // monthly payment, and a monthly transfer that shows in both registers.
-  // Invented figures, like everything here.
+  // Dated from `today`, so they sit where they do whatever day the visitor
+  // arrives: a one-off, a monthly payment, and a monthly transfer that shows
+  // in both registers, all ahead; and one two days ago and not yet seen, so a
+  // visitor can try "Enter it now" on it. Invented figures, like everything
+  // here.
   const expectedRow = (
     id: string,
     description: string,
@@ -280,6 +282,7 @@ export function buildShowcaseBrowserLedger(today: string): ShowcaseBrowserLedger
     expectedRow('demo-expected-1', 'Window cleaner', 2000, addDays(today, 6), 'monthly', null),
     expectedRow('demo-expected-2', 'Car service', 24000, addDays(today, 19), 'none', null),
     expectedRow('demo-expected-3', 'Top up the saver', 50000, addDays(today, 12), 'monthly', 'saver'),
+    expectedRow('demo-expected-4', 'Gardener', 3500, addDays(today, -2), 'none', null),
   ];
 
   return {

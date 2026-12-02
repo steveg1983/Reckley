@@ -666,7 +666,10 @@ const ENTITY_REFERENCES: Readonly<Record<BackupEntity, EntityReferences>> = {
   accounts: { uuid: ['parent_account_id'], idArrays: ['secured_against_account_ids'] },
   categories: { uuid: ['parent_id', 'account_id'] },
   transactions: {
-    uuid: ['account_id', 'category_id', 'transfer_account_id', 'linked_transfer_id', 'linked_transfer_split_id'],
+    // `origin_expected_item_id` names the hand-made expected item an entered
+    // row came from (20261203090000). A plain uuid, as expected_item_says'
+    // own reference is, so the same mechanism carries it.
+    uuid: ['account_id', 'category_id', 'transfer_account_id', 'linked_transfer_id', 'linked_transfer_split_id', 'origin_expected_item_id'],
     // `category` duplicates category_id as text and is what most of the app
     // actually reads. Miss it and every categorised transaction comes back
     // filed under a category id that no longer exists — silently, because
