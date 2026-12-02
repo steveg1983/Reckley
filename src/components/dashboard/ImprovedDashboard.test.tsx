@@ -16,7 +16,9 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ImprovedDashboard } from './ImprovedDashboard';
 import { preferences } from '../../services/preferencesService';
-import type { Account, Transaction } from '../../types';
+import type { Account, ExpectedPlanItem, ExpectedPlans, Transaction } from '../../types';
+import { addDays } from '../../utils/expectedItems';
+import { todayIsoDay } from '../../utils/futureDate';
 import type { BankConnection } from '../../services/bankConnectionService';
 import type { PeriodRange, UsePeriodResult } from '../../hooks/usePeriod';
 
@@ -37,6 +39,13 @@ const mocks = vi.hoisted(() => ({
     customReports: [],
     serverBalances: new Map<string, { balance: number; txnCount: number }>(),
     isLoading: false,
+    // What the forecast warning reads (hooks/useExpectedItems), already loaded.
+    suggestionDismissals: [],
+    suggestionDismissalsStatus: 'ready',
+    refreshSuggestionDismissals: vi.fn(async () => {}),
+    expectedPlans: { items: [], says: [] } as ExpectedPlans,
+    expectedPlansStatus: 'ready',
+    refreshExpectedPlans: vi.fn(async () => {}),
   },
   connections: [] as BankConnection[],
 }));
@@ -134,6 +143,7 @@ beforeEach(() => {
   mocks.app.accounts = [];
   mocks.app.transactions = [];
   mocks.app.isLoading = false;
+  mocks.app.expectedPlans = { items: [], says: [] };
   mocks.connections = [];
 });
 
@@ -207,6 +217,44 @@ describe('Needs Your Attention', () => {
     // alert-armed account would flash onto the list and off it again.
     mocks.app.accounts = [armed];
     mocks.app.isLoading = true;
+
+    render(<ImprovedDashboard />);
+
+    expect(screen.queryByTestId('attention-row')).not.toBeInTheDocument();
+    expect(screen.queryByText('Needs Your Attention')).not.toBeInTheDocument();
+  });
+});
+
+describe('Needs Your Attention: the forecast crossing its warning line', () => {
+  const armed = account({
+    id: 'acc-f', name: 'Forecast Account', openingBalance: 1000, lowBalanceAlertEnabled: true, lowBalanceThreshold: 500,
+  });
+  /** Something added as expected, ten days from the test's today. */
+  const bill = (pounds: number): ExpectedPlanItem => ({
+    id: 'item-1', accountId: armed.id, counterpartAccountId: null, description: 'Sample bill',
+    amountMinor: pounds * 100, direction: 'out', categoryId: null,
+    firstDate: addDays(todayIsoDay(), 10), repeats: 'none', endsOn: null,
+  });
+
+  it('names the account and the day, and opens the Forecast tab on it', () => {
+    mocks.app.accounts = [armed];
+    mocks.app.expectedPlans = { items: [bill(600)], says: [] };
+
+    render(<ImprovedDashboard />);
+
+    const rows = screen.getAllByTestId('attention-row');
+    expect(rows).toHaveLength(1);
+    expect(within(rows[0]).getByText('Forecast Account')).toBeInTheDocument();
+    expect(within(rows[0]).getByText(/^Forecast to go below your warning level on \d{1,2} [A-Z][a-z]+\.$/)).toBeInTheDocument();
+    expect(within(rows[0]).getByText('See the forecast')).toBeInTheDocument();
+
+    fireEvent.click(rows[0]);
+    expect(mocks.navigate).toHaveBeenLastCalledWith('/forecast?tab=forecast&account=acc-f');
+  });
+
+  it('renders nothing when the forecast stays above the line', () => {
+    mocks.app.accounts = [armed];
+    mocks.app.expectedPlans = { items: [bill(100)], says: [] };
 
     render(<ImprovedDashboard />);
 

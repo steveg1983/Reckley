@@ -23,7 +23,7 @@ import { lineMarkers, seriesWash, seriesWashFill } from '../charts/richLine';
 import { decompositionSeries, useIsDarkGround, useChartTooltipStyle, useChartTooltipItemStyle } from '../charts/chartColors';
 import { compactValueTick, netWorthValueAxis } from '../../utils/netWorthSeries';
 import { addDays, addMonths, type ExpectedItem } from '../../utils/expectedItems';
-import { forecastBalance, lowestPointLabelSide, type ForecastLine } from '../../utils/balanceForecast';
+import { FORECAST_TAB_DAYS, forecastBalance, lowestPointLabelSide, type ForecastLine } from '../../utils/balanceForecast';
 import { isCardAccountTypeValue } from '../../utils/accountNumberInput';
 import { formatDate } from '../../utils/dateFormatter';
 import { aboutAmount } from '../../utils/aboutAmount';
@@ -63,7 +63,12 @@ const isCurrentAccount = (account: Account): boolean => account.type === 'curren
 const dayDate = (day: string): string => formatDate(`${day}T00:00:00`, { day: 'numeric', month: 'short', year: 'numeric' });
 const dayTick = (day: string): string => formatDate(`${day}T00:00:00`, { day: 'numeric', month: 'short' });
 
-export default function BalanceForecastPanel(): React.JSX.Element {
+interface BalanceForecastPanelProps {
+  /** The account to open on, from the Dashboard's forecast warning; ignored unless it is open. */
+  initialAccountId?: string | null;
+}
+
+export default function BalanceForecastPanel({ initialAccountId = null }: BalanceForecastPanelProps): React.JSX.Element {
   const { accounts, transactions } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
   const negativeTone = useNegativeTone();
@@ -75,15 +80,16 @@ export default function BalanceForecastPanel(): React.JSX.Element {
 
   // The first open current account, else the first open account; the user's
   // own pick wins once made, and survives only while that account is open.
+  // A link from the Dashboard's warning arrives as that pick.
   const defaultAccountId = (accounts.find(isCurrentAccount) ?? accounts[0])?.id ?? '';
-  const [chosenAccountId, setChosenAccountId] = useState('');
+  const [chosenAccountId, setChosenAccountId] = useState(initialAccountId ?? '');
   const accountId = accounts.some(a => a.id === chosenAccountId) ? chosenAccountId : defaultAccountId;
   const account = accounts.find(a => a.id === accountId);
 
   const [horizon, setHorizon] = useState<Horizon>('90-days');
   const today = todayIsoDay();
   const until = horizon === '90-days'
-    ? addDays(today, 90)
+    ? addDays(today, FORECAST_TAB_DAYS)
     : addMonths(today, 12, Number(today.slice(8, 10)));
 
   const items = useExpectedItems(accountId, today, until);

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import PageWrapper from '../components/PageWrapper';
 import MixedCurrencyDisclosure from '../components/MixedCurrencyDisclosure';
 import { useApp } from '../contexts/AppContextSupabase';
@@ -113,7 +114,11 @@ function ForecastStatement(): React.JSX.Element {
   const convert = useFlowConvert(accounts);
   const { historical: flowsHistorical } = useNetWorthConversion(accounts, { range: { from: null, to: null } });
 
-  const [tab, setTab] = useState<'current' | 'forecast'>('current');
+  // `?tab=forecast&account=<id>`: where the Dashboard's forecast warning lands.
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<'current' | 'forecast'>(
+    () => (searchParams.get('tab') === 'forecast' ? 'forecast' : 'current')
+  );
 
   /** Which "twelve months" the P&L reads over. */
   const [windowKind, setWindowKind] = useState<PlWindowKind>('last-12');
@@ -876,7 +881,7 @@ function ForecastStatement(): React.JSX.Element {
             </div>
           </>
         ) : (
-          <BalanceForecastPanel />
+          <BalanceForecastPanel initialAccountId={searchParams.get('account')} />
         )}
       </div>
     </PageWrapper>

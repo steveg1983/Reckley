@@ -3,6 +3,7 @@ import type { AutoSyncMode } from './bankAutoSync';
 import { toDecimal } from './decimal';
 import { isCardAccountType } from './accountNumberInput';
 import { isPastWarningLine } from './warningLine';
+import { formatDate } from './dateFormatter';
 
 /**
  * "Needs Your Attention": WHY each account is on the list, in words, and where
@@ -19,7 +20,13 @@ import { isPastWarningLine } from './warningLine';
  * below are tested at fixed instants rather than against the wall clock.
  */
 
-export type AttentionKind = 'low-balance' | 'card-spending' | 'credit-utilisation' | 'feed-stale' | 'feed-reauth';
+export type AttentionKind =
+  | 'low-balance'
+  | 'card-spending'
+  | 'forecast-crossing'
+  | 'credit-utilisation'
+  | 'feed-stale'
+  | 'feed-reauth';
 
 export interface AttentionItem {
   account: Account;
@@ -48,6 +55,13 @@ export interface AttentionInput {
   autoSyncMode: AutoSyncMode;
   formatMoney: (amount: number, currency?: string) => string;
   now: Date;
+  /**
+   * The first day an account's forecast goes past its warning line, or null
+   * (hooks/useForecastWarnings). Absent, no forecast row is ever produced.
+   */
+  forecastCrossingOf?: (accountId: string) => string | null;
+  /** The user's local day, YYYY-MM-DD, so a crossing on it reads "today". */
+  today?: string;
 }
 
 /** Utilisation (%) above which a credit card is worth mentioning. */
@@ -79,6 +93,21 @@ const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 const OPEN_BANKING_HREF = '/open-banking';
+
+/** The Plan page's Forecast tab, opened on one account. */
+export const forecastHref = (accountId: string): string =>
+  `/forecast?tab=forecast&account=${encodeURIComponent(accountId)}`;
+
+/**
+ * The forecast's crossing, in the Forecast tab's own words ("below" on most
+ * accounts, "past" on a card, where the line is spending). The day without
+ * its year: it is never more than thirty days off.
+ */
+function forecastReason(account: Account, day: string, today: string | undefined): string {
+  const side = isCardAccountType(account.type) ? 'past' : 'below';
+  const when = day === today ? 'today' : `on ${formatDate(`${day}T00:00:00`, { day: 'numeric', month: 'long' })}`;
+  return `Forecast to go ${side} your warning level ${when}.`;
+}
 
 /**
  * How long ago an instant was, in words.
@@ -145,7 +174,9 @@ function reauthReason(link: AttentionBankLink, now: Date): string {
 function buildAccountItem(
   account: Account,
   balance: number,
-  formatMoney: AttentionInput['formatMoney']
+  formatMoney: AttentionInput['formatMoney'],
+  crossing: string | null,
+  today: string | undefined
 ): AttentionItem | null {
   /*
    * ON A CARD THE SAME NUMBER MEANS SPENDING (owner, 16 August). The user
@@ -183,6 +214,21 @@ function buildAccountItem(
         };
   }
 
+  // Not past the line today, but the forecast is soon (owner, 3 Dec 2026).
+  // Below the row above on purpose: an account already past its line has
+  // that row, and a forecast of going past it again would be the card
+  // repeating itself. Above utilisation, for the reason that row outranks it:
+  // this is the line the user asked for.
+  if (crossing !== null) {
+    return {
+      account,
+      kind: 'forecast-crossing',
+      reason: forecastReason(account, crossing, today),
+      href: forecastHref(account.id),
+      actionLabel: 'See the forecast',
+    };
+  }
+
   // A card IN CREDIT is not using any of its limit. The previous rule took the
   // absolute value of the balance, so a £200 credit on a £250 card read as 80%
   // utilisation and warned the one person who owed nothing.
@@ -210,7 +256,7 @@ function buildAccountItem(
  * attached to the first account it backs so the row still has a name on it.
  */
 export function buildAttentionItems(input: AttentionInput): AttentionItem[] {
-  const { accounts, balanceOf, linkOf, autoSyncMode, formatMoney, now } = input;
+  const { accounts, balanceOf, linkOf, autoSyncMode, formatMoney, now, forecastCrossingOf, today } = input;
 
   const accountItems: AttentionItem[] = [];
   /** Connections whose staleness is already said inside an account's own row. */
@@ -219,7 +265,13 @@ export function buildAttentionItems(input: AttentionInput): AttentionItem[] {
   const feedItems = new Map<string, AttentionItem>();
 
   for (const account of accounts) {
-    const item = buildAccountItem(account, balanceOf(account.id), formatMoney);
+    const item = buildAccountItem(
+      account,
+      balanceOf(account.id),
+      formatMoney,
+      forecastCrossingOf ? forecastCrossingOf(account.id) : null,
+      today
+    );
     const link = linkOf(account.id);
 
     if (link) {
