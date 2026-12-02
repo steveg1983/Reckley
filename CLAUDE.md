@@ -510,59 +510,6 @@ days), asking when in doubt, never silently" (owner, 2 Dec).
   `origin_expected_item_id` naming nothing; a later restore reports it as one
   unresolved reference.
 
-### Enter it now, and the row that remembers (2026‑12‑03)
-
-An expected occurrence that has happened can be written as the real
-transaction it is, and that row "remembers it and gets a wider match (a few
-days), asking when in doubt, never silently" (owner, 2 Dec).
-
-- **"Enter it now"** (`utils/expectedEntry`, in `ExpectedItemControls`'
-  Options): only on an occurrence dated today or earlier (due, late, or
-  dropped and put back), refused by `planEntry` whatever a screen asks, and
-  never on a skipped one. One ordinary row through `addTransaction`, unticked,
-  date defaulting to the occurrence's and movable to any day up to today
-  (`utils/futureDate`), amount editable (a varying pattern starts at its
-  "about" figure). An expected transfer is two ordinary rows and
-  `linkTransferPair`, the Add Transaction form's two-sided route, chosen over
-  the one-call counterpart RPC because both rows must remember; both or
-  neither. A cross-currency pattern transfer is not offered: one figure cannot
-  be both sides.
-- **The memory is `transactions.origin`**: `typed` | `imported` | `fed` |
-  `expected`, NULL = unknown, never backfilled or guessed; for `expected`, the
-  hand-made item's id or the pattern's subject (exactly one) and the
-  occurrence's date. Information, never money. **Only "Enter it now" writes
-  it today**; the forms, importers and feed leave it NULL. The selector meets
-  the remembered occurrence by that row whatever its date or amount (nearest
-  within a say's reach, one each way, in the row's own account), so a changed
-  date or amount still retires it; a repeating item keeps its later dates.
-- **The wider match, for `expected` rows only.** Feed
-  (`importedRowAdoption`, TypeScript only: the desktop has no feed): ±5 days
-  instead of ±1 under the same mutually unique rule; one clear match is adopted
-  as before (the entered row becomes the bank's row, category and notes kept,
-  origin kept), anything else inserts as an ordinary row for review. ⚠️ **The
-  review surface does not yet say which entered row it may be.** Statement
-  files (`statementDuplicates`, ported in `statement_duplicates.rs`): between
-  the next-day and two-day passes, 2 to 5 days with no other reading is `close`,
-  basis `expected-entry`, left out and listed "you entered this from an
-  expected item"; two candidates either way, an ordinary row 2 or 3 days away, or
-  the same words out by up to 99p is `possible`, basis `expected-doubt`, which
-  the three importers start TICKED, so it imports unless left out.
-- **Three engines**: `20261203090000_transaction_origin` (four nullable
-  columns, two CHECKs, `create_transaction_atomic` copied from
-  `20260808150000` plus the four; no row rewritten; the item id is a plain
-  uuid with no foreign key because a restore sends transactions first, and the
-  backup remaps it), the browser store (whole objects, so nothing to add but
-  the backup's columns), and the local core (`schema.sql` version 6, the
-  5 → 6 upgrade ADDs the four columns lifted from `schema.sql`; the write and
-  boot projections carry them, the audit row does not). Proof:
-  `scripts/local-db/transaction-origin.test.sql`. The boot's column ladder has
-  a new top rung, so the app loads before the migration is applied; the feed
-  asks again without `origin` on 42703. **The owner applies the migration**:
-  `npm run db:migrate` from the worktree.
-- ⚠️ An item deleted after a row was entered from it leaves the row's
-  `origin_expected_item_id` naming nothing; a later restore reports it as one
-  unresolved reference.
-
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 Stripe has never taken a real payment. The owner has never run a transaction,
