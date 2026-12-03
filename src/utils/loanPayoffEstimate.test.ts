@@ -35,6 +35,7 @@ const run = (over: Partial<LoanPayoffEstimateInput> = {}) => estimateLoanPayoff(
 describe('estimateLoanPayoff', () => {
   it('names the day the expected payments clear what is owed', () => {
     expect(run()).toEqual({
+      method: 'reducing',
       rate: 0,
       payoff: { status: 'paid-off', payoffDate: '2027-12-03', paymentCount: 12, finalPayment: 100, interest: 0 },
     });
@@ -42,7 +43,7 @@ describe('estimateLoanPayoff', () => {
 
   it('adds interest at the rate on the account', () => {
     const answer = run({ account: { ...loan, interestRate: 12 } });
-    expect(answer?.rate).toBe(12);
+    expect(answer).toMatchObject({ method: 'reducing', rate: 12 });
     expect(answer?.payoff.status).toBe('paid-off');
     if (answer?.payoff.status !== 'paid-off') return;
     expect(answer.payoff.paymentCount).toBe(13);
@@ -100,5 +101,53 @@ describe('estimateLoanPayoff', () => {
     // 1 a month against 1,200 owed is a hundred years.
     const answer = run({ handMade: [repayment(1)] });
     expect(answer?.payoff).toMatchObject({ status: 'not-paid-off', reducing: true, owedAtEnd: 720 });
+  });
+});
+
+describe('estimateLoanPayoff, interest added in full at the start', () => {
+  const carLoan: LoanPayoffAccount = {
+    id: 'acc-loan', type: 'loan', balance: -1200, interestRate: null, interestMethod: 'added',
+    loanAmountBorrowed: 1000, loanMonthlyPayment: 100, loanTermMonths: 12,
+  };
+
+  it('adds no interest on top, whatever rate is stored, and gives what the three figures come to', () => {
+    const answer = run({ account: { ...carLoan, interestRate: 12 } });
+    expect(answer).toEqual({
+      method: 'added',
+      statedMonthlyPayment: null,
+      payoff: { status: 'paid-off', payoffDate: '2027-12-03', paymentCount: 12, finalPayment: 100, interest: 0 },
+      figures: expect.objectContaining({ totalToRepay: 1200, interest: 200, flatRatePercent: 20 }),
+    });
+  });
+
+  it('with nothing expected in, uses the monthly payment entered, from a month today', () => {
+    const answer = run({ account: { ...carLoan, loanMonthlyPayment: 300 }, handMade: [] });
+    // 1,200 at 300 a month: 3 Jan, 3 Feb, 3 Mar, 3 Apr.
+    expect(answer).toMatchObject({
+      method: 'added',
+      statedMonthlyPayment: 300,
+      payoff: { status: 'paid-off', payoffDate: '2027-04-03', paymentCount: 4, finalPayment: 300 },
+    });
+  });
+
+  it('prefers what is expected in over the payment entered', () => {
+    const answer = run({ account: { ...carLoan, loanMonthlyPayment: 300 } });
+    expect(answer).toMatchObject({ statedMonthlyPayment: null, payoff: { paymentCount: 12 } });
+  });
+
+  it('with nothing expected and no payment entered, says there is no date', () => {
+    const answer = run({ account: { ...carLoan, loanMonthlyPayment: null }, handMade: [] });
+    expect(answer).toMatchObject({ method: 'added', payoff: { status: 'no-payments' }, figures: null });
+  });
+
+  it('gives no figures until all three are known, and none that cannot all be right', () => {
+    expect(run({ account: { ...carLoan, loanTermMonths: null } })).toMatchObject({ figures: null });
+    expect(run({ account: { ...carLoan, loanMonthlyPayment: 50 } })).toMatchObject({ figures: null });
+  });
+
+  it('reads a rate with the method not said as added as it goes', () => {
+    expect(run({ account: { ...loan, interestRate: 5, interestMethod: null } })?.method).toBe('reducing');
+    expect(run({ account: { ...loan, interestRate: 5, interestMethod: 'reducing' } })?.method).toBe('reducing');
+    expect(run({ account: { ...loan, interestRate: null, interestMethod: 'reducing' } })).toBeNull();
   });
 });

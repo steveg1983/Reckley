@@ -10,7 +10,8 @@ import CardNumberGuidance from './CardNumberGuidance';
 import GroupedAccountOptions from './common/GroupedAccountOptions';
 import { accountCurrencyOptions, describeAccountCurrency } from '../constants/accountCurrencies';
 import { resolveSecuring, normaliseSecuredIds } from '../utils/accountSecuring';
-import { carriesInterestRate, interestRateForField, parseInterestRateInput } from '../utils/interestRate';
+import { EMPTY_LOAN_TERMS_DRAFT, loanTermUpdates, loanTermsDraftFrom, type LoanTermsDraft } from '../utils/loanTermsForm';
+import LoanTermsFields from './LoanTermsFields';
 import {
   ACCOUNT_SECTION_DEFINITIONS,
   OTHER_SECTION_DEFINITION,
@@ -70,8 +71,8 @@ interface FormData {
   isActive: boolean;
   lowBalanceAlertEnabled: boolean;
   lowBalanceThreshold: string;
-  /** The yearly rate as typed; '' = not said. */
-  interestRate: string;
+  /** How interest is charged, the rate and a loan's terms, as typed (utils/loanTermsForm). */
+  loanTerms: LoanTermsDraft;
   /** Investment account this one's money sits inside; '' = not paired. */
   parentAccountId: string;
   /** One entry per visible dropdown; '' is the unchosen 'Nothing' row. */
@@ -218,7 +219,7 @@ export default function AccountSettingsModal({
       isActive: true,
       lowBalanceAlertEnabled: false,
       lowBalanceThreshold: '',
-      interestRate: '',
+      loanTerms: EMPTY_LOAN_TERMS_DRAFT,
       parentAccountId: NO_PARENT_ACCOUNT,
       securedAgainstAccountIds: [NOT_SECURED]
     },
@@ -226,12 +227,11 @@ export default function AccountSettingsModal({
       onSubmit: async (data) => {
         if (!account) return;
 
-        // Read before anything is built: a rate that cannot be stored is said
-        // in words here, and nothing is saved, rather than refused by the
-        // database with the rest of the edit.
-        const rateOffered = carriesInterestRate(data.type);
-        const typedRate = parseInterestRateInput(data.interestRate);
-        if (rateOffered && !typedRate.ok) throw new Error(typedRate.reason);
+        // Read before anything is built: a rate or a loan term that cannot be
+        // stored is said in words here, and nothing is saved, rather than
+        // refused by the database with the rest of the edit.
+        const loanTerms = loanTermUpdates(data.type, data.loanTerms, account);
+        if (!loanTerms.ok) throw new Error(loanTerms.reason);
 
         const updates: AccountUpdate = {
           type: data.type,
@@ -290,14 +290,13 @@ export default function AccountSettingsModal({
           // modal opening and Save, when it would silently re-denominate a
           // ledger that had just stopped being empty.
           ...(currencyEditable && data.currency ? { currency: data.currency } : {}),
-          // ONLY WHEN IT ACTUALLY CHANGED, the securing field's rule and for
-          // its reason: the column arrives with migration 20261203150000, and
-          // a database without it rejects the whole update when it is named.
-          // Only when the field was on screen, too: retyping a loan as a
-          // savings account leaves the stored rate alone. null clears it.
-          ...(rateOffered && typedRate.ok && typedRate.rate !== (account.interestRate ?? null)
-            ? { interestRate: typedRate.rate }
-            : {})
+          // The rate, how interest is charged and a loan's terms: ONLY WHAT
+          // ACTUALLY CHANGED, the securing field's rule and for its reason. The
+          // columns arrive with migration 20261203150000, and a database
+          // without them rejects the whole update when one is named. Only
+          // what was on screen, too: retyping a loan as a savings account
+          // leaves them alone. null clears one.
+          ...loanTerms.updates
         };
 
         if (data.openingBalance !== '') {
@@ -353,7 +352,7 @@ export default function AccountSettingsModal({
         isActive: account.isActive !== false,
         lowBalanceAlertEnabled: account.lowBalanceAlertEnabled ?? false,
         lowBalanceThreshold: account.lowBalanceThreshold != null ? account.lowBalanceThreshold.toString() : '',
-        interestRate: interestRateForField(account.interestRate),
+        loanTerms: loanTermsDraftFrom(account),
         parentAccountId: account.parentAccountId ?? NO_PARENT_ACCOUNT,
         // Always one trailing blank row, so there is something to choose in.
         securedAgainstAccountIds: [...(account.securedAgainstAccountIds ?? []), NOT_SECURED]
@@ -676,35 +675,19 @@ export default function AccountSettingsModal({
             </div>
           )}
 
-          {/* ─ THE RATE ON MONEY OWED (owner's roadmap, 1 Dec 2026) ─────────
-              Asked of a loan, a mortgage and a liability. With it, what is
+          {/* ─ THE RATE ON MONEY OWED, AND HOW IT IS CHARGED (owner, 1 and 3
+              Dec 2026) ─────────────────────────────────────────────────────
+              Asked of a loan, a mortgage and a liability. With them, what is
               owed and the payments expected in, the account's page estimates
-              when it will be paid off (utils/loanPayoff). A plain text field,
-              not a number input: a number input drops a trailing "4." while
-              the person is still typing "4.5". */}
-          {carriesInterestRate(formData.type) && (
-            <div>
-              <label htmlFor="account-interest-rate" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Interest rate (% a year)
-              </label>
-              <input
-                id="account-interest-rate"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                value={formData.interestRate}
-                onChange={(e) => updateField('interestRate', e.target.value)}
-                placeholder="e.g. 4.5"
-                aria-describedby="account-interest-rate-note"
-                className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300/50 dark:border-gray-600/50 rounded-xl focus:border-transparent dark:text-white"
-              />
-              <p id="account-interest-rate-note" className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                Used to estimate when this will be paid off and what the
-                interest will come to. No interest is added to the account
-                from it. Leave it blank if you would rather not say.
-              </p>
-            </div>
-          )}
+              when it will be paid off (utils/loanPayoffEstimate). The same
+              fields as the add-account form: one component, one reading. */}
+          <LoanTermsFields
+            type={formData.type}
+            draft={formData.loanTerms}
+            onChange={(draft) => updateField('loanTerms', draft)}
+            idPrefix="account"
+            currency={formData.currency}
+          />
 
           {/* Institution */}
           <div>

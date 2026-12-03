@@ -459,3 +459,66 @@ describe('AddAccountModal \u2014 the investment cash register', () => {
     await waitFor(() => expect(addAccount).toHaveBeenCalledTimes(1));
   });
 });
+
+describe('AddAccountModal: a loan\'s interest, from the same fields as Account Settings (owner, 3 Dec 2026)', () => {
+  const startALoan = (type: RegExp = /^Loan/) => {
+    fireEvent.change(nameField(), { target: { value: 'Synthetic Car Finance' } });
+    fireEvent.change(balanceField(), { target: { value: '-60000' } });
+    fireEvent.click(screen.getByRole('button', { name: type }));
+  };
+
+  it('asks only of money owed', () => {
+    renderModal();
+    expect(screen.queryByLabelText('How is interest charged?')).not.toBeInTheDocument();
+    startALoan();
+    expect(screen.getByLabelText('How is interest charged?')).toBeInTheDocument();
+    expect(screen.getByLabelText('Interest rate (% a year)')).toBeInTheDocument();
+  });
+
+  it('creates a loan with the rate it was given', async () => {
+    renderModal();
+    startALoan();
+    fireEvent.change(screen.getByLabelText('How is interest charged?'), { target: { value: 'reducing' } });
+    fireEvent.change(screen.getByLabelText('Interest rate (% a year)'), { target: { value: '5.9' } });
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(addAccount).toHaveBeenCalledTimes(1));
+    expect(lastPayload()).toMatchObject({ type: 'loan', interestMethod: 'reducing', interestRate: 5.9 });
+  });
+
+  it('creates car finance with its three figures, and sends nothing that was not said', async () => {
+    renderModal();
+    startALoan();
+    fireEvent.change(screen.getByLabelText('How is interest charged?'), { target: { value: 'added' } });
+    fireEvent.change(screen.getByLabelText('Amount borrowed'), { target: { value: '50000' } });
+    fireEvent.change(screen.getByLabelText('Monthly payment'), { target: { value: '1000' } });
+    fireEvent.change(screen.getByLabelText('Number of monthly payments'), { target: { value: '60' } });
+    expect(screen.getByTestId('add-account-loan-figures')).toHaveTextContent('about 7.7% APR');
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(addAccount).toHaveBeenCalledTimes(1));
+    expect(lastPayload()).toMatchObject({
+      interestMethod: 'added', loanAmountBorrowed: 50000, loanMonthlyPayment: 1000, loanTermMonths: 60,
+    });
+    expect(lastPayload()).not.toHaveProperty('interestRate');
+  });
+
+  it('refuses figures that cannot all be right, in words, and creates nothing', async () => {
+    renderModal();
+    startALoan(/^Liability/);
+    fireEvent.change(screen.getByLabelText('How is interest charged?'), { target: { value: 'added' } });
+    fireEvent.change(screen.getByLabelText('Monthly payment'), { target: { value: '1000' } });
+    fireEvent.change(screen.getByLabelText('Or the total to repay'), { target: { value: '60500' } });
+    fireEvent.click(submitButton());
+    expect(await screen.findByText(/^The total to repay is not a whole number of monthly payments/)).toBeInTheDocument();
+    expect(addAccount).not.toHaveBeenCalled();
+  });
+
+  it('sends none of the five for an account that is not money owed', async () => {
+    renderModal();
+    fireEvent.change(nameField(), { target: { value: 'Everyday' } });
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(addAccount).toHaveBeenCalledTimes(1));
+    for (const key of ['interestRate', 'interestMethod', 'loanAmountBorrowed', 'loanMonthlyPayment', 'loanTermMonths']) {
+      expect(lastPayload()).not.toHaveProperty(key);
+    }
+  });
+});

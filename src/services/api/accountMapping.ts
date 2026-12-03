@@ -188,6 +188,12 @@ export function mapAccountFromDb(row: Record<string, unknown>): Account {
     // `?? null` and never `?? 0`: 0% is a real rate, and a database without
     // migration 20261203150000 has no such column, which reads as "not said".
     interestRate: numeric(row.interest_rate) ?? null,
+    // The same migration's three loan terms and the method: absent columns
+    // read as "not said", never as zero.
+    interestMethod: row.interest_method === 'reducing' || row.interest_method === 'added' ? row.interest_method : null,
+    loanAmountBorrowed: numeric(row.loan_amount_borrowed) ?? null,
+    loanMonthlyPayment: numeric(row.loan_monthly_payment) ?? null,
+    loanTermMonths: numeric(row.loan_term_months) ?? null,
     plaidAccountId: text(row.plaid_account_id),
     plaidConnectionId: text(row.plaid_connection_id)
   };
@@ -208,6 +214,10 @@ const ACCOUNT_FIELD_TO_COLUMN: Record<string, string> = {
   lowBalanceAlertEnabled: 'low_balance_alert_enabled',
   lowBalanceThreshold: 'low_balance_threshold',
   interestRate: 'interest_rate',
+  interestMethod: 'interest_method',
+  loanAmountBorrowed: 'loan_amount_borrowed',
+  loanMonthlyPayment: 'loan_monthly_payment',
+  loanTermMonths: 'loan_term_months',
   archiveThroughDate: 'archive_through_date',
   parentAccountId: 'parent_account_id',
   // MISSING THIS BROKE EVERY SAVE ON THE ACCOUNTS THAT COULD SET IT. The
@@ -250,4 +260,23 @@ export function mapAccountToDb(updates: AccountUpdate): Record<string, unknown> 
       field === 'type' ? accountTypeToDb(value) : value;
   }
   return columns;
+}
+
+/**
+ * A new account's rate, interest method and loan terms as the columns they
+ * are written to, with every one that was not said left out rather than sent
+ * as NULL (owner, 3 Dec 2026). The create's rule for these five, so an account
+ * typed with none of them is still created on a database that predates
+ * migration 20261203150000.
+ */
+export function loanTermColumns(
+  account: Pick<Account, 'interestRate' | 'interestMethod' | 'loanAmountBorrowed' | 'loanMonthlyPayment' | 'loanTermMonths'>
+): Record<string, unknown> {
+  return mapAccountToDb({
+    interestRate: account.interestRate ?? undefined,
+    interestMethod: account.interestMethod ?? undefined,
+    loanAmountBorrowed: account.loanAmountBorrowed ?? undefined,
+    loanMonthlyPayment: account.loanMonthlyPayment ?? undefined,
+    loanTermMonths: account.loanTermMonths ?? undefined,
+  });
 }

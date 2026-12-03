@@ -254,6 +254,36 @@ fn an_interest_rate_travels_at_four_places_and_zero_and_not_said_stay_apart() {
 }
 
 #[test]
+fn a_loans_terms_travel_as_money_and_a_whole_number_and_not_said_stays_null() {
+    let mut connection = seeded();
+    connection
+        .execute_batch(&format!(
+            "UPDATE accounts SET interest_method = 'added', loan_amount_borrowed_minor = 1200000,
+               loan_monthly_payment_minor = 27550, loan_term_months = 48 WHERE id = '{EVERYDAY}';"
+        ))
+        .expect("car finance");
+    let file = collect(&mut connection);
+    let accounts = file["accounts"].as_array().expect("accounts");
+    assert_eq!(accounts[0]["interest_method"], json!("added"));
+    assert_eq!(accounts[0]["loan_amount_borrowed"], json!("12000.00"));
+    assert_eq!(accounts[0]["loan_monthly_payment"], json!("275.50"));
+    assert_eq!(accounts[0]["loan_term_months"], json!(48));
+    assert_eq!(accounts[1]["interest_method"], Value::Null, "not said");
+
+    wipe(&mut connection);
+    restore(&mut connection, chunks_of(&file)).expect("restore");
+    assert_eq!(
+        scalar(
+            &connection,
+            "SELECT group_concat(COALESCE(interest_method, 'NULL') || ':' || COALESCE(loan_amount_borrowed_minor, 'NULL')
+                 || ':' || COALESCE(loan_monthly_payment_minor, 'NULL') || ':' || COALESCE(loan_term_months, 'NULL'), '/')
+               FROM (SELECT * FROM accounts ORDER BY id)"
+        ),
+        "added:1200000:27550:48/NULL:NULL:NULL:NULL"
+    );
+}
+
+#[test]
 fn the_pairing_and_the_child_tables_travel_in_the_file() {
     // `linked_transfer_id` is in the FILE and not in any INSERT: it is the cycle
     // the second pass closes. A collect that left it out would export a ledger

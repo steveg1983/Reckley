@@ -4,6 +4,7 @@ import {
   ResponsiveContainer,
   ComposedChart,
   Area,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -24,6 +25,8 @@ import { decompositionSeries, useIsDarkGround, useChartTooltipStyle, useChartToo
 import { compactValueTick, netWorthValueAxis } from '../../utils/netWorthSeries';
 import { addDays, addMonths, type ExpectedItem } from '../../utils/expectedItems';
 import { FORECAST_TAB_DAYS, forecastBalance, lowestPointLabelSide, type ForecastLine } from '../../utils/balanceForecast';
+import { forecastInterestLine } from '../../utils/forecastInterestLine';
+import { INTEREST_LINE_NAME, interestLineCaption } from '../../utils/loanPayoffWords';
 import { isCardAccountTypeValue } from '../../utils/accountNumberInput';
 import { formatDate } from '../../utils/dateFormatter';
 import { aboutAmount } from '../../utils/aboutAmount';
@@ -52,6 +55,14 @@ import { compareText } from '../../utils/localeFormat';
  * Without a confirmed pattern there is nothing to forecast, and an empty chart
  * would look like a flat balance; the tab says so and points to where patterns
  * are confirmed instead.
+ *
+ * On a loan whose interest is added as it goes and whose rate the person gave,
+ * a second, dotted line is the same forecast with the estimated interest added
+ * on each monthly anniversary (utils/forecastInterestLine, the payoff note's
+ * own interest step), named "about" and captioned as an estimate. It is drawn
+ * beside the main line and never changes it: the Dashboard's warning and the
+ * phone's push read the main line, and so do the crossing, the lowest point
+ * and every step listed below.
  */
 
 type Horizon = '90-days' | '12-months';
@@ -108,6 +119,18 @@ export default function BalanceForecastPanel({ initialAccountId = null }: Balanc
       compareLabels: compareText,
     });
   }, [account, transactions, items.expected, pending, today, until]);
+
+  const interestLine = useMemo(
+    () => (account && forecast ? forecastInterestLine(account, forecast.series) : null),
+    [account, forecast]
+  );
+  const chartData = useMemo(() => {
+    if (!forecast) return [];
+    return forecast.series.map((point, index) => ({
+      ...point,
+      withInterest: interestLine ? interestLine.points[index]?.balance : undefined,
+    }));
+  }, [forecast, interestLine]);
 
   if (!account || !forecast) {
     return (
@@ -178,6 +201,7 @@ export default function BalanceForecastPanel({ initialAccountId = null }: Balanc
 
   const axis = netWorthValueAxis([
     ...forecast.series.map(point => point.balance),
+    ...(interestLine ? interestLine.points.map(point => point.balance) : []),
     ...(forecast.warningLevel === null ? [] : [forecast.warningLevel]),
   ]);
 
@@ -254,7 +278,7 @@ export default function BalanceForecastPanel({ initialAccountId = null }: Balanc
 
             <div className="h-80 mt-4" role="img" aria-label={`Forecast balance of ${account.name}, day by day to ${dayDate(until)}`}>
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={forecast.series}>
+                <ComposedChart data={chartData}>
                   {seriesWash(CHART_KEY, series.total.color, isDark)}
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(107, 114, 128, 0.2)" />
                   {/* preserveStart: the first tick is always today's, and says
@@ -292,6 +316,19 @@ export default function BalanceForecastPanel({ initialAccountId = null }: Balanc
                     {...lineMarkers(forecast.series, series.total.color)}
                     isAnimationActive={false}
                   />
+                  {interestLine && (
+                    <Line
+                      type="monotone"
+                      dataKey="withInterest"
+                      name={INTEREST_LINE_NAME}
+                      stroke={series.counterpart.color}
+                      strokeWidth={series.counterpart.width}
+                      strokeDasharray={series.counterpart.dash}
+                      dot={false}
+                      activeDot={false}
+                      isAnimationActive={false}
+                    />
+                  )}
                   <ReferenceDot
                     x={forecast.lowest.date}
                     y={forecast.lowest.balance}
@@ -303,6 +340,13 @@ export default function BalanceForecastPanel({ initialAccountId = null }: Balanc
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
+            {interestLine && (
+              <p className="mt-2 text-dense text-gray-500 dark:text-gray-400" data-testid="forecast-interest-line">
+                <span className="font-semibold text-gray-600 dark:text-gray-300">{INTEREST_LINE_NAME}:</span>{' '}
+                {money(interestLine.points[interestLine.points.length - 1].balance, true)} on {dayDate(until)}.{' '}
+                {interestLineCaption(interestLine.rate)}
+              </p>
+            )}
           </div>
 
           <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 sm:p-6">

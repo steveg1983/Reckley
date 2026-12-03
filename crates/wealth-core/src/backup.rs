@@ -209,6 +209,13 @@ const ACCOUNTS: &[Column] = &[
             // said". The 0 to 100 bound is the column's CHECK, named in the
             // refusal like every other rule a restored row breaks.
             Column { key: "interest_rate", column: "interest_rate_e4", kind: Kind::Scaled(4) },
+            // How the lender charges interest and a loan's three terms, the
+            // same migration (owner, 3 Dec 2026). Information, never money
+            // that moves; each bound is its column's CHECK, named in a refusal.
+            text("interest_method"),
+            money("loan_amount_borrowed", "loan_amount_borrowed_minor"),
+            money("loan_monthly_payment", "loan_monthly_payment_minor"),
+            ordinal("loan_term_months"),
             date("opening_balance_date"),
             date("archive_through_date"),
             text("institution"),

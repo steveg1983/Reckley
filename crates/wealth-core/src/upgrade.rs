@@ -75,11 +75,14 @@
 //!   with `ADD COLUMN`, each line lifted from `schema.sql`'s own table, when
 //!   the file lacks it: no table is rebuilt, nothing is copied, and every row
 //!   already there reads NULL — unknown, which is what it is.
-//! * **6 → 7** (3 Dec 2026): one NEW COLUMN at the end of `accounts`,
+//! * **6 → 7** (3 Dec 2026): five NEW COLUMNS at the end of `accounts`,
 //!   `interest_rate_e4` with `accounts_interest_rate_bounded` — the yearly rate
-//!   the owner types on a loan. The 5 → 6 mechanism unchanged: lifted from
-//!   `schema.sql`, added with `ADD COLUMN` when the file lacks it, and every
-//!   account already there reads NULL, which is "not said".
+//!   the owner types on a loan — and how the lender charges interest with a
+//!   loan's three terms (`interest_method`, `loan_amount_borrowed_minor`,
+//!   `loan_monthly_payment_minor`, `loan_term_months`), each with its CHECK.
+//!   The 5 → 6 mechanism unchanged: lifted from `schema.sql`, added with
+//!   `ADD COLUMN` when the file lacks it, and every account already there
+//!   reads NULL, which is "not said".
 
 use rusqlite::Connection;
 
@@ -253,7 +256,17 @@ const ADDED_COLUMNS: &[(&str, &str, &[&str])] = &[
             "origin_occurrence_date",
         ],
     ),
-    ("accounts", "CREATE TABLE accounts (", &["interest_rate_e4"]),
+    (
+        "accounts",
+        "CREATE TABLE accounts (",
+        &[
+            "interest_rate_e4",
+            "interest_method",
+            "loan_amount_borrowed_minor",
+            "loan_monthly_payment_minor",
+            "loan_term_months",
+        ],
+    ),
 ];
 
 /// Every column a later version added that this file lacks, appended with
@@ -842,6 +855,10 @@ mod tests {
                           ('a-2', '{OWNER}', 'Car loan', 'loan', -250000, -250000);
                  INSERT INTO transactions (id, user_id, account_id, description, amount_minor, type, date)
                    VALUES ('t-1', '{OWNER}', 'a-1', 'Older row', -1000, 'expense', '2026-11-01');
+                 ALTER TABLE accounts DROP COLUMN loan_term_months;
+                 ALTER TABLE accounts DROP COLUMN loan_monthly_payment_minor;
+                 ALTER TABLE accounts DROP COLUMN loan_amount_borrowed_minor;
+                 ALTER TABLE accounts DROP COLUMN interest_method;
                  ALTER TABLE accounts DROP COLUMN interest_rate_e4;
                  PRAGMA user_version = 6;"
             ))
@@ -862,6 +879,10 @@ mod tests {
         let listed = crate::row::account::list_open(&connection, OWNER).unwrap();
         assert_eq!(listed.len(), 2);
         assert!(listed.iter().all(|account| account.interest_rate.is_none()));
+        assert!(listed.iter().all(|account| account.interest_method.is_none()
+            && account.loan_amount_borrowed.is_none()
+            && account.loan_monthly_payment.is_none()
+            && account.loan_term_months.is_none()));
         let balances: Vec<i64> = listed.iter().map(|account| account.balance.minor()).collect();
         assert_eq!(balances, vec![-1000, -250_000]);
 
@@ -876,6 +897,24 @@ mod tests {
         assert!(refused.unwrap_err().to_string().contains("accounts_interest_rate_bounded"));
         let refused = connection.execute("UPDATE accounts SET interest_rate_e4 = -1 WHERE id = 'a-2'", []);
         assert!(refused.unwrap_err().to_string().contains("accounts_interest_rate_bounded"));
+        // And the loan terms' rules are live with it.
+        connection
+            .execute(
+                "UPDATE accounts SET interest_method = 'added', loan_amount_borrowed_minor = 1200000,
+                   loan_monthly_payment_minor = 27500, loan_term_months = 48 WHERE id = 'a-2'",
+                [],
+            )
+            .unwrap();
+        for (statement, rule) in [
+            ("UPDATE accounts SET interest_method = 'flat' WHERE id = 'a-2'", "accounts_interest_method_known"),
+            ("UPDATE accounts SET loan_amount_borrowed_minor = 0 WHERE id = 'a-2'", "accounts_loan_amount_borrowed_positive"),
+            ("UPDATE accounts SET loan_monthly_payment_minor = -1 WHERE id = 'a-2'", "accounts_loan_monthly_payment_positive"),
+            ("UPDATE accounts SET loan_term_months = 601 WHERE id = 'a-2'", "accounts_loan_term_months_bounded"),
+            ("UPDATE accounts SET loan_term_months = 0 WHERE id = 'a-2'", "accounts_loan_term_months_bounded"),
+        ] {
+            let refused = connection.execute(statement, []);
+            assert!(refused.unwrap_err().to_string().contains(rule), "{statement}");
+        }
         assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
     }
 

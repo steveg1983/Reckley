@@ -437,7 +437,11 @@ const ENTITIES = {
     { column: 'is_active', field: 'isActive', kind: 'bool' },
     { column: 'created_at', field: 'createdAt', kind: 'instant' },
     { column: 'updated_at', field: 'lastUpdated', kind: 'instant' },
-    { column: 'interest_rate_e4', field: 'interestRate', kind: 'rate4' }
+    { column: 'interest_rate_e4', field: 'interestRate', kind: 'rate4' },
+    { column: 'interest_method', field: 'interestMethod', kind: 'text' },
+    { column: 'loan_amount_borrowed_minor', field: 'loanAmountBorrowed', kind: 'money' },
+    { column: 'loan_monthly_payment_minor', field: 'loanMonthlyPayment', kind: 'money' },
+    { column: 'loan_term_months', field: 'loanTermMonths', kind: 'int' }
   ],
   transactions: [
     { column: 'id', field: 'id', kind: 'text' },
@@ -855,7 +859,13 @@ export function readBack(file: string): PortStoreState {
         // says nothing has no rate. Absent rather than null, as the low-balance
         // figure beside it, so a seed that never named the field reads back
         // the shape it was written in.
-        interestRate: typeof value.interestRate === 'number' ? value.interestRate : undefined
+        interestRate: typeof value.interestRate === 'number' ? value.interestRate : undefined,
+        // How interest is charged and a loan's three terms: absent for "not
+        // said", for the rate's reason.
+        interestMethod: value.interestMethod === 'reducing' || value.interestMethod === 'added' ? value.interestMethod : undefined,
+        loanAmountBorrowed: typeof value.loanAmountBorrowed === 'number' ? value.loanAmountBorrowed : undefined,
+        loanMonthlyPayment: typeof value.loanMonthlyPayment === 'number' ? value.loanMonthlyPayment : undefined,
+        loanTermMonths: typeof value.loanTermMonths === 'number' ? value.loanTermMonths : undefined
       };
     });
 

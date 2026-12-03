@@ -31,11 +31,11 @@ Every one of them refuses to run without what it needs rather than skipping.
 
 | Check | Command | Status | Notes |
 | --- | --- | --- | --- |
-| Ledger core | `cargo test --manifest-path crates/Cargo.toml --all-features` | ✅ | 572 tests, 26 suites. The money lints (`unwrap_used`, `panic`, `float_arithmetic`, …) are `deny` in `Cargo.toml`; clippy is what enforces them |
-| Contract | `npm run test:local-contract` | ✅ | 155 checks, 5 files — the real crate against real SQLite files through `DataPort` |
+| Ledger core | `cargo test --manifest-path crates/Cargo.toml --all-features` | ✅ | 576 tests, 26 suites. The money lints (`unwrap_used`, `panic`, `float_arithmetic`, …) are `deny` in `Cargo.toml`; clippy is what enforces them |
+| Contract | `npm run test:local-contract` | ✅ | 156 checks, 5 files — the real crate against real SQLite files through `DataPort` |
 | Admission | `npm run test:local-admission` | ✅ | 117 specs: the shipping TypeScript against the Rust port of it |
 | Constraint parity | `npm run test:local-sqlite` | ✅ | 67 specs, 16 declared divergences. **Needs `bash scripts/local-db/up.sh`** |
-| Verb parity | `npm run test:local-verbs` | ✅ | 518 specs, 30 declared divergences, 26 single-engine. Same cluster |
+| Verb parity | `npm run test:local-verbs` | ✅ | 522 specs, 30 declared divergences, 26 single-engine. Same cluster |
 
 **Where they run.** The desktop renderer trio, the Rust core suites, contract
 and admission are on **every PR**. The two differential lanes and
@@ -67,7 +67,7 @@ Latest Vercel preview: `wealthtracker-l514dsq11` (2025‑10‑29 21:33 UTC). B
 
 ### Quality Gates
 1. **Lint** → **Strict TS** → **Smoke** → **Realtime Suite** → **Coverage** → **Coverage Threshold** → **Bundle Check** → **Build** (see `.github/workflows/handoff-snapshot.yml`, job `quality-gates`).
-   Two more jobs run beside it on every PR: **`desktop-renderer`** (build, cloud greps, size ratchet) and **`local-core`** (clippy, 468 Rust tests, contract, admission). The environment-heavy lanes are nightly in `.github/workflows/local-edition-nightly.yml`.
+   Two more jobs run beside it on every PR: **`desktop-renderer`** (build, cloud greps, size ratchet) and **`local-core`** (clippy, 576 Rust tests, contract, admission). The environment-heavy lanes are nightly in `.github/workflows/local-edition-nightly.yml`.
 2. `scripts/realtime-tests.json` enumerates every deterministic/timer-heavy service test. `npm run test:realtime` calls `scripts/run-realtime-suite.mjs` so adding coverage is a manifest edit.
 3. Coverage enforcement runs through `scripts/verify-coverage-threshold.mjs` (loads `coverage/coverage-final.json`, merges shards automatically).
 
@@ -530,36 +530,73 @@ days), asking when in doubt, never silently" (owner, 2 Dec).
 
 ### Loans: an interest rate, and when it will be paid off (2026‑12‑03)
 
-The owner's roadmap (1 Dec): "Loans: interest rate, payoff projection."
+The owner's roadmap (1 Dec): "Loans: interest rate, payoff projection." Then
+(3 Dec) two ways a lender charges interest, the same fields on the add-account
+form, and the interest drawn on the Forecast tab.
 
-- **The rate** is `accounts.interest_rate` (`20261203150000`, numeric(7,4), a
-  percentage a year, 0 to 100, NULL = not said, **zero is a real rate**). It is
-  typed in Account Settings on a loan, a mortgage or a liability
-  (`utils/interestRate`: a text field, checked as text, a fifth decimal place
-  refused in words). Information, never money: **nothing posts interest from
-  it**, and no balance, budget, report or forecast balance reads it.
-- **The estimate** (`utils/loanPayoff`, drawn by `LoanPayoffNote` under the
-  account's register, beneath the Expected list and in its style): daily
-  interest on what is owed, added once a month on the monthly anniversary of
-  today; **only money expected INTO the account is a payment**, read from the
-  one selector (`utils/loanPayoffEstimate`), so skips, changed amounts and
-  hand-made items are obeyed. Money expected OUT (a lender's interest charge
-  confirmed as recurring) is left out: the rate models interest, and counting
-  both would take it twice. Forty years ahead and no further. Every figure is
-  worded "about"; nothing is stored.
-- ⚠️ **The settings screen sends the rate only when it was changed**, the
-  securing field's rule: a database without the column rejects the whole
-  update when it is named. So the migration is needed to SAVE a rate, not to
-  save an account.
-- **Three engines**: the cloud column; the browser store (whole objects, so
-  only the backup's column was added); the local core (`schema.sql` version
-  7, `interest_rate_e4`, the 6 → 7 upgrade ADDs it; `rate.rs` refuses by
-  name). One declared divergence: Postgres rounds a fifth decimal place, the
-  core refuses it. The app never sends one.
+- **Five columns on `accounts`, one migration** (`20261203150000`, all
+  nullable, all information and never money: **nothing posts from them**, and
+  no balance, budget or report reads them):
+  `interest_rate` (numeric(7,4), a percentage a year, 0 to 100, **zero is a
+  real rate**); `interest_method` (`'reducing'` = daily interest added as it
+  goes, most mortgages and bank loans; `'added'` = the whole term's interest
+  added at the start, most UK car finance; NULL = not said, and **a rate with
+  no method is read as reducing**, so slice 1's data and the demo mortgage
+  keep working); `loan_amount_borrowed` and `loan_monthly_payment`
+  (numeric(20,2), > 0); `loan_term_months` (1 to 600). **The total to repay is
+  derived, never stored.**
+- **One form, two screens.** `components/LoanTermsFields` (drawn by Account
+  Settings and by `AddAccountModal`) and `utils/loanTermsForm` (the reading):
+  "How is interest charged?", then the rate for reducing or not said, or the
+  three figures for added, where the person gives EITHER the number of
+  payments OR the total to repay (`termFromTotal`: it must be a whole number of
+  payments to within a penny of the last one, else said in words). Payments
+  that come to less than was borrowed are refused in words. A field not on
+  screen keeps what is stored.
+- ⚠️ **Each of the five is sent only when it changed** (on a create, only when
+  said: `accountMapping.loanTermColumns`): a database without the columns
+  rejects the whole write when one is named. So the migration is needed to
+  SAVE them, not to save or create an account.
+- **The derivation** is `utils/fixedSumLoan` (Decimal): total = monthly x
+  months; interest = total − borrowed (zero is 0% finance); flat rate =
+  interest ÷ borrowed ÷ years; APR = (1 + i)^12 − 1, with i solved by halving
+  an interval (deterministic). 50,000 / 1,000 / 60 is 4% flat, about 7.7% APR.
+- **The payoff note** (`LoanPayoffNote` under the register; wording all in
+  `utils/loanPayoffWords`): for reducing, `utils/loanPayoff`'s model, daily
+  interest on what is owed added on each monthly anniversary of today, with
+  **only money expected INTO the account** as a payment, read from the one
+  selector (`utils/loanPayoffEstimate`). For added, no interest on top; if
+  nothing is expected in but a monthly payment is stated, it estimates from
+  that (a month from today, monthly) and says so; it shows the interest over
+  the whole loan, the flat rate and the APR when all three figures are known,
+  and one line that settling early usually costs less than the balance. It
+  never names a settlement figure. Forty years ahead and no further. Every
+  figure "about"; nothing stored.
+- **The Forecast tab's second line** (`utils/forecastInterestLine`, drawn by
+  `BalanceForecastPanel`): for reducing (or not said) with a rate above zero,
+  the forecast's own day-end series with interest added on each monthly
+  anniversary by **the same interest step** the note walks
+  (`loanPayoff.createInterestClock`), so the two cannot disagree. Dotted,
+  named "With estimated interest (about)", one caption. ⚠️ **`forecastBalance`
+  and the main line are untouched**: the Dashboard warning and the push read
+  the main line. The new module is not in the serverless closure, and
+  `balanceForecast`, `forecastWarning` and `expectedItems` did not change.
+- **Three engines**: the cloud columns; the browser store (whole objects, so
+  only the backup's columns were added); the local core (`schema.sql`
+  **version 7**, which never shipped, so all five joined it and its 6 → 7
+  upgrade: `interest_rate_e4`, `interest_method`, `loan_amount_borrowed_minor`,
+  `loan_monthly_payment_minor`, `loan_term_months`, each CHECK under the
+  cloud's name). One declared divergence, from slice 1: Postgres rounds a
+  fifth decimal place on a rate, the core refuses it. The terms add four
+  matching verb specs and none.
+- **Microsoft Money's own loan rate is NOT imported.** The importer reads
+  `ACCT` (`at = 6` is a loan) and no loan table; nothing in the repo
+  establishes which table and column hold a Money loan's rate, or its scale,
+  and no fixture has one. Settling it needs the table and column list of a
+  Money file with a loan (Microsoft's sample would do), names and shapes only.
 - The demo mortgage carries 3%, the rate its generator charges interest at.
+  The demo has no car loan and was given nothing new.
 - **The owner applies the migration**: `npm run db:migrate` from the worktree.
-- **Not built**: a rate on the add-account form; the Money import reading a
-  Money loan's own rate; interest drawn into the Forecast tab's line.
 
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 

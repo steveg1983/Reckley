@@ -513,6 +513,20 @@ CREATE TABLE accounts (
   -- COLUMN appends. The bound is the cloud's 0 to 100.
   interest_rate_e4 INTEGER CONSTRAINT accounts_interest_rate_bounded CHECK (interest_rate_e4 IS NULL OR interest_rate_e4 BETWEEN 0 AND 1000000),
 
+  -- How the lender charges interest, and a loan's three terms (the same
+  -- migration; owner, 3 Dec 2026). 'reducing' = daily interest added as it
+  -- goes; 'added' = the whole term's interest added at the start (car
+  -- finance). What was borrowed and the monthly payment are money in minor
+  -- units, more than nothing; the term is 1 to 600 monthly payments. The
+  -- total to repay is derived by the app, never stored. NULL is "not said".
+  -- Information, never money that moves: no balance reads any of them.
+  -- Each on ONE line with its CHECK, for the 6 -> 7 upgrade's reason above,
+  -- and under the cloud's constraint names.
+  interest_method TEXT CONSTRAINT accounts_interest_method_known CHECK (interest_method IS NULL OR interest_method IN ('reducing','added')),
+  loan_amount_borrowed_minor INTEGER CONSTRAINT accounts_loan_amount_borrowed_positive CHECK (loan_amount_borrowed_minor IS NULL OR loan_amount_borrowed_minor > 0),
+  loan_monthly_payment_minor INTEGER CONSTRAINT accounts_loan_monthly_payment_positive CHECK (loan_monthly_payment_minor IS NULL OR loan_monthly_payment_minor > 0),
+  loan_term_months INTEGER CONSTRAINT accounts_loan_term_months_bounded CHECK (loan_term_months IS NULL OR loan_term_months BETWEEN 1 AND 600),
+
   -- 20260720120000_split_leg_transfers.sql:32-38 — the current live list.
   CONSTRAINT accounts_type_check CHECK (type IN (
     'checking','savings','credit','cash','investment','loan',
@@ -2398,8 +2412,10 @@ CREATE VIEW v_integrity_ok AS
 --   5  expected_items and expected_item_says, two new tables (2 Dec 2026)
 --   6  transactions.origin and the occurrence an entered row remembers: four
 --      columns added at the end, with their two CHECKs (3 Dec 2026)
---   7  accounts.interest_rate_e4 with accounts_interest_rate_bounded: one
---      column added at the end (3 Dec 2026)
+--   7  accounts.interest_rate_e4 with accounts_interest_rate_bounded, and
+--      interest_method, loan_amount_borrowed_minor, loan_monthly_payment_minor
+--      and loan_term_months with their CHECKs: five columns added at the end
+--      (3 Dec 2026)
 --
 -- Raise it in the SAME commit as the change it names, with the upgrade step
 -- beside it in the crate.

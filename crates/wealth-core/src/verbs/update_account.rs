@@ -205,6 +205,19 @@ pub struct AccountPatch {
     /// file is touched.
     #[serde(default)]
     pub interest_rate: Field<InterestRate>,
+    /// How the lender charges interest, `reducing` or `added`; a JSON null
+    /// clears it to "not said". Judged by `accounts_interest_method_known`.
+    #[serde(default)]
+    pub interest_method: Field<String>,
+    /// What was borrowed; null clears it. More than nothing, by its CHECK.
+    #[serde(default)]
+    pub loan_amount_borrowed: Field<Money>,
+    /// The equal monthly payment; null clears it. More than nothing, by its CHECK.
+    #[serde(default)]
+    pub loan_monthly_payment: Field<Money>,
+    /// How many monthly payments; null clears it. 1 to 600, by its CHECK.
+    #[serde(default)]
+    pub loan_term_months: Field<i64>,
 }
 
 /// What the verb hands back: the row as it now stands, and the audit entry.
@@ -385,7 +398,11 @@ fn apply_patch(
            last_reconciled_balance_minor = CASE WHEN ?33 THEN ?34 ELSE last_reconciled_balance_minor END,
            parent_account_id             = CASE WHEN ?35 THEN ?36 ELSE parent_account_id END,
            updated_at                    = ?37,
-           interest_rate_e4              = CASE WHEN ?39 THEN ?40 ELSE interest_rate_e4 END
+           interest_rate_e4              = CASE WHEN ?39 THEN ?40 ELSE interest_rate_e4 END,
+           interest_method               = CASE WHEN ?41 THEN ?42 ELSE interest_method END,
+           loan_amount_borrowed_minor    = CASE WHEN ?43 THEN ?44 ELSE loan_amount_borrowed_minor END,
+           loan_monthly_payment_minor    = CASE WHEN ?45 THEN ?46 ELSE loan_monthly_payment_minor END,
+           loan_term_months              = CASE WHEN ?47 THEN ?48 ELSE loan_term_months END
          WHERE id = ?38",
         params![
             patch.name.is_present(),
@@ -428,6 +445,14 @@ fn apply_patch(
             command.id,
             patch.interest_rate.is_present(),
             patch.interest_rate.value().map(|rate| rate.raw()),
+            patch.interest_method.is_present(),
+            patch.interest_method.value(),
+            patch.loan_amount_borrowed.is_present(),
+            patch.loan_amount_borrowed.value().map(|amount| amount.minor()),
+            patch.loan_monthly_payment.is_present(),
+            patch.loan_monthly_payment.value().map(|amount| amount.minor()),
+            patch.loan_term_months.is_present(),
+            patch.loan_term_months.value(),
         ],
     )?)
 }

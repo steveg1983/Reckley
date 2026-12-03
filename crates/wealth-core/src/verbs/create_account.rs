@@ -210,6 +210,20 @@ pub struct CreateAccount {
     /// the only store.
     #[serde(default)]
     pub interest_rate: Option<InterestRate>,
+    /// How the lender charges interest, `reducing` or `added` (owner, 3 Dec
+    /// 2026). Stored as given; `accounts_interest_method_known` judges it, by
+    /// the cloud's own constraint name.
+    #[serde(default)]
+    pub interest_method: Option<String>,
+    /// What was borrowed, more than nothing (`accounts_loan_amount_borrowed_positive`).
+    #[serde(default)]
+    pub loan_amount_borrowed: Option<Money>,
+    /// The equal monthly payment, more than nothing (`accounts_loan_monthly_payment_positive`).
+    #[serde(default)]
+    pub loan_monthly_payment: Option<Money>,
+    /// How many monthly payments, 1 to 600 (`accounts_loan_term_months_bounded`).
+    #[serde(default)]
+    pub loan_term_months: Option<i64>,
 }
 
 /// What the verb hands back: the whole stored row, and the audit entry that had
@@ -275,14 +289,16 @@ pub fn create_account(
            is_active, institution, sort_code, account_number,
            opening_balance_date, notes,
            low_balance_alert_enabled, low_balance_threshold_minor,
-           created_at, updated_at, interest_rate_e4
+           created_at, updated_at, interest_rate_e4,
+           interest_method, loan_amount_borrowed_minor, loan_monthly_payment_minor, loan_term_months
          ) VALUES (
            ?1, ?2, ?3, ?4, ?5,
            ?6, ?6,
            ?7, ?8, ?9, ?10,
            ?11, ?12,
            ?13, ?14,
-           ?15, ?15, ?16
+           ?15, ?15, ?16,
+           ?17, ?18, ?19, ?20
          )",
         params![
             id,
@@ -301,6 +317,10 @@ pub fn create_account(
             command.low_balance_threshold.map(Money::minor),
             now,
             command.interest_rate.map(InterestRate::raw),
+            command.interest_method,
+            command.loan_amount_borrowed.map(Money::minor),
+            command.loan_monthly_payment.map(Money::minor),
+            command.loan_term_months,
         ],
     )?;
 

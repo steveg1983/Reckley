@@ -9,6 +9,8 @@ import type { Account } from '../types';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { parseMoneyInput } from '../utils/decimal';
 import CardNumberGuidance from './CardNumberGuidance';
+import LoanTermsFields from './LoanTermsFields';
+import { EMPTY_LOAN_TERMS_DRAFT, loanTermUpdates, type LoanTermsDraft } from '../utils/loanTermsForm';
 import { ACCOUNT_CURRENCIES } from '../constants/accountCurrencies';
 import {
   BANK_ACCOUNT_NUMBER_LENGTH,
@@ -93,6 +95,12 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
    */
   const [withCashRegister, setWithCashRegister] = useState(false);
   const [cashBalance, setCashBalance] = useState('');
+  /**
+   * A loan's interest fields (owner, 3 Dec 2026): the same component and the
+   * same reading as Account Settings, so the two cannot disagree. Kept apart
+   * from formData because it is a draft of its own, read by utils/loanTermsForm.
+   */
+  const [loanTerms, setLoanTerms] = useState<LoanTermsDraft>(EMPTY_LOAN_TERMS_DRAFT);
   const [formData, setFormData] = useState<AccountFormData>({
     name: '',
     type: 'current',
@@ -121,6 +129,7 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
       setIsSubmitting(false);
       setWithCashRegister(false);
       setCashBalance('');
+      setLoanTerms(EMPTY_LOAN_TERMS_DRAFT);
     }
   }, [isOpen, defaultCurrency, prefill]);
 
@@ -167,6 +176,15 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
       const isCard = isCardAccountType(formData.type);
       const rawSortCode = isCard ? '' : formData.sortCode.replace(/\D/g, '');
 
+      // A rate or a loan figure that cannot be stored is said in words, and
+      // nothing is created. Only what was said is sent (accountService's
+      // loanTermColumns), so an account typed without them is still created
+      // on a database without migration 20261203150000.
+      const loanTermReading = loanTermUpdates(formData.type, loanTerms, null);
+      if (!loanTermReading.ok) {
+        throw new Error(loanTermReading.reason);
+      }
+
       const newAccountPayload: Omit<Account, 'id'> & { initialBalance?: number } = {
         name: formData.name.trim(),
         type: formData.type,
@@ -186,6 +204,7 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
         // field itself is uncapped so a pasted number keeps the RIGHT four
         // (see nextAccountNumberValue), and this is where the rest is dropped.
         accountNumber: accountNumberForStorage(formData.accountNumber, isCard),
+        ...loanTermReading.updates,
       };
 
       const wantsCashRegister = formData.type === 'investment' && withCashRegister;
@@ -242,6 +261,7 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
         // account is a different account.
         openingBalanceDate: todayForInput(),
       });
+      setLoanTerms(EMPTY_LOAN_TERMS_DRAFT);
       setIsSubmitting(false);
 
       // Notify parent of newly created account (for linking flow)
@@ -452,6 +472,20 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
                 )}
               </div>
             )}
+
+            {/* How interest is charged and the rate, for money owed (owner, 1
+                and 3 Dec 2026): the fields Account Settings has, from the same
+                component. Nothing for any other type. */}
+            <LoanTermsFields
+              type={formData.type}
+              draft={loanTerms}
+              onChange={(draft) => {
+                setLoanTerms(draft);
+                if (error) setError(null);
+              }}
+              idPrefix="add-account"
+              currency={formData.currency}
+            />
 
             {/* Institution */}
             <div>

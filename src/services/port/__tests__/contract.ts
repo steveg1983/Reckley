@@ -1318,6 +1318,55 @@ export function runDataPortContract(name: string, harness: DataPortContractHarne
         }
       );
 
+      rule(
+        ['createAccount', 'updateAccount', 'listAccounts'],
+        'keeps how interest is charged and a loan\'s three terms, and clears each to "not said"',
+        async () => {
+          // Car finance (owner, 3 Dec 2026): the interest added at the start,
+          // and what was borrowed, the monthly payment and the number of
+          // payments. Information, never money that moves.
+          const { port, read } = await harness.create({ accounts: [] });
+
+          const created = await port.createAccount({
+            name: 'Car finance',
+            type: 'loan',
+            balance: -13200,
+            currency: 'GBP',
+            isActive: true,
+            lastUpdated: AT('2025-01-01'),
+            openingBalance: -13200,
+            interestMethod: 'added',
+            loanAmountBorrowed: 12000,
+            loanMonthlyPayment: 275,
+            loanTermMonths: 48
+          });
+          expect(created).toMatchObject({
+            interestMethod: 'added', loanAmountBorrowed: 12000, loanMonthlyPayment: 275, loanTermMonths: 48
+          });
+          expect((await read()).accounts[0]).toMatchObject({
+            interestMethod: 'added', loanAmountBorrowed: 12000, loanMonthlyPayment: 275, loanTermMonths: 48
+          });
+
+          await port.updateAccount(created.id, { loanMonthlyPayment: 275.5, loanTermMonths: 47 });
+          expect((await read()).accounts[0]).toMatchObject({ loanMonthlyPayment: 275.5, loanTermMonths: 47 });
+
+          // An edit of something else leaves them where they were.
+          await port.updateAccount(created.id, { notes: 'from the dealer' });
+          expect((await read()).accounts[0]).toMatchObject({ interestMethod: 'added', loanTermMonths: 47 });
+
+          await port.updateAccount(created.id, { interestMethod: null, loanTermMonths: null });
+          const cleared = (await read()).accounts[0];
+          expect(cleared.interestMethod ?? null).toBeNull();
+          expect(cleared.loanTermMonths ?? null).toBeNull();
+          expect(cleared.loanAmountBorrowed).toBe(12000);
+          const listed = await port.listAccounts();
+          expect(listed.find(account => account.id === created.id)?.loanAmountBorrowed).toBe(12000);
+
+          // Information, never money: no step moved the balance.
+          expect((await read()).accounts[0].balance).toBe(-13200);
+        }
+      );
+
       rule(['createAccount'], 'B-7: hands the whole account back to the caller that created it', async () => {
         // The WRITE twin of the rule above, and a different promise: that one
         // is about what the store holds afterwards, this one is about the

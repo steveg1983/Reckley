@@ -369,7 +369,13 @@ export const ACCOUNT_COLUMNS: readonly Column[] = [
   { key: 'secured_against_account_ids', field: 'securedAgainstAccountIds', kind: 'strings' },
   // The yearly rate the owner typed on a loan (schema version 7). A null
   // clears it to "not said"; 0 is a real rate and crosses as "0".
-  { key: 'interest_rate', field: 'interestRate', kind: 'rate' }
+  { key: 'interest_rate', field: 'interestRate', kind: 'rate' },
+  // How the lender charges interest and a loan's three terms (schema version
+  // 7, owner 3 Dec 2026). Information, never money; a null clears each.
+  { key: 'interest_method', field: 'interestMethod', kind: 'text' },
+  { key: 'loan_amount_borrowed', field: 'loanAmountBorrowed', kind: 'money' },
+  { key: 'loan_monthly_payment', field: 'loanMonthlyPayment', kind: 'money' },
+  { key: 'loan_term_months', field: 'loanTermMonths', kind: 'whole' }
 ];
 
 /**

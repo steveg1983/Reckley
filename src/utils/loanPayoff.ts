@@ -90,17 +90,76 @@ const dayNumber = (day: string): number => {
 const pad = (n: number): string => String(n).padStart(2, '0');
 
 /** `day` plus whole calendar months, on the same day of the month, clamped to a short month's end. */
-const monthsAfter = (day: string, months: number): string => {
+export const monthsAfter = (day: string, months: number): string => {
   const [year, month, date] = dayParts(day);
   const first = new Date(Date.UTC(year, month - 1 + months, 1));
   const lastDate = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
   return `${first.getUTCFullYear()}-${pad(first.getUTCMonth() + 1)}-${pad(Math.min(date, lastDate))}`;
 };
 
+/**
+ * THE INTEREST STEP, the one model this file describes: daily interest on what
+ * is owed, at the yearly rate over 365, added to what is owed on each monthly
+ * anniversary of `today`. The payoff estimate below and the Forecast tab's
+ * interest line (utils/forecastInterestLine) both walk it, so the note and the
+ * line cannot disagree about what a month of interest is.
+ *
+ * Interest builds only while something is owed: a day on which nothing is
+ * owed (a loan overpaid on the forecast) adds none.
+ */
+export interface InterestClock {
+  /** Carry the clock to `day`: interest for the days passed, charged at each monthly anniversary on the way. */
+  advanceTo(day: string): void;
+  /** A payment in, or any other change to what is owed: a positive amount pays it down. */
+  pay(amount: DecimalInstance): void;
+  /** What is owed, the interest charged so far included. */
+  owed(): DecimalInstance;
+  /** Interest built up since the last charge and not yet added, to the penny. */
+  accrued(): DecimalInstance;
+  /** Every charge added so far. */
+  charged(): DecimalInstance;
+}
+
+export function createInterestClock(owedToday: DecimalInstance, annualRatePercent: number, today: string): InterestClock {
+  const dailyRate = toDecimal(annualRatePercent).dividedBy(100).dividedBy(365);
+  let owed = owedToday;
+  let accrued: DecimalInstance = toDecimal(0);
+  let charged: DecimalInstance = toDecimal(0);
+  let cursor = today;
+  let month = 1;
+  let nextCharge = monthsAfter(today, month);
+
+  const accrue = (to: string): void => {
+    if (owed.greaterThan(0)) accrued = accrued.plus(owed.times(dailyRate).times(dayNumber(to) - dayNumber(cursor)));
+    cursor = to;
+  };
+
+  return {
+    advanceTo(day: string): void {
+      while (nextCharge <= day) {
+        accrue(nextCharge);
+        const charge = accrued.toDecimalPlaces(2);
+        owed = owed.plus(charge);
+        charged = charged.plus(charge);
+        accrued = toDecimal(0);
+        month += 1;
+        nextCharge = monthsAfter(today, month);
+      }
+      accrue(day);
+    },
+    pay(amount: DecimalInstance): void {
+      owed = owed.minus(amount);
+    },
+    owed: () => owed,
+    accrued: () => accrued.toDecimalPlaces(2),
+    charged: () => charged,
+  };
+}
+
 export function loanPayoff(input: LoanPayoffInput): LoanPayoff {
   const { today, until } = input;
-  let owed = toDecimal(input.owed);
-  if (!owed.greaterThan(0)) return { status: 'nothing-owed' };
+  const opening = toDecimal(input.owed);
+  if (!opening.greaterThan(0)) return { status: 'nothing-owed' };
 
   const payments = input.payments
     .filter(payment => payment.amount > 0 && payment.date <= until)
@@ -109,54 +168,32 @@ export function loanPayoff(input: LoanPayoffInput): LoanPayoff {
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   if (payments.length === 0) return { status: 'no-payments' };
 
-  const dailyRate = toDecimal(input.annualRatePercent).dividedBy(100).dividedBy(365);
-  const opening = owed;
-  let accrued: DecimalInstance = toDecimal(0);
-  let interest: DecimalInstance = toDecimal(0);
-  let cursor = today;
-  let month = 1;
-  let nextCharge = monthsAfter(today, month);
-
-  /** Carry the clock to `day`: interest for the days passed, charged at each monthly anniversary on the way. */
-  const advanceTo = (day: string): void => {
-    while (nextCharge <= day) {
-      accrued = accrued.plus(owed.times(dailyRate).times(dayNumber(nextCharge) - dayNumber(cursor)));
-      const charge = accrued.toDecimalPlaces(2);
-      owed = owed.plus(charge);
-      interest = interest.plus(charge);
-      accrued = toDecimal(0);
-      cursor = nextCharge;
-      month += 1;
-      nextCharge = monthsAfter(today, month);
-    }
-    accrued = accrued.plus(owed.times(dailyRate).times(dayNumber(day) - dayNumber(cursor)));
-    cursor = day;
-  };
+  const clock = createInterestClock(opening, input.annualRatePercent, today);
 
   let count = 0;
   for (const payment of payments) {
-    advanceTo(payment.date);
+    clock.advanceTo(payment.date);
     count += 1;
     // What clears it on this day: what is owed, and the interest built up since the last charge.
-    const settlement = owed.plus(accrued.toDecimalPlaces(2));
+    const settlement = clock.owed().plus(clock.accrued());
     if (payment.amount.greaterThanOrEqualTo(settlement)) {
       return {
         status: 'paid-off',
         payoffDate: payment.date,
         paymentCount: count,
         finalPayment: settlement.toNumber(),
-        interest: interest.plus(accrued.toDecimalPlaces(2)).toNumber(),
+        interest: clock.charged().plus(clock.accrued()).toNumber(),
       };
     }
-    owed = owed.minus(payment.amount);
+    clock.pay(payment.amount);
   }
 
-  advanceTo(until);
-  const owedAtEnd = owed.plus(accrued.toDecimalPlaces(2));
+  clock.advanceTo(until);
+  const owedAtEnd = clock.owed().plus(clock.accrued());
   return {
     status: 'not-paid-off',
     owedAtEnd: owedAtEnd.toNumber(),
-    interest: interest.plus(accrued.toDecimalPlaces(2)).toNumber(),
+    interest: clock.charged().plus(clock.accrued()).toNumber(),
     reducing: owedAtEnd.lessThan(opening),
   };
 }

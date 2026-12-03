@@ -99,3 +99,59 @@ describe('Account Settings: the interest rate', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+describe('Account Settings: interest added in full at the start (owner, 3 Dec 2026)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const method = () => screen.getByLabelText('How is interest charged?');
+
+  it('asks the three figures in place of the rate, and shows what they come to', () => {
+    open(loan);
+    fireEvent.change(method(), { target: { value: 'added' } });
+    expect(screen.queryByLabelText('Interest rate (% a year)')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Amount borrowed'), { target: { value: '50000' } });
+    fireEvent.change(screen.getByLabelText('Monthly payment'), { target: { value: '1000' } });
+    fireEvent.change(screen.getByLabelText('Number of monthly payments'), { target: { value: '60' } });
+    const figures = screen.getByTestId('account-loan-figures');
+    expect(figures).toHaveTextContent('of which about £10,000.00 is interest over the whole loan.');
+    expect(figures).toHaveTextContent('That is a flat rate of about 4% a year, or about 7.7% APR.');
+  });
+
+  it('saves the method and the three figures, with the number of payments worked out from a total', async () => {
+    open(loan);
+    fireEvent.change(method(), { target: { value: 'added' } });
+    fireEvent.change(screen.getByLabelText('Amount borrowed'), { target: { value: '50,000' } });
+    fireEvent.change(screen.getByLabelText('Monthly payment'), { target: { value: '1,000' } });
+    fireEvent.change(screen.getByLabelText('Or the total to repay'), { target: { value: '60,000' } });
+    save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][1]).toMatchObject({
+      interestMethod: 'added', loanAmountBorrowed: 50000, loanMonthlyPayment: 1000, loanTermMonths: 60,
+    });
+    expect(onSave.mock.calls[0][1]).not.toHaveProperty('interestRate');
+  });
+
+  it('refuses figures that cannot all be right, in words, and saves nothing', async () => {
+    open(loan);
+    fireEvent.change(method(), { target: { value: 'added' } });
+    fireEvent.change(screen.getByLabelText('Amount borrowed'), { target: { value: '50000' } });
+    fireEvent.change(screen.getByLabelText('Monthly payment'), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText('Number of monthly payments'), { target: { value: '60' } });
+    save();
+    expect(await screen.findByText(/^The payments come to less than was borrowed/)).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('sends none of the terms when none changed', async () => {
+    open({ ...loan, interestMethod: 'added', loanAmountBorrowed: 9000, loanMonthlyPayment: 200, loanTermMonths: 48 });
+    expect(screen.getByLabelText('Amount borrowed')).toHaveValue('9000');
+    fireEvent.change(screen.getByLabelText(/Institution/), { target: { value: 'Another Lender' } });
+    save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    for (const key of ['interestMethod', 'loanAmountBorrowed', 'loanMonthlyPayment', 'loanTermMonths', 'interestRate']) {
+      expect(onSave.mock.calls[0][1]).not.toHaveProperty(key);
+    }
+  });
+});
