@@ -158,6 +158,21 @@ export const money = (value: unknown): number | undefined => {
   return Number.isFinite(parsed) ? parsed : undefined;
 };
 
+/**
+ * A four-place percentage string (an account's interest rate, `"4.5000"`) as
+ * the app's `number`.
+ *
+ * Its own reader rather than `money`, because a rate is not an amount and
+ * the header's rule is about amounts. `undefined` for anything else, never 0:
+ * 0% is a real rate (an interest-free loan), so "not said" must not share a
+ * value with it.
+ */
+export const rate = (value: unknown): number | undefined => {
+  if (typeof value !== 'string' || value.trim() === '') return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
 /** Money with a stated floor — for the NOT NULL columns (a balance, a target). */
 export const moneyOr = (value: unknown, fallback: number): number => money(value) ?? fallback;
 

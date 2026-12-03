@@ -48,6 +48,7 @@ import PendingAtBankList from '../components/banking/PendingAtBankList';
 import { useExpectedItems } from '../hooks/useExpectedItems';
 import { useEnteredRowHints } from '../hooks/useEnteredRowHints';
 import ExpectedItemsList from '../components/forecast/ExpectedItemsList';
+import LoanPayoffNote from '../components/forecast/LoanPayoffNote';
 import { addDays } from '../utils/expectedItems';
 import EmptyState from '../components/EmptyState';
 import FilteredEmptyState from '../components/FilteredEmptyState';
@@ -4183,6 +4184,9 @@ export default function AccountTransactions() {
           renderControls={(item) => <ExpectedItemControls item={item} />}
         />
       )}
+      {/* A loan's payoff estimate: a forecast like the list above it, and drawn
+          like it. Nothing unless the account is money owed with a rate said. */}
+      {!tableExpanded && <LoanPayoffNote account={account} currency={registerCurrency} />}
 
       {/* Bottom dock — ONE always-visible bar (hidden only in expanded mode).
           Editing a transaction happens up in the register now, on the row

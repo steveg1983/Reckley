@@ -11,7 +11,7 @@ import {
 // low-balance alert but not the bank details, while simpleAccountService's knew
 // the bank details but not the alert — and the app loaded accounts through that
 // one at boot and this one on every refresh. See accountMapping.
-import { mapAccountFromDb, mapAccountToDb } from './accountMapping';
+import { loanTermColumns, mapAccountFromDb, mapAccountToDb } from './accountMapping';
 
 type StorageAdapterLike = Pick<typeof storageAdapter, 'get' | 'set'>;
 type SupabaseClientLike = typeof supabase;
@@ -258,7 +258,14 @@ class AccountServiceImpl {
           : account.openingBalanceDate || null,
         notes: account.notes || null,
         icon: null,
-        color: null
+        color: null,
+        // The rate, how it is charged and a loan's three terms (owner, 3 Dec
+        // 2026), from the add-account form. ONLY WHEN SAID, the settings
+        // screen's rule and for its reason: the columns arrive with migration
+        // 20261203150000, and an insert that names one on a database without
+        // it is refused whole, so an account typed with none of them must
+        // still be created there.
+        ...loanTermColumns(account)
       };
 
       this.logger.log('Creating account with data:', accountData);

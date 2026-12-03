@@ -10,6 +10,8 @@ import CardNumberGuidance from './CardNumberGuidance';
 import GroupedAccountOptions from './common/GroupedAccountOptions';
 import { accountCurrencyOptions, describeAccountCurrency } from '../constants/accountCurrencies';
 import { resolveSecuring, normaliseSecuredIds } from '../utils/accountSecuring';
+import { EMPTY_LOAN_TERMS_DRAFT, loanTermUpdates, loanTermsDraftFrom, type LoanTermsDraft } from '../utils/loanTermsForm';
+import LoanTermsFields from './LoanTermsFields';
 import {
   ACCOUNT_SECTION_DEFINITIONS,
   OTHER_SECTION_DEFINITION,
@@ -69,6 +71,8 @@ interface FormData {
   isActive: boolean;
   lowBalanceAlertEnabled: boolean;
   lowBalanceThreshold: string;
+  /** How interest is charged, the rate and a loan's terms, as typed (utils/loanTermsForm). */
+  loanTerms: LoanTermsDraft;
   /** Investment account this one's money sits inside; '' = not paired. */
   parentAccountId: string;
   /** One entry per visible dropdown; '' is the unchosen 'Nothing' row. */
@@ -215,12 +219,19 @@ export default function AccountSettingsModal({
       isActive: true,
       lowBalanceAlertEnabled: false,
       lowBalanceThreshold: '',
+      loanTerms: EMPTY_LOAN_TERMS_DRAFT,
       parentAccountId: NO_PARENT_ACCOUNT,
       securedAgainstAccountIds: [NOT_SECURED]
     },
     {
       onSubmit: async (data) => {
         if (!account) return;
+
+        // Read before anything is built: a rate or a loan term that cannot be
+        // stored is said in words here, and nothing is saved, rather than
+        // refused by the database with the rest of the edit.
+        const loanTerms = loanTermUpdates(data.type, data.loanTerms, account);
+        if (!loanTerms.ok) throw new Error(loanTerms.reason);
 
         const updates: AccountUpdate = {
           type: data.type,
@@ -278,7 +289,14 @@ export default function AccountSettingsModal({
           // right up until the account gains its first transaction between the
           // modal opening and Save, when it would silently re-denominate a
           // ledger that had just stopped being empty.
-          ...(currencyEditable && data.currency ? { currency: data.currency } : {})
+          ...(currencyEditable && data.currency ? { currency: data.currency } : {}),
+          // The rate, how interest is charged and a loan's terms: ONLY WHAT
+          // ACTUALLY CHANGED, the securing field's rule and for its reason. The
+          // columns arrive with migration 20261203150000, and a database
+          // without them rejects the whole update when one is named. Only
+          // what was on screen, too: retyping a loan as a savings account
+          // leaves them alone. null clears one.
+          ...loanTerms.updates
         };
 
         if (data.openingBalance !== '') {
@@ -334,6 +352,7 @@ export default function AccountSettingsModal({
         isActive: account.isActive !== false,
         lowBalanceAlertEnabled: account.lowBalanceAlertEnabled ?? false,
         lowBalanceThreshold: account.lowBalanceThreshold != null ? account.lowBalanceThreshold.toString() : '',
+        loanTerms: loanTermsDraftFrom(account),
         parentAccountId: account.parentAccountId ?? NO_PARENT_ACCOUNT,
         // Always one trailing blank row, so there is something to choose in.
         securedAgainstAccountIds: [...(account.securedAgainstAccountIds ?? []), NOT_SECURED]
@@ -655,6 +674,20 @@ export default function AccountSettingsModal({
               </p>
             </div>
           )}
+
+          {/* ─ THE RATE ON MONEY OWED, AND HOW IT IS CHARGED (owner, 1 and 3
+              Dec 2026) ─────────────────────────────────────────────────────
+              Asked of a loan, a mortgage and a liability. With them, what is
+              owed and the payments expected in, the account's page estimates
+              when it will be paid off (utils/loanPayoffEstimate). The same
+              fields as the add-account form: one component, one reading. */}
+          <LoanTermsFields
+            type={formData.type}
+            draft={formData.loanTerms}
+            onChange={(draft) => updateField('loanTerms', draft)}
+            idPrefix="account"
+            currency={formData.currency}
+          />
 
           {/* Institution */}
           <div>

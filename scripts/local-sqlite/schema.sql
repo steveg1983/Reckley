@@ -254,6 +254,7 @@
 --        _minor  INTEGER, 1e2   money            (matches numeric(x,2) exactly)
 --        _e8     INTEGER, 1e8   quantity, price  (numeric(20,8) / price fix)
 --        _e10    INTEGER, 1e10  fx rate
+--        _e4     INTEGER, 1e4   interest rate, a percentage (numeric(7,4))
 --        _bp     INTEGER, 1e2   percentage, NOT money
 --    A reader who cannot see the scale in the name will eventually get it wrong.
 --
@@ -500,6 +501,31 @@ CREATE TABLE accounts (
   metadata            TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(metadata)),
   created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+
+  -- The yearly interest rate the owner typed, as a percentage
+  -- (20261203150000_account_interest_rate.sql; schema version 7). numeric(7,4)
+  -- in the cloud, so ten-thousandths of a percent here: 4.5% is 45000. NULL is
+  -- "not said" and zero is a real rate (an interest-free loan). Information,
+  -- never money: no balance reads it and nothing posts interest from it.
+  --
+  -- The LAST column, on one line with its CHECK, because the 6 -> 7 upgrade
+  -- adds it with ADD COLUMN, lifting this line (crate::upgrade), and ADD
+  -- COLUMN appends. The bound is the cloud's 0 to 100.
+  interest_rate_e4 INTEGER CONSTRAINT accounts_interest_rate_bounded CHECK (interest_rate_e4 IS NULL OR interest_rate_e4 BETWEEN 0 AND 1000000),
+
+  -- How the lender charges interest, and a loan's three terms (the same
+  -- migration; owner, 3 Dec 2026). 'reducing' = daily interest added as it
+  -- goes; 'added' = the whole term's interest added at the start (car
+  -- finance). What was borrowed and the monthly payment are money in minor
+  -- units, more than nothing; the term is 1 to 600 monthly payments. The
+  -- total to repay is derived by the app, never stored. NULL is "not said".
+  -- Information, never money that moves: no balance reads any of them.
+  -- Each on ONE line with its CHECK, for the 6 -> 7 upgrade's reason above,
+  -- and under the cloud's constraint names.
+  interest_method TEXT CONSTRAINT accounts_interest_method_known CHECK (interest_method IS NULL OR interest_method IN ('reducing','added')),
+  loan_amount_borrowed_minor INTEGER CONSTRAINT accounts_loan_amount_borrowed_positive CHECK (loan_amount_borrowed_minor IS NULL OR loan_amount_borrowed_minor > 0),
+  loan_monthly_payment_minor INTEGER CONSTRAINT accounts_loan_monthly_payment_positive CHECK (loan_monthly_payment_minor IS NULL OR loan_monthly_payment_minor > 0),
+  loan_term_months INTEGER CONSTRAINT accounts_loan_term_months_bounded CHECK (loan_term_months IS NULL OR loan_term_months BETWEEN 1 AND 600),
 
   -- 20260720120000_split_leg_transfers.sql:32-38 — the current live list.
   CONSTRAINT accounts_type_check CHECK (type IN (
@@ -2386,7 +2412,11 @@ CREATE VIEW v_integrity_ok AS
 --   5  expected_items and expected_item_says, two new tables (2 Dec 2026)
 --   6  transactions.origin and the occurrence an entered row remembers: four
 --      columns added at the end, with their two CHECKs (3 Dec 2026)
+--   7  accounts.interest_rate_e4 with accounts_interest_rate_bounded, and
+--      interest_method, loan_amount_borrowed_minor, loan_monthly_payment_minor
+--      and loan_term_months with their CHECKs: five columns added at the end
+--      (3 Dec 2026)
 --
 -- Raise it in the SAME commit as the change it names, with the upgrade step
 -- beside it in the crate.
-PRAGMA user_version = 6;
+PRAGMA user_version = 7;

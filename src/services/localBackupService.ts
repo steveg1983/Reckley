@@ -231,6 +231,7 @@ const ACCOUNT_CARRIED = new Set<string>([
   'openingBalance', 'openingBalanceDate', 'archiveThroughDate', 'parentAccountId',
   'notes', 'isActive', 'createdAt', 'sortCode', 'accountNumber', 'bankBalance',
   'bankBalanceDate', 'lastReconciledDate', 'lowBalanceThreshold', 'lowBalanceAlertEnabled',
+  'interestRate', 'interestMethod', 'loanAmountBorrowed', 'loanMonthlyPayment', 'loanTermMonths',
   // Globally unique provider ids. restore_user_chunk strips both, so a file
   // that carried them could only ever collide with the login it came from.
   'plaidAccountId', 'plaidConnectionId',
@@ -261,6 +262,13 @@ function accountToRow(app: Record<string, unknown>): BackupRow {
   put(row, 'last_reconciled_date', app.lastReconciledDate === null ? null : dateColumn(app.lastReconciledDate));
   put(row, 'low_balance_threshold', numeric(app.lowBalanceThreshold));
   put(row, 'low_balance_alert_enabled', bool(app.lowBalanceAlertEnabled));
+  // null is "not said" and travels as null; 0 is a real rate and travels as 0.
+  put(row, 'interest_rate', app.interestRate === null ? null : numeric(app.interestRate));
+  // The method and a loan's three terms, the same way: null is "not said".
+  put(row, 'interest_method', app.interestMethod === null ? null : text(app.interestMethod));
+  put(row, 'loan_amount_borrowed', app.loanAmountBorrowed === null ? null : numeric(app.loanAmountBorrowed));
+  put(row, 'loan_monthly_payment', app.loanMonthlyPayment === null ? null : numeric(app.loanMonthlyPayment));
+  put(row, 'loan_term_months', app.loanTermMonths === null ? null : numeric(app.loanTermMonths));
   put(row, 'created_at', timestampColumn(app.createdAt));
   // `lastUpdated` is what the app calls updated_at — there is no `last_updated`
   // column, however confidently ACCOUNT_CAMEL_TO_DB names one.
@@ -292,6 +300,11 @@ function accountFromRow(row: BackupRow): Record<string, unknown> {
     lastReconciledDate: row.last_reconciled_date === null ? null : text(row.last_reconciled_date),
     lowBalanceThreshold: numeric(row.low_balance_threshold),
     lowBalanceAlertEnabled: bool(row.low_balance_alert_enabled),
+    interestRate: row.interest_rate === null ? null : numeric(row.interest_rate),
+    interestMethod: row.interest_method === null ? null : text(row.interest_method),
+    loanAmountBorrowed: row.loan_amount_borrowed === null ? null : numeric(row.loan_amount_borrowed),
+    loanMonthlyPayment: row.loan_monthly_payment === null ? null : numeric(row.loan_monthly_payment),
+    loanTermMonths: row.loan_term_months === null ? null : numeric(row.loan_term_months),
     createdAt: text(row.created_at),
     lastUpdated: text(row.updated_at),
   });

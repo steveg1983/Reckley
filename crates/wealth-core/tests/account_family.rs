@@ -28,8 +28,10 @@
 
 use rusqlite::Connection;
 use serde_json::json;
+use wealth_core::command;
 use wealth_core::db;
 use wealth_core::money::Money;
+use wealth_core::rate::InterestRate;
 use wealth_core::verbs::{
     close_account, create_account, restore_user_chunk, update_account, verify_integrity,
     AccountPatch, Chunk, CloseAccount, CreateAccount, RestoreUserChunk, UpdateAccount,
@@ -84,6 +86,11 @@ fn draft(name: &str) -> CreateAccount {
         notes: None,
         low_balance_alert_enabled: None,
         low_balance_threshold: None,
+        interest_rate: None,
+        interest_method: None,
+        loan_amount_borrowed: None,
+        loan_monthly_payment: None,
+        loan_term_months: None,
     }
 }
 
@@ -469,6 +476,206 @@ fn the_last_reconciled_balance_is_a_column_this_file_now_has() {
     );
     // And the balance did not move: recording a reconciliation is not a payment.
     assert_eq!(balances(&connection, EVERYDAY), (-2500, 0));
+}
+
+// ── The interest rate (schema version 7) ─────────────────────────────────────
+
+fn rate(text: &str) -> InterestRate {
+    InterestRate::parse(text).expect("a rate")
+}
+
+fn stored_rate(connection: &Connection, account: &str) -> Option<i64> {
+    connection
+        .query_row("SELECT interest_rate_e4 FROM accounts WHERE id = ?1", [account], |row| row.get(0))
+        .expect("read")
+}
+
+#[test]
+fn a_create_keeps_the_rate_it_was_given_and_hands_it_back_at_four_places() {
+    let mut connection = fixture();
+    let created = create_account(
+        &mut connection,
+        CreateAccount {
+            kind: Some("loan".to_owned()),
+            interest_rate: Some(rate("4.5")),
+            ..draft("Car loan")
+        },
+    )
+    .expect("create");
+
+    assert_eq!(stored_rate(&connection, NEW_ACCOUNT), Some(45_000));
+    let answer = serde_json::to_value(&created.answer).expect("json");
+    assert_eq!(answer["interest_rate"], json!("4.5000"));
+    // And an account that says nothing has no rate, rather than a rate of zero.
+    assert_eq!(stored_rate(&connection, EVERYDAY), None);
+}
+
+#[test]
+fn an_update_sets_the_rate_keeps_zero_as_zero_and_a_null_clears_it() {
+    let mut connection = fixture();
+
+    let set = update_account(
+        &mut connection,
+        patch_of(AccountPatch { interest_rate: Field::Value(rate("3.9900")), ..AccountPatch::default() }),
+    )
+    .expect("set");
+    assert_eq!(set.answer.interest_rate.map(InterestRate::to_decimal_string).as_deref(), Some("3.9900"));
+
+    // An edit of something else leaves it exactly as it was.
+    update_account(
+        &mut connection,
+        patch_of(AccountPatch { notes: Field::Value("fixed for two years".to_owned()), ..AccountPatch::default() }),
+    )
+    .expect("notes");
+    assert_eq!(stored_rate(&connection, EVERYDAY), Some(39_900));
+
+    // Zero is an interest-free loan, stored as zero and never as "not said".
+    let zero = update_account(
+        &mut connection,
+        patch_of(AccountPatch { interest_rate: Field::Value(rate("0")), ..AccountPatch::default() }),
+    )
+    .expect("zero");
+    assert_eq!(zero.answer.interest_rate.map(InterestRate::to_decimal_string).as_deref(), Some("0.0000"));
+    assert_eq!(stored_rate(&connection, EVERYDAY), Some(0));
+
+    let cleared = update_account(
+        &mut connection,
+        patch_of(AccountPatch { interest_rate: Field::Null, ..AccountPatch::default() }),
+    )
+    .expect("clear");
+    assert_eq!(cleared.answer.interest_rate, None);
+    assert_eq!(stored_rate(&connection, EVERYDAY), None);
+
+    // A rate is information, never money: the balance did not move at any step.
+    assert_eq!(balances(&connection, EVERYDAY), (-2500, 0));
+    assert!(violations(&connection).is_empty(), "{:?}", violations(&connection));
+}
+
+#[test]
+fn a_rate_outside_nought_to_a_hundred_or_past_four_places_is_refused_by_name() {
+    for (rate, code) in [
+        ("100.0001", "interest_rate_out_of_range"),
+        ("-1", "interest_rate_out_of_range"),
+        ("4.12345", "interest_rate_not_representable"),
+        ("4.5%", "interest_rate_malformed"),
+    ] {
+        let line = json!({
+            "verb": "update_account",
+            "payload": { "id": EVERYDAY, "user_id": OWNER, "patch": { "interest_rate": rate } },
+        })
+        .to_string();
+        let refusal = command::parse(&line).expect_err("refused before a file is touched");
+        let body = serde_json::to_value(&refusal).expect("json");
+        assert_eq!(body["error"]["code"], json!(code), "{rate}: {body}");
+    }
+    // A JSON number is a float by the time it is read, and is refused as one.
+    let line = json!({
+        "verb": "update_account",
+        "payload": { "id": EVERYDAY, "patch": { "interest_rate": 4.5 } },
+    })
+    .to_string();
+    let body = serde_json::to_value(command::parse(&line).expect_err("refused")).expect("json");
+    assert_eq!(body["error"]["code"], json!("interest_rate_must_be_a_string"));
+    // And the bounds themselves are rates.
+    assert_eq!(rate("100").raw(), 1_000_000);
+    assert_eq!(rate("0.0001").raw(), 1);
+}
+
+// ── How interest is charged, and a loan's three terms (schema version 7) ─────
+
+fn loan_terms(connection: &Connection, account: &str) -> String {
+    connection
+        .query_row(
+            "SELECT COALESCE(interest_method, 'NULL') || '/' || COALESCE(loan_amount_borrowed_minor, 'NULL')
+                 || '/' || COALESCE(loan_monthly_payment_minor, 'NULL') || '/' || COALESCE(loan_term_months, 'NULL')
+               FROM accounts WHERE id = ?1",
+            [account],
+            |row| row.get(0),
+        )
+        .expect("read")
+}
+
+#[test]
+fn a_create_keeps_a_loans_terms_and_hands_them_back_under_the_clouds_names() {
+    let mut connection = fixture();
+    let created = create_account(
+        &mut connection,
+        CreateAccount {
+            kind: Some("loan".to_owned()),
+            interest_method: Some("added".to_owned()),
+            loan_amount_borrowed: Some(Money::from_minor(5_000_000)),
+            loan_monthly_payment: Some(Money::from_minor(100_000)),
+            loan_term_months: Some(60),
+            ..draft("Car finance")
+        },
+    )
+    .expect("create");
+
+    assert_eq!(loan_terms(&connection, NEW_ACCOUNT), "added/5000000/100000/60");
+    let answer = serde_json::to_value(&created.answer).expect("json");
+    assert_eq!(answer["interest_method"], json!("added"));
+    assert_eq!(answer["loan_amount_borrowed"], json!("50000.00"));
+    assert_eq!(answer["loan_monthly_payment"], json!("1000.00"));
+    assert_eq!(answer["loan_term_months"], json!(60));
+    // An account that says nothing has none of them.
+    assert_eq!(loan_terms(&connection, EVERYDAY), "NULL/NULL/NULL/NULL");
+}
+
+#[test]
+fn an_update_sets_a_loans_terms_leaves_them_through_other_edits_and_a_null_clears_one() {
+    let mut connection = fixture();
+    update_account(
+        &mut connection,
+        patch_of(AccountPatch {
+            interest_method: Field::Value("added".to_owned()),
+            loan_amount_borrowed: Field::Value(Money::from_minor(1_200_000)),
+            loan_monthly_payment: Field::Value(Money::from_minor(27_500)),
+            loan_term_months: Field::Value(48),
+            ..AccountPatch::default()
+        }),
+    )
+    .expect("set");
+    assert_eq!(loan_terms(&connection, EVERYDAY), "added/1200000/27500/48");
+
+    update_account(
+        &mut connection,
+        patch_of(AccountPatch { notes: Field::Value("car".to_owned()), ..AccountPatch::default() }),
+    )
+    .expect("notes");
+    assert_eq!(loan_terms(&connection, EVERYDAY), "added/1200000/27500/48");
+
+    let cleared = update_account(
+        &mut connection,
+        patch_of(AccountPatch {
+            interest_method: Field::Null,
+            loan_term_months: Field::Null,
+            ..AccountPatch::default()
+        }),
+    )
+    .expect("clear");
+    assert_eq!(cleared.answer.interest_method, None);
+    assert_eq!(cleared.answer.loan_term_months, None);
+    assert_eq!(loan_terms(&connection, EVERYDAY), "NULL/1200000/27500/NULL");
+
+    // Information, never money: the balance did not move at any step.
+    assert_eq!(balances(&connection, EVERYDAY), (-2500, 0));
+    assert!(violations(&connection).is_empty(), "{:?}", violations(&connection));
+}
+
+#[test]
+fn a_loan_term_outside_its_rule_is_refused_by_the_clouds_constraint_name() {
+    for (patch, rule) in [
+        (AccountPatch { interest_method: Field::Value("flat".to_owned()), ..AccountPatch::default() }, "accounts_interest_method_known"),
+        (AccountPatch { loan_amount_borrowed: Field::Value(Money::from_minor(0)), ..AccountPatch::default() }, "accounts_loan_amount_borrowed_positive"),
+        (AccountPatch { loan_monthly_payment: Field::Value(Money::from_minor(-100)), ..AccountPatch::default() }, "accounts_loan_monthly_payment_positive"),
+        (AccountPatch { loan_term_months: Field::Value(601), ..AccountPatch::default() }, "accounts_loan_term_months_bounded"),
+        (AccountPatch { loan_term_months: Field::Value(0), ..AccountPatch::default() }, "accounts_loan_term_months_bounded"),
+    ] {
+        let mut connection = fixture();
+        let message = update_account(&mut connection, patch_of(patch)).expect_err(rule).to_string();
+        assert!(message.contains(rule), "{rule}: {message}");
+        assert_eq!(loan_terms(&connection, EVERYDAY), "NULL/NULL/NULL/NULL");
+    }
 }
 
 #[test]

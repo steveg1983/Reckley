@@ -123,7 +123,37 @@ export interface Account {
   lastReconciledBalance?: number | null;
   lowBalanceThreshold?: number;
   lowBalanceAlertEnabled?: boolean;
+  /**
+   * The yearly interest rate the owner typed for this account, as a
+   * percentage: 4.5 is 4.5% (owner's roadmap, 1 Dec 2026: "Loans: interest
+   * rate, payoff projection").
+   *
+   * NULL/undefined = not said, which is every account until its owner says.
+   * Never zero-as-unknown: 0 is a real rate (an interest-free loan), and the
+   * payoff estimate (utils/loanPayoff) is drawn for it.
+   *
+   * Information, never money: nothing posts interest from it, and no balance,
+   * budget, report or forecast balance reads it.
+   */
+  interestRate?: number | null;
+  /**
+   * How the lender charges interest (owner, 3 Dec 2026): 'reducing' is daily
+   * interest on what is owed, added as it goes (most mortgages and bank
+   * loans); 'added' is the whole term's interest added at the start, repaid
+   * in equal payments (most UK car finance). NULL/undefined = not said, and a
+   * rate with no method is read as 'reducing'.
+   */
+  interestMethod?: InterestMethod | null;
+  /** What was borrowed, a positive figure. Information, never money: see interestRate. */
+  loanAmountBorrowed?: number | null;
+  /** The equal monthly payment the lender takes, a positive figure. */
+  loanMonthlyPayment?: number | null;
+  /** How many monthly payments, 1 to 600. The total to repay is derived, never stored. */
+  loanTermMonths?: number | null;
 }
+
+/** See Account.interestMethod. */
+export type InterestMethod = 'reducing' | 'added';
 
 /**
  * The fields an account update may write.

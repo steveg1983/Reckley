@@ -867,6 +867,31 @@ then 308 while the account, category, planning and dismissal families had taken
 it to 433. 435 of the 459 actually COMPARE two engines and 24
 (`verify_integrity`, which is not a port of anything) run on one.
 
+### An account's interest rate, 2026-12-03
+
+`accounts.interest_rate` (`20261203150000`, `numeric(7,4)`, 0 to 100) is
+`interest_rate_e4` here (schema version 7), crossing both ways as a four-place
+decimal string under the cloud's name. Four verb specs: a rate stored and read
+back (match), zero kept as zero (match), a rate above 100 refused on both engines
+(match: the cloud's CHECK, the crate's `interest_rate_out_of_range`), and ONE
+declared divergence, MONEY-1 at a third scale:
+`account-update-a-fifth-decimal-place-on-an-interest-rate-is-rounded-by-postgres-and-refused-locally`.
+`numeric(7,4)` rounds 4.12345 to 4.1235 and says nothing; `crate::rate` refuses
+it as `interest_rate_not_representable` and writes nothing. The constraint lane
+does not see the column: no constraint spec names it.
+
+The same migration and the same schema version carry how the lender charges
+interest and a loan's three terms (owner, 3 Dec 2026): `interest_method`
+(`reducing` | `added`), `loan_amount_borrowed` and `loan_monthly_payment`
+(`numeric(20,2)`, `_minor` here, more than nothing) and `loan_term_months`
+(1 to 600). Each CHECK has the cloud's own name on both engines, so a refusal
+matches by name. The cloud's create now sends all five when said
+(`accountMapping.loanTermColumns`), and `lib/verb-postgres.mjs` transcribes
+that. Four verb specs, all matches: car finance created with its method and
+terms, an edit that sets them and a null that clears one, an unknown method
+refused (`accounts_interest_method_known`), a term past 600 refused
+(`accounts_loan_term_months_bounded`). No new divergence.
+
 ### What became of five failures, 2026-08-08
 
 **172 verb specs · 172 pass · 3 declared divergences** was the state at the time
@@ -1617,16 +1642,19 @@ being visible.
 | | count | oracle | where it runs |
 | --- | --- | --- | --- |
 | constraint specs (`run.mjs`) | 67 | the cloud's Postgres schema | nightly (needs the cluster) |
-| verb specs (`verbs.mjs`) | 502 | the live Postgres RPCs | nightly (needs the cluster) |
-| admission specs (`admission.mjs`) | 113 | the TypeScript modules that ship today | **every PR** |
-| crate tests (`cargo test`) | 550 | — | **every PR** |
+| verb specs (`verbs.mjs`) | 522 | the live Postgres RPCs | nightly (needs the cluster) |
+| admission specs (`admission.mjs`) | 117 | the TypeScript modules that ship today | **every PR** |
+| crate tests (`cargo test`) | 576 | — | **every PR** |
 
-**681 specs and 33 declared divergences, every divergence pinned from both
-sides.** Of the 681, **655 actually compare two implementations**: the other 26
-are `verify_integrity`'s, which run on one engine because the cloud has no such
-function, and they are counted separately by their own runner for exactly that
-reason. (Figures re-measured 2026‑08‑29, when the backfill-stamp trio joined the
-verb lane and the table above had already drifted by a slice's worth.)
+**706 specs and 50 declared divergences (16 constraint, 30 verb, 4
+admission), every divergence pinned from both sides.** Of the 706, **680
+actually compare two implementations**: the other 26 are `verify_integrity`'s,
+which run on one engine because the cloud has no such function, and they are
+counted separately by their own runner for exactly that reason. (Figures
+re-measured 2026‑12‑03 at the loan-terms slice, each from its runner's own
+summary line. The 2026‑08‑29 figures here read 681 specs and 33 divergences;
+the divergence count had been summed some other way, and is now the three
+runners' own numbers added.)
 
 The fourth column is slice 30's, and the split in it is by COST, never by
 importance — `docs/edition-gating.md` argues it out. The two lanes that need a

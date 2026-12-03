@@ -173,6 +173,13 @@ const stamp = (expr) => `to_char(${expr} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:
  * it — a gap rather than a decision, recorded here and in the crate's
  * `row/account.rs`. Slice 20 closed the gap, so the key is projected and the two
  * engines are compared on it like any other figure.
+ *
+ * `interest_rate` (20261203150000, schema version 7) is `numeric(7,4)`, and its
+ * `::text` prints four places, '4.5000', which is the crate's `InterestRate`
+ * wire form; NULL is "not said" on both engines. The same migration's
+ * `interest_method` (text), `loan_amount_borrowed` and `loan_monthly_payment`
+ * (numeric(20,2), money's wire form) and `loan_term_months` (integer, a JSON
+ * number) follow it, in the crate's order.
  */
 const ACCOUNT_JSON = `jsonb_build_object(
   'id', a.id,
@@ -200,7 +207,12 @@ const ACCOUNT_JSON = `jsonb_build_object(
   'is_active', a.is_active,
   'metadata', a.metadata,
   'created_at', ${stamp('a.created_at')},
-  'updated_at', ${stamp('a.updated_at')}
+  'updated_at', ${stamp('a.updated_at')},
+  'interest_rate', ${scaled('a.interest_rate')},
+  'interest_method', a.interest_method,
+  'loan_amount_borrowed', ${money('a.loan_amount_borrowed')},
+  'loan_monthly_payment', ${money('a.loan_monthly_payment')},
+  'loan_term_months', a.loan_term_months
 )`;
 
 /** One `categories` row, in the sixteen keys `CategoryRow` serialises. */
@@ -1235,6 +1247,10 @@ const VERBS = {
   //   * the update will happily send `balance`, which makes it an absolute
   //     balance setter. The verb refuses that by name; this does not.
   //
+  // The rate, the interest method and a loan's three terms (owner, 3 Dec 2026)
+  // ARE sent by the create, but only when said (`loanTermColumns`), so an
+  // absent key is a NULL here exactly as it is a column the insert never named.
+  //
   // THE ONE THING THAT IS NOT LITERAL, and why. The writer's two money lines are
   // `balance: account.balance || 0` and
   // `initial_balance: account.openingBalance || account.balance || 0`, so it
@@ -1253,7 +1269,8 @@ const VERBS = {
   create_account: (payloadLiteral) =>
     `INSERT INTO public.accounts (
        id, user_id, name, type, currency, balance, initial_balance, is_active,
-       institution, sort_code, account_number, opening_balance_date, notes, icon, color
+       institution, sort_code, account_number, opening_balance_date, notes, icon, color,
+       interest_rate, interest_method, loan_amount_borrowed, loan_monthly_payment, loan_term_months
      ) VALUES (
        COALESCE(NULLIF(${payloadLiteral}::jsonb->>'id','')::uuid, uuid_generate_v4()),
        (${payloadLiteral}::jsonb->>'user_id')::uuid,
@@ -1275,7 +1292,12 @@ const VERBS = {
        END,
        NULLIF(${payloadLiteral}::jsonb->>'opening_balance_date','')::date,
        NULLIF(${payloadLiteral}::jsonb->>'notes',''),
-       NULL, NULL
+       NULL, NULL,
+       (${payloadLiteral}::jsonb->>'interest_rate')::numeric,
+       ${payloadLiteral}::jsonb->>'interest_method',
+       (${payloadLiteral}::jsonb->>'loan_amount_borrowed')::numeric,
+       (${payloadLiteral}::jsonb->>'loan_monthly_payment')::numeric,
+       (${payloadLiteral}::jsonb->>'loan_term_months')::integer
      );
      SELECT ${ACCOUNT_JSON} INTO v_row
        FROM public.accounts a
@@ -1322,7 +1344,12 @@ const VERBS = {
        ${set('bank_balance_date', `(${text('bank_balance_date')})::date`)},
        ${set('last_reconciled_date', `(${text('last_reconciled_date')})::date`)},
        ${set('last_reconciled_balance', `(${text('last_reconciled_balance')})::numeric`)},
-       ${set('parent_account_id', `(${text('parent_account_id')})::uuid`)}
+       ${set('parent_account_id', `(${text('parent_account_id')})::uuid`)},
+       ${set('interest_rate', `(${text('interest_rate')})::numeric`)},
+       ${set('interest_method', text('interest_method'))},
+       ${set('loan_amount_borrowed', `(${text('loan_amount_borrowed')})::numeric`)},
+       ${set('loan_monthly_payment', `(${text('loan_monthly_payment')})::numeric`)},
+       ${set('loan_term_months', `(${text('loan_term_months')})::integer`)}
      WHERE a.id = (${payloadLiteral}::jsonb->>'id')::uuid
        AND (NULLIF(${payloadLiteral}::jsonb->>'user_id','') IS NULL
             OR a.user_id = (${payloadLiteral}::jsonb->>'user_id')::uuid);

@@ -553,16 +553,39 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * and an end; the edit screen for such an item; and the reading and writing of
  * both through the ledger file. BUDGETS RAISED to 4010 / 1240, about 1 % above
  * measured as before (+39.6 KiB raw, +12.2 KiB gzip).
+ *
+ * ── RE-RECORDED 2026-12-03: LOANS, AND WHAT HAD DRIFTED IN ─────────────────
+ *
+ *     + loans                 4005.3 KiB raw   1238.3 KiB gzip   +34.9 / +10.5
+ *
+ * Two things in one figure, and they are not told apart to the kilobyte:
+ * about 16 KiB raw had come in unrecorded with #703 to #707 (Enter it now, the
+ * Dashboard's forecast warning, the demo's forecast, tags on the ticked rows),
+ * the third such drift; the rest is intended, the loans change: how interest
+ * is charged, car finance's three figures and what they come to, the payoff
+ * note's second reading, the Forecast tab's line with estimated interest, the
+ * same fields on the add-account form, and a new loan asking whether it is
+ * owed or owing.
+ *
+ * BUDGETS RAISED to 4050 / 1255 on the owner's ruling of the same day ("Yes,
+ * raise"), about 1 % above measured as before (+44.7 KiB raw, +16.7 KiB
+ * gzip). The review screen's hint naming an entered row (#709, about +3 / +1)
+ * is expected inside that.
+ *
+ *     + the review hint       4008.2 KiB raw   1239.1 KiB gzip   +2.9 / +0.8
+ *
+ * It was: #709 merged the same afternoon and the two were measured together
+ * before either reached a release. Budgets unchanged.
  */
-const BASELINE_TOTAL_RAW_KIB = 3970.4;
-const BASELINE_TOTAL_GZIP_KIB = 1227.8;
+const BASELINE_TOTAL_RAW_KIB = 4008.2;
+const BASELINE_TOTAL_GZIP_KIB = 1239.1;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that
 // slack deliberately rather than banking it, so this is tight ON PURPOSE and
 // intended growth is expected to raise it in the commit that causes it.
-const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 4010);
-const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1240);
+const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 4050);
+const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1255);
 
 const isReport = process.argv.includes('--report');
 

@@ -121,6 +121,18 @@ impl std::error::Error for ScaledError {}
 /// # Errors
 /// [`ScaledError`] — see its variants.
 pub fn from_decimal_string(text: &str) -> Result<i64, ScaledError> {
+    parse_at(text, SCALE_DIGITS)
+}
+
+/// The same grammar at any number of places: what [`from_decimal_string`]
+/// does at eight, and what [`crate::rate`] does at four. One parser for both,
+/// because two copies of a decimal grammar are two chances for one of them to
+/// accept a spelling the other refuses; the TYPES stay apart, which is the line
+/// the module docs draw.
+///
+/// # Errors
+/// [`ScaledError`] — see its variants.
+pub(crate) fn parse_at(text: &str, places: usize) -> Result<i64, ScaledError> {
     let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text),
@@ -145,20 +157,25 @@ pub fn from_decimal_string(text: &str) -> Result<i64, ScaledError> {
         return Err(ScaledError::Malformed);
     }
 
+    let scale = u32::try_from(places)
+        .ok()
+        .and_then(|exponent| 10_i64.checked_pow(exponent))
+        .ok_or(ScaledError::OutOfRange)?;
+
     let scaled_fraction = match fraction {
         None => 0_i64,
         Some(frac) => {
             if frac.is_empty() || !frac.bytes().all(|b| b.is_ascii_digit()) {
                 return Err(ScaledError::Malformed);
             }
-            if frac.len() > SCALE_DIGITS {
+            if frac.len() > places {
                 // The whole reason this function returns a Result.
                 return Err(ScaledError::TooPrecise);
             }
             // Right-pad to the full scale: "5" at 8 places is 50_000_000, not 5.
-            let mut padded = String::with_capacity(SCALE_DIGITS);
+            let mut padded = String::with_capacity(places);
             padded.push_str(frac);
-            while padded.len() < SCALE_DIGITS {
+            while padded.len() < places {
                 padded.push('0');
             }
             padded.parse::<i64>().map_err(|_| ScaledError::OutOfRange)?
@@ -172,7 +189,7 @@ pub fn from_decimal_string(text: &str) -> Result<i64, ScaledError> {
     };
 
     let raw = units
-        .checked_mul(SCALE)
+        .checked_mul(scale)
         .and_then(|scaled| scaled.checked_add(scaled_fraction))
         .ok_or(ScaledError::OutOfRange)?;
 
@@ -190,21 +207,29 @@ pub fn from_decimal_string(text: &str) -> Result<i64, ScaledError> {
 /// Exact: no float ever exists on this path, and no trailing zero is trimmed —
 /// see the module docs on why the wire form is fixed-width.
 #[must_use]
-// The divisor is the literal SCALE and the dividend is a u64, so neither
-// division can divide by zero nor overflow. Spelled out rather than switching
-// the lint off, because the next person to add arithmetic here should have to
-// justify it too.
-#[allow(clippy::arithmetic_side_effects)]
 pub fn to_decimal_string(raw: i64) -> String {
+    render_at(raw, SCALE_DIGITS)
+}
+
+/// The same rendering at any number of places, always exactly that many: the
+/// twin of [`parse_at`], fixed-width for the reason the module docs give.
+#[must_use]
+// The divisor is a power of ten, never zero, and the dividend is a u64, so
+// neither division can divide by zero nor overflow. Spelled out rather than
+// switching the lint off, because the next person to add arithmetic here should
+// have to justify it too.
+#[allow(clippy::arithmetic_side_effects)]
+pub(crate) fn render_at(raw: i64, places: usize) -> String {
     let negative = raw < 0;
     // i64::MIN has no positive counterpart; unsigned_abs is the only correct
     // way to take the magnitude.
     let magnitude = raw.unsigned_abs();
-    let scale = SCALE.unsigned_abs();
+    // Saturating, never panicking: the callers pass 4 and 8, far inside u64.
+    let scale = 10_u64.saturating_pow(u32::try_from(places).unwrap_or(u32::MAX));
     let whole = magnitude / scale;
     let fraction = magnitude % scale;
     let sign = if negative { "-" } else { "" };
-    format!("{sign}{whole}.{fraction:08}")
+    format!("{sign}{whole}.{fraction:0places$}")
 }
 
 /// `quantity × unit price` as MONEY, in minor units, rounded half-away-from-zero.

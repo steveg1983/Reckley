@@ -17,6 +17,9 @@ import { expectedItemFromRow } from '../services/expectedPlans/rows';
 import { addDays, selectExpectedItems } from '../utils/expectedItems';
 import { canEnterNow } from '../utils/expectedEntry';
 import { compareText } from '../utils/localeFormat';
+import { detectRecurring } from '../utils/recurringDetection';
+import { recurringAnswerKey } from '../utils/suggestionDismissals';
+import { estimateLoanPayoff } from '../utils/loanPayoffEstimate';
 
 const TODAY = '2026-12-01';
 const ledger = buildShowcaseBrowserLedger(TODAY);
@@ -313,5 +316,42 @@ describe('what the demo household expects (owner, 2 Dec 2026)', () => {
       expect(kinds, day).toEqual(new Set(['payment:in', 'payment:out', 'transfer:out']));
       expect(answer.dropped, day).toEqual([]);
     }
+  });
+});
+
+describe('the demo mortgage has a rate, so its payoff can be estimated (3 Dec 2026)', () => {
+  it('holds the rate the generator charges interest at, and estimates a payoff that agrees with the ledger', () => {
+    const built = buildShowcaseBrowserLedger(TODAY);
+    const mortgage = built.accounts.find(account => account.id === showcaseAccountId('mortgage'));
+    expect(mortgage?.interestRate).toBe(3);
+    if (!mortgage) return;
+
+    // With its monthly payment confirmed, as a household would have it.
+    const rows = built.transactions.map(t => ({ ...t, date: new Date(`${t.date}T00:00:00`) }));
+    const paidIn = detectRecurring(rows, new Date(`${TODAY}T00:00:00`))
+      .filter(detection => detection.accountId === mortgage.id && detection.direction === 'in');
+    expect(paidIn).toHaveLength(1);
+    const estimate = estimateLoanPayoff({
+      account: mortgage,
+      transactions: rows,
+      confirmedKeys: new Set(paidIn.map(d => recurringAnswerKey(d.accountId, d.direction, d.payeeKey))),
+      handMade: [],
+      says: [],
+      today: TODAY,
+      compareLabels: compareText,
+    });
+    expect(estimate?.payoff.status).toBe('paid-off');
+    if (estimate?.payoff.status !== 'paid-off') return;
+
+    // The ledger's own last interest charge is a month of 3% on what was owed;
+    // the estimate's first month must be the same order of figure, so its
+    // total cannot be less than one such month nor more than every remaining
+    // month charged at today's balance.
+    const lastCharge = Math.abs(
+      built.transactions.filter(t => t.accountId === mortgage.id && t.description === 'INTEREST CHARGED').at(-1)?.amount ?? 0
+    );
+    expect(lastCharge).toBeGreaterThan(0);
+    expect(estimate.payoff.interest).toBeGreaterThan(lastCharge);
+    expect(estimate.payoff.interest).toBeLessThan(lastCharge * estimate.payoff.paymentCount);
   });
 });

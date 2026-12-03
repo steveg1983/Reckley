@@ -60,6 +60,10 @@ const seedAccounts = (): Record<string, unknown>[] => [
     parentAccountId: null, sortCode: '11-22-33', accountNumber: '12345678',
     bankBalance: 1200.07, bankBalanceDate: '2026-07-31',
     lowBalanceAlertEnabled: true, lowBalanceThreshold: 100,
+    // Zero on purpose: a real rate, which must come back as 0 and never as "not said".
+    interestRate: 0,
+    // How interest is charged, and a loan's three terms: carried by columns.
+    interestMethod: 'added', loanAmountBorrowed: 12000, loanMonthlyPayment: 250.5, loanTermMonths: 48,
     // No column anywhere in the schema — the leftovers hatch is the only thing
     // between these and permanent loss on a device that has no other copy.
     creditLimit: 500, tags: ['everyday'],

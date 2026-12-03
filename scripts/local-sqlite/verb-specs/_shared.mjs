@@ -2417,7 +2417,8 @@ export const accountWithEveryFigure = {
       color = '#123456',
       notes = 'the everyday one',
       currency = 'GBP',
-      metadata = '{"k":1}'
+      metadata = '{"k":1}',
+      interest_rate_e4 = 45000
      WHERE id = '${EVERYDAY}';
     UPDATE transactions SET amount_minor = -1500 WHERE id = '${CORNER_SHOP}';`,
   postgres: `
@@ -2437,7 +2438,8 @@ export const accountWithEveryFigure = {
       color = '#123456',
       notes = 'the everyday one',
       currency = 'GBP',
-      metadata = '{"k":1}'::jsonb
+      metadata = '{"k":1}'::jsonb,
+      interest_rate = 4.5
      WHERE id = '${EVERYDAY}';
     UPDATE public.transactions SET amount = -15.00 WHERE id = '${CORNER_SHOP}';`,
 };
@@ -2612,6 +2614,13 @@ export function listedAccount(fields) {
     metadata: {},
     created_at: OPENED_FIRST,
     updated_at: OPENED_FIRST,
+    // Schema version 7. NULL is "not said", never zero: 0% is a real rate.
+    interest_rate: null,
+    // The same version: how interest is charged and a loan's three terms.
+    interest_method: null,
+    loan_amount_borrowed: null,
+    loan_monthly_payment: null,
+    loan_term_months: null,
     ...fields,
   };
 }
@@ -3115,6 +3124,48 @@ export function accountText(accountId, column, expect) {
         WHERE id = '${accountId}'), 'ABSENT')`,
     postgres: `SELECT COALESCE((SELECT ${wrap(`${column}::text`)} FROM public.accounts
         WHERE id = '${accountId}'), 'ABSENT')`,
+    expect,
+  };
+}
+
+/**
+ * One account's interest rate as the ten-thousandths the local column holds,
+ * or `NULL` for "not said".
+ *
+ * The cloud's numeric(7,4) is scaled the same way IN SQL rather than either
+ * side being formatted, so the comparison is of the stored figure: a rounding
+ * on one engine shows up as a different integer, not as a spelling.
+ */
+export function accountRate(accountId, expect) {
+  return {
+    name: `account_interest_rate_${accountId.slice(-4)}`,
+    sqlite: `SELECT COALESCE((SELECT COALESCE(CAST(interest_rate_e4 AS TEXT), 'NULL')
+        FROM accounts WHERE id = '${accountId}'), 'ABSENT')`,
+    postgres: `SELECT COALESCE((SELECT COALESCE((interest_rate * 10000)::bigint::text, 'NULL')
+        FROM public.accounts WHERE id = '${accountId}'), 'ABSENT')`,
+    expect,
+  };
+}
+
+/**
+ * One account's interest method and three loan terms, as
+ * `method/borrowed/monthly/months` in minor units and NULL for "not said".
+ * The cloud's money is scaled IN SQL, for `accountRate`'s reason: a rounding
+ * on one engine shows up as a different integer, not as a spelling.
+ */
+export function accountLoanTerms(accountId, expect) {
+  return {
+    name: `account_loan_terms_${accountId.slice(-4)}`,
+    sqlite: `SELECT COALESCE((SELECT COALESCE(interest_method, 'NULL') || '/'
+          || COALESCE(CAST(loan_amount_borrowed_minor AS TEXT), 'NULL') || '/'
+          || COALESCE(CAST(loan_monthly_payment_minor AS TEXT), 'NULL') || '/'
+          || COALESCE(CAST(loan_term_months AS TEXT), 'NULL')
+        FROM accounts WHERE id = '${accountId}'), 'ABSENT')`,
+    postgres: `SELECT COALESCE((SELECT COALESCE(interest_method, 'NULL') || '/'
+          || COALESCE((loan_amount_borrowed * 100)::bigint::text, 'NULL') || '/'
+          || COALESCE((loan_monthly_payment * 100)::bigint::text, 'NULL') || '/'
+          || COALESCE(loan_term_months::text, 'NULL')
+        FROM public.accounts WHERE id = '${accountId}'), 'ABSENT')`,
     expect,
   };
 }

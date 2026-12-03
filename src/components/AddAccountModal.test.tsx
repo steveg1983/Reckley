@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AddAccountModal from './AddAccountModal';
 import { PreferencesProvider } from '../contexts/PreferencesContext';
@@ -457,5 +457,105 @@ describe('AddAccountModal \u2014 the investment cash register', () => {
     fireEvent.click(submitButton());
 
     await waitFor(() => expect(addAccount).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('AddAccountModal: a loan\'s interest, from the same fields as Account Settings (owner, 3 Dec 2026)', () => {
+  const startALoan = (type: RegExp = /^Loan/) => {
+    fireEvent.change(nameField(), { target: { value: 'Synthetic Car Finance' } });
+    fireEvent.change(balanceField(), { target: { value: '-60000' } });
+    fireEvent.click(screen.getByRole('button', { name: type }));
+  };
+  const submit = () => fireEvent.submit(nameField().closest('form') as HTMLFormElement);
+
+  it('asks whether a loan is owed or owing, and takes the amount without a sign', async () => {
+    renderModal();
+    startALoan();
+    // The sign typed before the type was chosen is not carried in.
+    const amount = screen.getByRole('textbox', { name: 'Amount you owe' }) as HTMLInputElement;
+    expect(amount.value).toBe('60,000.00');
+    fireEvent.change(amount, { target: { value: '-45000' } });
+    expect(amount.value).not.toContain('-');
+    expect(screen.getByRole('button', { name: /^I owe it/ })).toHaveAttribute('aria-pressed', 'true');
+    submit();
+    await waitFor(() => expect(addAccount).toHaveBeenCalled());
+    expect(lastPayload()).toMatchObject({ type: 'loan', balance: -45000, openingBalance: -45000 });
+  });
+
+  it('saves a loan you are owed as money held', async () => {
+    renderModal();
+    startALoan();
+    fireEvent.click(screen.getByRole('button', { name: /^I am owed it/ }));
+    expect(screen.getByRole('textbox', { name: 'Amount you are owed' })).toHaveValue('60,000.00');
+    submit();
+    await waitFor(() => expect(addAccount).toHaveBeenCalled());
+    expect(lastPayload()).toMatchObject({ type: 'loan', balance: 60000, openingBalance: 60000 });
+  });
+
+  it('saves a liability as owed without asking, and asks nothing of other types', async () => {
+    renderModal();
+    expect(screen.queryByRole('button', { name: /^I owe it/ })).not.toBeInTheDocument();
+    fireEvent.change(nameField(), { target: { value: 'Synthetic Debt' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Liability/ }));
+    expect(screen.queryByRole('button', { name: /^I owe it/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amount you owe' }), { target: { value: '250' } });
+    submit();
+    await waitFor(() => expect(addAccount).toHaveBeenCalled());
+    expect(lastPayload()).toMatchObject({ type: 'liability', balance: -250, openingBalance: -250 });
+  });
+
+  it('asks only of money owed', () => {
+    renderModal();
+    expect(screen.queryByLabelText('How is interest charged?')).not.toBeInTheDocument();
+    startALoan();
+    expect(screen.getByLabelText('How is interest charged?')).toBeInTheDocument();
+    expect(screen.getByLabelText('Interest rate (% a year)')).toBeInTheDocument();
+  });
+
+  it('creates a loan with the rate it was given', async () => {
+    renderModal();
+    startALoan();
+    fireEvent.change(screen.getByLabelText('How is interest charged?'), { target: { value: 'reducing' } });
+    fireEvent.change(screen.getByLabelText('Interest rate (% a year)'), { target: { value: '5.9' } });
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(addAccount).toHaveBeenCalledTimes(1));
+    expect(lastPayload()).toMatchObject({ type: 'loan', interestMethod: 'reducing', interestRate: 5.9 });
+  });
+
+  it('creates car finance with its three figures, and sends nothing that was not said', async () => {
+    renderModal();
+    startALoan();
+    fireEvent.change(screen.getByLabelText('How is interest charged?'), { target: { value: 'added' } });
+    fireEvent.change(screen.getByLabelText('Amount borrowed'), { target: { value: '50000' } });
+    fireEvent.change(screen.getByLabelText('Monthly payment'), { target: { value: '1000' } });
+    fireEvent.change(screen.getByLabelText('Number of monthly payments'), { target: { value: '60' } });
+    expect(screen.getByTestId('add-account-loan-figures')).toHaveTextContent('about 7.7% APR');
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(addAccount).toHaveBeenCalledTimes(1));
+    expect(lastPayload()).toMatchObject({
+      interestMethod: 'added', loanAmountBorrowed: 50000, loanMonthlyPayment: 1000, loanTermMonths: 60,
+    });
+    expect(lastPayload()).not.toHaveProperty('interestRate');
+  });
+
+  it('refuses figures that cannot all be right, in words, and creates nothing', async () => {
+    renderModal();
+    startALoan(/^Liability/);
+    fireEvent.change(screen.getByLabelText('How is interest charged?'), { target: { value: 'added' } });
+    fireEvent.change(screen.getByLabelText('Monthly payment'), { target: { value: '1000' } });
+    fireEvent.change(screen.getByLabelText('Or the total to repay'), { target: { value: '60500' } });
+    fireEvent.click(submitButton());
+    expect(await screen.findByText(/^The total to repay is not a whole number of monthly payments/)).toBeInTheDocument();
+    expect(addAccount).not.toHaveBeenCalled();
+  });
+
+  it('sends none of the five for an account that is not money owed', async () => {
+    renderModal();
+    fireEvent.change(nameField(), { target: { value: 'Everyday' } });
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(addAccount).toHaveBeenCalledTimes(1));
+    for (const key of ['interestRate', 'interestMethod', 'loanAmountBorrowed', 'loanMonthlyPayment', 'loanTermMonths']) {
+      expect(lastPayload()).not.toHaveProperty(key);
+    }
   });
 });

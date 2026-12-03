@@ -114,6 +114,7 @@ use crate::audit::{self, Action};
 use crate::db;
 use crate::error::{CoreError, CoreResult, Refusal};
 use crate::money::Money;
+use crate::rate::InterestRate;
 use crate::row::account::{self, ListedAccount};
 use crate::wire::{null_if_empty, Field, Flag};
 
@@ -202,6 +203,27 @@ pub struct CreateAccount {
     /// and sent here for the same reason.
     #[serde(default)]
     pub low_balance_threshold: Option<Money>,
+    /// The yearly interest rate, a percentage held to four places and to 0 to
+    /// 100 ([`InterestRate`]). Not sent by the cloud's writer either, which
+    /// sets a rate only through an edit; taken here for the alert's reason: a
+    /// create gives back every field it was given, and on a device the file is
+    /// the only store.
+    #[serde(default)]
+    pub interest_rate: Option<InterestRate>,
+    /// How the lender charges interest, `reducing` or `added` (owner, 3 Dec
+    /// 2026). Stored as given; `accounts_interest_method_known` judges it, by
+    /// the cloud's own constraint name.
+    #[serde(default)]
+    pub interest_method: Option<String>,
+    /// What was borrowed, more than nothing (`accounts_loan_amount_borrowed_positive`).
+    #[serde(default)]
+    pub loan_amount_borrowed: Option<Money>,
+    /// The equal monthly payment, more than nothing (`accounts_loan_monthly_payment_positive`).
+    #[serde(default)]
+    pub loan_monthly_payment: Option<Money>,
+    /// How many monthly payments, 1 to 600 (`accounts_loan_term_months_bounded`).
+    #[serde(default)]
+    pub loan_term_months: Option<i64>,
 }
 
 /// What the verb hands back: the whole stored row, and the audit entry that had
@@ -267,14 +289,16 @@ pub fn create_account(
            is_active, institution, sort_code, account_number,
            opening_balance_date, notes,
            low_balance_alert_enabled, low_balance_threshold_minor,
-           created_at, updated_at
+           created_at, updated_at, interest_rate_e4,
+           interest_method, loan_amount_borrowed_minor, loan_monthly_payment_minor, loan_term_months
          ) VALUES (
            ?1, ?2, ?3, ?4, ?5,
            ?6, ?6,
            ?7, ?8, ?9, ?10,
            ?11, ?12,
            ?13, ?14,
-           ?15, ?15
+           ?15, ?15, ?16,
+           ?17, ?18, ?19, ?20
          )",
         params![
             id,
@@ -292,6 +316,11 @@ pub fn create_account(
             i64::from(low_balance_alert_enabled),
             command.low_balance_threshold.map(Money::minor),
             now,
+            command.interest_rate.map(InterestRate::raw),
+            command.interest_method,
+            command.loan_amount_borrowed.map(Money::minor),
+            command.loan_monthly_payment.map(Money::minor),
+            command.loan_term_months,
         ],
     )?;
 

@@ -599,6 +599,9 @@ fn every_entity_the_format_carries_can_be_restored() {
             "id": EVERYDAY, "name": "Everyday", "type": "checking", "balance": "-25.00",
             "initial_balance": "0.00", "bank_balance": "-24.50", "bank_balance_date": "2019-06-01",
             "low_balance_threshold": "10.00", "low_balance_alert_enabled": true,
+            // A JSON number, because that is how the app's own backup writer
+            // spells a rate (localBackupService); the restore reads its text.
+            "interest_rate": 4.25,
             "account_number": "1234", "sort_code": "00-00-00", "institution": "A bank",
             "opening_balance_date": "2019-01-01", "archive_through_date": "2018-12-31",
             "last_reconciled_date": "2019-05-31", "notes": "a note", "metadata": { "k": 1 },
@@ -698,6 +701,11 @@ fn every_entity_the_format_carries_can_be_restored() {
         scalar(&connection, "SELECT bank_balance_minor || '/' || low_balance_threshold_minor
                  FROM accounts"),
         "-2450/1000"
+    );
+    assert_eq!(
+        scalar(&connection, "SELECT interest_rate_e4 FROM accounts"),
+        "42500",
+        "an interest rate is a PERCENTAGE in ten-thousandths, not money"
     );
     assert_eq!(
         scalar(&connection, "SELECT amount_minor || '/' || spent_minor || '/'
@@ -856,6 +864,41 @@ fn a_sub_penny_figure_is_refused_rather_than_rounded() {
     let message = error.to_string();
     assert!(message.contains("amount_not_representable"), "{message}");
     assert!(message.contains(EVERYDAY), "{message}");
+}
+
+#[test]
+fn an_interest_rate_past_a_hundred_or_past_four_places_is_refused_and_none_is_not_said() {
+    let account = |rate: serde_json::Value| -> RestoreUserChunk {
+        serde_json::from_value(json!({
+            "chunks": [{ "entity": "accounts", "rows": [{
+                "id": EVERYDAY, "name": "Everyday", "type": "loan", "interest_rate": rate,
+                "created_at": "2019-01-01T00:00:00+00:00", "updated_at": "2019-01-01T00:00:00+00:00" }]}],
+            "user_id": OWNER
+        }))
+        .expect("command")
+    };
+
+    let mut connection = seeded();
+    wipe(&mut connection);
+    let message = restore_user_chunk(&mut connection, account(json!("100.5")))
+        .expect_err("past 100")
+        .to_string();
+    assert!(message.contains("accounts_interest_rate_bounded"), "{message}");
+    assert!(message.contains(EVERYDAY), "{message}");
+
+    let message = restore_user_chunk(&mut connection, account(json!("4.12345")))
+        .expect_err("a fifth place")
+        .to_string();
+    assert!(message.contains("interest_rate"), "{message}");
+    assert!(message.contains("not_representable"), "{message}");
+
+    // A file made before the column has no key: the account lands with no
+    // rate said, which is NULL and never zero. Zero itself lands as zero.
+    restore_user_chunk(&mut connection, account(serde_json::Value::Null)).expect("no rate");
+    assert_eq!(scalar(&connection, "SELECT COALESCE(interest_rate_e4, 'NULL') FROM accounts"), "NULL");
+    wipe(&mut connection);
+    restore_user_chunk(&mut connection, account(json!("0"))).expect("zero");
+    assert_eq!(scalar(&connection, "SELECT interest_rate_e4 FROM accounts"), "0");
 }
 
 #[test]

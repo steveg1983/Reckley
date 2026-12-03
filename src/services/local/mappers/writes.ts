@@ -257,7 +257,14 @@ const ACCOUNT_CREATE_KEYS: readonly string[] = [
   'opening_balance_date',
   'notes',
   'low_balance_alert_enabled',
-  'low_balance_threshold'
+  'low_balance_threshold',
+  // The rate, the method and a loan's three terms: the add-account form sets
+  // them (owner, 3 Dec 2026), and a create gives back what it was given.
+  'interest_rate',
+  'interest_method',
+  'loan_amount_borrowed',
+  'loan_monthly_payment',
+  'loan_term_months'
 ];
 
 /**
