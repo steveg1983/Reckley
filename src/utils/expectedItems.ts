@@ -1,14 +1,16 @@
-import { toDecimal, type DecimalInstance } from './decimal';
-import { dayOf } from './plWindow';
-import { compareText } from './localeFormat';
-import { confirmedRecurringPatterns } from './confirmedRecurring';
+// Runs in Vercel's node runtime as well as the browser (api/_lib/forecast-push.ts):
+// every relative import here must carry .js, and none may reach the browser's
+// services (see src/test/serverlessImportClosure.test.ts).
+import { toDecimal, type DecimalInstance } from './decimal.js';
+import { dayOf } from './dayKey.js';
+import { confirmedRecurringPatterns } from './confirmedPatterns.js';
 import {
   expectedOccurrencesBetween,
   expectedRepeatCadence,
   expectedRepeatIntervalDays,
   expectedRepeatLabel,
-} from './expectedRepeat';
-import type { ExpectedPlanItem, ExpectedSay, ExpectedSayKind, TransactionOrigin } from '../types';
+} from './expectedRepeat.js';
+import type { ExpectedPlanItem, ExpectedSay, ExpectedSayKind, TransactionOrigin } from '../types/index.js';
 import {
   normalisePayeeKey,
   recurringDirectionOf,
@@ -16,7 +18,7 @@ import {
   type RecurringCadence,
   type RecurringDetection,
   type RecurringKind,
-} from './recurringDetection';
+} from './recurringDetection.js';
 
 /**
  * WHAT IS EXPECTED: the one answer to "what is expected on this account
@@ -238,7 +240,17 @@ export interface ExpectedItemsInput {
   handMade?: readonly ExpectedPlanItem[];
   /** The owner's says about single occurrences. */
   says?: readonly ExpectedSay[];
+  /**
+   * How two labels on the same day are ordered. The browser hands in the
+   * region's order (utils/localeFormat's compareText); the server, which
+   * lists nothing, hands in any stable order. Asked for, never imported: the
+   * locale lives behind the browser's preferences.
+   */
+  compareLabels: LabelOrder;
 }
+
+/** An ordering of two labels, as Array.prototype.sort reads one. */
+export type LabelOrder = (a: string, b: string) => number;
 
 const DAY_MS = 86_400_000;
 
@@ -702,7 +714,7 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
   });
 
   const byDate = (a: ExpectedItem, b: ExpectedItem): number =>
-    compareDays(a.date, b.date) || compareText(a.label, b.label);
+    compareDays(a.date, b.date) || input.compareLabels(a.label, b.label);
   return {
     expected: expected.sort(byDate),
     dropped: dropped.sort(byDate),

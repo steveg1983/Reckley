@@ -1,4 +1,5 @@
 import { getDateLocale } from './dateFormatter';
+import { dayOf, isoDay } from './dayKey';
 
 /**
  * THE P&L's WINDOWS — the "twelve months" a profit-and-loss can mean.
@@ -51,8 +52,6 @@ export interface PlWindow {
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
-const isoDay = (year: number, month1: number, day: number): string =>
-  `${year}-${pad(month1)}-${pad(day)}`;
 
 /** Normalise an out-of-range month index the way Date does (month0 −1 → last December). */
 const normalise = (year: number, month0: number): { year: number; month0: number } => {
@@ -168,11 +167,5 @@ export function bucketIndexOf(day: string, buckets: PlBucket[]): number {
   return -1;
 }
 
-/**
- * A row's day as YYYY-MM-DD. A string is sliced, never parsed; a Date reads
- * its LOCAL day, matching how the rest of the app renders it.
- */
-export const dayOf = (date: Date | string): string =>
-  typeof date === 'string'
-    ? date.slice(0, 10)
-    : isoDay(date.getFullYear(), date.getMonth() + 1, date.getDate());
+/** A row's day as YYYY-MM-DD: utils/dayKey, kept importable from here. */
+export { dayOf };

@@ -1,8 +1,10 @@
-import { toDecimal } from './decimal';
-import { dayOf } from './plWindow';
-import { compareText } from './localeFormat';
-import { isPastWarningLine, warningLineLevel, type WarningLineAccount } from './warningLine';
-import { addDays, daysBetween, type ExpectedItem } from './expectedItems';
+// Runs in Vercel's node runtime as well as the browser (api/_lib/forecast-push.ts):
+// every relative import here must carry .js, and none may reach the browser's
+// services (see src/test/serverlessImportClosure.test.ts).
+import { toDecimal } from './decimal.js';
+import { dayOf } from './dayKey.js';
+import { isPastWarningLine, warningLineLevel, type WarningLineAccount } from './warningLine.js';
+import { addDays, daysBetween, type ExpectedItem, type LabelOrder } from './expectedItems.js';
 
 /**
  * ONE ACCOUNT'S FORECAST BALANCE, day by day (owner, 1-2 Dec 2026).
@@ -103,6 +105,8 @@ export interface BalanceForecastInput {
   today: string;
   /** The horizon's last day, inclusive. */
   until: string;
+  /** How two items of one kind on one day are ordered (see ExpectedItemsInput). */
+  compareLabels: LabelOrder;
 }
 
 /**
@@ -143,7 +147,7 @@ export function forecastBalance(input: BalanceForecastInput): BalanceForecast {
   const ordered = [...entered, ...projected].sort((a, b) =>
     (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)
     || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
-    || compareText(a.label, b.label)
+    || input.compareLabels(a.label, b.label)
   );
 
   const startingBalance = balanceToday.plus(toDecimal(pendingTotal ?? 0));

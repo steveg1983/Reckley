@@ -1,9 +1,12 @@
-import { dayOf } from './plWindow';
-import { stepRecurringDate, type RecurringCadence } from './recurringDetection';
-import type { ExpectedRepeat } from '../types';
-import { EXPECTED_REPEATS } from './expectedRepeatValues';
+// Runs in Vercel's node runtime as well as the browser (api/_lib/forecast-push.ts):
+// every relative import here must carry .js, and none may reach the browser's
+// services (see src/test/serverlessImportClosure.test.ts).
+import { dayOf } from './dayKey.js';
+import { stepRecurringDate, type RecurringCadence } from './recurringDetection.js';
+import type { ExpectedRepeat } from '../types/index.js';
+import { EXPECTED_REPEATS } from './expectedRepeatValues.js';
 
-export { EXPECTED_REPEATS, isExpectedRepeat, type ExpectedRepeatChoice } from './expectedRepeatValues';
+export { EXPECTED_REPEATS, isExpectedRepeat, type ExpectedRepeatChoice } from './expectedRepeatValues.js';
 
 /**
  * HOW A HAND-MADE EXPECTED ITEM REPEATS (owner, 2 Dec 2026).

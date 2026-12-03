@@ -4,6 +4,7 @@ import { detectRecurring, normalisePayeeKey } from './recurringDetection';
 import { dayOf } from './plWindow';
 import { recurringAnswerKey } from './suggestionDismissals';
 import { todayIsoDay } from './futureDate';
+import { compareText } from './localeFormat';
 
 /**
  * What is expected (owner, 1-2 Dec 2026). Every payee and figure invented:
@@ -49,7 +50,7 @@ const select = (
   confirmed: string[],
   today = TODAY,
   until = addDays(TODAY, 30)
-) => selectExpectedItems({ transactions, confirmedKeys: new Set(confirmed), today, until, accountId: ACCOUNT });
+) => selectExpectedItems({ transactions, confirmedKeys: new Set(confirmed), today, until, accountId: ACCOUNT, compareLabels: compareText });
 
 describe('calendar-day arithmetic', () => {
   it('adds days and counts them through local dates', () => {

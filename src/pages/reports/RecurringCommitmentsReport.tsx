@@ -238,6 +238,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
     const today = todayIsoDay();
     const answer = selectExpectedItems({
       transactions, confirmedKeys, today, until: addDays(today, 400), says: expectedPlans.says,
+      compareLabels: compareText,
     });
     const next = new Map<string, string>();
     for (const item of answer.expected) {

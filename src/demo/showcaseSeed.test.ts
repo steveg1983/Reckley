@@ -16,6 +16,7 @@ import { buildShowcaseBrowserLedger, showcaseAccountId } from './showcaseSeed';
 import { expectedItemFromRow } from '../services/expectedPlans/rows';
 import { addDays, selectExpectedItems } from '../utils/expectedItems';
 import { canEnterNow } from '../utils/expectedEntry';
+import { compareText } from '../utils/localeFormat';
 
 const TODAY = '2026-12-01';
 const ledger = buildShowcaseBrowserLedger(TODAY);
@@ -260,6 +261,7 @@ describe('what the demo household expects (owner, 2 Dec 2026)', () => {
     const transactions = ledger.transactions.map(t => ({ ...t, date: new Date(`${t.date}T00:00:00`) }));
     const select = (accountId: string) => selectExpectedItems({
       transactions, confirmedKeys: new Set(), today: TODAY, until: addDays(TODAY, 30), accountId, handMade,
+      compareLabels: compareText,
     });
     expect(select(showcaseAccountId('current')).expected.map(item => item.label)).toEqual([
       'Gardener', 'Window cleaner', 'Top up the saver', 'Car service',
@@ -282,6 +284,7 @@ describe('what the demo household expects (owner, 2 Dec 2026)', () => {
       const answer = selectExpectedItems({
         transactions: rows, confirmedKeys: new Set(), today: day, until: addDays(day, 30),
         accountId: showcaseAccountId('current'), handMade: items,
+        compareLabels: compareText,
       });
       const gardener = answer.expected.find(item => item.label === 'Gardener');
       expect(gardener && canEnterNow(gardener, day), day).toBe(true);
@@ -304,6 +307,7 @@ describe('what the demo household expects (owner, 2 Dec 2026)', () => {
         transactions: rows,
         confirmedKeys: new Set(built.confirmedPatterns.map(verdict => verdict.subjectKey)),
         today: day, until: addDays(day, 31), accountId: showcaseAccountId('current'),
+        compareLabels: compareText,
       });
       const kinds = new Set(answer.expected.map(item => `${item.kind}:${item.direction}`));
       expect(kinds, day).toEqual(new Set(['payment:in', 'payment:out', 'transfer:out']));
