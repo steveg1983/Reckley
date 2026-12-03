@@ -40,7 +40,16 @@ interface ImportRow {
 interface ImportTransactionsRequest {
   accountId?: unknown;
   transactions?: unknown;
+  /**
+   * The import these rows belong to (import_runs.id), when the importer has
+   * recorded one so the whole file can be listed and undone as one thing
+   * (20261204090000_trash_and_import_runs.sql). Optional: a request without
+   * it writes rows that name no import, exactly as before.
+   */
+  importRunId?: unknown;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface ImportTransactionsResponse {
   /** Rows this request wrote. */
@@ -211,13 +220,24 @@ async function handler(req: VercelRequest, res: VercelResponse) {
       return createErrorResponse(res, 413, `Too many rows in one request (max ${MAX_ROWS})`, 'too_many_rows');
     }
 
+    let importRunId: string | null = null;
+    if (body.importRunId !== undefined && body.importRunId !== null) {
+      if (typeof body.importRunId !== 'string' || !UUID.test(body.importRunId.trim())) {
+        return createErrorResponse(res, 400, 'importRunId must be an import id', 'invalid_request');
+      }
+      importRunId = body.importRunId.trim();
+    }
+
     const rows: Record<string, unknown>[] = [];
     for (let i = 0; i < body.transactions.length; i += 1) {
       const result = normaliseRow(body.transactions[i] as ImportRow, i);
       if ('error' in result) {
         return createErrorResponse(res, 400, result.error, 'invalid_row');
       }
-      rows.push(result.row);
+      // Safe to send at any schema version, like the two keys above: a
+      // database without 20261204090000 reads the keys it knows by name and
+      // ignores this one. The function checks the import is this account's.
+      rows.push(importRunId === null ? result.row : { ...result.row, import_run_id: importRunId });
     }
 
     // Two rows sharing one import id is the single way this endpoint could lose
@@ -256,6 +276,10 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     if (error) {
       if (error.message?.includes('account_not_found_or_not_owned')) {
         return createErrorResponse(res, 404, 'Account not found', 'not_found');
+      }
+      // The import named is another account's, or has been undone since.
+      if (error.message?.includes('import_run_not_found')) {
+        return createErrorResponse(res, 409, 'That import is not open for this account', 'import_run_not_found');
       }
 
       // The rows are already in the account under this import's own id.

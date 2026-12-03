@@ -2467,7 +2467,7 @@ export default function AccountTransactions() {
           // nothing about the row it left behind would be the more misleading
           // of the two messages.
           try {
-            await deleteTransaction(newTransaction.id);
+            await deleteTransaction(newTransaction.id, { forGood: true });
           } catch {
             const reason = counterpartError instanceof Error
               ? counterpartError.message

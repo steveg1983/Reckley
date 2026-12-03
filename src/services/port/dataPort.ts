@@ -482,6 +482,12 @@ export interface ReconciliationOutcome {
   reconciledOn: Date;
 }
 
+/** How a delete is meant. See `deleteTransaction`. */
+export interface DeleteTransactionOptions {
+  /** No Trash entry: the app is taking back its own unfinished write. */
+  forGood?: boolean;
+}
+
 export interface DataPortTransactionWrites {
   createTransaction(transaction: Omit<Transaction, 'id'>): Promise<Transaction>;
   /**
@@ -529,8 +535,18 @@ export interface DataPortTransactionWrites {
    * `transferAccountId`: it is an UNMATCHED transfer leg, which is a real state
    * the app has a name and a repair flow for, and re-typing it on the user's
    * behalf would be inventing an answer to a question only they can settle.
+   *
+   * ── BY HAND, OR FOR GOOD (owner, 3 Dec 2026) ────────────────────────────
+   *
+   * A delete is BY HAND unless told otherwise: the row, whole, with its split
+   * lines, goes to the Trash for thirty days and can be put back exactly as
+   * it was. `forGood` is for the app taking back a row it wrote a moment ago
+   * and could not finish (the second side of a transfer that failed, a create
+   * whose follow-up write was refused): that row was never the person's to
+   * miss, and a Trash holding it would be offering to restore half a mistake.
+   * Nothing a person presses may pass `forGood`.
    */
-  deleteTransaction(id: string): Promise<void>;
+  deleteTransaction(id: string, options?: DeleteTransactionOptions): Promise<void>;
   /**
    * Mark rows off against a statement, or take the mark back. Balance-neutral
    * by definition. Returns rows touched.

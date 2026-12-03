@@ -208,7 +208,7 @@ describe('Quick Add — the Txfr toggle writes BOTH legs', () => {
 
     // Both legs or neither: a lone leg reads as a real payment out of an
     // account, and nothing anywhere answers for it.
-    await waitFor(() => expect(deleteTransaction).toHaveBeenCalledWith('txn-created'));
+    await waitFor(() => expect(deleteTransaction).toHaveBeenCalledWith('txn-created', { forGood: true }));
     expect(await screen.findByText(/having none of it/)).toBeInTheDocument();
   });
 

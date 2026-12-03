@@ -57,6 +57,7 @@ import type {
   DataPort,
   DataPortCapabilities,
   ExportProgress,
+  DeleteTransactionOptions,
   ImportProgress,
   ImportSourceKind,
   InvestmentChanges,
@@ -768,10 +769,10 @@ class DataServiceImpl implements DataPort {
     return transactions[index];
   }
 
-  async deleteTransaction(id: string): Promise<void> {
+  async deleteTransaction(id: string, options: DeleteTransactionOptions = {}): Promise<void> {
     const userId = this.userIdService.getCurrentDatabaseUserId();
     if (userId && this.supabaseChecker()) {
-      return this.transactionService.deleteTransaction(id, userId);
+      return this.transactionService.deleteTransaction(id, userId, options);
     }
     this.guardCloudWrite();
 
@@ -3892,8 +3893,8 @@ export class DataService {
     return this.service.updateTransaction(id, updates);
   }
 
-  static deleteTransaction(id: string): Promise<void> {
-    return this.service.deleteTransaction(id);
+  static deleteTransaction(id: string, options?: DeleteTransactionOptions): Promise<void> {
+    return this.service.deleteTransaction(id, options);
   }
 
   static setTransactionsCleared(ids: string[], cleared: boolean): Promise<number> {
