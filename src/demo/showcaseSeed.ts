@@ -31,6 +31,8 @@ import type { AccountType } from '../types/accountType';
 import type { DemoEventRow, DemoHoldingRow, DemoInvestmentSeed, DemoPriceRow } from './demoInvestments';
 import { buildShowcaseLedger } from './showcaseLedger';
 import { addDays } from '../utils/expectedItems';
+import { detectRecurring } from '../utils/recurringDetection';
+import { recurringAnswerKey } from '../utils/suggestionDismissals';
 
 /** The store's records as it keeps them: JSON, so every date is its string. */
 export type StoredAccount = Omit<Account, 'lastUpdated' | 'openingBalanceDate' | 'createdAt' | 'updatedAt'> & {
@@ -53,6 +55,16 @@ export interface ShowcaseBrowserLedger {
    * generator's ledger, not by it, so the seeder's fingerprint does not move.
    */
   expectedItems: Record<string, unknown>[];
+  /**
+   * The household's "yes, that is a regular payment" for every pattern still
+   * running (3 Dec 2026), as the store keeps a verdict. Without them nothing
+   * is confirmed, so a visitor's Forecast tab would draw the four hand-made
+   * items alone and the registers would expect no salary and no bills: the
+   * forecast is the thing to see, and it should not need setting up first.
+   * The patterns are found by the app's own detection over this ledger, never
+   * listed here, so the two cannot drift.
+   */
+  confirmedPatterns: { id: string; kind: 'recurring-confirmed'; subjectKey: string; subjectIds: string[]; dismissedAt: string }[];
 }
 
 /** The generator's account types are the database's words; these are the app's. */
@@ -291,6 +303,21 @@ export function buildShowcaseBrowserLedger(today: string): ShowcaseBrowserLedger
     expectedRow('demo-expected-4', 'Gardener', 3500, addDays(today, -2), 'none', null),
   ];
 
+  // ── What the household has confirmed as regular ────────────────────────────
+  // Every pattern the app finds that has not stopped: the salary, the bills,
+  // the standing orders and the card payments. A stopped one is left alone,
+  // as a person who had cancelled it would leave it.
+  const [year, month, day] = today.split('-').map(Number);
+  const confirmedPatterns = detectRecurring(transactions, new Date(year, month - 1, day))
+    .filter(detection => !detection.stopped)
+    .map((detection, index) => ({
+      id: `demo-confirmed-${index + 1}`,
+      kind: 'recurring-confirmed' as const,
+      subjectKey: recurringAnswerKey(detection.accountId, detection.direction, detection.payeeKey),
+      subjectIds: [],
+      dismissedAt: stamp,
+    }));
+
   return {
     accounts,
     transactions,
@@ -298,5 +325,6 @@ export function buildShowcaseBrowserLedger(today: string): ShowcaseBrowserLedger
     budgets,
     investments: { holdings: holdingRows, events: eventRows, prices: priceRows },
     expectedItems,
+    confirmedPatterns,
   };
 }

@@ -46,6 +46,18 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   },
   {
     date: '2026-12-03',
+    area: 'App',
+    title: 'Add or take off a tag on many transactions at once',
+    body: 'The filter-and-tick lists under Manage, Categories and under Accounts, Categorisation can now give the ticked transactions a tag, or take one off. It asks first, changes only the tags, and can be undone straight afterwards.',
+  },
+  {
+    date: '2026-12-03',
+    area: 'Reckley',
+    title: 'The demo opens with a forecast',
+    body: 'The sample household has confirmed its regular payments, so the demo’s Forecast tab and the Expected list under each register show its salary, bills, standing orders and card payments from the first look.',
+  },
+  {
+    date: '2026-12-03',
     area: 'iPhone app',
     title: 'A notification before the forecast crosses your alert level',
     body: 'With Low balances switched on in Settings, your phone is told when an account’s forecast is due to go past its alert level in the next 30 days. It names the account and the day, never an amount, and is sent once for each warning. Forecasts are checked every hour. The iPhone app is in TestFlight.',
