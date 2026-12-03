@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { asksOwedDirection, openingBalanceLabel, signedOpeningBalance, takesUnsignedAmount, withoutSign } from './owedDirection';
+import {
+  asksOwedDirection,
+  directionOfBalance,
+  openingBalanceLabel,
+  owedFlipWords,
+  signedOpeningBalance,
+  takesUnsignedAmount,
+  withoutSign
+} from './owedDirection';
 
 describe('owedDirection: which way round a new account opens', () => {
   it('asks the direction of a loan only, and takes an unsigned amount for a loan or a liability', () => {
@@ -45,5 +53,24 @@ describe('owedDirection: which way round a new account opens', () => {
     expect(openingBalanceLabel('loan', 'owed')).toBe('Amount you are owed');
     expect(openingBalanceLabel('liability', 'owed')).toBe('Amount you owe');
     expect(openingBalanceLabel('current', 'owe')).toBe('Opening balance');
+  });
+
+  it('reads the direction from a stored balance, with zero as owed by you', () => {
+    expect(directionOfBalance(-10)).toBe('owe');
+    expect(directionOfBalance(0)).toBe('owe');
+    expect(directionOfBalance(10)).toBe('owed');
+  });
+
+  it('says what a change of side does, and nothing when no side changes', () => {
+    const money = (amount: number) => `£${amount.toFixed(2)}`;
+    expect(owedFlipWords(60000, -60000, money)).toBe(
+      "This changes the opening balance from £60000.00 you are owed to £60000.00 you owe. The account's balance will move by £120000.00."
+    );
+    expect(owedFlipWords(-0.1, 0.2, money)).toBe(
+      "This changes the opening balance from £0.10 you owe to £0.20 you are owed. The account's balance will move by £0.30."
+    );
+    expect(owedFlipWords(-500, -700, money)).toBeNull();
+    expect(owedFlipWords(0, -700, money)).toBeNull();
+    expect(owedFlipWords(-700, 0, money)).toBeNull();
   });
 });

@@ -576,9 +576,16 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  *
  * It was: #709 merged the same afternoon and the two were measured together
  * before either reached a release. Budgets unchanged.
+ *
+ *     + owed or owing, in     4009.6 KiB raw   1239.7 KiB gzip   +1.4 / +0.6
+ *       Account Settings
+ *
+ * The add form's picker moved into a component of its own and Account
+ * Settings draws it too, with the sentence that says what changing the answer
+ * will do. Budgets unchanged.
  */
-const BASELINE_TOTAL_RAW_KIB = 4008.2;
-const BASELINE_TOTAL_GZIP_KIB = 1239.1;
+const BASELINE_TOTAL_RAW_KIB = 4009.6;
+const BASELINE_TOTAL_GZIP_KIB = 1239.7;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that
