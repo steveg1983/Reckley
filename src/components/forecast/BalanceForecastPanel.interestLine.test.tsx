@@ -66,7 +66,8 @@ describe('BalanceForecastPanel: the line with estimated interest', () => {
     show(loan);
     const caption = screen.getByTestId('forecast-interest-line');
     expect(caption).toHaveTextContent('With estimated interest (about):');
-    expect(caption).toHaveTextContent(/about £-?\d/);
+    // The interest itself, not the balance again: over a short horizon the two lines sit almost on each other.
+    expect(caption).toHaveTextContent(/about £\d[\d,.]* of interest by /);
     expect(caption).toHaveTextContent('The dotted line adds interest at the 12% a year you entered, charged monthly. It is an estimate and is not in any balance.');
   });
 

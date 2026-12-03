@@ -343,7 +343,7 @@ export default function BalanceForecastPanel({ initialAccountId = null }: Balanc
             {interestLine && (
               <p className="mt-2 text-dense text-gray-500 dark:text-gray-400" data-testid="forecast-interest-line">
                 <span className="font-semibold text-gray-600 dark:text-gray-300">{INTEREST_LINE_NAME}:</span>{' '}
-                {money(interestLine.points[interestLine.points.length - 1].balance, true)} on {dayDate(until)}.{' '}
+                about {money(interestLine.interest)} of interest by {dayDate(until)}.{' '}
                 {interestLineCaption(interestLine.rate)}
               </p>
             )}
