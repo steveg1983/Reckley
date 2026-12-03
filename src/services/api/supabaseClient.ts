@@ -198,6 +198,12 @@ type Database = {
       // RETURNS bigint. PostgREST sends that as a JSON number, but the call
       // site narrows a string too rather than trusting the wire format on the
       // one operation whose row counts are the only receipt the user gets.
+      // Marks the caller's attachment as uploaded once its file is in storage
+      // (20261203180000_attachments.sql). Returns the moment it was confirmed.
+      confirm_attachment: {
+        Args: { p_id: string };
+        Returns: string;
+      };
       restore_user_chunk: {
         Args: { p_entity: string; p_rows: Record<string, unknown>[]; p_user_id: string };
         Returns: number | string;

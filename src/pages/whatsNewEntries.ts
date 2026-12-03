@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-03',
+    area: 'App',
+    title: 'Attach a receipt or an invoice to a transaction',
+    body: 'Open a transaction and choose Attach a file to keep a picture or a PDF with it, up to 10 MB each. The file is saved as soon as you choose it and kept with your account, so it is there on every device you sign in on. Documents, under Manage, lists every attached file with a link to its transaction. An account can hold 1 GB of attachments.',
+  },
+  {
+    date: '2026-12-03',
     area: 'Bank feeds',
     title: 'Review names the payment you may have entered already',
     body: 'When a payment you entered from an expected item is not matched to the bank’s own copy, that copy comes in for review. Open it from To Review and, if your entered payment is within five days at the same amount or under the same name, the row says so, gives its date and offers to open it so you can compare the two. Nothing is merged or deleted for you.',

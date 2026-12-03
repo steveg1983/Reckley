@@ -109,7 +109,7 @@ vi.mock('./common/Modal', () => ({
 
 vi.mock('./TagSelector', () => ({ default: () => <div data-testid="tag-selector" /> }));
 vi.mock('./MarkdownEditor', () => ({ default: () => <div data-testid="markdown-editor" /> }));
-vi.mock('./DocumentManager', () => ({ default: () => <div data-testid="document-manager" /> }));
+vi.mock('./attachments/TransactionAttachments', () => ({ default: () => <div data-testid="transaction-attachments" /> }));
 vi.mock('./CategoryCreationModal', () => ({ default: () => null }));
 
 const ACCOUNT: Account = {

@@ -58,8 +58,8 @@ vi.mock('./MarkdownEditor', () => ({
   default: () => <div data-testid="markdown-editor">Markdown Editor</div>,
 }));
 
-vi.mock('./DocumentManager', () => ({
-  default: () => <div data-testid="document-manager">Document Manager</div>,
+vi.mock('./attachments/TransactionAttachments', () => ({
+  default: () => <div data-testid="transaction-attachments">Attachments</div>,
 }));
 
 vi.mock('./common/Modal', () => ({
@@ -130,7 +130,6 @@ vi.mock('../components/icons', () => ({
   WalletIcon: () => <div data-testid="wallet-icon">👛</div>,
   ArrowRightLeftIcon: () => <div data-testid="arrow-right-left-icon">↔️</div>,
   BanknoteIcon: () => <div data-testid="banknote-icon">💵</div>,
-  PaperclipIcon: () => <div data-testid="paperclip-icon">📎</div>,
   XIcon: () => <div data-testid="x-icon">✕</div>,
 }));
 
@@ -214,17 +213,17 @@ describe('EditTransactionModal', () => {
       expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
     });
 
-    it('displays document manager when editing existing transaction', () => {
+    it('displays the attachments section when editing existing transaction', () => {
       const transaction = createMockTransaction();
       renderModal(true, transaction);
       
-      expect(screen.getByTestId('document-manager')).toBeInTheDocument();
+      expect(screen.getByTestId('transaction-attachments')).toBeInTheDocument();
     });
 
-    it('does not display document manager when creating new transaction', () => {
+    it('does not display attachments when creating new transaction', () => {
       renderModal(true, null);
       
-      expect(screen.queryByTestId('document-manager')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('transaction-attachments')).not.toBeInTheDocument();
     });
   });
 
@@ -358,13 +357,6 @@ describe('EditTransactionModal', () => {
       expect(screen.getByTestId('check-icon-2')).toBeInTheDocument();
       expect(screen.getByTestId('link-icon')).toBeInTheDocument();
       expect(screen.getByTestId('plus-icon')).toBeInTheDocument();
-    });
-
-    it('displays paperclip icon when editing existing transaction', () => {
-      const transaction = createMockTransaction();
-      renderModal(true, transaction);
-      
-      expect(screen.getByTestId('paperclip-icon')).toBeInTheDocument();
     });
   });
 

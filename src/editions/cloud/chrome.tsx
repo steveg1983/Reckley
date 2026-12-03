@@ -36,6 +36,7 @@ import { useAutoBankSync } from '../../hooks/useAutoBankSync';
 import { usePhonePushRegistration } from '../../hooks/usePhonePushRegistration';
 import type {
   ChromeHasBankFeeds,
+  ChromeHasAttachments,
   ChromeHasHostedPages,
   ChromeHasPriceHistory,
   ChromeGlobalSearch,
@@ -137,3 +138,6 @@ export const CHROME_HAS_PRICE_HISTORY: ChromeHasPriceHistory = true;
 
 /** What's new and the feedback form are pages of this site. */
 export const CHROME_HAS_HOSTED_PAGES: ChromeHasHostedPages = true;
+
+/** Attachments are kept in the account's storage; /documents lists them. */
+export const CHROME_HAS_ATTACHMENTS: ChromeHasAttachments = true;

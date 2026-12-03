@@ -226,3 +226,19 @@ export type ServiceBankConnections = ComponentType<ServiceBankConnectionsProps>;
  * run.
  */
 export type UseServiceBankConnections = () => BankConnection[];
+
+/** What the transaction editor hands the attachments section. */
+export interface ServiceTransactionAttachmentsProps {
+  transactionId: string;
+}
+
+/**
+ * The files attached to one transaction, in the editor (owner, 3 Dec 2026).
+ *
+ * A service member and not part of the shared editor because the files are
+ * kept in the account's storage on the server: the cloud half reaches the
+ * database client and identity, which a desktop bundle may not contain. The
+ * device edition's own answer, files in a folder beside the ledger file, is a
+ * later slice; until it lands the device half draws nothing.
+ */
+export type ServiceTransactionAttachments = ComponentType<ServiceTransactionAttachmentsProps>;

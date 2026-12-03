@@ -6,6 +6,7 @@ import { useApp } from '../../contexts/AppContextSupabase';
 import { DeleteIcon, AlertCircleIcon, DatabaseIcon, XCircleIcon, RefreshCwIcon } from '../../components/icons';
 import { LoadingState } from '../../components/loading/LoadingState';
 import { createScopedLogger } from '../../loggers/scopedLogger';
+import { CHROME_HAS_ATTACHMENTS } from '@chrome';
 import { parseBankingOpsUrlState, replaceBrowserSearch, withBankingOpsUrlState } from '../../utils/bankingOpsUrlState';
 import { dataPort, type WipeProgress } from '@data';
 // The bank-connections modal comes through `@service`, which is also where its
@@ -293,6 +294,9 @@ export default function DataManagementSettings() {
                   which is a consequence somebody deserves to know BEFORE they
                   type the word rather than when they next open the page. */}
               <li>every bank connection, which you would need to authorise again</li>
+              {/* The files go with their transactions, and no backup file
+                  holds them (attachments, 3 Dec 2026). */}
+              {CHROME_HAS_ATTACHMENTS && <li>every file attached to a transaction</li>}
             </ul>
             <p className="text-sm font-semibold text-red-600 dark:text-red-400 mb-4">
               This action cannot be undone!

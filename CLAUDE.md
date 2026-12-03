@@ -19,7 +19,7 @@
 | Supabase smoke | `npm run test:supabase-smoke` | ✅ | Logs saved to `logs/supabase-smoke/` |
 | Build parity | `npm run build` | ✅ | Mirrors Vercel’s `vite build` via `scripts/build-web.mjs` |
 | Desktop bundle | `npm run desktop:verify` | ✅ | Builds `src/desktop` → `apps/desktop/dist`, then PHASE3-PLAN §5’s two bundle greps **plus the one that is about weight rather than the cloud** (`xlsx`, 1 Sep 2026), then the size ratchet, then the mount run. REFUSES rather than skips when there is no build |
-| Desktop size | `npm run bundle:check:desktop` | ✅ | 4,009.6 KiB raw / 1,239.7 KiB gz; budgets 4050 / 1255 KiB. **Raw** is the gate — nothing is downloaded, the bytes are embedded in the binary. Binary size recorded, never gated. Budgets sit ~1 % above measured, which is tight ON PURPOSE: the big move was DOWN (−498.6 KiB raw, the spreadsheet writer, owner's ruling 1 Sep 2026 — "lose excel is fine as long as they can keep csv"), and leaving 4320 would have banked the win as silent permission. The last six moves were UP (5–7 Nov): +3.6 KiB for the budget cycle model, re-recorded with the +37.5 KiB that had drifted in unrecorded since 14 Oct — the second such re-recording, and the drift had left 2 KiB of headroom — then +5.8 KiB for the wizard's "Run these budgets from" and the editor's "Starts", then +2.8 KiB for the wizard's "Months I choose" guide window, then +2.1 KiB for the editor's "Ends" and the One-off period, then +3.9 KiB (7 Nov) for the Dashboard's "Key Budgets" cog, then +2.5 KiB for the editor's "Every…" interval. Then one DOWN (7 Nov, −13.7 KiB): the "Apply Rollover" fold went, replaced by a per-budget mode and a derived carry, and the budgets followed the measurement down rather than banking it; then +3.3 KiB for the card's "Past periods" fold, then +2.0 KiB for "Paid in one go", then +3.8 KiB for where a surplus goes, then +3.1 KiB for one from date and one to date; then (9 Nov) +0.9 KiB that two iPhone Duo PRs brought unrecorded — caught under a kilobyte — and +0.0 raw / +0.1 gz for the bars swapping at lg and the capped pill, the fold's bytes paying for the pill's; then (10 Nov) +0.3 KiB unrecorded from the phone card's description-first run and +2.7 KiB for the pending-at-the-bank list under the register and the reconcile list. Then (11 Nov) +4.1 KiB for a long budget read by its months — so far, this month's share, or whole — and +0.3 KiB for the alerts measuring by the same reading. Then (2 Dec, the owner's ruling) a re-recording: +28.0 KiB raw / +7.7 gz that #691 to #698 had brought in unrecorded, and +23.2 / +11.3 for the forecast slice (the Expected list under each register, the Forecast tab's balance line, one date rule, regular income and transfers on Recurring Payments, the Calendar's transfers choice, one "about" figure), and +7.6 / +2.1 for "a transaction cannot be dated after today" (#699), recorded where the two met. Then +2.3 / +0.6 for the Microsoft Money import's list of rows left out for a later date, and the database refusal's sentence in full; then +1.3 / +0.2 for keeping the past side of a Money transfer. Then (the same day, the owner's ruling: budgets 3971 / 1227 raised to 4010 / 1240) +28.1 / +10.1 for one expected occurrence skipped or changed and expected items made by hand. Then (3 Dec, the owner's ruling: budgets raised to 4050 / 1255) +34.9 / +10.5, of which about 16 KiB raw had come in unrecorded with #703 to #707 and the rest is loans (how interest is charged, car finance's three figures, the Forecast tab's line with estimated interest, owed or owing on a new loan), then +2.9 / +0.8 for the review screen's hint naming an entered row (#709), then +1.4 / +0.6 for owed or owing in Account Settings, all inside the same budgets. The next intended growth raises these two numbers in the commit that causes it; the header of `scripts/desktop-bundle-size.mjs` narrates every step. |
+| Desktop size | `npm run bundle:check:desktop` | ✅ | 3,947.9 KiB raw / 1,221.2 KiB gz; budgets 3990 / 1235 KiB. **Raw** is the gate — nothing is downloaded, the bytes are embedded in the binary. Binary size recorded, never gated. Budgets sit ~1 % above measured, which is tight ON PURPOSE: the big move was DOWN (−498.6 KiB raw, the spreadsheet writer, owner's ruling 1 Sep 2026 — "lose excel is fine as long as they can keep csv"), and leaving 4320 would have banked the win as silent permission. The last six moves were UP (5–7 Nov): +3.6 KiB for the budget cycle model, re-recorded with the +37.5 KiB that had drifted in unrecorded since 14 Oct — the second such re-recording, and the drift had left 2 KiB of headroom — then +5.8 KiB for the wizard's "Run these budgets from" and the editor's "Starts", then +2.8 KiB for the wizard's "Months I choose" guide window, then +2.1 KiB for the editor's "Ends" and the One-off period, then +3.9 KiB (7 Nov) for the Dashboard's "Key Budgets" cog, then +2.5 KiB for the editor's "Every…" interval. Then one DOWN (7 Nov, −13.7 KiB): the "Apply Rollover" fold went, replaced by a per-budget mode and a derived carry, and the budgets followed the measurement down rather than banking it; then +3.3 KiB for the card's "Past periods" fold, then +2.0 KiB for "Paid in one go", then +3.8 KiB for where a surplus goes, then +3.1 KiB for one from date and one to date; then (9 Nov) +0.9 KiB that two iPhone Duo PRs brought unrecorded — caught under a kilobyte — and +0.0 raw / +0.1 gz for the bars swapping at lg and the capped pill, the fold's bytes paying for the pill's; then (10 Nov) +0.3 KiB unrecorded from the phone card's description-first run and +2.7 KiB for the pending-at-the-bank list under the register and the reconcile list. Then (11 Nov) +4.1 KiB for a long budget read by its months — so far, this month's share, or whole — and +0.3 KiB for the alerts measuring by the same reading. Then (2 Dec, the owner's ruling) a re-recording: +28.0 KiB raw / +7.7 gz that #691 to #698 had brought in unrecorded, and +23.2 / +11.3 for the forecast slice (the Expected list under each register, the Forecast tab's balance line, one date rule, regular income and transfers on Recurring Payments, the Calendar's transfers choice, one "about" figure), and +7.6 / +2.1 for "a transaction cannot be dated after today" (#699), recorded where the two met. Then +2.3 / +0.6 for the Microsoft Money import's list of rows left out for a later date, and the database refusal's sentence in full; then +1.3 / +0.2 for keeping the past side of a Money transfer. Then (the same day, the owner's ruling: budgets 3971 / 1227 raised to 4010 / 1240) +28.1 / +10.1 for one expected occurrence skipped or changed and expected items made by hand. Then (3 Dec, the owner's ruling: budgets raised to 4050 / 1255) +34.9 / +10.5, of which about 16 KiB raw had come in unrecorded with #703 to #707 and the rest is loans (how interest is charged, car finance's three figures, the Forecast tab's line with estimated interest, owed or owing on a new loan), then +2.9 / +0.8 for the review screen's hint naming an entered row (#709), then +1.4 / +0.6 for owed or owing in Account Settings, all inside the same budgets. Then one DOWN the same day (−61.7 / −18.5): the browser-only Documents page and its OCR left when attachments moved to the cloud account, and the budgets followed to 3990 / 1235. The next intended growth raises these two numbers in the commit that causes it; the header of `scripts/desktop-bundle-size.mjs` narrates every step. |
 | Desktop shell | `npm run desktop:check` | ✅ | clippy `-D warnings` + the shell crate's own 39 tests (`apps/desktop/src-tauri`). Was 12; licensing brought 26 — the offline verifier, the clock's high-water mark, the read allowlist held to the crate's own enum by asking serde to recite it, and a real ledger proving that an expired window is refused a write BY NAME while a read and the export both still answer |
 | Desktop build | `npm run desktop:build` | ✅ | `vite` → `apps/desktop/dist`, then `cargo build --release` → ~20 MB arm64 (was 16.1 MB; the 0.1.1 updater brings an HTTP/TLS stack with it). The renderer must be built first: `generate_context!` embeds it. Since 0.1.1 a release build also emits `Reckley.app.tar.gz` + `.sig` — what an INSTALLED copy downloads, which is not the installer |
 
@@ -121,10 +121,11 @@ Latest Vercel preview: `wealthtracker-l514dsq11` (2025‑10‑29 21:33 UTC). B
   service or the web's choosing line. Checked at three altitudes: lint, two import-graph
   walks, and the bundle greps.
 - The renderer also has a **size** ratchet, because growth that is perfectly cloud-free
-  passes all three of those. 4,009.6 KiB raw today, budget 4050 — about 1 % of headroom,
+  passes all three of those. 3,947.9 KiB raw today, budget 3990 — about 1 % of headroom,
   because the big move was a deliberate 498.6 KiB DOWN and that slack was spent
   rather than banked, and a later move down (7 Nov, −13.7 KiB) followed the same
-  rule. Intended growth raises the budget in the commit that causes it (the last
+  rule, and so did the one after it (3 Dec, −61.7 KiB, the old Documents page).
+  Intended growth raises the budget in the commit that causes it (the last
   raise: loans, owner's ruling of 3 Dec 2026).
 - A seam may also be about **weight** rather than the cloud. `@spreadsheet` is the
   first: the desktop edition writes CSV and PDF and no .xlsx (owner, 1 Sep 2026), and
@@ -616,6 +617,67 @@ form, and the interest drawn on the Forecast tab.
   round would be flipped by saving a rename.
 - The demo mortgage carries 3%, the rate its generator charges interest at.
   The demo has no car loan and was given nothing new.
+- **The owner applies the migration**: `npm run db:migrate` from the worktree.
+
+### Attachments, kept with the account (2026‑12‑03)
+
+The owner's roadmap (1 Dec): "Attachments stored on the server." His rulings
+(3 Dec): Supabase Storage; pictures and PDFs, 10 MB a file, 1 GB per account;
+no OCR, types, tags or expiry dates ("remove it all"); both plans, and an
+ended plan can still open, download and delete; the desktop edition later.
+
+- **What was there before did not work.** Attach in the transaction editor
+  chose a file and never saved it; the Documents page saved files into the
+  browser's IndexedDB and used their ids as image addresses, so it could not
+  show or download them. `DocumentManager`, `DocumentUpload`,
+  `documentService`, `ocrService` and `tesseract.js` are gone.
+- **The bytes are an object, the facts are a row.** Private bucket
+  `attachments`, object `<users.id>/<attachments.id>`; `public.attachments`
+  holds the transaction, name, type, size and `uploaded_at`
+  (`20261203180000_attachments.sql`). A person is shown confirmed rows only.
+- **An upload is three steps** (`services/attachments/attachmentStore`):
+  insert the row unconfirmed, upload the object (storage admits it only for an
+  unconfirmed row of the caller's own, while a plan is held), then
+  `confirm_attachment`, which takes the size STORAGE recorded. A failure at
+  step 2 or 3 deletes the row again.
+- ⚠️ **A browser never deletes a file, and has no UPDATE grant.** It deletes
+  the row; a trigger leaves the object's name in `attachment_removals`
+  (service role only), however the row went (by hand, with its transaction,
+  in the wipe, with the account), and `api/_lib/attachment-sweep` removes the
+  object through the storage API: hourly at :37 (`api/cron/attachment-sweep`)
+  and at once in `api/account/delete`. Deleting `storage.objects` rows by SQL
+  would leave the bytes. The sweep also clears uploads unfinished for a day.
+- **The allowance is in the database**: the insert trigger and the
+  confirmation both refuse past 1 GB (`attachment_allowance_full`), and at
+  most twenty uploads may be unfinished. The app's copy, for saying so first,
+  is `services/attachments/attachmentRules`. Raising 1 GB is the owner's
+  ruling, as a budget is.
+- **The plan guard is on INSERT alone**, unlike the ledger tables: deleting a
+  file is not editing the ledger.
+- ⚠️ **A backup file holds no attachments, and "delete all my data" and a
+  restore both erase them** (the files go with their transactions). The wipe
+  dialog and the restore dialog say so before the word is typed.
+- **Two `@service` members**, each its own chunk behind its own Suspense
+  (outright they put 4 KB into the main chunk and broke its budget):
+  `TransactionAttachments` (the editor's whole section, heading included) and
+  `AttachmentsLibrary` (the `/documents` list, each file linking to its
+  transaction). A chosen file is saved AT ONCE: neither Save nor Cancel on
+  the editor decides whether it stays. The demo says it has no account to
+  keep a file with.
+- **The desktop edition draws neither.** Both members answer nothing,
+  `/documents` is on `AWAITING_THE_MOUNT` (the first entry since it emptied),
+  and `CHROME_HAS_ATTACHMENTS` keeps the frame from linking to it. Its answer
+  is files in a folder beside the ledger file, a slice of its own.
+- **Files the old page left in a browser** are listed on `/documents` while
+  any remain (`components/attachments/BrowserHeldFiles`): download or remove.
+  They belong to no transaction, so nothing moves them for anybody.
+- **PDFs are downloaded, not shown.** The CSP's `frame-src` does not admit
+  `blob:`; a picture is shown in place through `img-src blob:`.
+- Proof: `scripts/local-db/attachments.test.sql`, as the `authenticated`
+  role, against a stand-in for the storage schema that `up.sh` creates.
+  ⚠️ **Unproven until the migration is applied and a file is attached on the
+  live site**: that Supabase's storage API honours the two policies with the
+  Clerk session token, as the tables do.
 - **The owner applies the migration**: `npm run db:migrate` from the worktree.
 
 ### Stripe: a go‑live, not a rename (2026‑10‑12)

@@ -3,7 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useTransactionNotifications } from '../hooks/useTransactionNotifications';
 import { usePayeeMemory } from '../hooks/usePayeeMemory';
-import { CalendarIcon, ClockIcon, TagIcon, FileTextIcon, CheckIcon2, LinkIcon, PlusIcon, HashIcon, WalletIcon, ArrowRightLeftIcon, ArrowUpRightIcon, BanknoteIcon, PaperclipIcon, XIcon } from '../components/icons';
+import { TransactionAttachments } from '@service';
+import { CalendarIcon, ClockIcon, TagIcon, FileTextIcon, CheckIcon2, LinkIcon, PlusIcon, HashIcon, WalletIcon, ArrowRightLeftIcon, ArrowUpRightIcon, BanknoteIcon, XIcon } from '../components/icons';
 import type { Transaction, TransferDisplacedDisposition } from '../types';
 import {
   splitRemainder,
@@ -38,7 +39,6 @@ import { Modal, ModalBody, ModalFooter } from './common/Modal';
 import MoneyInput from './common/MoneyInput';
 import { useModalForm } from '../hooks/useModalForm';
 import MarkdownEditor from './MarkdownEditor';
-import DocumentManager from './DocumentManager';
 import { ValidationService } from '../services/validationService';
 import { z } from 'zod';
 import { toDecimal, Decimal, parseMoneyInput } from '../utils/decimal';
@@ -1623,21 +1623,9 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
               />
             </div>
             
-            {/* Document Attachments */}
-            {transaction && (
-              <div className="md:col-span-12">
-                <label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  <PaperclipIcon size={16} />
-                  Attachments
-                </label>
-                <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4">
-                  <DocumentManager
-                    transactionId={transaction.id}
-                    compact
-                  />
-                </div>
-              </div>
-            )}
+            {/* Attachments: `@service` draws the whole section, heading and
+                all, so an edition that cannot keep a file draws none of it. */}
+            {transaction && <TransactionAttachments transactionId={transaction.id} />}
 
             {/* Status */}
             <div className="md:col-span-12 space-y-3">

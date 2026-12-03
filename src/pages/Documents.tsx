@@ -1,11 +1,15 @@
 import React from 'react';
 import PageWrapper from '../components/PageWrapper';
-import DocumentManager from '../components/DocumentManager';
+import { AttachmentsLibrary } from '@service';
 
-export default function Documents() {
+/**
+ * Every file attached to a transaction. The list itself is `@service`'s:
+ * the files are kept with the account, on the server.
+ */
+export default function Documents(): React.JSX.Element {
   return (
     <PageWrapper title="Documents">
-      <DocumentManager />
+      <AttachmentsLibrary />
     </PageWrapper>
   );
 }

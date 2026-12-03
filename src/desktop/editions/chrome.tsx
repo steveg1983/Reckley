@@ -50,6 +50,7 @@ import { forwardRef, useImperativeHandle, type ReactElement } from 'react';
 import { currentDeviceIdentity } from '../../services/local/deviceIdentity';
 import type {
   ChromeHasBankFeeds,
+  ChromeHasAttachments,
   ChromeHasHostedPages,
   ChromeHasPriceHistory,
   ChromeGlobalSearch,
@@ -152,3 +153,6 @@ export const CHROME_HAS_PRICE_HISTORY: ChromeHasPriceHistory = false;
  * posts what a person typed to a server. Neither is linked from here.
  */
 export const CHROME_HAS_HOSTED_PAGES: ChromeHasHostedPages = false;
+
+/** Owed: files beside the ledger file, a later slice. Until then, no link. */
+export const CHROME_HAS_ATTACHMENTS: ChromeHasAttachments = false;

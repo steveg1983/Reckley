@@ -75,7 +75,8 @@ export const CLOUD_ALIAS: Readonly<Record<string, string>> = {
  * list for about an hour, and took it off again. It is the right instinct and
  * the wrong rule: the prohibition is *the browser's copy of the LEDGER*, and
  * IndexedDB is merely where one of them happened to live. `services/
- * documentService.ts` keeps receipt IMAGES in the same database — browser-local
+ * documentService.ts` kept receipt IMAGES in the same database (until 3 Dec
+ * 2026, when attachments moved to the account) — browser-local
  * in the web edition too, not the ledger, not a network — and banning the API
  * would have made a receipt a leak.
  *

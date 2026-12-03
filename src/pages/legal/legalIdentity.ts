@@ -29,7 +29,7 @@ export const OPERATOR = {
 } as const;
 
 /** The day the wording last changed in substance. Refresh it with the wording. */
-export const LEGAL_LAST_UPDATED = '1 December 2026';
+export const LEGAL_LAST_UPDATED = '3 December 2026';
 
 /** True once a solicitor has reviewed both pages, or the owner has decided to publish without that review. */
 export const LEGAL_REVIEW_COMPLETE = false;

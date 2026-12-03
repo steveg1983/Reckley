@@ -26,6 +26,7 @@ import DangerZoneComponent from '../../components/settings/DangerZone';
 import SignOutPanelComponent from '../../components/settings/SignOutPanel';
 import SessionGuardComponent from '../../components/SessionGuard';
 import BankingCriticalIncidentBadgeComponent from '../../components/BankingCriticalIncidentBadge';
+import { Suspense, createElement } from 'react';
 import { useAccountBankSync as useAccountBankSyncHook } from '../../hooks/useAccountBankSync';
 import { useBankConnectionSnapshot as useBankConnectionSnapshotHook } from '../../hooks/useBankConnectionSnapshot';
 import { lazyWithRecovery } from '../../utils/lazyWithRecovery';
@@ -34,6 +35,7 @@ import type {
   ServiceSessionGuard,
   ServiceIncidentBadge,
   ServicePanel,
+  ServiceTransactionAttachments,
   UseServiceBankConnections,
   UseServiceBankSync
 } from '../service';
@@ -46,6 +48,8 @@ export type {
   ServiceBankConnectionsProps,
   ServiceIncidentBadge,
   ServicePanel,
+  ServiceTransactionAttachments,
+  ServiceTransactionAttachmentsProps,
   UseServiceBankConnections,
   UseServiceBankSync
 } from '../service';
@@ -86,6 +90,29 @@ export const useAccountBankSync: UseServiceBankSync = useAccountBankSyncHook;
 export const BankConnections: ServiceBankConnections = lazyWithRecovery(
   () => import('../../components/BankConnections')
 );
+
+/*
+ * The two attachment members are their own chunks, each behind its own
+ * Suspense. Imported outright they put the store and both screens into the
+ * main chunk, which every page pays for (measured 3 Dec 2026: 331.1 KB
+ * against a 330 KB budget). And the boundary is HERE, not the caller's: the
+ * section is drawn inside the transaction editor, and suspending to the
+ * editor's own boundary would blank the whole form while one section loads.
+ */
+const LazyTransactionAttachments = lazyWithRecovery(
+  () => import('../../components/attachments/TransactionAttachments')
+);
+const LazyAttachmentsLibrary = lazyWithRecovery(
+  () => import('../../components/attachments/AttachmentsLibrary')
+);
+
+/** The files attached to one transaction, in the editor. Kept with the account. */
+export const TransactionAttachments: ServiceTransactionAttachments = props =>
+  createElement(Suspense, { fallback: null }, createElement(LazyTransactionAttachments, props));
+
+/** Every attachment in the account, on /documents. */
+export const AttachmentsLibrary: ServicePanel = () =>
+  createElement(Suspense, { fallback: null }, createElement(LazyAttachmentsLibrary));
 
 /** The connections already in memory, read without provoking a fetch. */
 export const useBankConnectionSnapshot: UseServiceBankConnections =

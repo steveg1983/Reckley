@@ -147,3 +147,14 @@ export type ChromeHasPriceHistory = boolean;
  * drawing theirs.
  */
 export type ChromeHasHostedPages = boolean;
+
+/**
+ * WHETHER THIS EDITION CAN KEEP AN ATTACHED FILE YET.
+ *
+ * In a browser an attachment is kept in the account's storage on the server
+ * (owner, 3 Dec 2026). The device edition's answer, files in a folder beside
+ * the ledger file, is a later slice, and until it lands `/documents` is on
+ * `AWAITING_THE_MOUNT`. The frame's two links to that page ask this first:
+ * a link to a page that is not mounted is not stubbed, it is NOT PRINTED.
+ */
+export type ChromeHasAttachments = boolean;
