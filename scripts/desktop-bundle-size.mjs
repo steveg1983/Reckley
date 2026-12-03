@@ -571,9 +571,14 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * raise"), about 1 % above measured as before (+44.7 KiB raw, +16.7 KiB
  * gzip). The review screen's hint naming an entered row (#709, about +3 / +1)
  * is expected inside that.
+ *
+ *     + the review hint       4008.2 KiB raw   1239.1 KiB gzip   +2.9 / +0.8
+ *
+ * It was: #709 merged the same afternoon and the two were measured together
+ * before either reached a release. Budgets unchanged.
  */
-const BASELINE_TOTAL_RAW_KIB = 4005.3;
-const BASELINE_TOTAL_GZIP_KIB = 1238.3;
+const BASELINE_TOTAL_RAW_KIB = 4008.2;
+const BASELINE_TOTAL_GZIP_KIB = 1239.1;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that
