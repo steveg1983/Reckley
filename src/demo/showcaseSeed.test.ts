@@ -287,4 +287,27 @@ describe('what the demo household expects (owner, 2 Dec 2026)', () => {
       expect(gardener && canEnterNow(gardener, day), day).toBe(true);
     }
   });
+
+  it('has confirmed its regular payments, so a visitor finds a forecast already there', () => {
+    // On every day the demo can be built: the salary, bills and transfers are
+    // expected on the current account in the next month (thirty-one days: on
+    // the 1st the salary is already in, and the next is the 1st to come), and nothing
+    // confirmed is so long overdue that the lists open on a pile of misses.
+    for (const day of [TODAY, '2027-01-01', '2027-01-09', '2027-03-31', '2028-02-29', '2028-12-31']) {
+      const built = buildShowcaseBrowserLedger(day);
+      expect(built.confirmedPatterns.length, day).toBeGreaterThan(10);
+      expect(new Set(built.confirmedPatterns.map(verdict => verdict.subjectKey)).size, day).toBe(built.confirmedPatterns.length);
+      expect(built.confirmedPatterns.every(verdict => verdict.kind === 'recurring-confirmed'), day).toBe(true);
+
+      const rows = built.transactions.map(t => ({ ...t, date: new Date(`${t.date}T00:00:00`) }));
+      const answer = selectExpectedItems({
+        transactions: rows,
+        confirmedKeys: new Set(built.confirmedPatterns.map(verdict => verdict.subjectKey)),
+        today: day, until: addDays(day, 31), accountId: showcaseAccountId('current'),
+      });
+      const kinds = new Set(answer.expected.map(item => `${item.kind}:${item.direction}`));
+      expect(kinds, day).toEqual(new Set(['payment:in', 'payment:out', 'transfer:out']));
+      expect(answer.dropped, day).toEqual([]);
+    }
+  });
 });

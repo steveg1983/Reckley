@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-03',
+    area: 'Reckley',
+    title: 'The demo opens with a forecast',
+    body: 'The sample household has confirmed its regular payments, so the demo’s Forecast tab and the Expected list under each register show its salary, bills, standing orders and card payments from the first look.',
+  },
+  {
+    date: '2026-12-03',
     area: 'App',
     title: 'A warning before the forecast crosses your alert level',
     body: 'When an account has a Low Balance Alert or a Spending Alert and its forecast goes past that level in the next 30 days, Needs Your Attention on the Dashboard names the account and the first day. Select it to open the Forecast tab on that account. An account already past its level keeps the warning it had.',
