@@ -419,6 +419,26 @@ export interface DataPortReads {
   listCategories(): Promise<Category[]>;
   listSuggestionDismissals(): Promise<SuggestionDismissal[]>;
   /**
+   * Which of these transactions a bank feed delivered: the ids, of those
+   * asked about, whose row carries the bank's own transaction id. A row
+   * entered by hand and later adopted by the feed carries one too.
+   *
+   * Asked on demand, never at boot (owner, 3 Dec 2026): the review surface
+   * names the row a person entered from an expected item when a bank row it
+   * is reviewing may be the same payment, and the claim is only true when the
+   * reviewed row IS the bank's and the entered row is NOT. The bank's id stays
+   * out of the boot columns, so the register asks about the few rows in
+   * question instead.
+   *
+   * An empty list asks nothing and answers nothing. Ids this store does not
+   * hold are simply not named.
+   *
+   * **Divergence B-13**: only the cloud has a bank feed. Browser storage (the
+   * demo, signed-out) and the local core hold no row a bank delivered and
+   * answer with an empty list, which is the truth for them rather than a stub.
+   */
+  getBankFedTransactionIds(ids: readonly string[]): Promise<string[]>;
+  /**
    * Every position this owner holds, by symbol.
    *
    * **Divergence B-12**: an engine with nowhere to keep a holding answers with

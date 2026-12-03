@@ -29,6 +29,8 @@ import type { Transaction } from '../types';
 export interface MobileQuickEditCardProps {
   transaction: Transaction;
   onFullEditor: (transaction: Transaction) => void;
+  /** One line about this row for the strip to say (see QuickEditActionStrip's `note`). */
+  note?: React.ReactNode;
 }
 
 const CAPTIONS: Record<QuickEditField, string> = {
@@ -38,7 +40,7 @@ const CAPTIONS: Record<QuickEditField, string> = {
   notes: 'Notes',
 };
 
-export default function MobileQuickEditCard({ transaction, onFullEditor }: MobileQuickEditCardProps): React.JSX.Element {
+export default function MobileQuickEditCard({ transaction, onFullEditor, note }: MobileQuickEditCardProps): React.JSX.Element {
   const { formatCurrency } = useCurrencyDecimal();
   const isOutgoing = transaction.amount < 0;
 
@@ -78,7 +80,7 @@ export default function MobileQuickEditCard({ transaction, onFullEditor }: Mobil
         </QuickEditFieldList>
       </div>
       <div className="mt-3">
-        <QuickEditActionStrip layout="card" />
+        <QuickEditActionStrip layout="card" note={note} />
       </div>
     </div>
   );

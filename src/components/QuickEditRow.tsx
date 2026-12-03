@@ -1543,8 +1543,13 @@ export function QuickEditFieldCell({ field }: { field: QuickEditField }): React.
  *   MobileQuickEditCard: its own rounded border, buttons free to wrap on a
  *   375px screen, and no keyboard rhythm to explain because a phone has no
  *   Enter key to explain it to.
+ * @param note — one line about THIS row that the surface wants said where the
+ *   eye already is (the review surface's "this may be the payment you entered
+ *   from an expected item"). In the row it takes the keyboard rhythm's place,
+ *   so the strip keeps its 36px; in the card it is a line of its own above the
+ *   buttons. The transfer question, while it is asked, owns the strip whole.
  */
-export function QuickEditActionStrip({ layout = 'row' }: { layout?: 'row' | 'card' } = {}): React.JSX.Element {
+export function QuickEditActionStrip({ layout = 'row', note }: { layout?: 'row' | 'card'; note?: React.ReactNode } = {}): React.JSX.Element {
   const {
     showingSuggestion, savingAction, hasNext, saveButtonRef, saveAndNextButtonRef, confirmButtonRef,
     handleKeyDown, requestSave, confirmSuggestion, dismiss,
@@ -1743,7 +1748,11 @@ export function QuickEditActionStrip({ layout = 'row' }: { layout?: 'row' | 'car
           It changes on the last row because there is nothing to move on to
           there, and a hint that promises a move that cannot happen is worse
           than no hint at all. */}
-      {layout === 'row' && (
+      {note !== undefined && note !== null ? (
+        <div className={layout === 'card' ? 'basis-full min-w-0' : 'min-w-0 flex-1'}>
+          {note}
+        </div>
+      ) : layout === 'row' && (
         <span className="min-w-0 truncate text-[11px] font-normal text-gray-500 dark:text-gray-400">
           {hasNext
             ? 'Enter accepts · Enter again saves & moves on · Esc closes'

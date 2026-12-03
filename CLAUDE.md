@@ -505,8 +505,16 @@ days), asking when in doubt, never silently" (owner, 2 Dec).
   (`importedRowAdoption`, TypeScript only: the desktop has no feed): ±5 days
   instead of ±1 under the same mutually unique rule; one clear match is adopted
   as before (the entered row becomes the bank's row, category and notes kept,
-  origin kept), anything else inserts as an ordinary row for review. ⚠️ **The
-  review surface does not yet say which entered row it may be.** Statement
+  origin kept), anything else inserts as an ordinary row for review, and **the
+  review surface names the entered row it may be** (owner, 3 Dec 2026,
+  `utils/enteredRowHints`): on the To Review list the row editor's strip says
+  "This may be the payment you entered on 8 November from an expected item."
+  and opens it, never merging anything. Paired in memory (same account and
+  direction, within `EXPECTED_ENTRY_ADOPTION_DAYS`, same pence or same payee
+  wording), then held true by asking the port's `getBankFedTransactionIds`
+  about those rows only: shown only where the review row has a bank id and the
+  entered row has none. The bank id stays out of the boot columns; only the
+  cloud answers (B-13), and a failed read shows nothing. Statement
   files (`statementDuplicates`, ported in `statement_duplicates.rs`): between
   the next-day and two-day passes, 2 to 5 days with no other reading is `close`,
   basis `expected-entry`, left out and listed "you entered this from an
