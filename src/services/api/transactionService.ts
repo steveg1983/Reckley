@@ -161,6 +161,9 @@ const DB_TO_CAMEL: Record<string, string> = Object.fromEntries(
   Object.entries(CAMEL_TO_DB).map(([camel, db]) => [db, camel])
 );
 
+/** Ids per request when asking which rows a bank delivered: a URL PostgREST will take. */
+const BANK_FED_ID_CHUNK = 100;
+
 /**
  * The columns the boot load actually needs — NOT `select('*')`.
  *
@@ -2004,6 +2007,44 @@ class TransactionServiceImpl {
     }
   }
 
+  /**
+   * Of these ids, the rows a bank feed delivered: those whose
+   * `external_transaction_id` is set (a row the feed adopted carries one too).
+   *
+   * The review surface asks it about a handful of rows (owner, 3 Dec 2026)
+   * because the bank's id is deliberately not a boot column. Owner-scoped
+   * twice, by RLS and by `user_id`; chunked so a long list never builds a URL
+   * PostgREST refuses. Browser storage has no feed, so it names none.
+   */
+  async getBankFedTransactionIds(ids: readonly string[], userId?: string): Promise<string[]> {
+    if (ids.length === 0 || !this.isSupabaseReady()) return [];
+    const ownerId = this.requireOwnerId(userId, 'getBankFedTransactionIds');
+    const unique = [...new Set(ids)];
+    const fed: string[] = [];
+    try {
+      for (let start = 0; start < unique.length; start += BANK_FED_ID_CHUNK) {
+        const chunk = unique.slice(start, start + BANK_FED_ID_CHUNK);
+        const { data, error } = await this.supabaseClient!
+          .from('transactions')
+          .select('id')
+          .eq('user_id', ownerId)
+          .in('id', chunk)
+          .not('external_transaction_id', 'is', null);
+        if (error) {
+          this.logger.error('Error reading which transactions a bank delivered:', error);
+          throw new Error(handleSupabaseError(error));
+        }
+        for (const row of (data ?? []) as Array<{ id: unknown }>) {
+          if (typeof row.id === 'string') fed.push(row.id);
+        }
+      }
+      return fed;
+    } catch (error) {
+      this.logger.error('TransactionService.getBankFedTransactionIds error:', error as Error);
+      throw error;
+    }
+  }
+
   async getTransactionsByCategory(categoryId: string): Promise<Transaction[]> {
     if (!this.isSupabaseReady()) {
       const transactions = await this.readStoredTransactions();
@@ -2277,6 +2318,10 @@ export class TransactionService {
 
   static getTransactionsByDateRange(userId: string, startDate: Date, endDate: Date): Promise<Transaction[]> {
     return this.service.getTransactionsByDateRange(userId, startDate, endDate);
+  }
+
+  static getBankFedTransactionIds(ids: readonly string[], userId?: string): Promise<string[]> {
+    return this.service.getBankFedTransactionIds(ids, userId);
   }
 
   static getTransactionsByAccount(accountId: string): Promise<Transaction[]> {

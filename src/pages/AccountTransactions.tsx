@@ -39,12 +39,14 @@ import { useToast } from '../contexts/ToastContext';
 import { VirtualizedTable, type Column, type RowDetail } from '../components/VirtualizedTable';
 import { InfiniteScrollTransactionList } from '../components/InfiniteScrollTransactionList';
 import MobileQuickEditCard from '../components/MobileQuickEditCard';
+import EnteredRowHint from '../components/EnteredRowHint';
 import { useIsMobileViewport } from '../hooks/useMediaQuery';
 import { TableSkeleton } from '../components/loading/TableSkeleton';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { usePendingAtBank } from '../hooks/usePendingAtBank';
 import PendingAtBankList from '../components/banking/PendingAtBankList';
 import { useExpectedItems } from '../hooks/useExpectedItems';
+import { useEnteredRowHints } from '../hooks/useEnteredRowHints';
 import ExpectedItemsList from '../components/forecast/ExpectedItemsList';
 import LoanPayoffNote from '../components/forecast/LoanPayoffNote';
 import { addDays } from '../utils/expectedItems';
@@ -941,6 +943,14 @@ export default function AccountTransactions() {
     [account, transactions]
   );
   const hasArchivedHere = useMemo(() => fullAccountTransactions.some(t => t.archived), [fullAccountTransactions]);
+
+  /**
+   * Bank rows in review that may be payments already entered from an expected
+   * item (owner, 3 Dec 2026). Asked only while the To Review list is open, of
+   * the whole account, because the entered row is usually not in review
+   * itself. The rule and its truth conditions: utils/enteredRowHints.
+   */
+  const enteredRowHints = useEnteredRowHints(fullAccountTransactions, reviewOnly);
 
   /**
    * Whether Account Settings may still offer the CURRENCY field for editing.
@@ -3163,6 +3173,24 @@ export default function AccountTransactions() {
    * Microsoft Money's shape, and the reason the register can be worked down
    * without the eye ever leaving the line being edited.
    */
+  /**
+   * The entered row a hint names, in the full editor, the way the phone's Edit
+   * opens a row. Not through openFullEditor: that takes a row of the list on
+   * screen, and the To Review list rarely holds the entered row.
+   */
+  const openEnteredRow = useCallback((row: Transaction): void => {
+    setSelectedTransaction(row);
+    setSelectedTransactionId(row.id);
+    setIsEditModalOpen(true);
+  }, []);
+
+  const enteredRowNote = useCallback((rowId: string, layout: 'row' | 'card'): React.ReactNode => {
+    const candidates = enteredRowHints.get(rowId);
+    return candidates
+      ? <EnteredRowHint candidates={candidates} onOpen={openEnteredRow} layout={layout} />
+      : undefined;
+  }, [enteredRowHints, openEnteredRow]);
+
   const quickEditRowDetail = useMemo<RowDetail<DisplayRow> | null>(() => {
     // ONE editor on screen at a time. Both layouts are always in the DOM and
     // CSS chooses which is seen, so on a phone the table's editor cells must
@@ -3182,9 +3210,9 @@ export default function AccountTransactions() {
         if (!field || !editableFields.has(field)) return undefined;
         return <QuickEditFieldCell field={field} />;
       },
-      render: () => <QuickEditActionStrip />,
+      render: () => <QuickEditActionStrip note={enteredRowNote(quickEditRow.id, 'row')} />,
     };
-  }, [quickEditRow, quickEditFields, isPhoneLayout]);
+  }, [quickEditRow, quickEditFields, isPhoneLayout, enteredRowNote]);
 
   if (!account) {
     // Still finding out which of the three it is — the open list may not have
@@ -4001,6 +4029,7 @@ export default function AccountTransactions() {
           renderEditor={(t) => (
             <MobileQuickEditCard
               transaction={t}
+              note={enteredRowNote(t.id, 'card')}
               onFullEditor={(row) => {
                 const withBalance = transactionsWithBalance.find(item => item.id === row.id);
                 if (withBalance) openFullEditor(withBalance);

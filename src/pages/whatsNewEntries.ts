@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-03',
+    area: 'Bank feeds',
+    title: 'Review names the payment you may have entered already',
+    body: 'When a payment you entered from an expected item is not matched to the bank’s own copy, that copy comes in for review. Open it from To Review and, if your entered payment is within five days at the same amount or under the same name, the row says so, gives its date and offers to open it so you can compare the two. Nothing is merged or deleted for you.',
+  },
+  {
+    date: '2026-12-03',
     area: 'App',
     title: 'When a loan will be paid off',
     body: 'A loan, a mortgage or a liability now says how its interest is charged, in Account Settings or when you add the account. Added as it goes (most mortgages and bank loans): give the rate, and the account’s page estimates the day it will be paid off and the interest still to come, and the Forecast tab draws a second, dotted line with that interest added. Added in full at the start (most car finance): give what you borrowed, the monthly payment and either the number of payments or the total to repay, and the page shows the payoff day, the interest over the whole loan, its flat rate and its APR. Every figure is an estimate: no interest is added to the account from it, and your lender’s own figures will differ a little. A new loan also asks whether it is money you owe or money you are owed, and takes the amount without a minus sign.',

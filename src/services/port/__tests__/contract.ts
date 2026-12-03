@@ -199,6 +199,7 @@ export const DATA_PORT_OPERATIONS: readonly (keyof DataPort)[] = [
   'listForecastAdjustments',
   'listCategories',
   'listSuggestionDismissals',
+  'getBankFedTransactionIds',
   'listInvestments',
   // The boot, in one answer
   'loadBoot',
@@ -642,6 +643,24 @@ const INVESTMENT_STORAGE: Record<DataPortEngine, 'keeps' | 'has nowhere to keep 
   // rather than the cloud's old `numeric(10,2)` — the bug migration
   // 20260809120000 fixed in the cloud was fixed in this schema before it shipped.
   'local-core': 'keeps'
+};
+
+/**
+ * B-13 — WHETHER THIS ENGINE HOLDS ROWS A BANK DELIVERED.
+ *
+ * `getBankFedTransactionIds` names, of the ids asked about, the rows a bank
+ * feed delivered (owner, 3 Dec 2026: the review surface names the row a person
+ * entered from an expected item when a bank row may be the same payment).
+ * Only the cloud has a feed. Browser storage and the local core have none, so
+ * they name no row whatever they are asked, which is a true answer about the
+ * ledger rather than a stub. The cloud's harness seeds no bank id either, so
+ * the rule below asserts the same answer of all three; the cloud's own query
+ * is held by `services/__tests__/bankFedTransactionIds.test.ts`.
+ */
+const BANK_FEED: Record<DataPortEngine, 'has a feed' | 'has no feed'> = {
+  'browser-storage': 'has no feed',
+  supabase: 'has a feed',
+  'local-core': 'has no feed'
 };
 
 /**
@@ -2558,6 +2577,37 @@ export function runDataPortContract(name: string, harness: DataPortContractHarne
           ).rejects.toThrow();
         }
       );
+    });
+
+    describe('which rows a bank delivered', () => {
+      rule(
+        ['getBankFedTransactionIds'],
+        `B-13: this engine ${BANK_FEED[engine]}, and names no row nobody's bank delivered`,
+        async () => {
+          const { port } = await harness.create({
+            accounts: threeAccounts(),
+            categories: filingCategories(),
+            transactions: [
+              aTransaction('txn-typed', { origin: 'typed' }),
+              aTransaction('txn-entered', {
+                origin: 'expected',
+                originPatternSubject: 'something bought',
+                originOccurrenceDate: '2025-01-12',
+                date: AT('2025-01-12')
+              })
+            ]
+          });
+
+          await expect(port.getBankFedTransactionIds(['txn-typed', 'txn-entered', 'txn-not-held']))
+            .resolves.toEqual([]);
+        }
+      );
+
+      rule(['getBankFedTransactionIds'], 'asks nothing of an empty list, and answers nothing', async () => {
+        const { port } = await harness.create({ accounts: threeAccounts() });
+
+        await expect(port.getBankFedTransactionIds([])).resolves.toEqual([]);
+      });
     });
 
     describe('what is expected, as stored', () => {

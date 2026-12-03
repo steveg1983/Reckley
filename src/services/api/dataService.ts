@@ -123,6 +123,11 @@ type TransactionServiceLike = Pick<typeof TransactionService,
    * balance seeding already handles.
    */
   getAccountBalances?: () => Promise<ReadonlyMap<string, AccountBalanceSnapshot>>;
+  /**
+   * Optional for the same reason: a double without it leaves the seam naming
+   * no bank-fed row, which is the browser store's own answer.
+   */
+  getBankFedTransactionIds?: (ids: readonly string[], userId?: string) => Promise<string[]>;
 };
 /**
  * The WRITES are required; the READS are optional, for the same reason
@@ -2588,6 +2593,21 @@ class DataServiceImpl implements DataPort {
   }
 
   /**
+   * Which of these rows a bank delivered (owner, 3 Dec 2026). The cloud asks
+   * the table; browser storage, which serves the demo and signed-out, has no
+   * feed and names none (divergence B-13). So does a cloud session that has
+   * not resolved yet: no hint is better than one built on a guess.
+   */
+  async getBankFedTransactionIds(ids: readonly string[]): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const userId = this.userIdService.getCurrentDatabaseUserId();
+    if (userId && this.supabaseChecker() && this.transactionService.getBankFedTransactionIds) {
+      return this.transactionService.getBankFedTransactionIds(ids, userId);
+    }
+    return [];
+  }
+
+  /**
    * Record a refusal. Idempotent in both modes: refusing something already
    * refused returns the existing record, so a double-click (or a second device)
    * cannot turn a decision into an error message.
@@ -4016,6 +4036,10 @@ export class DataService {
 
   static listSuggestionDismissals(): Promise<SuggestionDismissal[]> {
     return this.service.listSuggestionDismissals();
+  }
+
+  static getBankFedTransactionIds(ids: readonly string[]): Promise<string[]> {
+    return this.service.getBankFedTransactionIds(ids);
   }
 
   static dismissSuggestion(
