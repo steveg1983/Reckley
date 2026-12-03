@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AddAccountModal from './AddAccountModal';
 import { PreferencesProvider } from '../contexts/PreferencesContext';
@@ -466,6 +466,43 @@ describe('AddAccountModal: a loan\'s interest, from the same fields as Account S
     fireEvent.change(balanceField(), { target: { value: '-60000' } });
     fireEvent.click(screen.getByRole('button', { name: type }));
   };
+  const submit = () => fireEvent.submit(nameField().closest('form') as HTMLFormElement);
+
+  it('asks whether a loan is owed or owing, and takes the amount without a sign', async () => {
+    renderModal();
+    startALoan();
+    // The sign typed before the type was chosen is not carried in.
+    const amount = screen.getByRole('textbox', { name: 'Amount you owe' }) as HTMLInputElement;
+    expect(amount.value).toBe('60,000.00');
+    fireEvent.change(amount, { target: { value: '-45000' } });
+    expect(amount.value).not.toContain('-');
+    expect(screen.getByRole('button', { name: /^I owe it/ })).toHaveAttribute('aria-pressed', 'true');
+    submit();
+    await waitFor(() => expect(addAccount).toHaveBeenCalled());
+    expect(lastPayload()).toMatchObject({ type: 'loan', balance: -45000, openingBalance: -45000 });
+  });
+
+  it('saves a loan you are owed as money held', async () => {
+    renderModal();
+    startALoan();
+    fireEvent.click(screen.getByRole('button', { name: /^I am owed it/ }));
+    expect(screen.getByRole('textbox', { name: 'Amount you are owed' })).toHaveValue('60,000.00');
+    submit();
+    await waitFor(() => expect(addAccount).toHaveBeenCalled());
+    expect(lastPayload()).toMatchObject({ type: 'loan', balance: 60000, openingBalance: 60000 });
+  });
+
+  it('saves a liability as owed without asking, and asks nothing of other types', async () => {
+    renderModal();
+    expect(screen.queryByRole('button', { name: /^I owe it/ })).not.toBeInTheDocument();
+    fireEvent.change(nameField(), { target: { value: 'Synthetic Debt' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Liability/ }));
+    expect(screen.queryByRole('button', { name: /^I owe it/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amount you owe' }), { target: { value: '250' } });
+    submit();
+    await waitFor(() => expect(addAccount).toHaveBeenCalled());
+    expect(lastPayload()).toMatchObject({ type: 'liability', balance: -250, openingBalance: -250 });
+  });
 
   it('asks only of money owed', () => {
     renderModal();

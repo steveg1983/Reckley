@@ -11,6 +11,14 @@ import { parseMoneyInput } from '../utils/decimal';
 import CardNumberGuidance from './CardNumberGuidance';
 import LoanTermsFields from './LoanTermsFields';
 import { EMPTY_LOAN_TERMS_DRAFT, loanTermUpdates, type LoanTermsDraft } from '../utils/loanTermsForm';
+import {
+  asksOwedDirection,
+  openingBalanceLabel,
+  signedOpeningBalance,
+  takesUnsignedAmount,
+  withoutSign,
+  type OwedDirection
+} from '../utils/owedDirection';
 import { ACCOUNT_CURRENCIES } from '../constants/accountCurrencies';
 import {
   BANK_ACCOUNT_NUMBER_LENGTH,
@@ -69,6 +77,11 @@ const accountTypes = [
 // account was made. See constants/accountCurrencies.
 const currencies = ACCOUNT_CURRENCIES;
 
+const OWED_CHOICES: ReadonlyArray<{ value: OwedDirection; label: string; description: string }> = [
+  { value: 'owe', label: 'I owe it', description: 'A mortgage, car finance, a bank loan' },
+  { value: 'owed', label: 'I am owed it', description: 'Money you have lent to someone' },
+];
+
 /** Today as yyyy-mm-dd, which is what a date input speaks. */
 const todayForInput = (): string => {
   const now = new Date();
@@ -101,6 +114,12 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
    * from formData because it is a draft of its own, read by utils/loanTermsForm.
    */
   const [loanTerms, setLoanTerms] = useState<LoanTermsDraft>(EMPTY_LOAN_TERMS_DRAFT);
+  /**
+   * A loan is money you owe or money you are owed (owner, 3 Dec 2026), and
+   * the answer decides the sign: the amount is typed without one, so it
+   * cannot be put in the wrong way round. See utils/owedDirection.
+   */
+  const [owedDirection, setOwedDirection] = useState<OwedDirection>('owe');
   const [formData, setFormData] = useState<AccountFormData>({
     name: '',
     type: 'current',
@@ -118,7 +137,7 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
       setFormData({
         name: prefill?.name ?? '',
         type: prefill?.type ?? 'current',
-        balance: prefill?.balance ?? '',
+        balance: takesUnsignedAmount(prefill?.type) ? withoutSign(prefill?.balance ?? '') : prefill?.balance ?? '',
         currency: prefill?.currency ?? defaultCurrency,
         institution: prefill?.institution ?? '',
         sortCode: prefill?.sortCode ? formatSortCode(prefill.sortCode) : '',
@@ -130,12 +149,25 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
       setWithCashRegister(false);
       setCashBalance('');
       setLoanTerms(EMPTY_LOAN_TERMS_DRAFT);
+      setOwedDirection('owe');
     }
   }, [isOpen, defaultCurrency, prefill]);
 
   const updateField = <K extends keyof AccountFormData>(field: K, value: AccountFormData[K]) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     // Clear error when user starts typing
+    if (error) {
+      setError(null);
+    }
+  };
+
+  /** A sign typed before the type was chosen is not carried into a field that takes none. */
+  const chooseType = (type: AccountFormData['type']) => {
+    setFormData(prev => ({
+      ...prev,
+      type,
+      balance: takesUnsignedAmount(type) ? withoutSign(prev.balance) : prev.balance,
+    }));
     if (error) {
       setError(null);
     }
@@ -163,12 +195,14 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
       // the validator instead of the browser — the same dead end one layer
       // down. Something TYPED that will not parse is still an error: "abc" is
       // a mistake, and empty is an answer.
-      const balance = formData.balance.trim() === ''
+      const typedBalance = formData.balance.trim() === ''
         ? 0
         : parseMoneyInput(formData.balance) ?? NaN;
-      if (isNaN(balance)) {
+      if (isNaN(typedBalance)) {
         throw new Error('Please enter a valid balance');
       }
+      // A loan or a liability is typed without a sign; what it is decides it.
+      const balance = signedOpeningBalance(formData.type, owedDirection, typedBalance);
       
       // Strip formatting from sort code for storage (XX-XX-XX → XXXXXX).
       // A credit card has no sort code, so anything typed before the type was
@@ -262,6 +296,7 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
         openingBalanceDate: todayForInput(),
       });
       setLoanTerms(EMPTY_LOAN_TERMS_DRAFT);
+      setOwedDirection('owe');
       setIsSubmitting(false);
 
       // Notify parent of newly created account (for linking flow)
@@ -334,7 +369,7 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
                     <button
                       key={type.value}
                       type="button"
-                      onClick={() => updateField('type', type.value as AccountFormData['type'])}
+                      onClick={() => chooseType(type.value as AccountFormData['type'])}
                       disabled={isSubmitting}
                       // Selection is otherwise conveyed by colour alone.
                       aria-pressed={isSelected}
@@ -371,12 +406,50 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
               </div>
             </div>
 
+            {/* A loan runs either way; the answer decides the sign (utils/owedDirection). */}
+            {asksOwedDirection(formData.type) && (
+              <div>
+                <span id="add-account-owed-label" className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">
+                  Is this money you owe, or money you are owed?
+                </span>
+                <div role="group" aria-labelledby="add-account-owed-label" className="grid grid-cols-2 gap-3">
+                  {OWED_CHOICES.map(choice => {
+                    const isSelected = owedDirection === choice.value;
+                    return (
+                      <button
+                        key={choice.value}
+                        type="button"
+                        onClick={() => setOwedDirection(choice.value)}
+                        disabled={isSubmitting}
+                        aria-pressed={isSelected}
+                        className={`p-3 rounded-xl border-2 text-left transition-all duration-200 ${
+                          isSelected
+                            ? 'border-primary bg-[#1a2332]/10 dark:bg-gray-700'
+                            : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
+                        } ${isSubmitting ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      >
+                        {/* One child: a button lays its children out in a row. */}
+                        <div className="text-left">
+                          <div className={`text-sm font-medium ${isSelected ? 'text-primary' : 'text-gray-700 dark:text-gray-200'}`}>
+                            {choice.label}
+                          </div>
+                          <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                            {choice.description}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Balance and Currency Row */}
             <div className="grid grid-cols-2 gap-4">
               {/* Current Balance */}
               <div>
                 <label htmlFor="add-account-balance" className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-2">
-                  Opening balance
+                  {openingBalanceLabel(formData.type, owedDirection)}
                 </label>
                 <div className="relative">
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400 font-medium">
@@ -384,8 +457,10 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
                   </span>
                   <MoneyInput
                     id="add-account-balance"
-                    // Credit cards and loans start negative.
-                    allowNegative
+                    // A card can be in credit and a current account overdrawn,
+                    // so those are typed with their sign. A loan or a liability
+                    // takes none: what it is decides it.
+                    allowNegative={!takesUnsignedAmount(formData.type)}
                     value={formData.balance}
                     onChange={(value) => updateField('balance', value)}
                     className="w-full pl-8 pr-4 py-3 bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-xl focus:border-primary dark:text-white transition-all duration-200"
