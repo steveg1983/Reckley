@@ -416,6 +416,30 @@ describe('Forecast: the Forecast tab, one account\'s balance forward (owner, 1-2
     expect(crossing.compareDocumentPosition(screen.getByTestId('forecast-lowest')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('a link from the Dashboard\'s warning opens the Forecast tab on the account it names', () => {
+    __setAppContextValue({
+      accounts: [CURRENT, SAVINGS],
+      categories: CATEGORIES,
+      transactions: streamflix(SAVINGS.id),
+      isLoading: false,
+      suggestionDismissals: [confirmed(SAVINGS.id)],
+      suggestionDismissalsStatus: 'ready',
+      refreshSuggestionDismissals,
+    });
+    render(
+      <MemoryRouter initialEntries={[`/forecast?tab=forecast&account=${SAVINGS.id}`]}>
+        <PreferencesProvider>
+          <ToastProvider>
+            <Forecast />
+          </ToastProvider>
+        </PreferencesProvider>
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('button', { name: 'Forecast' })).toHaveAttribute('aria-pressed', 'true');
+    // Not the first current account, which is where the tab opens unasked.
+    expect(screen.getByRole('combobox', { name: 'Account to forecast' })).toHaveTextContent('Synthetic Savings');
+  });
+
   it('no longer reads the stored scenario: the placeholder that counted it is gone', () => {
     openForecastTab([CURRENT], streamflix(CURRENT.id), [confirmed(CURRENT.id)]);
     expect(seam.listForecastAdjustments).not.toHaveBeenCalled();

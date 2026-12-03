@@ -448,6 +448,14 @@ cannot be ticked or reconciled, and never reaches `transactions`.
   two tables). Backups carry eighteen tables. Proof:
   `scripts/local-db/expected-items.test.sql`. **The owner applies the
   migration**: `npm run db:migrate` from the worktree.
+- **The Dashboard's forecast warning** (2026‑12‑03, `utils/forecastWarning`):
+  an open account with a warning line whose forecast, built exactly as the
+  Forecast tab builds it (same selector, `forecastBalance`, 90 days, pending
+  total), is past the line on a day from today to today + 30 gets one "Needs
+  Your Attention" row naming the first day, linking `/forecast?tab=forecast&account=<id>`.
+  ⚠️ **Boundary**: `isPastWarningLine`'s strict `<`, so ON the line is not past
+  it; a crossing on today counts; an account whose real balance is already past
+  the line keeps its low-balance row and gets no forecast row. Browser only, no push.
 
 ### Enter it now, and the row that remembers (2026‑12‑03)
 

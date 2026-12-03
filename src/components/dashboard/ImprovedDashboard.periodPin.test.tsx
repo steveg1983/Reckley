@@ -45,6 +45,13 @@ const mocks = vi.hoisted(() => ({
     customReports: [],
     serverBalances: new Map<string, { balance: number; txnCount: number }>(),
     isLoading: false,
+    // The forecast warning's inputs; see ImprovedDashboard.test.tsx.
+    suggestionDismissals: [],
+    suggestionDismissalsStatus: 'ready',
+    refreshSuggestionDismissals: vi.fn(async () => {}),
+    expectedPlans: { items: [], says: [] },
+    expectedPlansStatus: 'ready',
+    refreshExpectedPlans: vi.fn(async () => {}),
   },
   connections: [] as BankConnection[],
 }));

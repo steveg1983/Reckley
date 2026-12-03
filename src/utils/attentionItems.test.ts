@@ -37,9 +37,12 @@ interface BuildOptions {
   links?: Record<string, AttentionBankLink>;
   mode?: 'off' | 'signin' | 'daily' | 'cloud';
   now?: Date;
+  crossings?: Record<string, string>;
 }
 
-const build = ({ accounts, balances = {}, links = {}, mode = 'daily', now = NOW }: BuildOptions) =>
+const TODAY = '2026-05-20';
+
+const build = ({ accounts, balances = {}, links = {}, mode = 'daily', now = NOW, crossings = {} }: BuildOptions) =>
   buildAttentionItems({
     accounts,
     balanceOf: (id) => balances[id] ?? 0,
@@ -47,6 +50,8 @@ const build = ({ accounts, balances = {}, links = {}, mode = 'daily', now = NOW 
     autoSyncMode: mode,
     formatMoney,
     now,
+    forecastCrossingOf: (id) => crossings[id] ?? null,
+    today: TODAY,
   });
 
 const link = (over: Partial<AttentionBankLink> = {}): AttentionBankLink => ({
@@ -396,5 +401,56 @@ describe('buildAttentionItems — the shape of the result', () => {
       balances: { 'acc-a': 1000 },
     });
     expect(items).toEqual([]);
+  });
+});
+
+describe('the forecast crossing its warning line (owner, 3 Dec 2026)', () => {
+  const armed = account({ id: 'acc-a', name: 'Feed Account A', lowBalanceAlertEnabled: true, lowBalanceThreshold: 250 });
+
+  it('names the first day, and opens the Forecast tab on that account', () => {
+    const items = build({ accounts: [armed], balances: { 'acc-a': 400 }, crossings: { 'acc-a': '2026-06-05' } });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      kind: 'forecast-crossing',
+      reason: 'Forecast to go below your warning level on 5 June.',
+      href: '/forecast?tab=forecast&account=acc-a',
+      actionLabel: 'See the forecast',
+    });
+  });
+
+  it('says "today" for a crossing on today, and "past" on a card, where the line is spending', () => {
+    const card = account({ id: 'card-1', name: 'Sample Card', type: 'credit', lowBalanceAlertEnabled: true, lowBalanceThreshold: 1000 });
+    const items = build({
+      accounts: [armed, card],
+      balances: { 'acc-a': 400, 'card-1': -800 },
+      crossings: { 'acc-a': TODAY, 'card-1': '2026-06-01' },
+    });
+    expect(items.map(i => i.reason)).toEqual([
+      'Forecast to go below your warning level today.',
+      'Forecast to go past your warning level on 1 June.',
+    ]);
+  });
+
+  it('an account already past its line today keeps its low-balance row, and gets no forecast row', () => {
+    const items = build({ accounts: [armed], balances: { 'acc-a': 100 }, crossings: { 'acc-a': '2026-06-05' } });
+    expect(items.map(i => i.kind)).toEqual(['low-balance']);
+  });
+
+  it('a balance exactly ON the line is not past it, so the forecast row stands', () => {
+    const items = build({ accounts: [armed], balances: { 'acc-a': 250 }, crossings: { 'acc-a': '2026-06-05' } });
+    expect(items.map(i => i.kind)).toEqual(['forecast-crossing']);
+  });
+
+  it('outranks utilisation on the same card: one row per account, the line the user asked for first', () => {
+    const card = account({
+      id: 'card-1', name: 'Sample Card', type: 'credit', creditLimit: 1000,
+      lowBalanceAlertEnabled: true, lowBalanceThreshold: 900,
+    });
+    const items = build({ accounts: [card], balances: { 'card-1': -800 }, crossings: { 'card-1': '2026-06-01' } });
+    expect(items.map(i => i.kind)).toEqual(['forecast-crossing']);
+  });
+
+  it('with no crossing, adds nothing', () => {
+    expect(build({ accounts: [armed], balances: { 'acc-a': 400 } })).toEqual([]);
   });
 });

@@ -105,6 +105,12 @@ export interface BalanceForecastInput {
   until: string;
 }
 
+/**
+ * The Forecast tab's first horizon, in days. The Dashboard's warning builds
+ * over the same span (utils/forecastWarning), so the two read one forecast.
+ */
+export const FORECAST_TAB_DAYS = 90;
+
 const KIND_ORDER: Record<ForecastLineKind, number> = { late: 0, entered: 1, expected: 2 };
 
 export function forecastBalance(input: BalanceForecastInput): BalanceForecast {

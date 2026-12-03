@@ -80,6 +80,8 @@ import BudgetViewChoice from '../budget/BudgetViewChoice';
 import { useBudgetView } from '../../hooks/useBudgetView';
 import ReportDrillModal, { type ReportDrillTarget } from '../reports/ReportDrillModal';
 import { buildAttentionItems } from '../../utils/attentionItems';
+import { useForecastWarnings } from '../../hooks/useForecastWarnings';
+import { todayIsoDay } from '../../utils/futureDate';
 import { loadAutoSyncPrefs } from '../../utils/bankAutoSync';
 import { buildAccountBankLinks } from '../../hooks/accountBankLinks';
 import { useBankConnectionSnapshot } from '@service';
@@ -624,6 +626,11 @@ export function ImprovedDashboard() {
     [identityKey]
   );
 
+  // Each armed account's forecast crossing, from the Forecast tab's own
+  // forecast (hooks/useForecastWarnings): the ledger already loaded, no fetch.
+  const forecastCrossings = useForecastWarnings();
+  const today = todayIsoDay();
+
   // Every warning the card shows, each one a sentence saying why. `now` is
   // captured with the rest of the inputs: the staleness verdict changes when
   // the connections do, not on every render.
@@ -635,8 +642,10 @@ export function ImprovedDashboard() {
       autoSyncMode,
       formatMoney: formatCurrencyWithSymbol,
       now: new Date(),
+      forecastCrossingOf: (id) => forecastCrossings.get(id) ?? null,
+      today,
     }),
-    [accounts, accountBalanceMap, bankLinks, autoSyncMode, formatCurrencyWithSymbol]
+    [accounts, accountBalanceMap, bankLinks, autoSyncMode, formatCurrencyWithSymbol, forecastCrossings, today]
   );
 
   // Account distribution — the SAME ranking the full report draws (see
