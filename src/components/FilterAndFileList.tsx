@@ -136,6 +136,19 @@ import { formatCount, compareNames } from '../utils/localeFormat';
  * The bulk change asks before it runs and can be taken back afterwards — one
  * shot, held for the sitting, because the undo exists for the press that was
  * wrong the moment it landed. It is not history; the next search clears it.
+ *
+ * ── A TAG, ON THE SAME TICKS (owner, 1 Dec 2026) ────────────────────────────
+ *
+ * "Add TAGS to the existing filter-and-move tool." The rows that were found
+ * and ticked can be given a tag, or have one taken off, by the same kind of
+ * press: asked before it runs, one write per row, taken back by the same one
+ * shot. It writes `tags` and nothing else, so it is NOT a filing: the
+ * category and both review flags are untouched, and a row tagged on the
+ * review page is still awaiting review afterwards. A row that already carries
+ * the tag (or, taking one off, does not) is left alone and counted aloud, so
+ * the number in the sentence is the number of rows that changed. The words
+ * are this component's own on both pages, because nothing about a tag differs
+ * between them.
  */
 
 /** Above this many matches the list stops drawing and says so. */
@@ -407,13 +420,25 @@ const rowMatches = (
   }
 };
 
-/** The filing a row carried before a bulk change, so it can be given back. */
-interface PreviousFiling {
+/**
+ * What a row carried before a bulk change, so it can be given back: exactly
+ * the fields that press wrote, and no others. A filing's three, or `tags`.
+ */
+interface PreviousState {
   id: string;
-  category: string;
-  categoryConfirmed?: boolean;
-  needsReview?: boolean;
+  restore: Partial<Transaction>;
 }
+
+/** Which way a tag press goes. */
+type TagMode = 'add' | 'remove';
+
+/** What the last bulk press did. */
+type RunSummary =
+  | { kind: 'filed'; changed: number; failed: number; categoryId: string }
+  | { kind: 'tagged'; mode: TagMode; tag: string; changed: number; failed: number; skipped: number };
+
+/** The longest a tag typed here may be: a label, not a note. */
+const TAG_MAX_LENGTH = 40;
 
 /** A run in flight — the same shape for a change and for undoing one. */
 interface Progress {
@@ -457,10 +482,14 @@ export default function FilterAndFileList({
   const [changing, setChanging] = useState<Progress | null>(null);
   const [undoing, setUndoing] = useState<Progress | null>(null);
   /** What the last bulk change did, until the next search or press. */
-  const [summary, setSummary] = useState<{ changed: number; failed: number; categoryId: string } | null>(null);
+  const [summary, setSummary] = useState<RunSummary | null>(null);
   /** The one shot back. Emptied by the next search, and by using it. */
-  const [undoable, setUndoable] = useState<PreviousFiling[]>([]);
-  const [undoneCount, setUndoneCount] = useState<number | null>(null);
+  const [undoable, setUndoable] = useState<PreviousState[]>([]);
+  /** How many rows the one shot back restored, and which kind of press it undid. */
+  const [undone, setUndone] = useState<{ count: number; kind: RunSummary['kind'] } | null>(null);
+  /** The tag typed for the ticked rows, and the press waiting on a yes. */
+  const [bulkTag, setBulkTag] = useState('');
+  const [confirmingTag, setConfirmingTag] = useState<TagMode | null>(null);
 
   /**
    * A press is in flight, so every button and plain field goes quiet.
@@ -598,6 +627,14 @@ export default function FilterAndFileList({
   );
   const allSelected = matched.length > 0 && selectedRows.length === matched.length;
 
+  /** The tag as it would be written, and how many ticked rows carry it already. */
+  const typedTag = bulkTag.trim();
+  const selectedWithTag = useMemo(
+    () => (typedTag === '' ? 0 : selectedRows.filter(transaction => (transaction.tags ?? []).includes(typedTag)).length),
+    [selectedRows, typedTag]
+  );
+  const selectedWithoutTag = selectedRows.length - selectedWithTag;
+
   /**
    * A new question, so everything answering the old one goes: the ticks, the
    * unsaved picks, the account of the last press — and the one shot back,
@@ -609,7 +646,7 @@ export default function FilterAndFileList({
     setRowChoices({});
     setSummary(null);
     setUndoable([]);
-    setUndoneCount(null);
+    setUndone(null);
   }, []);
 
   /**
@@ -717,18 +754,20 @@ export default function FilterAndFileList({
     setConfirming(false);
     if (rows.length === 0 || categoryId === '') return;
     setSummary(null);
-    setUndoneCount(null);
+    setUndone(null);
     setChanging({ done: 0, total: rows.length });
-    const previous: PreviousFiling[] = [];
+    const previous: PreviousState[] = [];
     let failed = 0;
     for (const [index, transaction] of rows.entries()) {
       try {
         await updateTransaction(transaction.id, filedUnder(categoryId));
         previous.push({
           id: transaction.id,
-          category: transaction.category,
-          categoryConfirmed: transaction.categoryConfirmed,
-          needsReview: transaction.needsReview,
+          restore: {
+            category: transaction.category,
+            categoryConfirmed: transaction.categoryConfirmed,
+            needsReview: transaction.needsReview,
+          },
         });
       } catch {
         failed += 1;
@@ -738,7 +777,45 @@ export default function FilterAndFileList({
     setChanging(null);
     setSelectedIds(new Set());
     setUndoable(previous);
-    setSummary({ changed: previous.length, failed, categoryId });
+    setSummary({ kind: 'filed', changed: previous.length, failed, categoryId });
+  };
+
+  /**
+   * The tag press: the same run, writing `tags` and nothing else.
+   *
+   * A row is written only when the press changes it, so a row that already
+   * carries the tag is not rewritten to say what it said, and the undo holds
+   * only rows that moved. The tag is matched as it is written: "Holiday" and
+   * "holiday" are two tags everywhere else in the app, and are here.
+   */
+  const runBulkTag = async (mode: TagMode): Promise<void> => {
+    const tag = typedTag;
+    const rows = selectedRows.filter(transaction => (transaction.tags ?? []).includes(tag) === (mode === 'remove'));
+    const skipped = selectedRows.length - rows.length;
+    setConfirmingTag(null);
+    if (rows.length === 0 || tag === '') return;
+    setSummary(null);
+    setUndone(null);
+    setChanging({ done: 0, total: rows.length });
+    const previous: PreviousState[] = [];
+    let failed = 0;
+    for (const [index, transaction] of rows.entries()) {
+      const before = transaction.tags ?? [];
+      try {
+        await updateTransaction(transaction.id, {
+          tags: mode === 'add' ? [...before, tag] : before.filter(existing => existing !== tag),
+        });
+        previous.push({ id: transaction.id, restore: { tags: before } });
+      } catch {
+        failed += 1;
+      }
+      setChanging({ done: index + 1, total: rows.length });
+    }
+    setChanging(null);
+    setSelectedIds(new Set());
+    setBulkTag('');
+    setUndoable(previous);
+    setSummary({ kind: 'tagged', mode, tag, changed: previous.length, failed, skipped });
   };
 
   /**
@@ -752,13 +829,10 @@ export default function FilterAndFileList({
     setUndoing({ done: 0, total: rows.length });
     let restored = 0;
     let failed = 0;
-    for (const [index, filing] of rows.entries()) {
+    const kind = summary?.kind ?? 'filed';
+    for (const [index, state] of rows.entries()) {
       try {
-        await updateTransaction(filing.id, {
-          category: filing.category,
-          categoryConfirmed: filing.categoryConfirmed,
-          needsReview: filing.needsReview,
-        });
+        await updateTransaction(state.id, state.restore);
         restored += 1;
       } catch {
         failed += 1;
@@ -768,10 +842,12 @@ export default function FilterAndFileList({
     setUndoing(null);
     setUndoable([]);
     setSummary(null);
-    setUndoneCount(restored);
+    setUndone({ count: restored, kind });
     if (failed > 0) {
       showError(new Error(
-        `${formatCount(failed)} of those could not be put back and keep the category this press gave them.`
+        kind === 'filed'
+          ? `${formatCount(failed)} of those could not be put back and keep the category this press gave them.`
+          : `${formatCount(failed)} of those could not be put back and keep the tags this press left them with.`
       ));
     }
   };
@@ -1039,16 +1115,33 @@ export default function FilterAndFileList({
           )}
           {summary !== null && (
             <p role="status" className="mt-3 text-sm text-gray-700 dark:text-gray-200">
-              {summary.changed > 0 && (
+              {summary.kind === 'filed' && summary.changed > 0 && (
                 <>
                   <strong>{formatCount(summary.changed)}</strong> transaction
                   {summary.changed === 1 ? ' is' : 's are'} now filed under{' '}
                   {categoryLabel(summary.categoryId)}.{' '}
                 </>
               )}
+              {summary.kind === 'tagged' && summary.changed > 0 && (
+                <>
+                  <strong>{formatCount(summary.changed)}</strong> transaction
+                  {summary.changed === 1 ? '' : 's'}{' '}
+                  {summary.mode === 'add'
+                    ? <>now carr{summary.changed === 1 ? 'ies' : 'y'} the tag “{summary.tag}”.</>
+                    : <>no longer carr{summary.changed === 1 ? 'ies' : 'y'} the tag “{summary.tag}”.</>}{' '}
+                </>
+              )}
+              {summary.kind === 'tagged' && summary.skipped > 0 && (
+                <>
+                  {formatCount(summary.skipped)} {summary.mode === 'add' ? 'already had it' : 'did not have it'} and{' '}
+                  {summary.skipped === 1 ? 'was' : 'were'} left alone.{' '}
+                </>
+              )}
               {summary.failed > 0 && (
                 <span className="text-amber-700 dark:text-amber-400">
-                  {copy.bulkFailed(summary.failed)}{' '}
+                  {summary.kind === 'filed'
+                    ? copy.bulkFailed(summary.failed)
+                    : `${formatCount(summary.failed)} could not be changed and ${summary.failed === 1 ? 'is' : 'are'} as ${summary.failed === 1 ? 'it was' : 'they were'}.`}{' '}
                 </span>
               )}
               {undoable.length > 0 && (
@@ -1063,9 +1156,14 @@ export default function FilterAndFileList({
               )}
             </p>
           )}
-          {undoneCount !== null && (
+          {undone !== null && (
             <p role="status" className="mt-3 text-sm text-gray-700 dark:text-gray-200">
-              {copy.undone(undoneCount)}
+              {undone.kind === 'filed'
+                ? copy.undone(undone.count)
+                : <>
+                    <strong>{formatCount(undone.count)}</strong> transaction{undone.count === 1 ? ' has its' : 's have their'} tags
+                    back as they were.
+                  </>}
             </p>
           )}
 
@@ -1113,6 +1211,41 @@ export default function FilterAndFileList({
                     >
                       {copy.bulkVerb} {formatCount(selectedRows.length)} transaction{selectedRows.length === 1 ? '' : 's'}
                     </button>
+                    {/* The tag press, on its own line beneath: a different
+                        change to the same ticks, and never a filing. Each
+                        button is live only when it would change a row. */}
+                    <div className="w-full flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={bulkTag}
+                        onChange={event => setBulkTag(event.target.value.slice(0, TAG_MAX_LENGTH))}
+                        list="filter-and-file-tags"
+                        aria-label="Tag to add to or take off the selected transactions"
+                        placeholder="A tag"
+                        autoComplete="off"
+                        disabled={running}
+                        className={`${fieldClass} w-full sm:w-64`}
+                      />
+                      <datalist id="filter-and-file-tags">
+                        {tagsInUse.map(tag => <option key={tag} value={tag} />)}
+                      </datalist>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingTag('add')}
+                        disabled={running || typedTag === '' || selectedWithoutTag === 0}
+                        className="px-4 py-2 min-h-[44px] sm:min-h-0 text-sm font-medium rounded-lg border border-line dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        Add tag
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingTag('remove')}
+                        disabled={running || typedTag === '' || selectedWithTag === 0}
+                        className="px-4 py-2 min-h-[44px] sm:min-h-0 text-sm font-medium rounded-lg border border-line dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        Take tag off
+                      </button>
+                    </div>
                   </>
                 )}
               </div>
@@ -1302,6 +1435,58 @@ export default function FilterAndFileList({
           </ModalFooter>
         </Modal>
       )}
+
+      {confirmingTag !== null && (() => {
+        const adding = confirmingTag === 'add';
+        const willChange = adding ? selectedWithoutTag : selectedWithTag;
+        const leftAlone = selectedRows.length - willChange;
+        return (
+          <Modal
+            isOpen
+            onClose={() => setConfirmingTag(null)}
+            title={adding
+              ? `Add the tag to ${formatCount(willChange)} transaction${willChange === 1 ? '' : 's'}?`
+              : `Take the tag off ${formatCount(willChange)} transaction${willChange === 1 ? '' : 's'}?`}
+            size="md"
+          >
+            <ModalBody>
+              <p className="text-sm text-gray-700 dark:text-gray-200">
+                {adding
+                  ? <>The tag “{typedTag}” will be added to <strong>{formatCount(willChange)}</strong> of the selected transactions.</>
+                  : <>The tag “{typedTag}” will be taken off <strong>{formatCount(willChange)}</strong> of the selected transactions.</>}
+                {leftAlone > 0 && (
+                  <> {formatCount(leftAlone)} {adding ? 'already carry' : 'do not carry'} it and will be left alone.</>
+                )}
+              </p>
+              <p className="mt-2 flex items-start gap-1.5 text-sm text-gray-600 dark:text-gray-300">
+                <AlertTriangleIcon size={14} className="mt-0.5 flex-shrink-0" />
+                <span>
+                  Only the tags change: no category, amount or balance moves, and nothing is
+                  deleted. You can put them all back straight afterwards, until the next search.
+                </span>
+              </p>
+            </ModalBody>
+            <ModalFooter>
+              <div className="flex items-center justify-end gap-2 w-full">
+                <button
+                  type="button"
+                  onClick={() => setConfirmingTag(null)}
+                  className="px-4 py-2 min-h-[44px] text-sm font-medium border border-line dark:border-gray-600 text-gray-700 dark:text-gray-200 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void runBulkTag(confirmingTag)}
+                  className="px-4 py-2 min-h-[44px] text-sm font-medium rounded-lg bg-primary-action text-on-primary-action hover:bg-primary-action-hover transition-colors"
+                >
+                  {adding ? 'Add it' : 'Take it off'}
+                </button>
+              </div>
+            </ModalFooter>
+          </Modal>
+        );
+      })()}
     </>
   );
 }
