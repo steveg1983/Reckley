@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-03',
+    area: 'Bank feeds',
+    title: 'Review names the payment you may have entered already',
+    body: 'When a payment you entered from an expected item is not matched to the bank’s own copy, that copy comes in for review. Open it from To Review and, if your entered payment is within five days at the same amount or under the same name, the row says so, gives its date and offers to open it so you can compare the two. Nothing is merged or deleted for you.',
+  },
+  {
+    date: '2026-12-03',
     area: 'App',
     title: 'Add or take off a tag on many transactions at once',
     body: 'The filter-and-tick lists under Manage, Categories and under Accounts, Categorisation can now give the ticked transactions a tag, or take one off. It asks first, changes only the tags, and can be undone straight afterwards.',

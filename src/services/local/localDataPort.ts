@@ -749,6 +749,15 @@ export class LocalDataPort implements DataPort {
     return rowsOf(answer, 'list_suggestion_dismissals', 'suggestion_dismissals').map(toDismissal);
   }
 
+  /**
+   * None, whatever is asked: a ledger file on this device has no bank feed,
+   * so no row in it was delivered by a bank (divergence B-13). Answered here
+   * rather than by a verb, because there is nothing in the file to read.
+   */
+  async getBankFedTransactionIds(): Promise<string[]> {
+    return [];
+  }
+
   // ── The boot, in one crossing ─────────────────────────────────────────────
 
   /**

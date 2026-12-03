@@ -228,6 +228,9 @@ vi.mock('../../services/port', () => {
     listCustomReports: answer('listCustomReports', seam.customReports),
     listCategories: answer('listCategories', seam.categories),
     listSuggestionDismissals: answer('listSuggestionDismissals', []),
+    // A read the boot must NOT make: the review surface asks it about a few
+    // rows, on demand. It LOGS, so a boot that started asking would show.
+    getBankFedTransactionIds: answer('getBankFedTransactionIds', []),
     // Reads the boot must NOT make, in the stub because the surface rule
     // requires the whole seam: the scenario's adjustments are the Forecast
     // page's own, fetched when it mounts.
