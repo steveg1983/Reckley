@@ -12,6 +12,17 @@ import { accountCurrencyOptions, describeAccountCurrency } from '../constants/ac
 import { resolveSecuring, normaliseSecuredIds } from '../utils/accountSecuring';
 import { EMPTY_LOAN_TERMS_DRAFT, loanTermUpdates, loanTermsDraftFrom, type LoanTermsDraft } from '../utils/loanTermsForm';
 import LoanTermsFields from './LoanTermsFields';
+import OwedDirectionPicker from './OwedDirectionPicker';
+import { formatCurrency } from '../utils/currency-decimal';
+import {
+  asksOwedDirection,
+  directionOfBalance,
+  openingBalanceLabel,
+  owedFlipWords,
+  signedOpeningBalance,
+  withoutSign,
+  type OwedDirection
+} from '../utils/owedDirection';
 import {
   ACCOUNT_SECTION_DEFINITIONS,
   OTHER_SECTION_DEFINITION,
@@ -62,7 +73,10 @@ interface FormData {
   name: string;
   type: Account['type'];
   currency: string;
+  /** For a loan, the amount WITHOUT a sign: `owedDirection` decides it. */
   openingBalance: string;
+  /** Which way round a loan is (utils/owedDirection). Read only while the type is a loan. */
+  owedDirection: OwedDirection;
   openingBalanceDate: string;
   sortCode: string;
   accountNumber: string;
@@ -211,6 +225,7 @@ export default function AccountSettingsModal({
       // default; overwritten from the account itself before anything renders.
       currency: 'GBP',
       openingBalance: '',
+      owedDirection: 'owe',
       openingBalanceDate: '',
       sortCode: '',
       accountNumber: '',
@@ -300,7 +315,13 @@ export default function AccountSettingsModal({
         };
 
         if (data.openingBalance !== '') {
-          updates.openingBalance = parseMoneyInput(data.openingBalance) ?? 0;
+          // A loan's field holds no sign; the answer above it decides. Every
+          // other type is saved as typed (signedOpeningBalance passes it through).
+          updates.openingBalance = signedOpeningBalance(
+            data.type,
+            data.owedDirection,
+            parseMoneyInput(data.openingBalance) ?? 0
+          );
         }
         if (data.openingBalanceDate) {
           updates.openingBalanceDate = new Date(data.openingBalanceDate);
@@ -318,7 +339,13 @@ export default function AccountSettingsModal({
         name: account.name || '',
         type: account.type || 'current',
         currency: account.currency || 'GBP',
-        openingBalance: account.openingBalance != null ? account.openingBalance.toFixed(2) : '',
+        // A loan shows its amount without a sign, and the stored sign becomes
+        // the answer to "owe or owed", so an untouched save writes back
+        // exactly what was stored.
+        openingBalance: account.openingBalance == null
+          ? ''
+          : (asksOwedDirection(account.type) ? Math.abs(account.openingBalance) : account.openingBalance).toFixed(2),
+        owedDirection: directionOfBalance(account.openingBalance ?? 0),
         /*
          * BLANK WHEN THERE IS NO DATE. It used to pre-fill TODAY, and that was
          * not a default — it was a fabrication with a save button under it.
@@ -380,7 +407,42 @@ export default function AccountSettingsModal({
     updateField('accountNumber', nextAccountNumberValue(e.target.value, isCreditCard));
   };
 
+  /**
+   * Retyping to or from a loan moves the sign between the field and the
+   * answer, so the amount on screen always means what was stored: a current
+   * account held at 500 becomes a loan of 500 owed to you, and back again.
+   */
+  const chooseType = (next: Account['type']) => {
+    const wasAsked = asksOwedDirection(formData.type);
+    const isAsked = asksOwedDirection(next);
+    if (wasAsked === isAsked) {
+      updateField('type', next);
+      return;
+    }
+    const typed = parseMoneyInput(formData.openingBalance);
+    setFormData({
+      ...formData,
+      type: next,
+      owedDirection: isAsked ? directionOfBalance(typed ?? 0) : formData.owedDirection,
+      openingBalance: isAsked
+        ? withoutSign(formData.openingBalance)
+        : typed == null
+          ? formData.openingBalance
+          : signedOpeningBalance(formData.type, formData.owedDirection, typed).toFixed(2)
+    });
+  };
+
   if (!account) return null;
+
+  const asksDirection = asksOwedDirection(formData.type);
+  const typedOpening = parseMoneyInput(formData.openingBalance);
+  const flipWords = asksDirection && account.openingBalance != null && typedOpening != null
+    ? owedFlipWords(
+        account.openingBalance,
+        signedOpeningBalance(formData.type, formData.owedDirection, typedOpening),
+        amount => formatCurrency(amount, formData.currency)
+      )
+    : null;
 
   // A closed account reaches this modal from the Closed Accounts list, and
   // everything here works on it: the fields load from the account itself and
@@ -430,7 +492,7 @@ export default function AccountSettingsModal({
             <select
               id="account-type"
               value={formData.type}
-              onChange={(e) => updateField('type', e.target.value as Account['type'])}
+              onChange={(e) => chooseType(e.target.value as Account['type'])}
               className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300/50 dark:border-gray-600/50 rounded-xl focus:border-transparent dark:text-white"
             >
               {typeOptionsFor(account?.type ?? 'current').map((option) => (
@@ -502,16 +564,35 @@ export default function AccountSettingsModal({
             )}
           </div>
 
+          {/* A loan runs either way; the answer decides the sign (utils/owedDirection). */}
+          {asksDirection && (
+            <div>
+              <OwedDirectionPicker
+                labelId="account-owed-label"
+                value={formData.owedDirection}
+                onChange={(direction) => updateField('owedDirection', direction)}
+                disabled={isSubmitting}
+              />
+              {/* Said before it is saved: this moves a balance that has history behind it. */}
+              {flipWords && (
+                <p role="status" className="mt-2 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-xs text-gray-700 dark:text-gray-200">
+                  {flipWords}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Opening Balance */}
           <div>
             <label htmlFor="opening-balance" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Opening Balance
+              {asksDirection ? `Opening balance: ${openingBalanceLabel(formData.type, formData.owedDirection).toLowerCase()}` : 'Opening Balance'}
             </label>
             <div className="space-y-2">
               <MoneyInput
                 id="opening-balance"
-                // Credit cards and loans open in the red, so the sign stays.
-                allowNegative
+                // A card opens in the red and can be in credit, so the sign
+                // stays; a loan's sign is the answer above.
+                allowNegative={!asksDirection}
                 value={formData.openingBalance}
                 onChange={(value) => updateField('openingBalance', value)}
                 className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300/50 dark:border-gray-600/50 rounded-xl focus:border-transparent dark:text-white"

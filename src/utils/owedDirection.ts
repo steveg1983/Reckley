@@ -1,3 +1,4 @@
+import { toDecimal } from './decimal';
 /**
  * WHICH WAY ROUND A NEW ACCOUNT'S OPENING BALANCE IS (owner, 3 Dec 2026).
  *
@@ -39,4 +40,25 @@ export function signedOpeningBalance(type: unknown, direction: OwedDirection, am
 export function openingBalanceLabel(type: unknown, direction: OwedDirection): string {
   if (!takesUnsignedAmount(type)) return 'Opening balance';
   return asksOwedDirection(type) && direction === 'owed' ? 'Amount you are owed' : 'Amount you owe';
+}
+
+/** Which way round a stored balance is. Zero is read as owed by you: a loan's ordinary case. */
+export const directionOfBalance = (amount: number): OwedDirection => (amount > 0 ? 'owed' : 'owe');
+
+const sideWords = (amount: number, money: (amount: number) => string): string =>
+  amount > 0 ? `${money(amount)} you are owed` : `${money(-amount)} you owe`;
+
+/**
+ * What changing an existing account's direction does, said before it is saved
+ * (owner, 3 Dec 2026): the opening balance changes side, so the account's
+ * balance moves by the two added together. Null when no side changes.
+ */
+export function owedFlipWords(
+  before: number,
+  after: number,
+  money: (amount: number) => string,
+): string | null {
+  if (before === 0 || after === 0 || before > 0 === after > 0) return null;
+  const moved = toDecimal(after).minus(toDecimal(before)).abs().toNumber();
+  return `This changes the opening balance from ${sideWords(before, money)} to ${sideWords(after, money)}. The account's balance will move by ${money(moved)}.`;
 }
