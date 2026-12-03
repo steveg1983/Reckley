@@ -103,6 +103,9 @@ export async function listAttachments(): Promise<Attachment[]> {
     .select(COLUMNS)
     .eq('user_id', owner)
     .not('uploaded_at', 'is', null)
+    // A file whose transaction is in the Trash waits there with it
+    // (20261204090000): it has no transaction to be listed under.
+    .not('transaction_id', 'is', null)
     .order('uploaded_at', { ascending: false });
   if (error) throw new AttachmentError(READ_FAILED);
   return (data ?? []).flatMap(row => toAttachment(row) ?? []);
