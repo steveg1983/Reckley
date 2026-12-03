@@ -27,6 +27,7 @@ import type { SplitExpandedTransaction } from '../utils/transactionSplits';
 import { createCategoryLabeller } from '../utils/categoryLabel';
 import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsContext';
 import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRedContext';
+import { compareText } from '../utils/localeFormat';
 
 interface DayData {
   date: Date;
@@ -241,6 +242,7 @@ function CalendarView() {
       until: visibleMonthEnd > dueWindowEnd ? visibleMonthEnd : dueWindowEnd,
       handMade: expectedPlans.items,
       says: expectedPlans.says,
+      compareLabels: compareText,
     })
       // Transfers between the person's own accounts are their choice (owner,
       // 2 Dec 2026, a personal preference): off, the panel is payments and

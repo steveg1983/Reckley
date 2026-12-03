@@ -1,4 +1,7 @@
-import type { ExpectedRepeat } from '../types';
+// Runs in Vercel's node runtime as well as the browser (api/_lib/forecast-push.ts):
+// every relative import here must carry .js, and none may reach the browser's
+// services (see src/test/serverlessImportClosure.test.ts).
+import type { ExpectedRepeat } from '../types/index.js';
 
 /**
  * The seven ways a hand-made expected item can repeat (owner, 2 Dec 2026),

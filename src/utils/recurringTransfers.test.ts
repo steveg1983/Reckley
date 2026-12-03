@@ -4,6 +4,7 @@ import { recurringAnswerKey } from './suggestionDismissals';
 import { confirmedRecurringPatterns } from './confirmedRecurring';
 import { patternFigures, selectExpectedItems, type ExpectedSourceTransaction } from './expectedItems';
 import { forecastBalance } from './balanceForecast';
+import { compareText } from './localeFormat';
 
 /**
  * Regular income and regular transfers reach the forecast (owner, 2 Dec 2026:
@@ -45,7 +46,7 @@ const key = (accountId: string, direction: 'in' | 'out', description: string): s
   recurringAnswerKey(accountId, direction, normalisePayeeKey(description));
 
 const expectedFor = (transactions: ExpectedSourceTransaction[], confirmed: string[], accountId: string) =>
-  selectExpectedItems({ transactions, confirmedKeys: new Set(confirmed), today: TODAY, until: UNTIL, accountId });
+  selectExpectedItems({ transactions, confirmedKeys: new Set(confirmed), today: TODAY, until: UNTIL, accountId, compareLabels: compareText });
 
 const forecastFor = (transactions: ExpectedSourceTransaction[], confirmed: string[], accountId: string, openingBalance: number) =>
   forecastBalance({
@@ -55,6 +56,7 @@ const forecastFor = (transactions: ExpectedSourceTransaction[], confirmed: strin
     pendingTotal: null,
     today: TODAY,
     until: UNTIL,
+    compareLabels: compareText,
   });
 
 describe('regular income in the forecast', () => {

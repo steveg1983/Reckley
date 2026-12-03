@@ -6,6 +6,7 @@ import { pendingAtBankOf } from './usePendingAtBank';
 import { forecastWarningDay } from '../utils/forecastWarning';
 import { warningLineLevel } from '../utils/warningLine';
 import { todayIsoDay } from '../utils/futureDate';
+import { compareText } from '../utils/localeFormat';
 
 /**
  * For each open account with a warning line, the first day in the next
@@ -40,6 +41,7 @@ export function useForecastWarnings(): ReadonlyMap<string, string> {
         says: plans.says,
         pendingTotal: pending ? pending.total : null,
         today,
+        compareLabels: compareText,
       });
       if (day !== null) crossings.set(account.id, day);
     }

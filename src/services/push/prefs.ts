@@ -24,7 +24,11 @@
  *   lowBalances       an account has gone past the line its owner set on it
  *                     (the Dashboard's "Needs your attention" rule,
  *                     utils/warningLine.ts) — once when it crosses, not every
- *                     quarter-hour it stays there (owner, 14 Nov 2026)
+ *                     quarter-hour it stays there (owner, 14 Nov 2026).
+ *                     Also, ahead of time, that its FORECAST is due to go
+ *                     past that line in the next thirty days, once per
+ *                     prediction (api/_lib/forecast-push.ts, 3 Dec 2026):
+ *                     one line, one switch
  *   budgets           a running budget has reached the Budget Alerts
  *                     threshold, or used all of itself — once per band per
  *                     period (api/_lib/budget-push.ts, owner, 15 Nov 2026)

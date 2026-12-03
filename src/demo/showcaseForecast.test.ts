@@ -3,6 +3,7 @@ import { buildShowcaseLedger } from './showcaseLedger';
 import { detectRecurring } from '../utils/recurringDetection';
 import { recurringAnswerKey } from '../utils/suggestionDismissals';
 import { addDays, selectExpectedItems, type ExpectedSourceTransaction } from '../utils/expectedItems';
+import { compareText } from '../utils/localeFormat';
 
 /**
  * THE DEMO'S FORECAST HAS ALL THREE KINDS OF REGULAR MONEY (owner, 2 Dec
@@ -41,6 +42,7 @@ describe('the showcase ledger, everything confirmed', () => {
   );
   const { expected } = selectExpectedItems({
     transactions: rows, confirmedKeys: everyPattern, today: TODAY, until: addDays(TODAY, 90), accountId: 'current',
+    compareLabels: compareText,
   });
 
   it('expects income, bills and transfers on the current account over ninety days', () => {

@@ -30,6 +30,7 @@ import { aboutAmount } from '../../utils/aboutAmount';
 import { todayIsoDay } from '../../utils/futureDate';
 import { preserveDemoParam } from '../../utils/navigation';
 import type { Account } from '../../types';
+import { compareText } from '../../utils/localeFormat';
 
 /**
  * THE FORECAST TAB: one account's balance, forward, day by day (owner, 1-2 Dec
@@ -104,6 +105,7 @@ export default function BalanceForecastPanel({ initialAccountId = null }: Balanc
       pendingTotal: pending ? pending.total : null,
       today,
       until,
+      compareLabels: compareText,
     });
   }, [account, transactions, items.expected, pending, today, until]);
 

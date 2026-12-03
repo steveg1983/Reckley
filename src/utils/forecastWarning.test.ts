@@ -3,6 +3,7 @@ import { FORECAST_WARNING_DAYS, forecastWarningDay, type ForecastWarningInput } 
 import { addDays } from './expectedItems';
 import type { ForecastAccount } from './balanceForecast';
 import type { ExpectedPlanItem, ExpectedSay } from '../types';
+import { compareText } from './localeFormat';
 
 /**
  * The Dashboard's forecast warning (owner, 3 Dec 2026): the first day in the
@@ -30,6 +31,7 @@ const run = (overrides: Partial<ForecastWarningInput> = {}): string | null => fo
   says: [],
   pendingTotal: null,
   today: TODAY,
+  compareLabels: compareText,
   ...overrides,
 });
 

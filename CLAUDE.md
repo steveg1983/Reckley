@@ -455,7 +455,25 @@ cannot be ticked or reconciled, and never reaches `transactions`.
   Your Attention" row naming the first day, linking `/forecast?tab=forecast&account=<id>`.
   ⚠️ **Boundary**: `isPastWarningLine`'s strict `<`, so ON the line is not past
   it; a crossing on today counts; an account whose real balance is already past
-  the line keeps its low-balance row and gets no forecast row. Browser only, no push.
+  the line keeps its low-balance row and gets no forecast row.
+- **The phone is told too** (2026‑12‑03, `api/_lib/forecast-push.ts`, cron
+  `/api/cron/forecast-warnings` hourly at :22, after the :07 bank refresh).
+  The server runs `forecastWarningDay` itself, the SAME code, so it cannot
+  name another day. It rides the "Low balances" switch (one line, one switch)
+  and cloud mode; "today" is the person's day from their phone's zone. Once
+  per prediction: `forecast_warning_marks` (`20261203120000`, service role
+  only), cleared when the forecast no longer crosses, the account is past the
+  line for real, or the warning goes off. A day, never an amount. A ledger
+  that could not be read whole is never forecast. **The owner applies the
+  migration**; until then the cron fails loudly (500, Sentry) and sends nothing.
+- ⚠️ **The forecast's files run on the server now.** `forecastWarning`,
+  `expectedItems`, `balanceForecast`, `recurringDetection`, `expectedRepeat`,
+  `confirmedPatterns` and `services/expectedPlans/rows` are in the serverless
+  import closure: `.js` on every relative import, and nothing that reaches
+  the browser's services. That is why `dayOf` lives in `utils/dayKey`, the
+  answer key in `utils/recurringAnswerKey`, and why the label order is HANDED
+  IN (`compareLabels`, required) instead of imported from `localeFormat`.
+  `serverlessImportClosure.test.ts` fails on a slip.
 
 ### Enter it now, and the row that remembers (2026‑12‑03)
 

@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-03',
+    area: 'iPhone app',
+    title: 'A notification before the forecast crosses your alert level',
+    body: 'With Low balances switched on in Settings, your phone is told when an account’s forecast is due to go past its alert level in the next 30 days. It names the account and the day, never an amount, and is sent once for each warning. Forecasts are checked every hour. The iPhone app is in TestFlight.',
+  },
+  {
+    date: '2026-12-03',
     area: 'App',
     title: 'A warning before the forecast crosses your alert level',
     body: 'When an account has a Low Balance Alert or a Spending Alert and its forecast goes past that level in the next 30 days, Needs Your Attention on the Dashboard names the account and the first day. Select it to open the Forecast tab on that account. An account already past its level keeps the warning it had.',

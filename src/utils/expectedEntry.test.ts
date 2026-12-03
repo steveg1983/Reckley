@@ -5,6 +5,7 @@ import { FUTURE_DATE_MESSAGE } from './futureDate';
 import { normalisePayeeKey } from './recurringDetection';
 import { recurringAnswerKey } from './suggestionDismissals';
 import type { Category, ExpectedPlanItem, Transaction } from '../types';
+import { compareText } from './localeFormat';
 
 /**
  * "Enter it now" (owner, 2 Dec 2026): an expected occurrence due today or
@@ -44,6 +45,7 @@ const select = (transactions: ExpectedSourceTransaction[], handMade: ExpectedPla
     until: addDays(TODAY, 60),
     accountId: accountId ?? undefined,
     handMade,
+    compareLabels: compareText,
   });
 
 const categories: Category[] = [
