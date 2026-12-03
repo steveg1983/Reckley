@@ -67,8 +67,14 @@ const isReport = process.argv.includes('--report');
 // forecast (about 3.4 KB between them). The largest chunk is 330, about 1 %
 // above measured, which is the first time this budget has had a tight fit.
 // Compare any figure in the history above with one below by adding 44.
+//
+// RAISED the same afternoon to 1620 on the owner's word ("Raise"): loans, the
+// review screen's hint (#709) and owed or owing in Account Settings brought
+// the total to 1,601.4 KB, under 3 KB from 1604, so the next feature of any
+// size would not have fitted. 1620 is about 1 % above measured. The largest
+// chunk (326.8 KB) did not move and its budget stays at 330.
 const MAX_CHUNK_GZIP_KB = Number(process.env.BUNDLE_MAX_CHUNK_GZIP_KB ?? 330);
-const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1604);
+const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1620);
 
 function formatKb(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
