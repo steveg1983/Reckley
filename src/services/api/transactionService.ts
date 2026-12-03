@@ -298,6 +298,33 @@ function mapFromDbFields(row: Record<string, unknown>): Record<string, unknown> 
   return result;
 }
 
+/** The fields without which a thing is not a transaction at all. */
+const isTransactionShaped = (value: unknown): value is Transaction => {
+  if (typeof value !== 'object' || value === null) return false;
+  const row: Partial<Record<keyof Transaction, unknown>> = value;
+  return (
+    typeof row.id === 'string' &&
+    typeof row.accountId === 'string' &&
+    typeof row.description === 'string' &&
+    typeof row.amount === 'number' &&
+    typeof row.type === 'string' &&
+    row.date instanceof Date
+  );
+};
+
+/**
+ * One stored row, whole, as the app's transaction: for rows read from
+ * somewhere other than `transactions` itself (a Trash entry's copy, the
+ * ledger's record of an import). Null when it is not a transaction's row, so
+ * a damaged copy is left out by its caller and never shown as an empty one.
+ */
+export function transactionFromDbRow(row: unknown): Transaction | null {
+  if (typeof row !== 'object' || row === null) return null;
+  const fields: Record<string, unknown> = { ...row };
+  const mapped = mapFromDbFields(fields);
+  return isTransactionShaped(mapped) ? mapped : null;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 

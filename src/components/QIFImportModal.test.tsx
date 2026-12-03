@@ -547,7 +547,7 @@ describe('QIFImportModal', () => {
       expect(dataPort.importTransactions).toHaveBeenCalledWith(
         'acc1',
         [{ id: 'trans1', amount: 100, description: 'Test' }],
-        { source: 'file', onProgress: expect.any(Function) }
+        { source: 'file', run: expect.objectContaining({ kind: 'qif' }), onProgress: expect.any(Function) }
       );
     });
 
@@ -856,7 +856,7 @@ describe('QIFImportModal', () => {
         // 'file', not 'ofx': a QIF row carries no id of its own, so no store
         // can recognise a second copy of it. Saying so is what stops one from
         // behaving as though it could.
-        { source: 'file', onProgress: expect.any(Function) }
+        { source: 'file', run: expect.objectContaining({ kind: 'qif' }), onProgress: expect.any(Function) }
       );
       expect(screen.getByText('Imported 3 transactions to Current Account')).toBeInTheDocument();
     });

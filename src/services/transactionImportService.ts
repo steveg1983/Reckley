@@ -324,7 +324,7 @@ export class TransactionImportService {
     return base ? `${base}${path}` : path;
   }
 
-  private async postChunk(accountId: string, rows: ImportRow[]): Promise<ChunkOutcome> {
+  private async postChunk(accountId: string, rows: ImportRow[], importRunId: string | null): Promise<ChunkOutcome> {
     if (!this.fetcher) {
       // Nothing to retry: there is no way to send anything at all.
       throw new ImportRequestError('Fetch API is not available', false);
@@ -342,7 +342,9 @@ export class TransactionImportService {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ accountId, transactions: rows })
+        body: JSON.stringify(importRunId === null
+          ? { accountId, transactions: rows }
+          : { accountId, transactions: rows, importRunId })
       });
     } catch (error) {
       // No response at all: DNS, offline, the connection dropped, the gateway
@@ -424,6 +426,12 @@ export class TransactionImportService {
        * else keys on the import run — see {@link provenanceFor}.
        */
       source?: ImportSourceKind;
+      /**
+       * The recorded import these rows belong to (import_runs.id), so the
+       * file can later be listed and undone as one thing. Rows the database
+       * already held are skipped and keep whatever import they came with.
+       */
+      importRunId?: string;
     } = {}
   ): Promise<BulkImportResult> {
     const total = transactions.length;
@@ -445,7 +453,7 @@ export class TransactionImportService {
       for (;;) {
         attempt += 1;
         try {
-          const outcome = await this.postChunk(accountId, batch);
+          const outcome = await this.postChunk(accountId, batch, opts.importRunId ?? null);
           // Read from every response, so this can go false again as readily as
           // it went true.
           this.repeatsRefusedByServer = outcome.idempotent;

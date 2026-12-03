@@ -42,6 +42,16 @@ type Database = {
         Args: { p_id: string; p_user_id: string };
         Returns: Record<string, unknown>;
       };
+      // Put one Trash entry back exactly as it was; the row as it now stands.
+      restore_deleted_transaction: {
+        Args: { p_id: string; p_user_id: string };
+        Returns: Record<string, unknown>;
+      };
+      // Remove the chosen rows of one import into the Trash; how many went.
+      undo_import_run: {
+        Args: { p_run_id: string; p_user_id: string; p_ids: string[] };
+        Returns: number;
+      };
       set_transactions_cleared: {
         Args: { p_ids: string[]; p_cleared: boolean; p_user_id: string };
         Returns: number;

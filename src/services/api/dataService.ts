@@ -71,6 +71,7 @@ import type {
   RestoreProgress,
   WipeProgress
 } from '../port/dataPort';
+import type { ImportRunDraft } from '../../types/undo';
 // Type-only, so the bulk importers themselves stay out of the boot chunk —
 // the values are fetched on demand (see `cloudBulkImportClient`).
 import type { TransactionImportService } from '../transactionImportService';
@@ -1143,12 +1144,41 @@ class DataServiceImpl implements DataPort {
     options: {
       onProgress?: (progress: BulkImportProgress) => void;
       source?: ImportSourceKind;
+      run?: ImportRunDraft;
     } = {}
   ): Promise<BulkImportResult> {
     if (this.isSupabaseReady()) {
       const client = await this.cloudBulkImportClient();
       client.setAuthTokenProvider(this.authTokenProvider);
-      return client.importInChunks(accountId, transactions, options);
+      const { run, ...rest } = options;
+      const owner = this.userIdService.getCurrentDatabaseUserId();
+      if (!run || !owner || transactions.length === 0) {
+        return client.importInChunks(accountId, transactions, rest);
+      }
+
+      // The import is recorded FIRST, so every row can name it as it lands
+      // (20261204090000). Recording is bookkeeping and never stands between a
+      // person and their statement: if it cannot be made (a database that has
+      // not had the migration, a dropped connection) the rows go in unlisted.
+      const undoStore = await import('../undo/cloudUndoStore');
+      let importRunId: string | null = null;
+      try {
+        importRunId = await undoStore.createImportRun(owner, accountId, run);
+      } catch (error) {
+        this.logger.warn('The import could not be recorded as one entry; importing unlisted', error);
+      }
+      if (importRunId === null) {
+        return client.importInChunks(accountId, transactions, rest);
+      }
+
+      const result = await client.importInChunks(accountId, transactions, { ...rest, importRunId });
+      if (result.inserted - result.alreadyPresent > 0) {
+        return { ...result, importRunId };
+      }
+      // Nothing new was written under it: an empty entry would be a line in
+      // Past imports with nothing to undo.
+      await undoStore.discardImportRun(owner, importRunId);
+      return result;
     }
 
     const store = this.localImportStore();

@@ -499,6 +499,9 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
         result.transactions,
         {
           source: 'ofx',
+          // Recorded as one import (owner, 3 Dec 2026), so it is listed under
+          // Past imports and can be undone as one thing.
+          run: { kind: 'ofx', fileName: file?.name },
           // Fires between chunks where the store commits in chunks; a single
           // atomic write has no honest fraction and reports nothing until it
           // is done. Either way it can land after unmount.

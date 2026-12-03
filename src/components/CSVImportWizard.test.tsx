@@ -757,7 +757,7 @@ describe('CSVImportWizard', () => {
         ]),
         // The destination the wizard resolved, the rows it routed there, and a
         // way to hear about them landing. Nothing about which store answers.
-        { onProgress: expect.any(Function) }
+        { run: expect.objectContaining({ kind: 'csv' }), onProgress: expect.any(Function) }
       );
       expect(mockRefreshAccountsAndTransactions).toHaveBeenCalled();
     });
@@ -784,7 +784,7 @@ describe('CSVImportWizard', () => {
           expect.objectContaining({ description: 'GROCERY STORE', categoryConfirmed: false }),
           expect.objectContaining({ description: 'SALARY', categoryConfirmed: true })
         ],
-        { onProgress: expect.any(Function) }
+        { run: expect.objectContaining({ kind: 'csv' }), onProgress: expect.any(Function) }
       );
     });
 
@@ -885,7 +885,7 @@ describe('CSVImportWizard', () => {
       expect(dataPort.importTransactions).toHaveBeenCalledWith(
         'acc-1',
         [expect.objectContaining({ description: 'GROCERY STORE' })],
-        { onProgress: expect.any(Function) }
+        { run: expect.objectContaining({ kind: 'csv' }), onProgress: expect.any(Function) }
       );
     });
 

@@ -745,7 +745,7 @@ describe('OFXImportModal', () => {
       expect(dataPort.importTransactions).toHaveBeenCalledWith(
         'acc1',
         [{ id: 'trans1', amount: 100, description: 'Test' }],
-        { source: 'ofx', onProgress: expect.any(Function) }
+        { source: 'ofx', run: expect.objectContaining({ kind: 'ofx' }), onProgress: expect.any(Function) }
       );
       // And the register is re-read, so the screen shows what actually landed.
       expect(mockRefreshAccountsAndTransactions).toHaveBeenCalled();
@@ -1094,7 +1094,7 @@ describe('OFXImportModal', () => {
         // And says these rows carry the bank's own FITID, which is what a store
         // able to key them by it will use — see dataPort.ImportSourceKind.
         // onProgress rides along so the dialog can count rows as they land.
-        { source: 'ofx', onProgress: expect.any(Function) }
+        { source: 'ofx', run: expect.objectContaining({ kind: 'ofx' }), onProgress: expect.any(Function) }
       );
     });
 

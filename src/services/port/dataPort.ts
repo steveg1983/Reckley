@@ -166,6 +166,7 @@ import type {
   QuoteWriteback
 } from '../investments/holding';
 import type { InvestmentEvent, InvestmentEventDraft } from '../investments/events';
+import type { ImportRunDraft } from '../../types/undo';
 
 export type {
   InvestmentChanges,
@@ -720,6 +721,12 @@ export interface BulkImportResult {
   complete: boolean;
   /** Why it stopped, in prose a user can act on, when it did not finish. */
   error?: string;
+  /**
+   * The import this run was recorded as, when the caller asked for one
+   * (`options.run`) and at least one row was written under it. Absent when
+   * nothing new was written: an import that brought nothing in is not listed.
+   */
+  importRunId?: string;
 }
 
 /**
@@ -793,6 +800,14 @@ export interface DataPortBulkWrites {
       onProgress?: (progress: BulkImportProgress) => void;
       /** What the rows carry; defaults to 'file'. See {@link ImportSourceKind}. */
       source?: ImportSourceKind;
+      /**
+       * Record this as one import (owner, 3 Dec 2026), so the file can be
+       * listed under Past imports and undone as one thing. The statement
+       * importers send it; a caller that does not gets rows that name no
+       * import, exactly as before. Recording is bookkeeping: an engine that
+       * cannot record it imports the rows all the same, unlisted.
+       */
+      run?: ImportRunDraft;
     }
   ): Promise<BulkImportResult>;
 }
