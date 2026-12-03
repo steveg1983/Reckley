@@ -583,16 +583,27 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * The add form's picker moved into a component of its own and Account
  * Settings draws it too, with the sentence that says what changing the answer
  * will do. Budgets unchanged.
+ *
+ *     - the old Documents     3947.9 KiB raw   1221.2 KiB gzip   -61.7 / -18.5
+ *       page and its OCR
+ *
+ * A move DOWN (3 Dec 2026). Attachments moved to the cloud account's storage
+ * (owner's rulings: pictures and PDFs, nothing read out of a file), so the
+ * browser-only Documents page, its upload dialog, the document service and
+ * the OCR service's code left this renderer, and `/documents` is owed here
+ * until the edition keeps files beside the ledger file. The budgets followed
+ * the measurement down, as on 1 Sep and 7 Nov: 3990 / 1235, about 1 % above
+ * measured. Leaving 4050 / 1255 would have banked 62 KiB as silent permission.
  */
-const BASELINE_TOTAL_RAW_KIB = 4009.6;
-const BASELINE_TOTAL_GZIP_KIB = 1239.7;
+const BASELINE_TOTAL_RAW_KIB = 3947.9;
+const BASELINE_TOTAL_GZIP_KIB = 1221.2;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that
 // slack deliberately rather than banking it, so this is tight ON PURPOSE and
 // intended growth is expected to raise it in the commit that causes it.
-const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 4050);
-const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1255);
+const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 3990);
+const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1235);
 
 const isReport = process.argv.includes('--report');
 

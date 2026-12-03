@@ -36,8 +36,6 @@
   "src/services/__tests__/customReportService.test.ts",
   "src/services/__tests__/encryptedStorageService.test.ts",
   "src/services/__tests__/exportService.test.ts",
-  "src/services/__tests__/documentService.test.ts",
-  "src/services/__tests__/ocrService.test.ts",
   "src/services/__tests__/subscriptionApiService.test.ts",
   "src/services/__tests__/realtimeService.test.ts",
   "src/services/__tests__/transactionService.test.ts",

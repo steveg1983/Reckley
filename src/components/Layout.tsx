@@ -18,6 +18,7 @@ import {
   NotificationBell,
   QuickAddTransaction,
   RealtimeDot,
+  CHROME_HAS_ATTACHMENTS,
   CHROME_HAS_BANK_FEEDS,
   CHROME_HAS_HOSTED_PAGES,
   type GlobalSearchHandle,
@@ -455,7 +456,11 @@ export default function Layout(): React.JSX.Element {
                 { to: '/transfer-links', icon: ArrowRightLeftIcon, label: 'Transfer Links' },
                 { to: '/enhanced-import', icon: UploadIcon, label: 'Import Data' },
                 { to: '/export-manager', icon: DownloadIcon, label: 'Export Data' },
-                { to: '/documents', icon: FolderIcon, label: 'Documents' },
+                // Not printed where the page is not mounted yet: the device
+                // edition keeps no attached files until its own slice.
+                ...(CHROME_HAS_ATTACHMENTS
+                  ? [{ to: '/documents', icon: FolderIcon, label: 'Documents' }]
+                  : []),
               ]}
               activePaths={['/settings/categories', '/settings/tags', '/settings/payees', '/settings/duplicates', '/enhanced-import', '/export-manager', '/documents', '/transfer-links']}
               openDropdown={openDropdown}
@@ -901,7 +906,9 @@ export default function Layout(): React.JSX.Element {
                           page, one name, whichever menu found it. */}
                       <SidebarLink to="/enhanced-import" icon={UploadIcon} label="Import Data" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
                       <SidebarLink to="/export-manager" icon={DownloadIcon} label="Export Data" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
-                      <SidebarLink to="/documents" icon={FolderIcon} label="Documents" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
+                      {CHROME_HAS_ATTACHMENTS && (
+                        <SidebarLink to="/documents" icon={FolderIcon} label="Documents" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
+                      )}
                     </div>
                   )}
                 </div>

@@ -162,7 +162,7 @@ describe('the desktop router', () => {
     expect(untitled).toEqual([]);
   });
 
-  it('mounts the pages, and owes nothing at all', () => {
+  it('mounts the pages, and owes exactly one', () => {
     // The count is here to make a REMOVAL visible. Slice 29's router mounted one
     // route and every page in the product was owed behind a measurement; the
     // mount's second half answered all but three of them, and slice 31 answered
@@ -192,14 +192,16 @@ describe('the desktop router', () => {
     // page in its own right (owner). It reads the open file's rows, exactly
     // as it did when it was a Data Management tool, so a device window
     // serves it unchanged.
-    expect(mounted.length).toBe(45);
+    // FORTY-FOUR again: `documents` LEFT on 3 Dec 2026. Its page became a
+    // list of files kept in the cloud account's storage, and this edition's
+    // own place for a file (a folder beside the ledger file) is a later slice.
+    expect(mounted.length).toBe(44);
 
-    // EMPTY, and the list is kept rather than deleted — `routes.ts` says why:
-    // this is one of three ANSWERS a route can have, not an exception to a rule,
-    // and `src/App.tsx` gains an address every few months. What this assertion
-    // holds now is that nothing has JOINED it without a measurement, which is
-    // the state the two answers below describe.
-    expect(owed).toEqual([]);
+    // ONE, and it is the entry the list was kept for — `routes.ts` says why
+    // the list outlived being empty: this is one of three ANSWERS a route can
+    // have, not an exception to a rule. `documents` is owed until the device
+    // edition can keep an attached file of its own.
+    expect(owed).toEqual(['documents']);
   });
 
   it('shows the chooser, and sends an excluded address home', () => {

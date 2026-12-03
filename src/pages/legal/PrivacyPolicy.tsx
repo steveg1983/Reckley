@@ -105,6 +105,15 @@ export default function PrivacyPolicy(): React.JSX.Element {
           Basis: our contract with you.
         </p>
 
+        <h3 className={H3}>Files you attach, only if you attach any</h3>
+        <p className={P}>
+          If you attach a file to a transaction (a picture or a PDF, such as a receipt or an
+          invoice), we store the file with your account, together with its name, its type and its
+          size. We do not read what is in it and nothing is taken out of it. You can download or
+          delete each file; deleting a transaction deletes its files, and so does deleting your
+          account. Basis: our contract with you.
+        </p>
+
         <h3 className={H3}>Bank connections, only if you connect one</h3>
         <p className={P}>
           If you connect a bank, you authorise it through TrueLayer, a UK open-banking provider
@@ -208,7 +217,7 @@ export default function PrivacyPolicy(): React.JSX.Element {
           with it:
         </p>
         <ul className={UL}>
-          <li className={LI}><strong>Supabase</strong>, database and backups, London.</li>
+          <li className={LI}><strong>Supabase</strong>, database, attached files and backups, London.</li>
           <li className={LI}><strong>Clerk</strong>, sign-in and the tokens behind it.</li>
           <li className={LI}><strong>Vercel</strong>, hosting of the app and its server functions.</li>
           <li className={LI}><strong>Stripe</strong>, payments.</li>
@@ -240,7 +249,7 @@ export default function PrivacyPolicy(): React.JSX.Element {
         <ul className={UL}>
           <li className={LI}><strong>See and take your data.</strong> Export your records at any time from the Export page, as CSV, PDF, a plain backup, or an encrypted backup. That export is also your subject access request, answered instantly.</li>
           <li className={LI}><strong>Correct it.</strong> Every record is editable in the app, and every edit is logged.</li>
-          <li className={LI}><strong>Delete it.</strong> Settings → Security → Danger zone deletes your account. In order: your Stripe customer is closed so billing stops, every bank authorisation is ended at the provider, every row you own is removed from the database together with the audit log, and your sign-in is deleted. It is immediate and cannot be undone. Deleted data persists in the seven-day database backups until they roll off.</li>
+          <li className={LI}><strong>Delete it.</strong> Settings → Security → Danger zone deletes your account. In order: your Stripe customer is closed so billing stops, every bank authorisation is ended at the provider, every row you own is removed from the database together with the audit log, the files you attached are deleted, and your sign-in is deleted. It is immediate and cannot be undone. Deleted data persists in the seven-day database backups until they roll off; those backups hold the names of attached files and not the files themselves.</li>
           <li className={LI}><strong>Object, restrict, or withdraw consent.</strong> Write to {OPERATOR.contactEmail}; for diagnostics, use the choice below; for notifications, turn them off on the phone; for Claude, disconnect it in Claude.</li>
           <li className={LI}><strong>Complain.</strong> You may complain to the Information Commissioner’s Office at ico.org.uk. We would rather hear from you first.</li>
         </ul>

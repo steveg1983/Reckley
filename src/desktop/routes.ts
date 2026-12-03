@@ -212,7 +212,6 @@ export const DESKTOP_ROUTES = [
   { path: 'data-intelligence', at: 'data-intelligence', title: 'Reports' },
   { path: 'enhanced-import', at: 'enhanced-import', title: 'Import' },
   { path: 'export-manager', at: 'export-manager', title: 'Export' },
-  { path: 'documents', at: 'documents', title: 'Documents' },
   { path: 'performance', at: 'performance', title: 'Dashboard' },
   { path: 'advanced', at: 'advanced', title: 'Dashboard' },
   { path: 'settings', at: 'settings', title: 'Settings' },
@@ -436,4 +435,17 @@ export interface OwedRoute {
  * will arrive blocked by something, and its author needs somewhere to write the
  * chain down that is not a comment.
  */
-export const AWAITING_THE_MOUNT: readonly OwedRoute[] = [];
+export const AWAITING_THE_MOUNT: readonly OwedRoute[] = [
+  {
+    // 3 Dec 2026. Not an import chain this time, and said as what it is: the
+    // page is `@service`'s `AttachmentsLibrary`, which lists files kept in the
+    // account's storage on a server. The device half of that member is empty
+    // until the edition has its own place to keep a file.
+    path: 'documents',
+    blockedBy:
+      'Nothing at import time: the page is one `@service` member, and the device half of it is empty. ' +
+      'It lists files kept in the cloud account\u2019s storage; this edition\u2019s answer is files in a ' +
+      'folder beside the ledger file (owner, 3 Dec 2026), which needs a shell command to copy a file in, ' +
+      'one to open it, and the attachments table in the ledger file. A slice of its own.'
+  }
+];

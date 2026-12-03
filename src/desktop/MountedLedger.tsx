@@ -97,7 +97,6 @@ const EnhancedImport = lazyWithPreload(() => import(/* webpackChunkName: "enhanc
 const DataManagement = lazyWithPreload(() => import(/* webpackChunkName: "data-management" */ '../pages/settings/DataManagement'));
 const Duplicates = lazyWithPreload(() => import(/* webpackChunkName: "duplicates" */ '../pages/settings/Duplicates'));
 const ExportManager = lazyWithPreload(() => import(/* webpackChunkName: "export-manager" */ '../pages/ExportManager'));
-const Documents = lazyWithPreload(() => import(/* webpackChunkName: "documents" */ '../pages/Documents'));
 const SettingsPage = lazyWithPreload(() => import(/* webpackChunkName: "settings" */ '../pages/Settings'));
 const AppSettings = lazyWithPreload(() => import(/* webpackChunkName: "app-settings" */ '../pages/settings/AppSettings'));
 const Categories = lazyWithPreload(() => import(/* webpackChunkName: "categories" */ '../pages/settings/Categories'));
@@ -271,7 +270,6 @@ export default function MountedLedger(): ReactElement {
     'data-intelligence': <RedirectWithSearch to="/reports" />,
     'enhanced-import': page(<EnhancedImport />),
     'export-manager': page(<ExportManager />),
-    documents: page(<Documents />),
     performance: <RedirectWithSearch to="/dashboard" />,
     advanced: <RedirectWithSearch to="/dashboard" />,
     settings: page(<SettingsPage />),

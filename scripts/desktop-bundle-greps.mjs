@@ -98,15 +98,13 @@ const THE_TWO = [
  * make the first list harder to read and would, the first time somebody
  * shipped a big library on purpose, invite an argument about the wrong rule.
  *
- * ── THE ALLOWANCE, WHICH IS THE STRIPE ALLOWANCE'S SHAPE EXACTLY ────────────
+ * ── IT HAD AN ALLOWANCE UNTIL 3 DEC 2026, AND HAS NONE NOW ──────────────────
  *
- * `components/DocumentUpload.tsx` accepts a spreadsheet as an ATTACHMENT —
- * `accept="…,.xls,.xlsx"` — so a person can file the invoice their accountant
- * sent them. That is a receipt, not a writer; it is two occurrences of the word
- * in `DocumentManager`'s chunk and it is exactly what this edition is for. The
- * answer is the named allowance the Stripe CSV preset already established, with
- * the same three properties: it names the exact text, it is self-checked by
- * {@link ALLOWANCE_CHECK}, and the run prints what it forgave.
+ * `components/DocumentUpload.tsx` accepted a spreadsheet as an attachment
+ * (`accept="…,.xls,.xlsx"`), and that text was forgiven by name. The component
+ * went when attachments moved to the account (pictures and PDFs only, owner's
+ * ruling), so the word has no honest reason to be in this renderer and the
+ * allowance went with it.
  */
 const AND_ONE_ABOUT_WEIGHT = [
   {
@@ -114,13 +112,7 @@ const AND_ONE_ABOUT_WEIGHT = [
     is: 'a spreadsheet writer',
     costs:
       "488 KiB of SheetJS embedded in the binary — the renderer's largest chunk — for a format "
-      + 'this edition has decided it does not write (owner, 1 Sep 2026)',
-    allow: {
-      text: '.doc,.docx,.xls,.xlsx',
-      why:
-        "DocumentUpload's accept list — a person filing a spreadsheet their accountant sent "
-        + 'them as an attachment, which is a receipt and not a writer'
-    }
+      + 'this edition has decided it does not write (owner, 1 Sep 2026)'
   }
 ];
 
@@ -196,7 +188,9 @@ const AND_THREE_MORE = [
  * It was, from slice 27 until the mount slice's second half, and it was right
  * for as long as the only IndexedDB in this renderer WAS the browser's copy of
  * the ledger. The mount put the application in the window and the word stopped
- * meaning that: `services/documentService.ts` keeps receipt images in IndexedDB,
+ * meaning that: `services/documentService.ts` kept receipt images in IndexedDB
+ * (it did until 3 Dec 2026, when attachments moved to the account; the files
+ * it left are still read by `components/attachments/BrowserHeldFiles`),
  * that store is browser-local in the WEB edition too, and it is not the ledger,
  * not a network, and not a copy of anything a device already has on disk. A
  * grep that fails on it is telling a person their receipts are a leak.
@@ -257,17 +251,17 @@ const INSTRUMENT_CHECK = [
   { word: 'clerk', finds: ['https://clerk.accounts.dev/npm/@clerk/clerk-js', '__clerk_db_jwt'], ignores: ['adminClerkId', 't.adminClerkId'] },
   { word: 'sentry', finds: ['window.Sentry?.captureException', '@sentry/react'], ignores: ['sentryish', 'presentry'] },
   { word: 'stripe', finds: ['https://js.stripe.com/v3', 'new Stripe(k)'], ignores: ['striped', 'gridstripes', 'HorzStripe:"darkHorizontal"'] },
-  // `xlsx` is a plain word rather than a pattern — it is distinctive and it
-  // never occurs inside another one — so what is checked here is the ALLOWANCE
-  // rather than a narrowing. The three `finds` are the three shapes the library
-  // actually arrives in: the chunk's own filename, SheetJS's default bookType,
-  // and its own named writer. The `ignores` are the attachment list this
-  // edition legitimately carries, and two spreadsheet MIME types that do not
-  // spell the word at all and must not start to.
+  // `xlsx` is a plain word rather than a pattern: it is distinctive and it
+  // never occurs inside another one. The three `finds` are the three shapes
+  // the library actually arrives in: the chunk's own filename, SheetJS's
+  // default bookType, and its own named writer. The `ignores` are two
+  // spreadsheet MIME types that do not spell the word at all and must not
+  // start to. (Until 3 Dec 2026 a third was the old attachment picker's accept
+  // list, forgiven by name; the picker went, and so did the allowance.)
   {
     word: 'xlsx',
     finds: ['import("./xlsx-kWF--8k_.js")', 'bookType:"xlsx"', 'writeFileXLSX'],
-    ignores: ['.doc,.docx,.xls,.xlsx', 'application/vnd.ms-excel', 'spreadsheetml.sheet']
+    ignores: ['application/vnd.ms-excel', 'spreadsheetml.sheet']
   }
 ];
 

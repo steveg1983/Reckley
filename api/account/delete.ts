@@ -7,6 +7,7 @@ import { getStripe } from '../_lib/stripe.js';
 import { revokeConnectionConsents } from '../_lib/banking-consent.js';
 import { applyRateLimit } from '../_lib/rate-limit.js';
 import { captureServerError, withSentry } from '../_lib/sentry.js';
+import { attachmentSweepDeps, sweepAttachments } from '../_lib/attachment-sweep.js';
 
 /**
  * Self-service account deletion — GDPR Art. 17 (right to erasure).
@@ -192,6 +193,19 @@ async function handler(req: VercelRequest, res: VercelResponse) {
           error: 'Data deletion failed — please retry or contact support',
           code: 'deletion_failed'
         });
+      }
+
+      // The cascade deleted the attachment rows and queued each file's name;
+      // the files themselves go now, not at the next hourly sweep, so an
+      // erased account's files are not left standing for up to an hour. A
+      // failure here does not fail the erasure: every name is still queued
+      // and the hourly sweep (api/cron/attachment-sweep) takes it.
+      try {
+        await sweepAttachments(attachmentSweepDeps(supabase));
+      } catch (sweepError) {
+        const message = sweepError instanceof Error ? sweepError.message : 'Unexpected error';
+        console.error('[account-delete] attachment files left for the hourly sweep', { message });
+        await captureServerError(sweepError, { handler: 'account-delete', step: 'attachment-sweep' });
       }
     }
 

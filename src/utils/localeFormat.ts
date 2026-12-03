@@ -67,6 +67,7 @@ import { getDateLocale } from './dateFormatter';
  * enough to notice a change of region — no invalidation hook to forget to call.
  */
 let counts: { locale: string; formatter: Intl.NumberFormat } | null = null;
+let tenths: { locale: string; formatter: Intl.NumberFormat } | null = null;
 let exact: { locale: string; collator: Intl.Collator } | null = null;
 let loose: { locale: string; collator: Intl.Collator } | null = null;
 
@@ -87,6 +88,21 @@ export function formatCount(value: number): string {
     counts = { locale, formatter: new Intl.NumberFormat(locale) };
   }
   return counts.formatter.format(value);
+}
+
+/**
+ * A measure to one decimal place at most, in the reader's region: "1.4" of a
+ * megabyte. Its own cached formatter, as `formatCount`'s header asks of the
+ * first site that needs decimals.
+ *
+ * Not for money: see the header.
+ */
+export function formatTenths(value: number): string {
+  const locale = getDateLocale();
+  if (tenths === null || tenths.locale !== locale) {
+    tenths = { locale, formatter: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }) };
+  }
+  return tenths.formatter.format(value);
 }
 
 /**
@@ -121,6 +137,7 @@ export function compareNames(a: string, b: string): number {
 /** For tests, and for a restore that rewrites preferences underneath us. */
 export function forgetCachedFormatters(): void {
   counts = null;
+  tenths = null;
   exact = null;
   loose = null;
 }

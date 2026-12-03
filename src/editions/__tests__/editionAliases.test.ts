@@ -238,9 +238,12 @@ describe('the edition seams', () => {
     // could only apologise. And (14 Nov 2026) `AskButton`, the in-app
     // assistant, which the desktop answers with nothing for good. And a third
     // fact (1 Dec 2026), CHROME_HAS_HOSTED_PAGES: whether "What's new" and
-    // "Send feedback" may be linked from the shared frame at all.
+    // "Send feedback" may be linked from the shared frame at all. And a
+    // fourth (3 Dec 2026), CHROME_HAS_ATTACHMENTS: whether the frame may link
+    // to Documents, which the device edition does not mount yet.
     const chrome = valueExportsOf('src/editions/cloud/chrome.tsx');
-    expect(chrome.length).toBe(12);
+    expect(chrome.length).toBe(13);
+    expect(chrome).toContain('CHROME_HAS_ATTACHMENTS');
     expect(chrome).toContain('CHROME_HAS_HOSTED_PAGES');
     expect(chrome).toContain('AskButton');
     expect(chrome).toContain('RealtimeDot');
@@ -291,7 +294,10 @@ describe('the edition seams', () => {
       'SpreadsheetExport',
       'writeSpreadsheet'
     ]);
+    // Thirteen since 3 Dec 2026: the attachments section and the Documents
+    // list, kept with the cloud account and owed (not ruled out) on a device.
     expect(valueExportsOf('src/desktop/editions/service.ts')).toEqual([
+      'AttachmentsLibrary',
       'BankConnections',
       'BankFeedRefreshSettings',
       'BankingCriticalIncidentBadge',
@@ -300,6 +306,7 @@ describe('the edition seams', () => {
       'SessionGuard',
       'SignOutPanel',
       'SubscriptionStatus',
+      'TransactionAttachments',
       'WidgetSettings',
       'useAccountBankSync',
       'useBankConnectionSnapshot'

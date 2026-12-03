@@ -21,6 +21,9 @@
     "api/cron/forecast-warnings.ts": {
       "maxDuration": 60
     },
+    "api/cron/attachment-sweep.ts": {
+      "maxDuration": 60
+    },
     "api/mcp.ts": {
       "maxDuration": 30
     },
@@ -46,6 +49,10 @@
     {
       "path": "/api/cron/forecast-warnings",
       "schedule": "22 * * * *"
+    },
+    {
+      "path": "/api/cron/attachment-sweep",
+      "schedule": "37 * * * *"
     },
     {
       "path": "/api/stripe/reconcile",

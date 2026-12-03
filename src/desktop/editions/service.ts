@@ -115,6 +115,7 @@ import type {
   ServiceIncidentBadge,
   ServicePanel,
   ServiceSessionGuard,
+  ServiceTransactionAttachments,
   UseServiceBankConnections,
   UseServiceBankSync
 } from '../../editions/service';
@@ -127,6 +128,8 @@ export type {
   ServiceBankConnectionsProps,
   ServiceIncidentBadge,
   ServicePanel,
+  ServiceTransactionAttachments,
+  ServiceTransactionAttachmentsProps,
   UseServiceBankConnections,
   UseServiceBankSync
 } from '../../editions/service';
@@ -181,6 +184,21 @@ export const useAccountBankSync: UseServiceBankSync = () => ({
 
 /** No bank logins to list, and nothing that could open the list anyway. */
 export const BankConnections: ServiceBankConnections = () => null;
+
+/**
+ * OWED, not absent by decision, and the one pair in this file that is.
+ *
+ * In a browser an attachment is a file in the account's storage on the
+ * server (owner, 3 Dec 2026). This edition has no server, and its own answer
+ * is the owner's too: files in a folder beside the ledger file, a slice of
+ * its own. Until that lands the editor draws no attachments section here and
+ * `/documents` is on `AWAITING_THE_MOUNT`, so nothing in this window offers a
+ * file a place it cannot keep it.
+ */
+export const TransactionAttachments: ServiceTransactionAttachments = () => null;
+
+/** The Documents page's list. Not mounted in this edition yet; see above. */
+export const AttachmentsLibrary: ServicePanel = () => null;
 
 /**
  * No connections, ever.

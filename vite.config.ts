@@ -157,7 +157,7 @@ export default defineConfig({
   optimizeDeps: {
     include: ['react', 'react-dom', 'react-router-dom', 'react-is'],
     // Exclude heavy libraries that are lazy-loaded
-    exclude: ['xlsx', 'jspdf', 'html2canvas', 'tesseract.js'],
+    exclude: ['xlsx', 'jspdf', 'html2canvas'],
     esbuildOptions: {
       // Force CommonJS modules to be treated as ES modules
       mainFields: ['module', 'main']
