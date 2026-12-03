@@ -115,8 +115,17 @@ jobs:
           npx supabase db lint --linked --fail-on error
 
       - name: Run build:check
+        # The two placeholders are what make the bundle check below measure
+        # what Vercel ships. With no database address the app's Supabase client
+        # is dead code and the bundler drops it: measured 3 Dec 2026, this
+        # build read 282.5 KB largest chunk / 1,548.0 KB total while the live
+        # build read 326.3 / 1,592.0. With the placeholders it reads
+        # 326.4 / 1,591.9. They are not secrets and reach no server: nothing
+        # built here is deployed. Owner's ruling, 3 Dec 2026.
         env:
           CI: true
+          VITE_SUPABASE_URL: https://bundle-measure.supabase.co
+          VITE_SUPABASE_ANON_KEY: bundle-measure-placeholder
         run: npm run build:check
 
       - name: Run bundle check

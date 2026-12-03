@@ -51,8 +51,24 @@ const isReport = process.argv.includes('--report');
 // put to him): the base measured 1530.6, and skipping or changing one expected
 // occurrence, expected items made by hand and their storage add about 12 KB.
 // The largest-chunk budget did not move.
-const MAX_CHUNK_GZIP_KB = Number(process.env.BUNDLE_MAX_CHUNK_GZIP_KB ?? 320);
-const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1550);
+//
+// BOTH WERE RESET on 3 Dec 2026, on the owner's word, because every figure
+// above was measured on a build that left the database client out. CI built
+// with no VITE_SUPABASE_URL, so the Supabase client was dead code and the
+// bundler dropped it: the same commit (186c48f7) read 282.5 KB largest chunk
+// and 1,548.0 KB total in CI, and 326.3 / 1,592.0 as Vercel ships it. So the
+// largest chunk had been over its 320 budget on the live site while this gate
+// showed it 37 KB under. CI now builds with a placeholder address (see the
+// "Run build:check" step) and reads 326.4 / 1,591.9, within 0.1 KB of live.
+//
+// Nothing grew: the reset is the old budgets plus the 44 KB that was never
+// counted. The total is 1604 = 1560 + 44, the 1560 being the owner's raise of
+// the same morning for the loan payoff estimate, bulk tags and the demo's
+// forecast (about 3.4 KB between them). The largest chunk is 330, about 1 %
+// above measured, which is the first time this budget has had a tight fit.
+// Compare any figure in the history above with one below by adding 44.
+const MAX_CHUNK_GZIP_KB = Number(process.env.BUNDLE_MAX_CHUNK_GZIP_KB ?? 330);
+const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1604);
 
 function formatKb(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
