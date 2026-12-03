@@ -18,6 +18,9 @@
     "api/cron/reminders.ts": {
       "maxDuration": 60
     },
+    "api/cron/forecast-warnings.ts": {
+      "maxDuration": 60
+    },
     "api/mcp.ts": {
       "maxDuration": 30
     },
@@ -39,6 +42,10 @@
     {
       "path": "/api/cron/reminders",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/forecast-warnings",
+      "schedule": "22 * * * *"
     },
     {
       "path": "/api/stripe/reconcile",

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { forecastBalance, lowestPointLabelSide, type ForecastAccount, type ForecastTransaction } from './balanceForecast';
 import type { ExpectedItem, ExpectedState } from './expectedItems';
+import { compareText } from './localeFormat';
 
 /**
  * One account's forecast balance (owner, 1-2 Dec 2026). Every figure invented.
@@ -32,6 +33,7 @@ const run = (overrides: Partial<Parameters<typeof forecastBalance>[0]> = {}) => 
   pendingTotal: null,
   today: TODAY,
   until: UNTIL,
+  compareLabels: compareText,
   ...overrides,
 });
 

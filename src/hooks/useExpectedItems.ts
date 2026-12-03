@@ -3,6 +3,7 @@ import { useApp } from '../contexts/AppContextSupabase';
 import { confirmedRecurringKeys } from '../utils/confirmedRecurring';
 import { NOTHING_EXPECTED, selectExpectedItems, type ExpectedItems } from '../utils/expectedItems';
 import type { ExpectedPlans } from '../types';
+import { compareText } from '../utils/localeFormat';
 
 const NO_PLANS: ExpectedPlans = { items: [], says: [] };
 
@@ -48,6 +49,7 @@ export function useExpectedItems(accountId: string | null | undefined, today: st
     if (!accountId) return NOTHING_EXPECTED;
     return selectExpectedItems({
       transactions, confirmedKeys, today, until, accountId, handMade: plans.items, says: plans.says,
+      compareLabels: compareText,
     });
   }, [accountId, transactions, confirmedKeys, today, until, plans]);
 }

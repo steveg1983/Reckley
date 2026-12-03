@@ -4,8 +4,8 @@ import type {
   ExpectedSay,
   ExpectedSayKind,
   ExpectedSayTarget,
-} from '../../types';
-import { isExpectedRepeat } from '../../utils/expectedRepeatValues';
+} from '../../types/index.js';
+import { isExpectedRepeat } from '../../utils/expectedRepeatValues.js';
 
 /**
  * WHAT IS EXPECTED, AS A STORED ROW (owner, 2 Dec 2026): the one reading of

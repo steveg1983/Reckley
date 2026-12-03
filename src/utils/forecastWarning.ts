@@ -1,7 +1,10 @@
-import { addDays, selectExpectedItems, type ExpectedSourceTransaction } from './expectedItems';
-import { FORECAST_TAB_DAYS, forecastBalance, type ForecastAccount } from './balanceForecast';
-import { warningLineLevel } from './warningLine';
-import type { ExpectedPlanItem, ExpectedSay } from '../types';
+// Runs in Vercel's node runtime as well as the browser (api/_lib/forecast-push.ts):
+// every relative import here must carry .js, and none may reach the browser's
+// services (see src/test/serverlessImportClosure.test.ts).
+import { addDays, selectExpectedItems, type ExpectedSourceTransaction, type LabelOrder } from './expectedItems.js';
+import { FORECAST_TAB_DAYS, forecastBalance, type ForecastAccount } from './balanceForecast.js';
+import { warningLineLevel } from './warningLine.js';
+import type { ExpectedPlanItem, ExpectedSay } from '../types/index.js';
 
 /**
  * WILL THIS ACCOUNT'S FORECAST GO PAST ITS WARNING LINE SOON? (owner, 3 Dec
@@ -39,6 +42,8 @@ export interface ForecastWarningInput {
   pendingTotal: number | null;
   /** The user's local day, YYYY-MM-DD. */
   today: string;
+  /** How labels are ordered (see ExpectedItemsInput); the crossing does not depend on it. */
+  compareLabels: LabelOrder;
 }
 
 /**
@@ -58,6 +63,7 @@ export function forecastWarningDay(input: ForecastWarningInput): string | null {
     accountId: account.id,
     handMade: input.handMade,
     says: input.says,
+    compareLabels: input.compareLabels,
   });
   if (expected.patternCount === 0 && expected.handMadeCount === 0) return null;
 
@@ -68,6 +74,7 @@ export function forecastWarningDay(input: ForecastWarningInput): string | null {
     pendingTotal: input.pendingTotal,
     today,
     until: addDays(today, FORECAST_TAB_DAYS),
+    compareLabels: input.compareLabels,
   });
   if (firstPastWarning === null || firstPastWarning > addDays(today, FORECAST_WARNING_DAYS)) return null;
   return firstPastWarning;

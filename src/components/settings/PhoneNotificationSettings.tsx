@@ -36,7 +36,10 @@ import { loadReminderPrefs } from '../../utils/balanceReminders';
  *                         when an account crosses the line set on it in the
  *                         account's settings — the Dashboard's "Needs your
  *                         attention" rule (api/_lib/low-balance-push.ts,
- *                         owner, 14 Nov 2026).
+ *                         owner, 14 Nov 2026). The same switch asks for
+ *                         the warning ahead of time, when the forecast
+ *                         shows a crossing in the next thirty days
+ *                         (api/_lib/forecast-push.ts, owner, 3 Dec 2026).
  *   Budgets               needs In the cloud. A running budget reaching the
  *                         Budget Alerts threshold, or all of itself; once per
  *                         band per period (api/_lib/budget-push.ts, owner,
@@ -139,7 +142,7 @@ export default function PhoneNotificationSettings(): React.JSX.Element | null {
     {
       key: 'lowBalances',
       label: 'Low balances',
-      detail: 'When an account goes past the warning level you set on it. Once each time it crosses, and never the amount.',
+      detail: 'When an account goes past the warning level you set on it, and ahead of time when its forecast shows it will in the next 30 days. Once each time, and never the amount.',
       enabled: cloudMode,
       needs: 'Needs Bank feed refresh set to In the cloud, above.',
     },

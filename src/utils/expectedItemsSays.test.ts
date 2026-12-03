@@ -10,6 +10,7 @@ import {
 import { normalisePayeeKey } from './recurringDetection';
 import { recurringAnswerKey } from './suggestionDismissals';
 import type { ExpectedPlanItem, ExpectedSay } from '../types';
+import { compareText } from './localeFormat';
 
 /**
  * The owner's say about one occurrence, and items made by hand (owner, 2 Dec
@@ -84,6 +85,7 @@ const select = (
   accountId: options.accountId === null ? undefined : (options.accountId ?? ACCOUNT),
   handMade: options.handMade,
   says: options.says,
+  compareLabels: compareText,
 });
 
 describe('the pattern subject', () => {

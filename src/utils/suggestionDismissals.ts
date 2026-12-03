@@ -6,6 +6,7 @@ import type {
 } from '../types';
 import type { StrandedFinding } from './strandedTransfers';
 import type { SplitLegSuggestion, TransferPairSuggestion } from './transferSweep';
+import { recurringAnswerKey } from './recurringAnswerKey';
 
 /**
  * The identity of a refused suggestion.
@@ -258,13 +259,7 @@ export function isPayeeDismissalKind(kind: DismissalKind): kind is PayeeDismissa
  * form changes reference numbers between statements while the pattern does
  * not — an answer must survive the next import, or the question comes back.
  */
-export function recurringAnswerKey(
-  accountId: string,
-  direction: 'in' | 'out',
-  payeeKey: string
-): string {
-  return `account:${accountId}${SEPARATOR}recurring:${direction}:${encodeURIComponent(payeeKey)}`;
-}
+export { recurringAnswerKey };
 
 /**
  * Read a payee-cleanup key back into the text it was built from, for the
