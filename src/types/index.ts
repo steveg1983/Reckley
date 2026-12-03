@@ -123,6 +123,19 @@ export interface Account {
   lastReconciledBalance?: number | null;
   lowBalanceThreshold?: number;
   lowBalanceAlertEnabled?: boolean;
+  /**
+   * The yearly interest rate the owner typed for this account, as a
+   * percentage: 4.5 is 4.5% (owner's roadmap, 1 Dec 2026: "Loans: interest
+   * rate, payoff projection").
+   *
+   * NULL/undefined = not said, which is every account until its owner says.
+   * Never zero-as-unknown: 0 is a real rate (an interest-free loan), and the
+   * payoff estimate (utils/loanPayoff) is drawn for it.
+   *
+   * Information, never money: nothing posts interest from it, and no balance,
+   * budget, report or forecast balance reads it.
+   */
+  interestRate?: number | null;
 }
 
 /**

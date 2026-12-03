@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-03',
+    area: 'App',
+    title: 'When a loan will be paid off',
+    body: 'Account Settings on a loan, a mortgage or a liability now has an interest rate. With it, what is owed today and the payments you expect into the account, the account’s page estimates the day it will be paid off and the interest still to come. It is an estimate: no interest is added to the account from it, and your lender’s own figures will differ a little.',
+  },
+  {
+    date: '2026-12-03',
     area: 'iPhone app',
     title: 'A notification before the forecast crosses your alert level',
     body: 'With Low balances switched on in Settings, your phone is told when an account’s forecast is due to go past its alert level in the next 30 days. It names the account and the day, never an amount, and is sent once for each warning. Forecasts are checked every hour. The iPhone app is in TestFlight.',

@@ -31,11 +31,11 @@ Every one of them refuses to run without what it needs rather than skipping.
 
 | Check | Command | Status | Notes |
 | --- | --- | --- | --- |
-| Ledger core | `cargo test --manifest-path crates/Cargo.toml --all-features` | ✅ | 560 tests, 26 suites. The money lints (`unwrap_used`, `panic`, `float_arithmetic`, …) are `deny` in `Cargo.toml`; clippy is what enforces them |
-| Contract | `npm run test:local-contract` | ✅ | 154 checks, 5 files — the real crate against real SQLite files through `DataPort` |
+| Ledger core | `cargo test --manifest-path crates/Cargo.toml --all-features` | ✅ | 572 tests, 26 suites. The money lints (`unwrap_used`, `panic`, `float_arithmetic`, …) are `deny` in `Cargo.toml`; clippy is what enforces them |
+| Contract | `npm run test:local-contract` | ✅ | 155 checks, 5 files — the real crate against real SQLite files through `DataPort` |
 | Admission | `npm run test:local-admission` | ✅ | 117 specs: the shipping TypeScript against the Rust port of it |
 | Constraint parity | `npm run test:local-sqlite` | ✅ | 67 specs, 16 declared divergences. **Needs `bash scripts/local-db/up.sh`** |
-| Verb parity | `npm run test:local-verbs` | ✅ | 514 specs, 29 declared divergences, 26 single-engine. Same cluster |
+| Verb parity | `npm run test:local-verbs` | ✅ | 518 specs, 30 declared divergences, 26 single-engine. Same cluster |
 
 **Where they run.** The desktop renderer trio, the Rust core suites, contract
 and admission are on **every PR**. The two differential lanes and
@@ -527,6 +527,39 @@ days), asking when in doubt, never silently" (owner, 2 Dec).
 - ⚠️ An item deleted after a row was entered from it leaves the row's
   `origin_expected_item_id` naming nothing; a later restore reports it as one
   unresolved reference.
+
+### Loans: an interest rate, and when it will be paid off (2026‑12‑03)
+
+The owner's roadmap (1 Dec): "Loans: interest rate, payoff projection."
+
+- **The rate** is `accounts.interest_rate` (`20261203150000`, numeric(7,4), a
+  percentage a year, 0 to 100, NULL = not said, **zero is a real rate**). It is
+  typed in Account Settings on a loan, a mortgage or a liability
+  (`utils/interestRate`: a text field, checked as text, a fifth decimal place
+  refused in words). Information, never money: **nothing posts interest from
+  it**, and no balance, budget, report or forecast balance reads it.
+- **The estimate** (`utils/loanPayoff`, drawn by `LoanPayoffNote` under the
+  account's register, beneath the Expected list and in its style): daily
+  interest on what is owed, added once a month on the monthly anniversary of
+  today; **only money expected INTO the account is a payment**, read from the
+  one selector (`utils/loanPayoffEstimate`), so skips, changed amounts and
+  hand-made items are obeyed. Money expected OUT (a lender's interest charge
+  confirmed as recurring) is left out: the rate models interest, and counting
+  both would take it twice. Forty years ahead and no further. Every figure is
+  worded "about"; nothing is stored.
+- ⚠️ **The settings screen sends the rate only when it was changed**, the
+  securing field's rule: a database without the column rejects the whole
+  update when it is named. So the migration is needed to SAVE a rate, not to
+  save an account.
+- **Three engines**: the cloud column; the browser store (whole objects, so
+  only the backup's column was added); the local core (`schema.sql` version
+  7, `interest_rate_e4`, the 6 → 7 upgrade ADDs it; `rate.rs` refuses by
+  name). One declared divergence: Postgres rounds a fifth decimal place, the
+  core refuses it. The app never sends one.
+- The demo mortgage carries 3%, the rate its generator charges interest at.
+- **The owner applies the migration**: `npm run db:migrate` from the worktree.
+- **Not built**: a rate on the add-account form; the Money import reading a
+  Money loan's own rate; interest drawn into the Forecast tab's line.
 
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 

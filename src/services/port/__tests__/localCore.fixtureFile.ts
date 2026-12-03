@@ -165,7 +165,15 @@ type Kind =
    * scale cannot survive, and this witness is supposed to catch that class of
    * error rather than share it.
    */
-  | 'scaled8';
+  | 'scaled8'
+  /**
+   * An account's interest rate: a percentage the app keeps as a `number`,
+   * stored as ten-thousandths (`interest_rate_e4`, 4.5% is 45000).
+   *
+   * Through the number's decimal TEXT at both ends, for `scaled8`'s reason, and
+   * a fifth decimal place is refused here as the crate refuses it.
+   */
+  | 'rate4';
 
 interface Column {
   /** The SQLite column. */
@@ -258,6 +266,25 @@ const fromScaled8 = (raw: number): DecimalInstance => {
   return toDecimal(`${negative ? '-' : ''}${whole}.${fraction}`);
 };
 
+/** A rate as the ten-thousandths the column stores, digit by digit. */
+const toRate4 = (value: unknown, where: string): number => {
+  const text = String(value);
+  if (!/^\d*(\.\d+)?$/.test(text) || text === '') {
+    throw new Error(`${where}: ${text} is not a plain percentage`);
+  }
+  const [whole, fraction = ''] = text.split('.');
+  if (fraction.length > 4) {
+    throw new Error(`${where}: ${text} has more than four decimal places, and a local ledger refuses one.`);
+  }
+  return Number(`${whole || '0'}${fraction.padEnd(4, '0')}`);
+};
+
+/** Ten-thousandths back to the app's number, by the same route reversed. */
+const fromRate4 = (raw: number): number => {
+  const digits = String(raw).padStart(5, '0');
+  return Number(`${digits.slice(0, digits.length - 4)}.${digits.slice(digits.length - 4)}`);
+};
+
 /** A calendar day, from whatever the app holds. */
 const toDay = (value: unknown, where: string): string => {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
@@ -315,6 +342,8 @@ const toColumn = (kind: Kind, value: unknown, where: string): string | number | 
       return toInstant(value, where);
     case 'scaled8':
       return toScaled8(value, where);
+    case 'rate4':
+      return toRate4(value, where);
     case 'json':
       // The file holds TEXT. See the kind.
       return JSON.stringify(value);
@@ -348,6 +377,8 @@ const fromColumn = (kind: Kind, value: unknown): unknown => {
       return typeof value === 'string' ? new Date(value) : undefined;
     case 'scaled8':
       return typeof value === 'number' ? fromScaled8(value) : undefined;
+    case 'rate4':
+      return typeof value === 'number' ? fromRate4(value) : undefined;
     case 'json':
       if (typeof value !== 'string') return undefined;
       try {
@@ -405,7 +436,8 @@ const ENTITIES = {
     { column: 'notes', field: 'notes', kind: 'text' },
     { column: 'is_active', field: 'isActive', kind: 'bool' },
     { column: 'created_at', field: 'createdAt', kind: 'instant' },
-    { column: 'updated_at', field: 'lastUpdated', kind: 'instant' }
+    { column: 'updated_at', field: 'lastUpdated', kind: 'instant' },
+    { column: 'interest_rate_e4', field: 'interestRate', kind: 'rate4' }
   ],
   transactions: [
     { column: 'id', field: 'id', kind: 'text' },
@@ -818,7 +850,12 @@ export function readBack(file: string): PortStoreState {
         parentAccountId: typeof value.parentAccountId === 'string' ? value.parentAccountId : null,
         lowBalanceAlertEnabled: asFlag(value.lowBalanceAlertEnabled),
         lowBalanceThreshold:
-          typeof value.lowBalanceThreshold === 'number' ? value.lowBalanceThreshold : undefined
+          typeof value.lowBalanceThreshold === 'number' ? value.lowBalanceThreshold : undefined,
+        // Never 0 for a NULL: an interest-free loan says 0, an account that
+        // says nothing has no rate. Absent rather than null, as the low-balance
+        // figure beside it, so a seed that never named the field reads back
+        // the shape it was written in.
+        interestRate: typeof value.interestRate === 'number' ? value.interestRate : undefined
       };
     });
 

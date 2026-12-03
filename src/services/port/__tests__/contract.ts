@@ -1274,6 +1274,50 @@ export function runDataPortContract(name: string, harness: DataPortContractHarne
         });
       });
 
+      rule(
+        ['createAccount', 'updateAccount', 'listAccounts'],
+        'keeps an interest rate, keeps 0% as a rate, and clears it to "not said"',
+        async () => {
+          // The rate a loan's payoff estimate is drawn from (owner, 1 Dec 2026).
+          // Zero is an interest-free loan and must come back as 0, never as
+          // "not said": the estimate is drawn for 0% and withheld for no rate.
+          const { port, read } = await harness.create({ accounts: [] });
+
+          const created = await port.createAccount({
+            name: 'Car loan',
+            type: 'loan',
+            balance: -4000,
+            currency: 'GBP',
+            isActive: true,
+            lastUpdated: AT('2025-01-01'),
+            openingBalance: -4000,
+            interestRate: 6.9
+          });
+          expect(created.interestRate).toBe(6.9);
+          expect((await read()).accounts[0].interestRate).toBe(6.9);
+
+          await port.updateAccount(created.id, { interestRate: 4.1234 });
+          expect((await read()).accounts[0].interestRate).toBe(4.1234);
+
+          // An edit of something else leaves the rate where it was.
+          await port.updateAccount(created.id, { notes: 'fixed for two years' });
+          expect((await read()).accounts[0].interestRate).toBe(4.1234);
+
+          await port.updateAccount(created.id, { interestRate: 0 });
+          expect((await read()).accounts[0].interestRate).toBe(0);
+          const listed = await port.listAccounts();
+          expect(listed.find(account => account.id === created.id)?.interestRate).toBe(0);
+
+          await port.updateAccount(created.id, { interestRate: null });
+          expect((await read()).accounts[0].interestRate ?? null).toBeNull();
+          const cleared = await port.listAccounts();
+          expect(cleared.find(account => account.id === created.id)?.interestRate ?? null).toBeNull();
+
+          // Information, never money: no step moved the balance.
+          expect((await read()).accounts[0].balance).toBe(-4000);
+        }
+      );
+
       rule(['createAccount'], 'B-7: hands the whole account back to the caller that created it', async () => {
         // The WRITE twin of the rule above, and a different promise: that one
         // is about what the store holds afterwards, this one is about the

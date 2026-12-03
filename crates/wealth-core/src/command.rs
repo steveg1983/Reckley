@@ -574,6 +574,14 @@ fn boundary_code(message: &str) -> String {
     {
         return (*code).to_owned();
     }
+    // And for an account's interest rate, the third fixed-point boundary: a
+    // fifth decimal place or a rate above 100 is a decided refusal with a name.
+    if let Some(code) = crate::rate::RATE_BOUNDARY_CODES
+        .iter()
+        .find(|code| message.contains(*code))
+    {
+        return (*code).to_owned();
+    }
     // serde's own wording for `deny_unknown_fields`. Matched on the prefix
     // rather than reconstructed, because the rest of the message names the key
     // and lists the ones that were expected, and that is the useful half.

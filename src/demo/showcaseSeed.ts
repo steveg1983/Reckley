@@ -232,7 +232,13 @@ export function buildShowcaseBrowserLedger(today: string): ShowcaseBrowserLedger
       createdAt: stamp,
       updatedAt: stamp,
       // The mortgage is held against the house: a label, never a netting.
-      ...(a.key === 'mortgage' ? { securedAgainstAccountIds: [showcaseAccountId('house')] } : {}),
+      // The mortgage is at the rate the generator charges it interest at (3% a
+      // year), so the payoff estimate beneath its register agrees with the
+      // interest rows above it. Said here, beside the generator's ledger and
+      // not in it, so the seeder's fingerprint does not move.
+      ...(a.key === 'mortgage'
+        ? { securedAgainstAccountIds: [showcaseAccountId('house')], interestRate: 3 }
+        : {}),
     };
   });
 

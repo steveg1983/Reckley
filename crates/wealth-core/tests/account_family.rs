@@ -28,8 +28,10 @@
 
 use rusqlite::Connection;
 use serde_json::json;
+use wealth_core::command;
 use wealth_core::db;
 use wealth_core::money::Money;
+use wealth_core::rate::InterestRate;
 use wealth_core::verbs::{
     close_account, create_account, restore_user_chunk, update_account, verify_integrity,
     AccountPatch, Chunk, CloseAccount, CreateAccount, RestoreUserChunk, UpdateAccount,
@@ -84,6 +86,7 @@ fn draft(name: &str) -> CreateAccount {
         notes: None,
         low_balance_alert_enabled: None,
         low_balance_threshold: None,
+        interest_rate: None,
     }
 }
 
@@ -469,6 +472,109 @@ fn the_last_reconciled_balance_is_a_column_this_file_now_has() {
     );
     // And the balance did not move: recording a reconciliation is not a payment.
     assert_eq!(balances(&connection, EVERYDAY), (-2500, 0));
+}
+
+// ── The interest rate (schema version 7) ─────────────────────────────────────
+
+fn rate(text: &str) -> InterestRate {
+    InterestRate::parse(text).expect("a rate")
+}
+
+fn stored_rate(connection: &Connection, account: &str) -> Option<i64> {
+    connection
+        .query_row("SELECT interest_rate_e4 FROM accounts WHERE id = ?1", [account], |row| row.get(0))
+        .expect("read")
+}
+
+#[test]
+fn a_create_keeps_the_rate_it_was_given_and_hands_it_back_at_four_places() {
+    let mut connection = fixture();
+    let created = create_account(
+        &mut connection,
+        CreateAccount {
+            kind: Some("loan".to_owned()),
+            interest_rate: Some(rate("4.5")),
+            ..draft("Car loan")
+        },
+    )
+    .expect("create");
+
+    assert_eq!(stored_rate(&connection, NEW_ACCOUNT), Some(45_000));
+    let answer = serde_json::to_value(&created.answer).expect("json");
+    assert_eq!(answer["interest_rate"], json!("4.5000"));
+    // And an account that says nothing has no rate, rather than a rate of zero.
+    assert_eq!(stored_rate(&connection, EVERYDAY), None);
+}
+
+#[test]
+fn an_update_sets_the_rate_keeps_zero_as_zero_and_a_null_clears_it() {
+    let mut connection = fixture();
+
+    let set = update_account(
+        &mut connection,
+        patch_of(AccountPatch { interest_rate: Field::Value(rate("3.9900")), ..AccountPatch::default() }),
+    )
+    .expect("set");
+    assert_eq!(set.answer.interest_rate.map(InterestRate::to_decimal_string).as_deref(), Some("3.9900"));
+
+    // An edit of something else leaves it exactly as it was.
+    update_account(
+        &mut connection,
+        patch_of(AccountPatch { notes: Field::Value("fixed for two years".to_owned()), ..AccountPatch::default() }),
+    )
+    .expect("notes");
+    assert_eq!(stored_rate(&connection, EVERYDAY), Some(39_900));
+
+    // Zero is an interest-free loan, stored as zero and never as "not said".
+    let zero = update_account(
+        &mut connection,
+        patch_of(AccountPatch { interest_rate: Field::Value(rate("0")), ..AccountPatch::default() }),
+    )
+    .expect("zero");
+    assert_eq!(zero.answer.interest_rate.map(InterestRate::to_decimal_string).as_deref(), Some("0.0000"));
+    assert_eq!(stored_rate(&connection, EVERYDAY), Some(0));
+
+    let cleared = update_account(
+        &mut connection,
+        patch_of(AccountPatch { interest_rate: Field::Null, ..AccountPatch::default() }),
+    )
+    .expect("clear");
+    assert_eq!(cleared.answer.interest_rate, None);
+    assert_eq!(stored_rate(&connection, EVERYDAY), None);
+
+    // A rate is information, never money: the balance did not move at any step.
+    assert_eq!(balances(&connection, EVERYDAY), (-2500, 0));
+    assert!(violations(&connection).is_empty(), "{:?}", violations(&connection));
+}
+
+#[test]
+fn a_rate_outside_nought_to_a_hundred_or_past_four_places_is_refused_by_name() {
+    for (rate, code) in [
+        ("100.0001", "interest_rate_out_of_range"),
+        ("-1", "interest_rate_out_of_range"),
+        ("4.12345", "interest_rate_not_representable"),
+        ("4.5%", "interest_rate_malformed"),
+    ] {
+        let line = json!({
+            "verb": "update_account",
+            "payload": { "id": EVERYDAY, "user_id": OWNER, "patch": { "interest_rate": rate } },
+        })
+        .to_string();
+        let refusal = command::parse(&line).expect_err("refused before a file is touched");
+        let body = serde_json::to_value(&refusal).expect("json");
+        assert_eq!(body["error"]["code"], json!(code), "{rate}: {body}");
+    }
+    // A JSON number is a float by the time it is read, and is refused as one.
+    let line = json!({
+        "verb": "update_account",
+        "payload": { "id": EVERYDAY, "patch": { "interest_rate": 4.5 } },
+    })
+    .to_string();
+    let body = serde_json::to_value(command::parse(&line).expect_err("refused")).expect("json");
+    assert_eq!(body["error"]["code"], json!("interest_rate_must_be_a_string"));
+    // And the bounds themselves are rates.
+    assert_eq!(rate("100").raw(), 1_000_000);
+    assert_eq!(rate("0.0001").raw(), 1);
 }
 
 #[test]

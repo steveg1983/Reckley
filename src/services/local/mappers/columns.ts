@@ -98,7 +98,7 @@
  * should never have arrived at.
  */
 
-import { day, exact, flag, instant, money, strings, text, whole } from './values';
+import { day, exact, flag, instant, money, rate, strings, text, whole } from './values';
 
 /**
  * The database's word for a current account (`accounts_type_check`, migration
@@ -215,6 +215,17 @@ export type Kind =
    * uses. So what this table owns for a holding is the WRITE.
    */
   | 'exact'
+  /**
+   * A percentage the app keeps as a `number`: an account's yearly interest
+   * rate, 4.5 meaning 4.5%.
+   *
+   * NOT `money`, though it crosses the same way (the number's own decimal text
+   * out, a decimal string back), because a rate is not an amount and the seam's
+   * money rules are about amounts. Not `exact` either: the app's own type says
+   * `number`. The crate's `InterestRate` judges what arrives: four places, 0 to
+   * 100, refused by name otherwise, and it answers at four places (`"4.5000"`).
+   */
+  | 'rate'
   /**
    * A whole JSON VALUE — a custom report's `components` array and its `filters`
    * object, and so far only those two.
@@ -355,7 +366,10 @@ export const ACCOUNT_COLUMNS: readonly Column[] = [
   { key: 'parent_account_id', field: 'parentAccountId', kind: 'text' },
   // Display + one opt-in total only — never nests, never counts. See the
   // Account type and migration 20260815200000.
-  { key: 'secured_against_account_ids', field: 'securedAgainstAccountIds', kind: 'strings' }
+  { key: 'secured_against_account_ids', field: 'securedAgainstAccountIds', kind: 'strings' },
+  // The yearly rate the owner typed on a loan (schema version 7). A null
+  // clears it to "not said"; 0 is a real rate and crosses as "0".
+  { key: 'interest_rate', field: 'interestRate', kind: 'rate' }
 ];
 
 /**
@@ -621,6 +635,10 @@ const decode = (kind: Kind, value: unknown): unknown => {
       // `accountType` above is: a kind whose two directions are not inverses is
       // a kind that will one day be used in the direction nobody implemented.
       return exact(value);
+    case 'rate':
+      // Unused today, like `accountType` above: an account is read back
+      // through `mapAccountFromDb`. Written out for the same reason.
+      return rate(value);
     case 'json':
       // Verbatim, both ways. See the kind's own documentation for why this is
       // the conversion and not the lack of one.
@@ -691,6 +709,10 @@ export const encode = (kind: Kind, value: unknown): unknown => {
       // A plain string passes through for the reason `asDay` passes one
       // through — a caller holding text has already answered the question.
       return typeof value === 'string' ? value : asExact(value);
+    case 'rate':
+      // The number's own decimal text, never rounded here: a fifth decimal
+      // place reaches the crate and is refused there by name.
+      return typeof value === 'number' ? String(value) : value;
     case 'json':
       return value;
   }

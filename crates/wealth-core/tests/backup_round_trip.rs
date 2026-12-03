@@ -230,6 +230,30 @@ fn money_survives_the_trip_as_money_and_never_as_a_double() {
 }
 
 #[test]
+fn an_interest_rate_travels_at_four_places_and_zero_and_not_said_stay_apart() {
+    let mut connection = seeded();
+    connection
+        .execute_batch(&format!(
+            "UPDATE accounts SET interest_rate_e4 = 0 WHERE id = '{EVERYDAY}';"
+        ))
+        .expect("an interest-free account");
+    let file = collect(&mut connection);
+    let accounts = file["accounts"].as_array().expect("accounts");
+    assert_eq!(accounts[0]["interest_rate"], json!("0.0000"), "zero is a rate");
+    assert_eq!(accounts[1]["interest_rate"], Value::Null, "not said");
+
+    wipe(&mut connection);
+    restore(&mut connection, chunks_of(&file)).expect("restore");
+    assert_eq!(
+        scalar(
+            &connection,
+            "SELECT group_concat(COALESCE(interest_rate_e4, 'NULL'), '/') FROM (SELECT interest_rate_e4 FROM accounts ORDER BY id)"
+        ),
+        "0/NULL"
+    );
+}
+
+#[test]
 fn the_pairing_and_the_child_tables_travel_in_the_file() {
     // `linked_transfer_id` is in the FILE and not in any INSERT: it is the cycle
     // the second pass closes. A collect that left it out would export a ledger

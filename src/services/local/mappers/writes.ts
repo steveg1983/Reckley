@@ -257,7 +257,10 @@ const ACCOUNT_CREATE_KEYS: readonly string[] = [
   'opening_balance_date',
   'notes',
   'low_balance_alert_enabled',
-  'low_balance_threshold'
+  'low_balance_threshold',
+  // Not sent by the cloud's create, which sets a rate only through an edit;
+  // sent here for the alert's reason: a create gives back what it was given.
+  'interest_rate'
 ];
 
 /**

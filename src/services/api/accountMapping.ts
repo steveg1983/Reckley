@@ -185,6 +185,9 @@ export function mapAccountFromDb(row: Record<string, unknown>): Account {
     // the settings modal would then show as off anyway.
     lowBalanceAlertEnabled: row.low_balance_alert_enabled === true,
     lowBalanceThreshold: numeric(row.low_balance_threshold),
+    // `?? null` and never `?? 0`: 0% is a real rate, and a database without
+    // migration 20261203150000 has no such column, which reads as "not said".
+    interestRate: numeric(row.interest_rate) ?? null,
     plaidAccountId: text(row.plaid_account_id),
     plaidConnectionId: text(row.plaid_connection_id)
   };
@@ -204,6 +207,7 @@ const ACCOUNT_FIELD_TO_COLUMN: Record<string, string> = {
   lastReconciledBalance: 'last_reconciled_balance',
   lowBalanceAlertEnabled: 'low_balance_alert_enabled',
   lowBalanceThreshold: 'low_balance_threshold',
+  interestRate: 'interest_rate',
   archiveThroughDate: 'archive_through_date',
   parentAccountId: 'parent_account_id',
   // MISSING THIS BROKE EVERY SAVE ON THE ACCOUNTS THAT COULD SET IT. The

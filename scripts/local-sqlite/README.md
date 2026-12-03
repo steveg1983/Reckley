@@ -867,6 +867,19 @@ then 308 while the account, category, planning and dismissal families had taken
 it to 433. 435 of the 459 actually COMPARE two engines and 24
 (`verify_integrity`, which is not a port of anything) run on one.
 
+### An account's interest rate, 2026-12-03
+
+`accounts.interest_rate` (`20261203150000`, `numeric(7,4)`, 0 to 100) is
+`interest_rate_e4` here (schema version 7), crossing both ways as a four-place
+decimal string under the cloud's name. Four verb specs: a rate stored and read
+back (match), zero kept as zero (match), a rate above 100 refused on both engines
+(match: the cloud's CHECK, the crate's `interest_rate_out_of_range`), and ONE
+declared divergence, MONEY-1 at a third scale:
+`account-update-a-fifth-decimal-place-on-an-interest-rate-is-rounded-by-postgres-and-refused-locally`.
+`numeric(7,4)` rounds 4.12345 to 4.1235 and says nothing; `crate::rate` refuses
+it as `interest_rate_not_representable` and writes nothing. The constraint lane
+does not see the column: no constraint spec names it.
+
 ### What became of five failures, 2026-08-08
 
 **172 verb specs · 172 pass · 3 declared divergences** was the state at the time

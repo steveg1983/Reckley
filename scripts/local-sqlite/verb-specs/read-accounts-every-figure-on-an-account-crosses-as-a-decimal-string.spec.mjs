@@ -37,6 +37,8 @@ export default {
         color: '#123456',
         notes: 'the everyday one',
         metadata: { k: 1 },
+        // A percentage, not money, at numeric(7,4)'s four places.
+        interest_rate: '4.5000',
       }),
       listedAccount({
         id: RAINY_DAY, name: 'Rainy day', type: 'savings',

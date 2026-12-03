@@ -173,6 +173,10 @@ const stamp = (expr) => `to_char(${expr} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:
  * it — a gap rather than a decision, recorded here and in the crate's
  * `row/account.rs`. Slice 20 closed the gap, so the key is projected and the two
  * engines are compared on it like any other figure.
+ *
+ * `interest_rate` (20261203150000, schema version 7) is `numeric(7,4)`, and its
+ * `::text` prints four places, '4.5000', which is the crate's `InterestRate`
+ * wire form; NULL is "not said" on both engines.
  */
 const ACCOUNT_JSON = `jsonb_build_object(
   'id', a.id,
@@ -200,7 +204,8 @@ const ACCOUNT_JSON = `jsonb_build_object(
   'is_active', a.is_active,
   'metadata', a.metadata,
   'created_at', ${stamp('a.created_at')},
-  'updated_at', ${stamp('a.updated_at')}
+  'updated_at', ${stamp('a.updated_at')},
+  'interest_rate', ${scaled('a.interest_rate')}
 )`;
 
 /** One `categories` row, in the sixteen keys `CategoryRow` serialises. */
@@ -1322,7 +1327,8 @@ const VERBS = {
        ${set('bank_balance_date', `(${text('bank_balance_date')})::date`)},
        ${set('last_reconciled_date', `(${text('last_reconciled_date')})::date`)},
        ${set('last_reconciled_balance', `(${text('last_reconciled_balance')})::numeric`)},
-       ${set('parent_account_id', `(${text('parent_account_id')})::uuid`)}
+       ${set('parent_account_id', `(${text('parent_account_id')})::uuid`)},
+       ${set('interest_rate', `(${text('interest_rate')})::numeric`)}
      WHERE a.id = (${payloadLiteral}::jsonb->>'id')::uuid
        AND (NULLIF(${payloadLiteral}::jsonb->>'user_id','') IS NULL
             OR a.user_id = (${payloadLiteral}::jsonb->>'user_id')::uuid);

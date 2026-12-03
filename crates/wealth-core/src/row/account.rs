@@ -55,6 +55,7 @@ use serde::Serialize;
 
 use crate::error::CoreResult;
 use crate::money::Money;
+use crate::rate::InterestRate;
 
 /// An account as stored, in the shape the audit log records.
 #[derive(Debug, Clone, Serialize)]
@@ -186,6 +187,11 @@ pub struct ListedAccount {
     pub created_at: String,
     /// When it last changed. The app shows this as `lastUpdated`.
     pub updated_at: String,
+    /// The yearly interest rate the owner typed, as a percentage, leaving under
+    /// the cloud's name as `numeric(7,4)` prints it (`"4.5000"`). `None` is
+    /// "not said", never zero: 0% is a real rate. Last, because the column is
+    /// the last one the file gained (schema version 7).
+    pub interest_rate: Option<InterestRate>,
 }
 
 /// Every column [`ListedAccount`] carries, in its serialised order.
@@ -195,7 +201,7 @@ const LISTED_COLUMNS: &str = "id, user_id, name, type, currency, balance_minor,
         low_balance_alert_enabled, low_balance_threshold_minor,
         opening_balance_date, archive_through_date, parent_account_id, institution,
         account_number, sort_code, icon, color, notes, is_active, metadata,
-        created_at, updated_at";
+        created_at, updated_at, interest_rate_e4";
 
 /// The accounts a login can put a transaction against.
 ///
@@ -299,7 +305,7 @@ pub fn read_listed(
 /// One `accounts` record in [`LISTED_COLUMNS`] order, as a [`ListedAccount`].
 ///
 /// Written once and shared by the list reads and the single read, because
-/// twenty-six positional `record.get(n)` calls are the one thing in this file
+/// twenty-seven positional `record.get(n)` calls are the one thing in this file
 /// that a second copy would get subtly wrong — and would get wrong SILENTLY,
 /// since every neighbouring column is the same SQLite type.
 fn from_record(record: &rusqlite::Row<'_>) -> rusqlite::Result<ListedAccount> {
@@ -331,6 +337,7 @@ fn from_record(record: &rusqlite::Row<'_>) -> rusqlite::Result<ListedAccount> {
         metadata: serde_json::from_str(&metadata_text).unwrap_or(serde_json::Value::Null),
         created_at: record.get(24)?,
         updated_at: record.get(25)?,
+        interest_rate: record.get::<_, Option<i64>>(26)?.map(InterestRate::from_raw),
     })
 }
 

@@ -101,6 +101,7 @@ use crate::audit::{self, Action};
 use crate::db;
 use crate::error::{CoreError, CoreResult, Refusal};
 use crate::money::Money;
+use crate::rate::InterestRate;
 use crate::row::account::{self, ListedAccount};
 use crate::wire::{Field, Flag};
 
@@ -198,6 +199,12 @@ pub struct AccountPatch {
     /// refused by the file.
     #[serde(default)]
     pub parent_account_id: Field<String>,
+    /// The yearly interest rate, a percentage. A JSON null clears it to "not
+    /// said"; `"0"` is a real rate and is stored as one. A fifth decimal place
+    /// or a figure outside 0 to 100 is refused by [`InterestRate`] before the
+    /// file is touched.
+    #[serde(default)]
+    pub interest_rate: Field<InterestRate>,
 }
 
 /// What the verb hands back: the row as it now stands, and the audit entry.
@@ -377,7 +384,8 @@ fn apply_patch(
            last_reconciled_date          = CASE WHEN ?31 THEN ?32 ELSE last_reconciled_date END,
            last_reconciled_balance_minor = CASE WHEN ?33 THEN ?34 ELSE last_reconciled_balance_minor END,
            parent_account_id             = CASE WHEN ?35 THEN ?36 ELSE parent_account_id END,
-           updated_at                    = ?37
+           updated_at                    = ?37,
+           interest_rate_e4              = CASE WHEN ?39 THEN ?40 ELSE interest_rate_e4 END
          WHERE id = ?38",
         params![
             patch.name.is_present(),
@@ -418,6 +426,8 @@ fn apply_patch(
             patch.parent_account_id.value(),
             now,
             command.id,
+            patch.interest_rate.is_present(),
+            patch.interest_rate.value().map(|rate| rate.raw()),
         ],
     )?)
 }

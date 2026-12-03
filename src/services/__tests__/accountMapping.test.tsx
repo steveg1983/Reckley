@@ -20,6 +20,7 @@
  * Every figure and identifier here is invented.
  */
 import { describe, it, expect, vi } from 'vitest';
+import { mapAccountFromDb, mapAccountToDb } from '../api/accountMapping';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import AccountSettingsModal from '../../components/AccountSettingsModal';
 import { createSimpleAccountService } from '../api/simpleAccountService';
@@ -459,5 +460,26 @@ describe('rows the schema allows but no form creates', () => {
     expect(account.bankBalanceDate).toBeNull();
     expect(account.lowBalanceAlertEnabled).toBe(false);
     expect(account.lowBalanceThreshold).toBeUndefined();
+  });
+});
+
+describe('an account\'s interest rate (migration 20261203150000)', () => {
+  it('reads the rate from either form a driver may hand over, and zero as zero', () => {
+    expect(mapAccountFromDb({ id: 'a', name: 'Loan', type: 'loan', interest_rate: 4.5 }).interestRate).toBe(4.5);
+    expect(mapAccountFromDb({ id: 'a', name: 'Loan', type: 'loan', interest_rate: '4.5000' }).interestRate).toBe(4.5);
+    expect(mapAccountFromDb({ id: 'a', name: 'Loan', type: 'loan', interest_rate: 0 }).interestRate).toBe(0);
+    expect(mapAccountFromDb({ id: 'a', name: 'Loan', type: 'loan', interest_rate: '0.0000' }).interestRate).toBe(0);
+  });
+
+  it('reads no rate as "not said", on a row without one and on a database without the column', () => {
+    expect(mapAccountFromDb({ id: 'a', name: 'Loan', type: 'loan', interest_rate: null }).interestRate).toBeNull();
+    expect(mapAccountFromDb({ id: 'a', name: 'Loan', type: 'loan' }).interestRate).toBeNull();
+  });
+
+  it('writes it to its own column, keeps null as "clear it", and drops undefined', () => {
+    expect(mapAccountToDb({ interestRate: 6.9 })).toEqual({ interest_rate: 6.9 });
+    expect(mapAccountToDb({ interestRate: 0 })).toEqual({ interest_rate: 0 });
+    expect(mapAccountToDb({ interestRate: null })).toEqual({ interest_rate: null });
+    expect(mapAccountToDb({ name: 'Renamed', interestRate: undefined })).toEqual({ name: 'Renamed' });
   });
 });

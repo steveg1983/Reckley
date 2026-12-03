@@ -75,6 +75,11 @@
 //!   with `ADD COLUMN`, each line lifted from `schema.sql`'s own table, when
 //!   the file lacks it: no table is rebuilt, nothing is copied, and every row
 //!   already there reads NULL — unknown, which is what it is.
+//! * **6 → 7** (3 Dec 2026): one NEW COLUMN at the end of `accounts`,
+//!   `interest_rate_e4` with `accounts_interest_rate_bounded` — the yearly rate
+//!   the owner types on a loan. The 5 → 6 mechanism unchanged: lifted from
+//!   `schema.sql`, added with `ADD COLUMN` when the file lacks it, and every
+//!   account already there reads NULL, which is "not said".
 
 use rusqlite::Connection;
 
@@ -82,7 +87,7 @@ use crate::error::{CoreError, CoreResult};
 
 /// The version `schema.sql` stamps into a file it makes, and the one this
 /// build upgrades to. Raised in the same commit as the change it names.
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 7;
 
 /// The columns whose meaning moved between versions: the new column, the old
 /// one it is read from, and the expression that reads it. Today the one such
@@ -237,16 +242,19 @@ fn add_missing_tables(transaction: &rusqlite::Transaction<'_>) -> CoreResult<()>
 /// `schema.sql` declares them: the table, and each column's name. Each is
 /// lifted whole from the table's own statement, so an upgraded file and a new
 /// one carry the same definition, CHECK and all.
-const ADDED_COLUMNS: &[(&str, &str, &[&str])] = &[(
-    "transactions",
-    "CREATE TABLE transactions (",
-    &[
-        "origin",
-        "origin_expected_item_id",
-        "origin_pattern_subject",
-        "origin_occurrence_date",
-    ],
-)];
+const ADDED_COLUMNS: &[(&str, &str, &[&str])] = &[
+    (
+        "transactions",
+        "CREATE TABLE transactions (",
+        &[
+            "origin",
+            "origin_expected_item_id",
+            "origin_pattern_subject",
+            "origin_occurrence_date",
+        ],
+    ),
+    ("accounts", "CREATE TABLE accounts (", &["interest_rate_e4"]),
+];
 
 /// Every column a later version added that this file lacks, appended with
 /// `ADD COLUMN` inside the caller's transaction. A column the file already has
@@ -813,6 +821,61 @@ mod tests {
                 [OWNER],
             )
             .unwrap();
+        assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn a_version_six_file_gains_an_interest_rate_at_null_on_every_account_and_its_rule_live() {
+        // Version 6 is the current shape less `interest_rate_e4`: made here by
+        // dropping it from a current file and stamping it 6. Its CHECK is a
+        // column constraint, so the column drops with it.
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("v6.db");
+        let connection = Connection::open(&path).unwrap();
+        crate::db::configure(&connection).unwrap();
+        crate::apply_schema(&connection).unwrap();
+        connection
+            .execute_batch(&format!(
+                "INSERT INTO users (id, email) VALUES ('{OWNER}', 'device@local');
+                 INSERT INTO accounts (id, user_id, name, type, balance_minor, initial_balance_minor)
+                   VALUES ('a-1', '{OWNER}', 'Current', 'checking', -1000, 0),
+                          ('a-2', '{OWNER}', 'Car loan', 'loan', -250000, -250000);
+                 INSERT INTO transactions (id, user_id, account_id, description, amount_minor, type, date)
+                   VALUES ('t-1', '{OWNER}', 'a-1', 'Older row', -1000, 'expense', '2026-11-01');
+                 ALTER TABLE accounts DROP COLUMN interest_rate_e4;
+                 PRAGMA user_version = 6;"
+            ))
+            .unwrap();
+        drop(connection);
+
+        let mut connection = crate::db::open(&path).unwrap();
+        assert_eq!(file_version(&connection).unwrap(), 6);
+        assert!(!columns_of(&connection, "accounts").iter().any(|c| c == "interest_rate_e4"));
+        assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
+
+        // The shape is the current schema's, column for column and in order.
+        let fresh = crate::db::open_in_memory().unwrap();
+        crate::apply_schema(&fresh).unwrap();
+        assert_eq!(columns_of(&connection, "accounts"), columns_of(&fresh, "accounts"));
+
+        // Every account reads, whole, with no rate said; and nothing else moved.
+        let listed = crate::row::account::list_open(&connection, OWNER).unwrap();
+        assert_eq!(listed.len(), 2);
+        assert!(listed.iter().all(|account| account.interest_rate.is_none()));
+        let balances: Vec<i64> = listed.iter().map(|account| account.balance.minor()).collect();
+        assert_eq!(balances, vec![-1000, -250_000]);
+
+        // The rule is live: 0 and 100 are rates, a figure past 100 is not.
+        connection
+            .execute("UPDATE accounts SET interest_rate_e4 = 0 WHERE id = 'a-1'", [])
+            .unwrap();
+        connection
+            .execute("UPDATE accounts SET interest_rate_e4 = 1000000 WHERE id = 'a-2'", [])
+            .unwrap();
+        let refused = connection.execute("UPDATE accounts SET interest_rate_e4 = 1000001 WHERE id = 'a-2'", []);
+        assert!(refused.unwrap_err().to_string().contains("accounts_interest_rate_bounded"));
+        let refused = connection.execute("UPDATE accounts SET interest_rate_e4 = -1 WHERE id = 'a-2'", []);
+        assert!(refused.unwrap_err().to_string().contains("accounts_interest_rate_bounded"));
         assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
     }
 

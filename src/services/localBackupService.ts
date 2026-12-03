@@ -231,6 +231,7 @@ const ACCOUNT_CARRIED = new Set<string>([
   'openingBalance', 'openingBalanceDate', 'archiveThroughDate', 'parentAccountId',
   'notes', 'isActive', 'createdAt', 'sortCode', 'accountNumber', 'bankBalance',
   'bankBalanceDate', 'lastReconciledDate', 'lowBalanceThreshold', 'lowBalanceAlertEnabled',
+  'interestRate',
   // Globally unique provider ids. restore_user_chunk strips both, so a file
   // that carried them could only ever collide with the login it came from.
   'plaidAccountId', 'plaidConnectionId',
@@ -261,6 +262,8 @@ function accountToRow(app: Record<string, unknown>): BackupRow {
   put(row, 'last_reconciled_date', app.lastReconciledDate === null ? null : dateColumn(app.lastReconciledDate));
   put(row, 'low_balance_threshold', numeric(app.lowBalanceThreshold));
   put(row, 'low_balance_alert_enabled', bool(app.lowBalanceAlertEnabled));
+  // null is "not said" and travels as null; 0 is a real rate and travels as 0.
+  put(row, 'interest_rate', app.interestRate === null ? null : numeric(app.interestRate));
   put(row, 'created_at', timestampColumn(app.createdAt));
   // `lastUpdated` is what the app calls updated_at — there is no `last_updated`
   // column, however confidently ACCOUNT_CAMEL_TO_DB names one.
@@ -292,6 +295,7 @@ function accountFromRow(row: BackupRow): Record<string, unknown> {
     lastReconciledDate: row.last_reconciled_date === null ? null : text(row.last_reconciled_date),
     lowBalanceThreshold: numeric(row.low_balance_threshold),
     lowBalanceAlertEnabled: bool(row.low_balance_alert_enabled),
+    interestRate: row.interest_rate === null ? null : numeric(row.interest_rate),
     createdAt: text(row.created_at),
     lastUpdated: text(row.updated_at),
   });
