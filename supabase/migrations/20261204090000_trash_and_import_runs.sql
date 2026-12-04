@@ -34,8 +34,10 @@
 -- ids), re-inserts its splits, moves the balance back, lifts the feed's
 -- tombstone so the bank does not think it is still deleted, and re-links a
 -- transfer when the other side is still there and still unlinked, giving
--- that side back the transfer fields it had. It is refused, by name, when
--- the same row has come in again meanwhile (`restore_would_duplicate`).
+-- that side back the transfer fields it had. When BOTH sides were deleted,
+-- each comes back as it was deleted, and the pair is whole again once the
+-- second is back, whichever order they return in. It is refused, by name,
+-- when the same row has come in again meanwhile (`restore_would_duplicate`).
 --
 -- ── ATTACHED FILES WAIT IN THE TRASH TOO ────────────────────────────────────
 -- An attachment row moves from its transaction to the trash entry
@@ -164,6 +166,14 @@ CREATE TABLE public.deleted_transactions (
   -- that side had before it was left on its own.
   counterpart_id     uuid,
   counterpart_before jsonb,
+  -- BOTH SIDES DELETED. The first delete unlinks the second side (the foreign
+  -- key) and the app re-files it as an ordinary row before it is deleted in
+  -- turn, so the second entry's own copy is of a row that is no longer a
+  -- transfer and names no other side. Its `counterpart_id` is then the first
+  -- side, found by that side's entry, and this holds the transfer fields the
+  -- row had while it WAS the other side: applied only if it is put back and
+  -- linked again.
+  own_before         jsonb,
   -- The import an undo removed it from, when that is how it got here.
   import_run_id      uuid,
   deleted_at         timestamptz NOT NULL DEFAULT now(),
@@ -491,7 +501,9 @@ SET search_path = public
 AS $$
 DECLARE
   v_old public.transactions;
+  v_counterpart_id uuid;
   v_counterpart_before jsonb;
+  v_own_before jsonb;
 BEGIN
   SELECT * INTO v_old
     FROM public.transactions
@@ -517,14 +529,28 @@ BEGIN
      WHERE c.id = v_old.linked_transfer_id AND c.user_id = v_old.user_id;
   END IF;
 
+  v_counterpart_id := v_old.linked_transfer_id;
+
+  -- The second side of a pair whose first side is already in the Trash: that
+  -- entry named this row as its other side, and kept the fields this row had
+  -- while it was one.
+  IF v_counterpart_id IS NULL THEN
+    SELECT d.id, d.counterpart_before
+      INTO v_counterpart_id, v_own_before
+      FROM public.deleted_transactions d
+     WHERE d.user_id = v_old.user_id AND d.counterpart_id = v_old.id
+     ORDER BY d.deleted_at DESC
+     LIMIT 1;
+  END IF;
+
   INSERT INTO public.deleted_transactions (
-    id, user_id, account_id, row_data, splits, counterpart_id, counterpart_before
+    id, user_id, account_id, row_data, splits, counterpart_id, counterpart_before, own_before
   ) VALUES (
     v_old.id, v_old.user_id, v_old.account_id, to_jsonb(v_old),
     COALESCE((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.sort_order, s.created_at, s.id)
                 FROM public.transaction_splits s
                WHERE s.transaction_id = v_old.id), '[]'::jsonb),
-    v_old.linked_transfer_id, v_counterpart_before
+    v_counterpart_id, v_counterpart_before, v_own_before
   )
   -- A row put back and deleted again before its old entry was cleared.
   ON CONFLICT (id) DO UPDATE
@@ -532,6 +558,7 @@ BEGIN
         splits = EXCLUDED.splits,
         counterpart_id = EXCLUDED.counterpart_id,
         counterpart_before = EXCLUDED.counterpart_before,
+        own_before = EXCLUDED.own_before,
         import_run_id = NULL,
         deleted_at = now();
 
@@ -669,9 +696,19 @@ BEGIN
   END IF;
 
   IF v_relink THEN
-    UPDATE public.transactions
-       SET linked_transfer_id = v_trash.counterpart_id
-     WHERE id = p_id
+    -- Linked again, and (when it was the second side of a pair deleted
+    -- whole) a transfer again, as it was while it was the other side.
+    UPDATE public.transactions t
+       SET linked_transfer_id = v_trash.counterpart_id,
+           type = COALESCE(v_trash.own_before->>'type', t.type),
+           category = CASE WHEN v_trash.own_before ? 'category'
+                           THEN v_trash.own_before->>'category' ELSE t.category END,
+           transfer_account_id = CASE WHEN v_trash.own_before ? 'transfer_account_id'
+                                      THEN NULLIF(v_trash.own_before->>'transfer_account_id', '')::uuid
+                                      ELSE t.transfer_account_id END,
+           category_confirmed = COALESCE((v_trash.own_before->>'category_confirmed')::boolean, t.category_confirmed),
+           needs_review = COALESCE((v_trash.own_before->>'needs_review')::boolean, t.needs_review)
+     WHERE t.id = p_id
      RETURNING * INTO v_row;
 
     UPDATE public.transactions c

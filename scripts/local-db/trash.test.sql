@@ -172,14 +172,23 @@ SELECT
     AS d_the_other_side_is_a_linked_transfer_again_correct;
 -- Both sides deleted, then only one put back: it comes back unlinked.
 SELECT public.zz_trash_spec_try($q$SELECT public.delete_transaction_atomic('b7200000-0000-0000-0000-000000000005', 'b7000000-0000-0000-0000-000000000001')$q$) = 'ok' AS d_one_side_goes_again_correct;
+-- As the app does between the two deletes: the side left behind is re-filed
+-- as an ordinary row, and only then deleted.
+UPDATE public.transactions SET type = 'income', category = NULL, transfer_account_id = NULL, needs_review = true
+  WHERE id = 'b7200000-0000-0000-0000-000000000006';
 SELECT public.zz_trash_spec_try($q$SELECT public.delete_transaction_atomic('b7200000-0000-0000-0000-000000000006', 'b7000000-0000-0000-0000-000000000001')$q$) = 'ok' AS d_then_the_other_correct;
 SELECT public.zz_trash_spec_try($q$SELECT public.restore_deleted_transaction('b7200000-0000-0000-0000-000000000005', 'b7000000-0000-0000-0000-000000000001')$q$) = 'ok' AS d_one_side_alone_is_put_back_correct;
 SELECT (SELECT linked_transfer_id IS NULL AND type = 'transfer' FROM public.transactions WHERE id = 'b7200000-0000-0000-0000-000000000005')
   AS d_with_no_other_side_it_comes_back_unlinked_correct;
 SELECT public.zz_trash_spec_try($q$SELECT public.restore_deleted_transaction('b7200000-0000-0000-0000-000000000006', 'b7000000-0000-0000-0000-000000000001')$q$) = 'ok' AS d_then_the_second_side_correct;
 SELECT
-  (SELECT linked_transfer_id FROM public.transactions WHERE id = 'b7200000-0000-0000-0000-000000000006') = 'b7200000-0000-0000-0000-000000000005'
+  (SELECT linked_transfer_id IS NOT DISTINCT FROM 'b7200000-0000-0000-0000-000000000005'::uuid AND type = 'transfer'
+          AND transfer_account_id IS NOT DISTINCT FROM 'b7100000-0000-0000-0000-000000000001'::uuid
+     FROM public.transactions WHERE id = 'b7200000-0000-0000-0000-000000000006')
     AS d_and_the_pair_is_whole_again_correct,
+  (SELECT linked_transfer_id IS NOT DISTINCT FROM 'b7200000-0000-0000-0000-000000000006'::uuid
+     FROM public.transactions WHERE id = 'b7200000-0000-0000-0000-000000000005')
+    AS d_from_both_sides_correct,
   (SELECT balance FROM public.accounts WHERE id = 'b7100000-0000-0000-0000-000000000002') = 50.00 AS d_both_balances_are_as_they_began_correct;
 
 -- ── (f) Taking a row back leaves no entry ───────────────────────────────────
