@@ -83,6 +83,15 @@
 //!   The 5 → 6 mechanism unchanged: lifted from `schema.sql`, added with
 //!   `ADD COLUMN` when the file lacks it, and every account already there
 //!   reads NULL, which is "not said".
+//! * **7 → 8** (3 Dec 2026): the Trash and an import as one thing. Two NEW
+//!   tables, `import_runs` and `deleted_transactions`, made from `schema.sql`'s
+//!   own statements as the 4 → 5 tables were, and one NEW COLUMN at the end of
+//!   `transactions`, `import_run_id`, added as the 5 → 6 columns were. Every
+//!   row already there names no import, which is the truth: imports made
+//!   before this version were never recorded as one thing. A new version
+//!   rather than a share of 7: 7 has not shipped either (0.1.8 is at 4), but
+//!   every feature since 4 has taken its own, so a file a development build
+//!   made at 7 is still brought forward.
 
 use rusqlite::Connection;
 
@@ -90,7 +99,7 @@ use crate::error::{CoreError, CoreResult};
 
 /// The version `schema.sql` stamps into a file it makes, and the one this
 /// build upgrades to. Raised in the same commit as the change it names.
-pub const SCHEMA_VERSION: i64 = 7;
+pub const SCHEMA_VERSION: i64 = 8;
 
 /// The columns whose meaning moved between versions: the new column, the old
 /// one it is read from, and the expression that reads it. Today the one such
@@ -224,6 +233,22 @@ const ADDED_TABLES: &[(&str, &[(&str, &str)])] = &[
             ("CREATE INDEX idx_expected_item_says_user ON expected_item_says(", ";"),
         ],
     ),
+    // Version 8. The imports before the column that names them.
+    (
+        "import_runs",
+        &[
+            ("CREATE TABLE import_runs (", ") STRICT;"),
+            ("CREATE INDEX idx_import_runs_user ON import_runs(", ";"),
+        ],
+    ),
+    (
+        "deleted_transactions",
+        &[
+            ("CREATE TABLE deleted_transactions (", ") STRICT;"),
+            ("CREATE INDEX idx_deleted_transactions_user ON deleted_transactions(", ";"),
+            ("CREATE INDEX idx_deleted_transactions_deleted_at ON deleted_transactions(", ";"),
+        ],
+    ),
 ];
 
 /// Every table a later version added that this file lacks, made empty from
@@ -254,6 +279,7 @@ const ADDED_COLUMNS: &[(&str, &str, &[&str])] = &[
             "origin_expected_item_id",
             "origin_pattern_subject",
             "origin_occurrence_date",
+            "import_run_id",
         ],
     ),
     (
@@ -775,14 +801,16 @@ mod tests {
 
     #[test]
     fn a_version_five_file_gains_where_a_row_came_from_at_null_and_its_rules_live() {
-        // Version 5 is the current shape less the four origin columns: made
-        // here by dropping them from a current file and stamping it 5. The
-        // occurrence rule names the other three, so it goes first.
+        // Version 5 is the version-7 shape less the four origin columns: made
+        // here by dropping them from a version-7 file and stamping it 5. The
+        // occurrence rule names the other three, so it goes first. (From a
+        // version-7 file rather than a current one because version 8's
+        // `import_run_id` is a foreign key, which SQLite will not DROP.)
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("v5.db");
         let connection = Connection::open(&path).unwrap();
         crate::db::configure(&connection).unwrap();
-        crate::apply_schema(&connection).unwrap();
+        connection.execute_batch(&schema_at_seven()).unwrap();
         connection
             .execute_batch(&format!(
                 "INSERT INTO users (id, email) VALUES ('{OWNER}', 'device@local');
@@ -915,6 +943,117 @@ mod tests {
             let refused = connection.execute(statement, []);
             assert!(refused.unwrap_err().to_string().contains(rule), "{statement}");
         }
+        assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
+    }
+
+    /// `schema.sql` as it stood at version 7: the current text less version
+    /// 8's two tables, their indexes and `transactions.import_run_id`, each cut
+    /// out by the same statement finder the upgrade lifts them with. A genuine
+    /// version-7 shape, which a current file cannot be cut down to: SQLite will
+    /// not DROP a column that is a foreign key.
+    fn schema_at_seven() -> String {
+        let mut text = crate::SCHEMA_SQL.to_owned();
+        for (opening, terminator) in [
+            ("CREATE TABLE import_runs (", ") STRICT;"),
+            ("CREATE INDEX idx_import_runs_user ON import_runs(", ";"),
+            ("CREATE TABLE deleted_transactions (", ") STRICT;"),
+            ("CREATE INDEX idx_deleted_transactions_user ON deleted_transactions(", ";"),
+            ("CREATE INDEX idx_deleted_transactions_deleted_at ON deleted_transactions(", ";"),
+        ] {
+            let statement = super::schema_statement(opening, terminator).unwrap();
+            text = text.replacen(&statement, "", 1);
+        }
+        let transactions = super::schema_statement("CREATE TABLE transactions (", ") STRICT;").unwrap();
+        let column = super::column_definition(&transactions, "import_run_id").unwrap();
+        let cut = transactions.replacen(&format!("{column},"), "", 1);
+        assert_ne!(cut, transactions, "the column line was found and cut");
+        text = text.replacen(&transactions, &cut, 1);
+        text.replacen("PRAGMA user_version = 8;", "PRAGMA user_version = 7;", 1)
+    }
+
+    #[test]
+    fn a_version_seven_file_gains_the_trash_and_the_imports_and_its_rows_name_no_import() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("v7.db");
+        let connection = Connection::open(&path).unwrap();
+        crate::db::configure(&connection).unwrap();
+        connection.execute_batch(&schema_at_seven()).unwrap();
+        connection
+            .execute_batch(&format!(
+                "INSERT INTO users (id, email) VALUES ('{OWNER}', 'device@local');
+                 INSERT INTO accounts (id, user_id, name, type, balance_minor) VALUES ('a-1', '{OWNER}', 'Current', 'checking', -1000);
+                 INSERT INTO transactions (id, user_id, account_id, description, amount_minor, type, date)
+                   VALUES ('t-1', '{OWNER}', 'a-1', 'Older row', -1000, 'expense', '2026-11-01');"
+            ))
+            .unwrap();
+        drop(connection);
+
+        let mut connection = crate::db::open(&path).unwrap();
+        assert_eq!(file_version(&connection).unwrap(), 7);
+        assert!(!columns_of(&connection, "transactions").iter().any(|c| c == "import_run_id"));
+        assert_eq!(columns_of(&connection, "deleted_transactions"), Vec::<String>::new());
+        assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
+
+        // The shape is the current schema's, column for column and in order.
+        let fresh = crate::db::open_in_memory().unwrap();
+        crate::apply_schema(&fresh).unwrap();
+        for table in ["transactions", "import_runs", "deleted_transactions"] {
+            assert_eq!(columns_of(&connection, table), columns_of(&fresh, table), "{table}");
+        }
+        let indexes: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN
+                   ('idx_import_runs_user', 'idx_deleted_transactions_user', 'idx_deleted_transactions_deleted_at')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(indexes, 3);
+
+        // The older row names no import, which is the truth.
+        let run: Option<String> = connection
+            .query_row("SELECT import_run_id FROM transactions WHERE id = 't-1'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(run, None);
+
+        // The rules are live: an import of an unknown kind is refused, a row
+        // may name a real import, and deleting the import leaves the row.
+        let refused = connection.execute(
+            "INSERT INTO import_runs (id, user_id, account_id, kind) VALUES ('r-0', ?1, 'a-1', 'xls')",
+            [OWNER],
+        );
+        assert!(refused.unwrap_err().to_string().contains("CHECK"));
+        connection
+            .execute("INSERT INTO import_runs (id, user_id, account_id, kind) VALUES ('r-1', ?1, 'a-1', 'csv')", [OWNER])
+            .unwrap();
+        connection.execute("UPDATE transactions SET import_run_id = 'r-1' WHERE id = 't-1'", []).unwrap();
+        let refused = connection.execute("UPDATE transactions SET import_run_id = 'r-nobody' WHERE id = 't-1'", []);
+        assert!(refused.unwrap_err().to_string().contains("FOREIGN KEY"));
+        connection.execute("DELETE FROM import_runs WHERE id = 'r-1'", []).unwrap();
+        let run: Option<String> = connection
+            .query_row("SELECT import_run_id FROM transactions WHERE id = 't-1'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(run, None);
+
+        // And the Trash works on the upgraded file: delete by hand, put back.
+        crate::verbs::delete_transaction(
+            &mut connection,
+            crate::verbs::DeleteTransaction { id: "t-1".to_owned(), user_id: Some(OWNER.to_owned()) },
+        )
+        .unwrap();
+        crate::verbs::restore_deleted_transaction(
+            &mut connection,
+            crate::verbs::RestoreDeletedTransaction { id: "t-1".to_owned(), user_id: OWNER.to_owned() },
+        )
+        .unwrap();
+        let (description, balance): (String, i64) = connection
+            .query_row(
+                "SELECT t.description, a.balance_minor FROM transactions t JOIN accounts a ON a.id = t.account_id",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((description.as_str(), balance), ("Older row", -1000));
         assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
     }
 

@@ -129,6 +129,9 @@ use crate::verbs::{
     UserFinancialDataIsEmpty,
     VerifyIntegrity,
     WipeUserFinancialData, WritePreferences,
+    delete_transaction_for_good, empty_trash, list_import_run_rows, list_import_runs, list_trash,
+    purge_expired_trash, restore_deleted_transaction, undo_import_run, EmptyTrash, ImportRunRead,
+    PurgeExpiredTrash, RestoreDeletedTransaction, UndoImportRun,
 };
 
 /// A command, as a caller sends it.
@@ -149,8 +152,30 @@ pub enum Command {
     CreateTransaction(Box<CreateTransaction>),
     /// [`crate::verbs::update_transaction`].
     UpdateTransaction(Box<UpdateTransaction>),
-    /// [`crate::verbs::delete_transaction`].
+    /// [`crate::verbs::delete_transaction`]: by hand, so into the Trash.
     DeleteTransaction(Box<DeleteTransaction>),
+    // ── The Trash and an import as one thing (20261204090000) ────────────────
+    //
+    // Each spelled as the cloud function it ports where there is one
+    // (`delete_transaction_for_good`, `restore_deleted_transaction`,
+    // `purge_expired_trash`, `undo_import_run`), and named for its question
+    // where the cloud reads or deletes a table over PostgREST.
+    /// [`crate::verbs::delete_transaction_for_good`]: no Trash entry.
+    DeleteTransactionForGood(Box<DeleteTransaction>),
+    /// [`crate::verbs::restore_deleted_transaction`].
+    RestoreDeletedTransaction(Box<RestoreDeletedTransaction>),
+    /// [`crate::verbs::empty_trash`].
+    EmptyTrash(Box<EmptyTrash>),
+    /// [`crate::verbs::purge_expired_trash`].
+    PurgeExpiredTrash(Box<PurgeExpiredTrash>),
+    /// [`crate::verbs::undo_import_run`].
+    UndoImportRun(Box<UndoImportRun>),
+    /// [`crate::verbs::list_trash`].
+    ListTrash(Box<OwnedRead>),
+    /// [`crate::verbs::list_import_runs`].
+    ListImportRuns(Box<OwnedRead>),
+    /// [`crate::verbs::list_import_run_rows`].
+    ListImportRunRows(Box<ImportRunRead>),
     // Named for the RPC it ports, not for the older `set_transaction_splits`
     // that is deliberately left alone in the cloud. The two are different write
     // paths with different rules, and a verb string that could mean either is a
@@ -650,6 +675,26 @@ pub fn dispatch(
         }
         Command::DeleteTransaction(payload) => {
             delete_transaction(connection, *payload).and_then(as_json)
+        }
+        Command::DeleteTransactionForGood(payload) => {
+            delete_transaction_for_good(connection, *payload).and_then(as_json)
+        }
+        Command::RestoreDeletedTransaction(payload) => {
+            restore_deleted_transaction(connection, *payload).and_then(as_json)
+        }
+        Command::EmptyTrash(payload) => empty_trash(connection, *payload).and_then(as_json),
+        Command::PurgeExpiredTrash(payload) => {
+            purge_expired_trash(connection, *payload).and_then(as_json)
+        }
+        Command::UndoImportRun(payload) => undo_import_run(connection, *payload).and_then(as_json),
+        // Three reads: `&*connection`, so the desktop shell may admit them to
+        // its read list (apps/desktop/src-tauri/src/main.rs, READ_VERBS).
+        Command::ListTrash(payload) => list_trash(&*connection, *payload).and_then(as_json),
+        Command::ListImportRuns(payload) => {
+            list_import_runs(&*connection, *payload).and_then(as_json)
+        }
+        Command::ListImportRunRows(payload) => {
+            list_import_run_rows(&*connection, *payload).and_then(as_json)
         }
         Command::SetTransactionSplitsWithLegs(payload) => {
             set_transaction_splits_with_legs(connection, *payload).and_then(as_json)

@@ -647,6 +647,7 @@ mod set_forecast_adjustment;
 mod finalize_reconciliation;
 mod finalize_user_restore;
 mod import_bank_transactions;
+mod import_runs;
 mod import_transactions;
 mod link_bank_account_snap;
 mod link_split_line_transfer;
@@ -666,6 +667,7 @@ mod suggest_category_to_uncategorized;
 mod set_transactions_archived;
 mod set_transactions_cleared;
 mod transfer;
+mod trash;
 mod unarchive_account;
 mod update_account;
 mod update_budget;
@@ -809,7 +811,19 @@ pub use create_transfer_counterpart::{
     create_transfer_counterpart, CreateTransferCounterpart, CreateTransferCounterpartResult,
 };
 pub use delete_transaction::{
-    delete_transaction, DeleteTransaction, DeleteTransactionResult,
+    delete_transaction, delete_transaction_for_good, DeleteTransaction, DeleteTransactionResult,
+};
+// The Trash and an import as one thing (20261204090000, owner 3 Dec 2026): a
+// delete by hand now waits thirty days and can be put back exactly as it was,
+// and a statement file's rows can be undone together, into the Trash.
+pub use import_runs::{
+    list_import_run_rows, list_import_runs, undo_import_run, ImportRunDraft, ImportRunListed,
+    ImportRunRead, ImportRunRow, ImportRunRows, ImportRuns, UndoImportRun, UndoneAnswer,
+};
+pub use trash::{
+    empty_trash, list_trash, purge_expired_trash, restore_deleted_transaction, EmptyTrash,
+    PurgeExpiredTrash, RestoreDeletedTransaction, RestoreDeletedTransactionResult, Trash,
+    TrashEntry, TrashRemoved,
 };
 pub use delete_unused_categories::{
     delete_unused_categories, DeleteUnusedCategories, DeleteUnusedCategoriesResult, PruneAnswer,
