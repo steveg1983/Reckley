@@ -525,6 +525,12 @@ export const STORAGE_KEYS = {
    */
   EXPECTED_ITEMS: storageKey('expected_items'),
   EXPECTED_ITEM_SAYS: storageKey('expected_item_says'),
+  /**
+   * Undo (local/demo mirror, owner 3 Dec 2026): the Trash, and each file
+   * import as one entry. See services/undo/browserUndoStore.
+   */
+  DELETED_TRANSACTIONS: storageKey('deleted_transactions'),
+  IMPORT_RUNS: storageKey('import_runs'),
   TAGS: storageKey('tags'),
   RECURRING: storageKey('recurring'),
   CATEGORIES: storageKey('categories'),

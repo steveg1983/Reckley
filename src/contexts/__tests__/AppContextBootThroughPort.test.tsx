@@ -254,6 +254,14 @@ vi.mock('../../services/port', () => {
     deleteExpectedItem: refuse('deleteExpectedItem'),
     setExpectedSay: refuse('setExpectedSay'),
     clearExpectedSay: refuse('clearExpectedSay'),
+    // Undo (3 Dec 2026): the Trash and Past imports are asked for by their
+    // own screens, never by the boot. The reads LOG; the writes refuse.
+    listTrash: answer('listTrash', []),
+    listImportRuns: answer('listImportRuns', []),
+    listImportRunRows: answer('listImportRunRows', []),
+    restoreFromTrash: refuse('restoreFromTrash'),
+    emptyTrash: refuse('emptyTrash'),
+    undoImportRun: refuse('undoImportRun'),
     /**
      * The composite, answering with all six at once — which is exactly what an
      * engine is free to do, and what the local edition will do from one

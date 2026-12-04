@@ -49,6 +49,7 @@ import type { InvestmentHolding } from '../../investments/holding';
 // are `DecimalInstance` rather than `number` — the one place this seam does not
 // say `MoneyNumber`, and `DataPortInvestmentWrites` argues why.
 import { toDecimal } from '../../../utils/decimal';
+import { changesSinceImport } from '../../../utils/importRunChanges';
 import type {
   Account,
   ExpectedPlanItemDraft,
@@ -265,6 +266,12 @@ export const DATA_PORT_OPERATIONS: readonly (keyof DataPort)[] = [
   'updateExpectedItem',
   'deleteExpectedItem',
   'listExpectedSays',
+  'listTrash',
+  'restoreFromTrash',
+  'emptyTrash',
+  'listImportRuns',
+  'listImportRunRows',
+  'undoImportRun',
   'setExpectedSay',
   'clearExpectedSay',
   // Backup lifecycle
@@ -1925,6 +1932,207 @@ export function runDataPortContract(name: string, harness: DataPortContractHarne
 
         expect(result).toMatchObject({ inserted: 0, alreadyPresent: 0, total: 0, complete: true });
         expect(asComparable(await read())).toBe(before);
+      });
+    });
+
+    // ── Undo: the Trash, and a file import as one thing (owner, 3 Dec 2026) ──
+    //
+    // The seam's promises on `DataPortUndo`, asked of every engine. The cloud
+    // keeps them in SQL and proves them in scripts/local-db/trash.test.sql;
+    // these are the same questions put through the port.
+    describe('undo', () => {
+      const openWith = (a: number): Account[] => [
+        anAccount(ACCOUNT_A, 'Everyday', { balance: a }),
+        anAccount(ACCOUNT_B, 'Rainy day', { type: 'savings', balance: 0 }),
+        anAccount(ACCOUNT_C, 'Spare', { type: 'savings', balance: 0 })
+      ];
+
+      const typed = (description: string, amount: number): Omit<Transaction, 'id'> => ({
+        accountId: ACCOUNT_A,
+        amount,
+        date: AT('2025-03-04'),
+        description,
+        category: 'cat-everyday',
+        type: amount < 0 ? 'expense' : 'income',
+        cleared: true,
+        notes: 'kept'
+      });
+
+      const threeRows = (): Array<Omit<Transaction, 'id'>> => [
+        { accountId: ACCOUNT_C, amount: -2, date: AT('2025-03-01'), description: 'ROW ONE', category: 'cat-everyday', type: 'expense' },
+        { accountId: ACCOUNT_C, amount: -3, date: AT('2025-03-02'), description: 'ROW TWO', category: 'cat-everyday', type: 'expense' },
+        { accountId: ACCOUNT_C, amount: -4, date: AT('2025-03-03'), description: 'ROW THREE', category: 'cat-everyday', type: 'expense' }
+      ];
+
+      rule(['deleteTransaction', 'listTrash', 'restoreFromTrash'], 'keeps a row deleted by hand, whole, and puts it back exactly with its balance', async () => {
+        const { port, read } = await harness.create({ accounts: openWith(10) });
+        const created = await port.createTransaction(typed('A thing bought', -2.5));
+        const before = (await read()).transactions.find(t => t.id === created.id);
+
+        await port.deleteTransaction(created.id);
+
+        expect((await read()).transactions.some(t => t.id === created.id)).toBe(false);
+        expect(balanceOf(await read(), ACCOUNT_A)).toBe(10);
+        const trash = await port.listTrash();
+        expect(trash).toHaveLength(1);
+        expect(trash[0]).toMatchObject({ id: created.id, accountId: ACCOUNT_A, splitCount: 0, counterpartId: null, importRunId: null });
+        expect(trash[0].transaction).toMatchObject({ description: 'A thing bought', amount: -2.5, cleared: true, notes: 'kept' });
+        expect(trash[0].deletedAt).toBeInstanceOf(Date);
+
+        const restored = await port.restoreFromTrash(created.id);
+
+        expect(restored.id).toBe(created.id);
+        const after = (await read()).transactions.find(t => t.id === created.id);
+        expect(after).toMatchObject({
+          description: before?.description,
+          amount: before?.amount,
+          category: before?.category,
+          cleared: true,
+          notes: 'kept'
+        });
+        expect(balanceOf(await read(), ACCOUNT_A)).toBe(7.5);
+        expect(await port.listTrash()).toEqual([]);
+      });
+
+      rule(['deleteTransaction', 'listTrash'], 'leaves nothing in the Trash for a row taken back for good', async () => {
+        const { port, read } = await harness.create({ accounts: openWith(10) });
+        const created = await port.createTransaction(typed('Half a mistake', -1));
+
+        await port.deleteTransaction(created.id, { forGood: true });
+
+        expect(await port.listTrash()).toEqual([]);
+        expect(balanceOf(await read(), ACCOUNT_A)).toBe(10);
+      });
+
+      rule(['restoreFromTrash'], 'rejects, changing nothing, when the entry is not in the Trash', async () => {
+        const { port, read } = await harness.create({ accounts: openWith(10) });
+        const before = await read();
+
+        await expect(port.restoreFromTrash('00000000-0000-4000-8000-00000000dead')).rejects.toThrow();
+
+        expect(await read()).toEqual(before);
+      });
+
+      rule(['emptyTrash', 'listTrash'], 'empties the entries named, then all of them, and counts what went', async () => {
+        const { port } = await harness.create({ accounts: openWith(10) });
+        const first = await port.createTransaction(typed('First', -1));
+        const second = await port.createTransaction(typed('Second', -2));
+        await port.deleteTransaction(first.id);
+        await port.deleteTransaction(second.id);
+
+        expect(await port.emptyTrash([first.id])).toBe(1);
+        expect((await port.listTrash()).map(entry => entry.id)).toEqual([second.id]);
+        expect(await port.emptyTrash([])).toBe(0);
+        expect(await port.emptyTrash()).toBe(1);
+        expect(await port.listTrash()).toEqual([]);
+      });
+
+      rule(['linkTransferPair', 'deleteTransaction', 'restoreFromTrash'], 'links a transfer again when its other side is still on its own', async () => {
+        const { port, read } = await harness.create({ accounts: threeAccounts() });
+        const out = await port.createTransaction({
+          accountId: ACCOUNT_A, amount: -50, date: AT('2025-03-05'), description: 'To rainy day', category: '', type: 'transfer'
+        });
+        const into = await port.createTransaction({
+          accountId: ACCOUNT_B, amount: 50, date: AT('2025-03-05'), description: 'From everyday', category: '', type: 'transfer'
+        });
+        await port.linkTransferPair(out.id, into.id);
+
+        await port.deleteTransaction(out.id);
+        expect((await read()).transactions.find(t => t.id === into.id)?.linkedTransferId ?? null).toBeNull();
+        expect((await port.listTrash())[0].counterpartId).toBe(into.id);
+
+        await port.restoreFromTrash(out.id);
+
+        const state = await read();
+        expect(state.transactions.find(t => t.id === out.id)?.linkedTransferId).toBe(into.id);
+        expect(state.transactions.find(t => t.id === into.id)).toMatchObject({ linkedTransferId: out.id, type: 'transfer' });
+        expect(balanceOf(state, ACCOUNT_A)).toBe(-120.1);
+        expect(balanceOf(state, ACCOUNT_B)).toBe(550);
+      });
+
+      rule(['importTransactions', 'listImportRuns', 'listImportRunRows'], 'records a file as one import, and reads its rows back as untouched', async () => {
+        const { port } = await harness.create({ accounts: threeAccounts() });
+
+        const result = await port.importTransactions(ACCOUNT_C, threeRows(), { run: { kind: 'csv', fileName: 'march.csv' } });
+
+        expect(result.complete).toBe(true);
+        expect(typeof result.importRunId).toBe('string');
+        const runs = await port.listImportRuns();
+        expect(runs).toHaveLength(1);
+        expect(runs[0]).toMatchObject({
+          id: result.importRunId,
+          accountId: ACCOUNT_C,
+          kind: 'csv',
+          fileName: 'march.csv',
+          undoneAt: null,
+          rowsInLedger: 3,
+          rowsInTrash: 0
+        });
+        expect(runs[0].createdAt).toBeInstanceOf(Date);
+
+        const rows = await port.listImportRunRows(runs[0].id);
+        expect(rows.map(row => row.transaction.description)).toEqual(['ROW ONE', 'ROW TWO', 'ROW THREE']);
+        // THE POINT: every engine can say how a row arrived, in the same shape
+        // as the row itself, so "untouched" is a finding and not a guess.
+        expect(rows.map(row => changesSinceImport(row, new Set()))).toEqual([[], [], []]);
+      });
+
+      rule(['importTransactions'], 'records nothing for an import that was not asked to be', async () => {
+        const { port } = await harness.create({ accounts: threeAccounts() });
+
+        const result = await port.importTransactions(ACCOUNT_C, threeRows());
+
+        expect(result.importRunId).toBeUndefined();
+        expect(await port.listImportRuns()).toEqual([]);
+      });
+
+      rule(['listImportRunRows', 'updateTransaction'], 'shows what has been done to an imported row since', async () => {
+        const { port } = await harness.create({ accounts: threeAccounts() });
+        const { importRunId } = await port.importTransactions(ACCOUNT_C, threeRows(), { run: { kind: 'qif' } });
+        const before = await port.listImportRunRows(importRunId ?? '');
+        const two = before[1].transaction;
+
+        await port.updateTransaction(two.id, { description: 'Renamed by hand' });
+
+        const after = await port.listImportRunRows(importRunId ?? '');
+        expect(after.map(row => changesSinceImport(row, new Set()))).toEqual([[], ['description changed'], []]);
+      });
+
+      rule(['undoImportRun', 'listTrash', 'listImportRuns', 'restoreFromTrash'], 'undoes the rows chosen into the Trash, keeps the rest, and can itself be undone', async () => {
+        const { port, read } = await harness.create({ accounts: threeAccounts() });
+        const { importRunId } = await port.importTransactions(ACCOUNT_C, threeRows(), { run: { kind: 'ofx', fileName: 'march.ofx' } });
+        const runId = importRunId ?? '';
+        const rows = await port.listImportRunRows(runId);
+        const [one, two] = rows.map(row => row.transaction.id);
+
+        expect(await port.undoImportRun(runId, [one, two])).toBe(2);
+
+        const state = await read();
+        expect(state.transactions.filter(t => t.accountId === ACCOUNT_C).map(t => t.description)).toEqual(['ROW THREE']);
+        expect(balanceOf(state, ACCOUNT_C)).toBe(-4);
+        const trash = await port.listTrash();
+        expect(trash.map(entry => entry.importRunId)).toEqual([runId, runId]);
+        const [run] = await port.listImportRuns();
+        expect(run).toMatchObject({ rowsInLedger: 1, rowsInTrash: 2 });
+        expect(run.undoneAt).toBeInstanceOf(Date);
+
+        await port.restoreFromTrash(one);
+
+        expect(balanceOf(await read(), ACCOUNT_C)).toBe(-6);
+        expect((await port.listImportRuns())[0]).toMatchObject({ rowsInLedger: 2, rowsInTrash: 1 });
+      });
+
+      rule(['undoImportRun'], 'rejects, removing nothing, when a row named did not come from that import', async () => {
+        const { port, read } = await harness.create({ accounts: threeAccounts() });
+        const { importRunId } = await port.importTransactions(ACCOUNT_C, threeRows(), { run: { kind: 'csv' } });
+        const typedRow = await port.createTransaction({ ...typed('Typed by hand', -1), accountId: ACCOUNT_C });
+        const rows = await port.listImportRunRows(importRunId ?? '');
+        const before = await read();
+
+        await expect(port.undoImportRun(importRunId ?? '', [rows[0].transaction.id, typedRow.id])).rejects.toThrow();
+
+        expect(await read()).toEqual(before);
+        expect(await port.listTrash()).toEqual([]);
       });
     });
 

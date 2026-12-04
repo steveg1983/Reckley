@@ -174,6 +174,7 @@ import type {
   BootTransactionStats,
   BootTransactionsResult,
   BulkImportResult,
+  DeleteTransactionOptions,
   DataPortCapabilities,
   // The whole seam, in ONE name — no intersection of the groups this file
   // happens to answer, because it answers all of them. `tsc -b` compiles this
@@ -242,7 +243,8 @@ import type { CoreTransport } from './coreTransport';
 // names its UTC day" are written down, and a second spelling of either here is
 // exactly the drift `columns.ts` exists to prevent.
 import { encode } from './mappers/columns';
-import { countOf, day, field, listOf, money, moneyOr, rowOf, rowsOf, textOf } from './mappers/values';
+import { countOf, day, field, instant, isRecord, listOf, money, moneyOr, oneOf, rowOf, rowsOf, text, textOf } from './mappers/values';
+import type { ImportRun, ImportRunDraft, ImportRunKind, ImportRunRow, TrashEntry } from '../../types/undo';
 import {
   expectedItemColumns,
   expectedItemFromRow,
@@ -558,6 +560,9 @@ const failedStats = (): BootTransactionStats => ({
   total: 0,
   fullFetchReason: LOAD_FAILED
 });
+
+/** The kinds of statement file an import is recorded for (types/undo). */
+const IMPORT_RUN_KINDS: Record<ImportRunKind, true> = { csv: true, ofx: true, qif: true };
 
 /**
  * Rows, with a few more columns on the ones named.
@@ -954,8 +959,85 @@ export class LocalDataPort implements DataPort {
    * by the contract suite, so a schema that lost either would fail here rather
    * than in a register offering to jump to a transaction that is gone.
    */
-  async deleteTransaction(id: string): Promise<void> {
-    await this.#ask('delete_transaction', { id });
+  async deleteTransaction(id: string, options: DeleteTransactionOptions = {}): Promise<void> {
+    // By hand the file keeps the whole row in its Trash for thirty days; for
+    // good is the app taking back a row it could not finish (seam,
+    // `deleteTransaction`). Two verbs, because the difference is the file's.
+    await this.#ask(options.forGood ? 'delete_transaction_for_good' : 'delete_transaction', { id });
+  }
+
+  // ── Undo: the Trash, and a file import as one thing (owner, 3 Dec 2026) ───
+  //
+  // The rules are the file's (`verbs/trash.rs`, `verbs/import_runs.rs`), to
+  // the cloud's own answers; these six only ask and translate.
+
+  /**
+   * Every entry, newest first, with anything past thirty days removed first.
+   *
+   * Nothing runs in a closed file, so the thirty days are counted here, when
+   * the Trash is looked at. The purge is a WRITE: a window whose licence has
+   * lapsed is refused it, and still shown its Trash, because reading must
+   * never depend on a clean-up.
+   */
+  async listTrash(): Promise<TrashEntry[]> {
+    try {
+      await this.#transport.call('purge_expired_trash', {});
+    } catch {
+      // Left for the next look. The list below is still the truth.
+    }
+    const answer = rowOf(await this.#ask('list_trash'), 'list_trash', 'answer');
+    return listOf(answer, 'list_trash', 'deleted_transactions').map(entry => ({
+      id: textOf(entry, 'list_trash', 'id'),
+      accountId: textOf(entry, 'list_trash', 'account_id'),
+      deletedAt: instant(entry.deleted_at) ?? new Date(0),
+      transaction: toTransaction(rowOf(entry, 'list_trash', 'transaction')),
+      splitCount: countOf(entry, 'list_trash', 'split_count'),
+      counterpartId: text(entry.counterpart_id) ?? null,
+      importRunId: text(entry.import_run_id) ?? null
+    }));
+  }
+
+  async restoreFromTrash(id: string): Promise<Transaction> {
+    const answer = await this.#ask('restore_deleted_transaction', { id });
+    return toTransaction(rowOf(answer, 'restore_deleted_transaction', 'transaction'));
+  }
+
+  async emptyTrash(ids?: readonly string[]): Promise<number> {
+    const answer = await this.#ask('empty_trash', ids === undefined ? {} : { ids: [...ids] });
+    return countOf(rowOf(answer, 'empty_trash', 'answer'), 'empty_trash', 'removed');
+  }
+
+  async listImportRuns(): Promise<ImportRun[]> {
+    const answer = rowOf(await this.#ask('list_import_runs'), 'list_import_runs', 'answer');
+    return listOf(answer, 'list_import_runs', 'import_runs').map(run => ({
+      id: textOf(run, 'list_import_runs', 'id'),
+      accountId: textOf(run, 'list_import_runs', 'account_id'),
+      kind: oneOf<ImportRunKind>(run.kind, IMPORT_RUN_KINDS, 'csv'),
+      fileName: text(run.file_name) ?? null,
+      createdAt: instant(run.created_at) ?? new Date(0),
+      undoneAt: instant(run.undone_at) ?? null,
+      rowsInLedger: countOf(run, 'list_import_runs', 'rows_in_ledger'),
+      rowsInTrash: countOf(run, 'list_import_runs', 'rows_in_trash')
+    }));
+  }
+
+  async listImportRunRows(runId: string): Promise<ImportRunRow[]> {
+    const answer = rowOf(await this.#ask('list_import_run_rows', { run_id: runId }), 'list_import_run_rows', 'answer');
+    return listOf(answer, 'list_import_run_rows', 'rows')
+      .map(row => ({
+        transaction: toTransaction(rowOf(row, 'list_import_run_rows', 'transaction')),
+        // The file's own record of the write, in the same row shape. Absent
+        // (a log whose old end was purged) is null, never a guess.
+        asImported: isRecord(row.imported) ? toTransaction(row.imported) : null
+      }))
+      // Oldest first, as the seam says: the verb answers in the register's
+      // own order, which is newest first.
+      .sort((a, b) => a.transaction.date.getTime() - b.transaction.date.getTime());
+  }
+
+  async undoImportRun(runId: string, ids: readonly string[]): Promise<number> {
+    const answer = await this.#ask('undo_import_run', { run_id: runId, ids: [...ids] });
+    return countOf(rowOf(answer, 'undo_import_run', 'answer'), 'undo_import_run', 'removed');
   }
 
   /**
@@ -1149,13 +1231,22 @@ export class LocalDataPort implements DataPort {
    */
   async importTransactions(
     accountId: string,
-    transactions: ReadonlyArray<Omit<Transaction, 'id'>>
+    transactions: ReadonlyArray<Omit<Transaction, 'id'>>,
+    options: { run?: ImportRunDraft } = {}
   ): Promise<BulkImportResult> {
     const total = transactions.length;
     try {
+      // `run` asks for the file to be recorded as one import (seam,
+      // `importTransactions`). The verb makes that record in the SAME
+      // transaction as the rows, so here an import and its record cannot
+      // part company; an import of nothing asks for none.
+      const fileName = options.run?.fileName?.trim().slice(0, 255) ?? '';
       const answer = await this.#ask('import_transactions', {
         account_id: accountId,
-        rows: transactions.map(toImportRow)
+        rows: transactions.map(toImportRow),
+        ...(options.run && total > 0
+          ? { run: { kind: options.run.kind, ...(fileName === '' ? {} : { file_name: fileName }) } }
+          : {})
       });
       const result = rowOf(answer, 'import_transactions', 'answer');
       // The two counts mean different things on the two sides of this
@@ -1168,7 +1259,14 @@ export class LocalDataPort implements DataPort {
       const written = countOf(result, 'import_transactions', 'inserted');
       const alreadyPresent = countOf(result, 'import_transactions', 'skipped');
       const inserted = written + alreadyPresent;
-      return { inserted, alreadyPresent, total, complete: inserted === total };
+      const importRunId = isRecord(answer) ? text(answer.import_run_id) : undefined;
+      return {
+        inserted,
+        alreadyPresent,
+        total,
+        complete: inserted === total,
+        ...(importRunId && written > 0 ? { importRunId } : {})
+      };
     } catch (error) {
       return {
         inserted: 0,

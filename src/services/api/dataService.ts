@@ -71,7 +71,8 @@ import type {
   RestoreProgress,
   WipeProgress
 } from '../port/dataPort';
-import type { ImportRunDraft } from '../../types/undo';
+import type { ImportRun, ImportRunDraft, ImportRunRow, TrashEntry } from '../../types/undo';
+import type { UndoKeys } from '../undo/browserUndoStore';
 // Type-only, so the bulk importers themselves stay out of the boot chunk —
 // the values are fetched on demand (see `cloudBulkImportClient`).
 import type { TransactionImportService } from '../transactionImportService';
@@ -779,6 +780,13 @@ class DataServiceImpl implements DataPort {
 
     const transactions = await this.readLocalTransactions();
     const transaction = transactions.find(t => t.id === id);
+    if (transaction && !options.forGood) {
+      // By hand: the whole row and its split lines wait in the Trash
+      // (owner, 3 Dec 2026). Kept BEFORE it leaves, while its other side can
+      // still be read.
+      const undo = await import('../undo/browserUndoStore');
+      await undo.keepInTrash(this.storage, this.undoKeys(), transaction, new Date());
+    }
     if (transaction) {
       await this.updateAccountBalance(transaction.accountId, -transaction.amount);
     }
@@ -1200,10 +1208,91 @@ class DataServiceImpl implements DataPort {
     // `onProgress` measures a write that commits in pieces. A single atomic
     // write has neither an id space nor a fraction, so it is handed neither —
     // the silence is declared on the seam (B-9) rather than papered over.
-    return importLocally(accountId, transactions, {
+    //
+    // The ids it mints are noted on the way past, so the rows it wrote can be
+    // recorded as one import (owner, 3 Dec 2026).
+    const minted: string[] = [];
+    const result = await importLocally(accountId, transactions, {
       store,
-      uuid: () => this.generateId()
+      uuid: () => {
+        const id = this.generateId();
+        minted.push(id);
+        return id;
+      }
     });
+    if (!options.run || result.inserted === 0) {
+      return result;
+    }
+    const importRunId = this.generateId();
+    const undo = await import('../undo/browserUndoStore');
+    await undo.recordImportRun(
+      this.storage,
+      this.undoKeys(),
+      { id: importRunId, accountId, draft: options.run, rowIds: minted },
+      new Date()
+    );
+    return { ...result, importRunId };
+  }
+
+  // ── Undo: the Trash, and a file import as one thing (owner, 3 Dec 2026) ───
+  //
+  // ROUTING, AND ONLY ROUTING. In the cloud the rules are the database's and
+  // services/undo/cloudUndoStore asks; in the browser's own store (the demo)
+  // services/undo/browserUndoStore holds the same rules written out. Both are
+  // loaded when first asked for, so neither is in the boot chunk.
+
+  private undoKeys(): UndoKeys {
+    return {
+      transactions: STORAGE_KEYS.TRANSACTIONS,
+      splits: STORAGE_KEYS.TRANSACTION_SPLITS,
+      accounts: STORAGE_KEYS.ACCOUNTS,
+      trash: STORAGE_KEYS.DELETED_TRANSACTIONS,
+      importRuns: STORAGE_KEYS.IMPORT_RUNS
+    };
+  }
+
+  /** The signed-in owner when the cloud is the engine, else null. */
+  private cloudUndoOwner(): string | null {
+    const userId = this.userIdService.getCurrentDatabaseUserId();
+    if (userId && this.supabaseChecker()) return userId;
+    this.guardCloudWrite();
+    return null;
+  }
+
+  async listTrash(): Promise<TrashEntry[]> {
+    const owner = this.cloudUndoOwner();
+    if (owner) return (await import('../undo/cloudUndoStore')).listTrash(owner);
+    return (await import('../undo/browserUndoStore')).listTrash(this.storage, this.undoKeys(), new Date());
+  }
+
+  async restoreFromTrash(id: string): Promise<Transaction> {
+    const owner = this.cloudUndoOwner();
+    if (owner) return (await import('../undo/cloudUndoStore')).restoreFromTrash(owner, id);
+    return (await import('../undo/browserUndoStore')).restoreFromTrash(this.storage, this.undoKeys(), id);
+  }
+
+  async emptyTrash(ids?: readonly string[]): Promise<number> {
+    const owner = this.cloudUndoOwner();
+    if (owner) return (await import('../undo/cloudUndoStore')).emptyTrash(owner, ids);
+    return (await import('../undo/browserUndoStore')).emptyTrash(this.storage, this.undoKeys(), ids);
+  }
+
+  async listImportRuns(): Promise<ImportRun[]> {
+    const owner = this.cloudUndoOwner();
+    if (owner) return (await import('../undo/cloudUndoStore')).listImportRuns(owner);
+    return (await import('../undo/browserUndoStore')).listImportRuns(this.storage, this.undoKeys());
+  }
+
+  async listImportRunRows(runId: string): Promise<ImportRunRow[]> {
+    const owner = this.cloudUndoOwner();
+    if (owner) return (await import('../undo/cloudUndoStore')).listImportRunRows(owner, runId);
+    return (await import('../undo/browserUndoStore')).listImportRunRows(this.storage, this.undoKeys(), runId);
+  }
+
+  async undoImportRun(runId: string, ids: readonly string[]): Promise<number> {
+    const owner = this.cloudUndoOwner();
+    if (owner) return (await import('../undo/cloudUndoStore')).undoImportRun(owner, runId, ids);
+    return (await import('../undo/browserUndoStore')).undoImportRun(this.storage, this.undoKeys(), runId, ids, new Date());
   }
 
   // ── Backup, emptiness and restore ─────────────────────────────────────────
@@ -4083,6 +4172,30 @@ export class DataService {
 
   static restoreSuggestion(kind: DismissalKind, subjectKey: string): Promise<void> {
     return this.service.restoreSuggestion(kind, subjectKey);
+  }
+
+  static listTrash(): Promise<TrashEntry[]> {
+    return this.service.listTrash();
+  }
+
+  static restoreFromTrash(id: string): Promise<Transaction> {
+    return this.service.restoreFromTrash(id);
+  }
+
+  static emptyTrash(ids?: readonly string[]): Promise<number> {
+    return this.service.emptyTrash(ids);
+  }
+
+  static listImportRuns(): Promise<ImportRun[]> {
+    return this.service.listImportRuns();
+  }
+
+  static listImportRunRows(runId: string): Promise<ImportRunRow[]> {
+    return this.service.listImportRunRows(runId);
+  }
+
+  static undoImportRun(runId: string, ids: readonly string[]): Promise<number> {
+    return this.service.undoImportRun(runId, ids);
   }
 
   static listExpectedItems(): Promise<ExpectedPlanItem[]> {
