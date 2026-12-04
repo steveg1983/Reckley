@@ -616,9 +616,15 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * Intended (4 Dec 2026): a regular payment's occurrence is met by a row at
  * exactly its figure whatever the words, as a hand-made item already was.
  * Inside the same budgets, with 10.4 KiB raw left.
+ *
+ *     + one payee, several    3981.8 KiB raw   1231.8 KiB gzip   +2.2 / +0.6
+ *
+ * Intended (4 Dec 2026): a payee taking several regular payments at once is
+ * split into one pattern for each. Inside the same budgets, with 8.2 KiB raw
+ * left.
  */
-const BASELINE_TOTAL_RAW_KIB = 3979.6;
-const BASELINE_TOTAL_GZIP_KIB = 1231.2;
+const BASELINE_TOTAL_RAW_KIB = 3981.8;
+const BASELINE_TOTAL_GZIP_KIB = 1231.8;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that

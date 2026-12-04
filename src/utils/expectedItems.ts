@@ -337,13 +337,21 @@ const isOfPatternShape = (pattern: RecurringDetection, row: ExpectedSourceTransa
   (row.type === 'transfer') === (pattern.kind === 'transfer')
   && recurringDirectionOf(row.amount) === pattern.direction;
 
-/** The rows a pattern is made of: its account's, of its shape, under a label it has worn. */
+/**
+ * The rows a pattern is made of: its account's, of its shape, under a label
+ * it has worn. For one of several commitments at one payee (owner, 4 Dec
+ * 2026), only the rows at a figure of its own: the rest are its siblings'.
+ */
 const ownRowsOf = (
   pattern: RecurringDetection,
   accountRows: readonly ExpectedSourceTransaction[]
 ): ExpectedSourceTransaction[] => {
   const labels = new Set(pattern.payeeKeys);
-  return accountRows.filter(t => isOfPatternShape(pattern, t) && labels.has(normalisePayeeKey(t.description)));
+  const figures = pattern.amountKeys === null ? null : new Set(pattern.amountKeys);
+  return accountRows.filter(t =>
+    isOfPatternShape(pattern, t)
+    && labels.has(normalisePayeeKey(t.description))
+    && (figures === null || figures.has(toDecimal(t.amount).abs().toFixed(2))));
 };
 
 /** The real payments a pattern is made of: its account, kind, direction and labels, oldest first. */
