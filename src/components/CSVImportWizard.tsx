@@ -917,6 +917,9 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
           // atomic transaction reports nothing until that account is done.
           const alreadyLanded = landed;
           const outcome: BulkImportResult = await dataPort.importTransactions(accountId, rows, {
+            // One recorded import per account the file fills (owner, 3 Dec
+            // 2026): each is listed under Past imports and undone by itself.
+            run: { kind: 'csv', fileName: fileName ?? undefined },
             // Fires between chunks, so it can also land after unmount.
             onProgress: p => {
               if (isMountedRef.current) {

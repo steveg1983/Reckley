@@ -242,6 +242,8 @@ export class SecureStorageAdapter implements StorageAdapter {
     STORAGE_KEYS.SUGGESTION_DISMISSALS,
     STORAGE_KEYS.EXPECTED_ITEMS,
     STORAGE_KEYS.EXPECTED_ITEM_SAYS,
+    STORAGE_KEYS.DELETED_TRANSACTIONS,
+    STORAGE_KEYS.IMPORT_RUNS,
   ];
 
   private isFinancialKey(key: string): boolean {

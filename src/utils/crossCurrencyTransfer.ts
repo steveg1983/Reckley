@@ -153,7 +153,11 @@ export interface CrossCurrencyWriteOps {
   addTransaction: (transaction: Omit<Transaction, 'id'>) => Promise<Transaction>;
   updateTransaction: (id: string, updates: Partial<Transaction>) => Promise<void>;
   linkTransferPair: (idA: string, idB: string) => Promise<unknown>;
-  deleteTransaction: (id: string) => Promise<unknown>;
+  /**
+   * Called only to take back a row this function wrote a moment ago and
+   * could not finish, so always for good: never into the Trash.
+   */
+  deleteTransaction: (id: string, options?: { forGood?: boolean }) => Promise<unknown>;
 }
 
 /**
@@ -212,7 +216,7 @@ export async function recordConvertedCounterpart(
   } catch (linkError) {
     // Two unlinked rows are not a transfer — they are one real movement shown
     // twice, which double-counts in every report.
-    await ops.deleteTransaction(counterpart.id);
+    await ops.deleteTransaction(counterpart.id, { forGood: true });
     throw linkError;
   }
 

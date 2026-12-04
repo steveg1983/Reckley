@@ -23,7 +23,7 @@ import {
   CHROME_HAS_HOSTED_PAGES,
   type GlobalSearchHandle,
 } from '@chrome';
-import { HomeIcon, CreditCardIcon, WalletIcon, TrendingUpIcon, SettingsIcon, MenuIcon, XIcon, ArrowRightLeftIcon, BarChart3Icon, ChevronRightIcon, ClockIcon, DatabaseIcon, TagIcon, Settings2Icon, TargetIcon, HashIcon, SearchIcon, PieChartIcon, ShieldIcon, UploadIcon, DownloadIcon, FolderIcon, BankIcon, CalendarIcon, UsersIcon, InfoIcon, MailIcon } from '../components/icons';
+import { HomeIcon, CreditCardIcon, WalletIcon, TrendingUpIcon, SettingsIcon, MenuIcon, XIcon, ArrowRightLeftIcon, BarChart3Icon, ChevronRightIcon, ClockIcon, DatabaseIcon, TagIcon, Settings2Icon, TargetIcon, HashIcon, SearchIcon, PieChartIcon, ShieldIcon, UploadIcon, DownloadIcon, FolderIcon, BankIcon, CalendarIcon, UsersIcon, InfoIcon, MailIcon, UndoIcon, DeleteIcon } from '../components/icons';
 import { SidebarLink, TopNavItem, TopNavDropdown } from './layout/NavComponents';
 import { PageTransition, NavigationProgress } from './layout/SimplePageTransition';
 import { EnhancedSkipLinks, FocusIndicator, RouteAnnouncer } from './layout/AccessibilityImprovements';
@@ -456,13 +456,17 @@ export default function Layout(): React.JSX.Element {
                 { to: '/transfer-links', icon: ArrowRightLeftIcon, label: 'Transfer Links' },
                 { to: '/enhanced-import', icon: UploadIcon, label: 'Import Data' },
                 { to: '/export-manager', icon: DownloadIcon, label: 'Export Data' },
+                // Undo (owner, 3 Dec 2026): each file import as one thing
+                // that can be undone, and where a deleted transaction waits.
+                { to: '/past-imports', icon: UndoIcon, label: 'Past imports' },
+                { to: '/trash', icon: DeleteIcon, label: 'Trash' },
                 // Not printed where the page is not mounted yet: the device
                 // edition keeps no attached files until its own slice.
                 ...(CHROME_HAS_ATTACHMENTS
                   ? [{ to: '/documents', icon: FolderIcon, label: 'Documents' }]
                   : []),
               ]}
-              activePaths={['/settings/categories', '/settings/tags', '/settings/payees', '/settings/duplicates', '/enhanced-import', '/export-manager', '/documents', '/transfer-links']}
+              activePaths={['/settings/categories', '/settings/tags', '/settings/payees', '/settings/duplicates', '/enhanced-import', '/export-manager', '/documents', '/transfer-links', '/past-imports', '/trash']}
               openDropdown={openDropdown}
               setOpenDropdown={setOpenDropdown}
             />
@@ -906,6 +910,8 @@ export default function Layout(): React.JSX.Element {
                           page, one name, whichever menu found it. */}
                       <SidebarLink to="/enhanced-import" icon={UploadIcon} label="Import Data" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
                       <SidebarLink to="/export-manager" icon={DownloadIcon} label="Export Data" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
+                      <SidebarLink to="/past-imports" icon={UndoIcon} label="Past imports" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
+                      <SidebarLink to="/trash" icon={DeleteIcon} label="Trash" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
                       {CHROME_HAS_ATTACHMENTS && (
                         <SidebarLink to="/documents" icon={FolderIcon} label="Documents" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
                       )}

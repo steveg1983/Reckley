@@ -166,7 +166,7 @@ export default function DeleteTransactionConfirm({
         </h3>
         <div id={bodyId}>
           <p className="text-gray-600 dark:text-gray-400 mb-4">
-            Are you sure you want to delete &ldquo;{transaction.description}&rdquo;? This cannot be undone.
+            Delete &ldquo;{transaction.description}&rdquo;? It goes to the Trash, where it is kept for 30 days and can be put back.
           </p>
           {stranding && (
             <p className="text-sm sm:text-base text-yellow-800 dark:text-yellow-300 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3 mb-4">

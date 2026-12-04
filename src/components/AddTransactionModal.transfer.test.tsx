@@ -176,7 +176,7 @@ describe('the full add editor — Transfer', () => {
     chooseToAccount('Synthetic Thrift');
     submit();
 
-    await waitFor(() => expect(deleteTransaction).toHaveBeenCalledWith('txn-created'));
+    await waitFor(() => expect(deleteTransaction).toHaveBeenCalledWith('txn-created', { forGood: true }));
   });
 
   it('refuses a cross-currency transfer before writing anything', async () => {

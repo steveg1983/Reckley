@@ -807,6 +807,20 @@ CREATE TABLE transactions (
   origin_pattern_subject  TEXT,
   origin_occurrence_date  TEXT CONSTRAINT transactions_origin_occurrence CHECK (CASE WHEN origin = 'expected' THEN origin_occurrence_date IS NOT NULL AND origin_occurrence_date LIKE '____-__-__' AND (origin_expected_item_id IS NULL) <> (origin_pattern_subject IS NULL) AND (origin_pattern_subject IS NULL OR length(origin_pattern_subject) BETWEEN 1 AND 1000) ELSE origin_expected_item_id IS NULL AND origin_pattern_subject IS NULL AND origin_occurrence_date IS NULL END),
 
+  -- The file import that brought this row in, when it was recorded as one
+  -- (20261204090000_trash_and_import_runs.sql; schema version 8). Information,
+  -- never money; NULL for every other row, and SET NULL when the import's row
+  -- goes. Last, on one line, for the 7 -> 8 upgrade's ADD COLUMN.
+  --
+  -- A plain key, where the cloud pairs it with the owner
+  -- (`transactions_import_run_id_user_fkey`, `ON DELETE SET NULL
+  -- (import_run_id)`): SQLite can neither ADD a composite key to an existing
+  -- table nor SET NULL one column of a pair, and a composite SET NULL would
+  -- null `user_id` too. The import verb refuses a run of another login or
+  -- account by name (`import_run_not_found`) before it writes, which is the
+  -- cloud's own first line of defence; declared in scripts/local-sqlite/README.md.
+  import_run_id           TEXT REFERENCES import_runs(id) ON DELETE SET NULL,
+
   -- 20260722170000:60-63 — both or neither.
   CONSTRAINT transactions_import_provenance_complete
     CHECK ((import_source IS NULL) = (import_source_id IS NULL)),
@@ -1819,6 +1833,64 @@ CREATE TABLE expected_item_says (
 
 CREATE INDEX idx_expected_item_says_user ON expected_item_says(user_id);
 
+-- AN IMPORT, AS ONE THING, AND THE TRASH (20261204090000, owner 3 Dec 2026).
+-- Version 8 of this file (see FILE VERSION).
+--
+-- `import_runs` is one row per statement file (CSV, OFX, QIF) per account, so
+-- the file can be listed and undone as one thing. Its rows name it in
+-- `transactions.import_run_id`. An account deleted takes its imports.
+CREATE TABLE import_runs (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  account_id TEXT NOT NULL,
+  kind       TEXT NOT NULL CHECK (kind IN ('csv','ofx','qif')),
+  file_name  TEXT CHECK (file_name IS NULL OR length(trim(file_name)) BETWEEN 1 AND 255),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  -- Set by undo_import_run. An undone import takes no more rows.
+  undone_at  TEXT,
+  FOREIGN KEY (account_id, user_id) REFERENCES accounts(id, user_id) ON DELETE CASCADE
+) STRICT;
+
+CREATE INDEX idx_import_runs_user ON import_runs(user_id, created_at DESC);
+
+-- The Trash: a transaction deleted by hand, whole, for thirty days. The row
+-- LEAVES `transactions`, as in the cloud, so nothing that sums the ledger has
+-- a flag to forget.
+--
+-- `row_data` is the row as stored, every column this file's own table lists
+-- (`pragma_table_info`), as one JSON object keyed by column name, plus `tags`
+-- as an array. `splits` is its split lines, the same way, in order. Both are
+-- written and read by `crate::verbs::trash` and by nothing else. The cloud
+-- keeps `to_jsonb(row)`; this keeps the local row, so `amount_minor` is an
+-- integer of pennies here as everywhere else in this file, never a float.
+--
+-- `counterpart_before` is the other side of a linked transfer as it stood
+-- before the delete left it alone: type, category, transfer account,
+-- category_confirmed and needs_review. `own_before` is for the SECOND side of
+-- a pair deleted whole: by then its link was already cleared, so its other
+-- side is found through the first side's entry (which named it), and this
+-- holds the same five fields as THIS row had them while it was that other
+-- side, applied only if it is put back and linked again. `import_run_id` is
+-- the import an undo
+-- removed it from. No attachments: this file has no attachments table (the
+-- desktop edition's files are a later slice).
+CREATE TABLE deleted_transactions (
+  id                 TEXT PRIMARY KEY,
+  user_id            TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  account_id         TEXT NOT NULL,
+  row_data           TEXT NOT NULL CHECK (json_valid(row_data) AND json_type(row_data) = 'object'),
+  splits             TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(splits) AND json_type(splits) = 'array'),
+  counterpart_id     TEXT,
+  counterpart_before TEXT CHECK (counterpart_before IS NULL OR (json_valid(counterpart_before) AND json_type(counterpart_before) = 'object')),
+  own_before         TEXT CHECK (own_before IS NULL OR (json_valid(own_before) AND json_type(own_before) = 'object')),
+  import_run_id      TEXT,
+  deleted_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  FOREIGN KEY (account_id, user_id) REFERENCES accounts(id, user_id) ON DELETE CASCADE
+) STRICT;
+
+CREATE INDEX idx_deleted_transactions_user ON deleted_transactions(user_id, deleted_at DESC);
+CREATE INDEX idx_deleted_transactions_deleted_at ON deleted_transactions(deleted_at);
+
 
 -- ============================================================================
 -- 9. INVESTMENTS
@@ -2416,7 +2488,12 @@ CREATE VIEW v_integrity_ok AS
 --      interest_method, loan_amount_borrowed_minor, loan_monthly_payment_minor
 --      and loan_term_months with their CHECKs: five columns added at the end
 --      (3 Dec 2026)
+--   8  import_runs and deleted_transactions, two new tables, and
+--      transactions.import_run_id added at the end (3 Dec 2026: the Trash and
+--      undoing an import). A new version rather than a share of 7, which has
+--      not shipped either: every feature since 4 has taken its own, so a file
+--      a development build made at 7 is still brought forward.
 --
 -- Raise it in the SAME commit as the change it names, with the upgrade step
 -- beside it in the crate.
-PRAGMA user_version = 7;
+PRAGMA user_version = 8;

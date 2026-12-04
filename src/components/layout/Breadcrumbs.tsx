@@ -28,6 +28,8 @@ const routeLabels: Record<string, string> = {
   'enhanced-import': 'Import Data',
   'export-manager': 'Export Data',
   'documents': 'Documents',
+  'past-imports': 'Past imports',
+  'trash': 'Trash',
   'open-banking': 'Open Banking',
   'reconciliation': 'Reconciliation'
 };

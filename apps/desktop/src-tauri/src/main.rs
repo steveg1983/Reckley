@@ -116,7 +116,9 @@ struct Shell {
 ///
 ///   **the arm takes `&*connection`.** A read opens no transaction, so the crate
 ///   hands it an immutable connection, and the compiler is what keeps that true.
-///   Sixteen of the names below are exactly the arms with a `&*` in them.
+///   Twenty-one of the names below are exactly the arms with a `&*` in them
+///   (counted 4 Dec 2026, when the Trash's three reads joined; the figure
+///   here had read sixteen while the match already held eighteen).
 ///
 /// Three names needed a sentence rather than a signature, and here they are:
 ///
@@ -162,6 +164,11 @@ const READ_VERBS: &[&str] = &[
     "list_transaction_splits",
     "splits_for",
     "account_balances",
+    // The Trash and the recorded imports (3 Dec 2026). Emptying, purging,
+    // putting back and undoing all write, and stay off this list.
+    "list_trash",
+    "list_import_runs",
+    "list_import_run_rows",
     // The composite — seven of the above at once, in one snapshot.
     "load_boot",
     // The three that answer without listing anything.
@@ -840,6 +847,11 @@ mod tests {
             "create_transaction",
             "update_transaction",
             "delete_transaction",
+            "delete_transaction_for_good",
+            "restore_deleted_transaction",
+            "empty_trash",
+            "purge_expired_trash",
+            "undo_import_run",
             "import_transactions",
             "import_bank_transactions",
             "restore_backup",

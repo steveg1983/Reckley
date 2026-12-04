@@ -12,6 +12,8 @@ interface ErrorResponse {
 
 interface DeleteTransactionRequest {
   transactionId?: string;
+  /** The app taking back a row it could not finish writing: no Trash entry. */
+  forGood?: unknown;
 }
 
 interface DeleteTransactionResponse {
@@ -55,10 +57,22 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     // a single database transaction — no partial-failure states, SQL numeric
     // math only. p_user_id scopes the delete to the Clerk-verified user
     // (required because the service role bypasses RLS).
-    const { error } = await supabase.rpc('delete_transaction_atomic', {
-      p_id: transactionId,
-      p_user_id: auth.userId
-    });
+    //
+    // A delete by hand goes to the Trash for thirty days (the function does
+    // that itself since 20261204090000). `forGood` is the app taking back a
+    // row it wrote a moment ago and could not finish: no Trash entry. A
+    // database that has not had that migration has no such function, and no
+    // Trash either, so the ordinary delete there IS for good.
+    const forGood = body.forGood === true;
+    let { error } = forGood
+      ? await supabase.rpc('delete_transaction_for_good', { p_id: transactionId, p_user_id: auth.userId })
+      : await supabase.rpc('delete_transaction_atomic', { p_id: transactionId, p_user_id: auth.userId });
+    if (forGood && error?.code === 'PGRST202') {
+      ({ error } = await supabase.rpc('delete_transaction_atomic', {
+        p_id: transactionId,
+        p_user_id: auth.userId
+      }));
+    }
 
     if (error) {
       if (error.message?.includes('transaction_not_found')) {

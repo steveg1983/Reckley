@@ -46,7 +46,7 @@ import { useEditionSession } from '@session';
 // over the file the person opened. Neither bundle contains the other's engine,
 // because neither bundle's graph can reach it. See docs/edition-gating.md.
 import { dataPort } from '@data';
-import type { DataPortCapabilities } from '@data';
+import type { DataPortCapabilities, DeleteTransactionOptions } from '@data';
 // The reports service, for its ADOPTION alone: the four persistence calls below
 // go straight through the seam like every other entity's, and this is the one
 // piece of report behaviour that is neither a read nor a write but a one-time
@@ -170,7 +170,11 @@ export interface AppContextType extends AppState {
    * unlinked" are two different rows to go and look for. See
    * utils/transferSurvivorRelease.ts.
    */
-  deleteTransaction: (id: string) => Promise<DeleteTransactionOutcome>;
+  /**
+   * Delete one row. By hand it goes to the Trash for thirty days; `forGood`
+   * is only for taking back a row the app itself could not finish writing.
+   */
+  deleteTransaction: (id: string, options?: DeleteTransactionOptions) => Promise<DeleteTransactionOutcome>;
   
   // Budget operations — async so callers can surface persistence failures
   addBudget: (budget: Omit<Budget, 'id' | 'spent'>) => Promise<void>;
@@ -1939,13 +1943,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    * gets it as a second audited write rather than as a migration nobody asked
    * for.
    */
-  const deleteTransaction = useCallback(async (id: string): Promise<DeleteTransactionOutcome> => {
+  const deleteTransaction = useCallback(async (id: string, options?: DeleteTransactionOptions): Promise<DeleteTransactionOutcome> => {
     try {
       const transaction = transactions.find(t => t.id === id);
       // Read BEFORE the delete: afterwards the store has already nulled the
       // link and there is nothing left to find them by.
       const survivors = survivorsOfDeletedLeg(id, transactions);
-      await dataPort.deleteTransaction(id);
+      await dataPort.deleteTransaction(id, options);
       setTransactions(prev => prev
         .filter(t => t.id !== id)
         // THE SURVIVOR IS UNLINKED, and this line is what makes that visible

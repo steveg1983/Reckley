@@ -41,6 +41,7 @@ export type {
   BulkImportProgress,
   BulkImportResult,
   DanglingReference,
+  DeleteTransactionOptions,
   DataPort,
   DataPortAccountWrites,
   DataPortBackupLifecycle,

@@ -258,8 +258,9 @@ export default function PrivacyPolicy(): React.JSX.Element {
       <section>
         <h2 className={H2}>How long we keep things</h2>
         <p className={P}>
-          Your records, for as long as your account exists. The audit log, six years, purged weekly
-          past that. A retired notification token, until Apple reports it dead. Stripe’s invoice
+          Your records, for as long as your account exists. A transaction you delete, and any
+          file attached to it, for 30 days in the Trash so that you can put it back, then removed;
+          you can empty the Trash sooner. The audit log, six years, purged weekly past that. A retired notification token, until Apple reports it dead. Stripe’s invoice
           records, for as long as Stripe is required to keep them. Everything we hold, gone when you
           delete your account, subject to the seven-day backups above.
         </p>

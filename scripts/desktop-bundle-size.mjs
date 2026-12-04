@@ -594,9 +594,17 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * until the edition keeps files beside the ledger file. The budgets followed
  * the measurement down, as on 1 Sep and 7 Nov: 3990 / 1235, about 1 % above
  * measured. Leaving 4050 / 1255 would have banked 62 KiB as silent permission.
+ *
+ *     + undo                  3963.4 KiB raw   1226.5 KiB gzip   +15.5 / +5.3
+ *
+ * Intended (4 Dec 2026): the Trash page, Past imports with its undo list, the
+ * rule for what has changed since a row was imported, the port's six undo
+ * verbs over the open file, and the browser store's own copy of the rules
+ * (the demo's engine, which this renderer also carries). Inside the budgets
+ * set the day before, which are unchanged.
  */
-const BASELINE_TOTAL_RAW_KIB = 3947.9;
-const BASELINE_TOTAL_GZIP_KIB = 1221.2;
+const BASELINE_TOTAL_RAW_KIB = 3963.4;
+const BASELINE_TOTAL_GZIP_KIB = 1226.5;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that

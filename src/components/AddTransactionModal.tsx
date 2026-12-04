@@ -294,7 +294,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
             try {
               await createTransferCounterpart(created.id, targetAccountId);
             } catch (counterpartError) {
-              await deleteTransaction(created.id);
+              await deleteTransaction(created.id, { forGood: true });
               throw counterpartError;
             }
           }
@@ -412,8 +412,8 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
       try {
         await linkTransferPair(source.id, destination.id);
       } catch (linkError) {
-        await deleteTransaction(destination.id);
-        await deleteTransaction(source.id);
+        await deleteTransaction(destination.id, { forGood: true });
+        await deleteTransaction(source.id, { forGood: true });
         throw linkError;
       }
 
@@ -425,7 +425,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
         // The destination insert failed; the source is a lone row for a
         // movement that never happened.
         try {
-          await deleteTransaction(sourceId);
+          await deleteTransaction(sourceId, { forGood: true });
         } catch (rollbackError) {
           logger.error('Could not remove the half-written transfer', rollbackError as Error);
         }

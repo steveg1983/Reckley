@@ -298,6 +298,33 @@ function mapFromDbFields(row: Record<string, unknown>): Record<string, unknown> 
   return result;
 }
 
+/** The fields without which a thing is not a transaction at all. */
+const isTransactionShaped = (value: unknown): value is Transaction => {
+  if (typeof value !== 'object' || value === null) return false;
+  const row: Partial<Record<keyof Transaction, unknown>> = value;
+  return (
+    typeof row.id === 'string' &&
+    typeof row.accountId === 'string' &&
+    typeof row.description === 'string' &&
+    typeof row.amount === 'number' &&
+    typeof row.type === 'string' &&
+    row.date instanceof Date
+  );
+};
+
+/**
+ * One stored row, whole, as the app's transaction: for rows read from
+ * somewhere other than `transactions` itself (a Trash entry's copy, the
+ * ledger's record of an import). Null when it is not a transaction's row, so
+ * a damaged copy is left out by its caller and never shown as an empty one.
+ */
+export function transactionFromDbRow(row: unknown): Transaction | null {
+  if (typeof row !== 'object' || row === null) return null;
+  const fields: Record<string, unknown> = { ...row };
+  const mapped = mapFromDbFields(fields);
+  return isTransactionShaped(mapped) ? mapped : null;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
@@ -1861,7 +1888,8 @@ class TransactionServiceImpl {
     }
   }
 
-  async deleteTransaction(id: string, userId?: string): Promise<void> {
+  async deleteTransaction(id: string, userId?: string, options: { forGood?: boolean } = {}): Promise<void> {
+    const forGood = options.forGood === true;
     if (!this.isSupabaseReady()) {
       const transactions = await this.readStoredTransactions();
       const filtered = transactions.filter(t => t.id !== id);
@@ -1870,7 +1898,7 @@ class TransactionServiceImpl {
     }
 
     try {
-      const deletedViaApi = await this.deleteTransactionViaApi(id);
+      const deletedViaApi = await this.deleteTransactionViaApi(id, forGood);
       if (deletedViaApi) {
         return;
       }
@@ -1882,10 +1910,18 @@ class TransactionServiceImpl {
       // owner adds a defence-in-depth IDOR guard so a mis-routed id fails closed
       // (see requireOwnerId). The API path above needs no userId: the server
       // derives it from the Clerk token.
-      const { error } = await client.rpc('delete_transaction_atomic', {
-        p_id: id,
-        p_user_id: this.requireOwnerId(userId, 'deleteTransaction')
-      });
+      //
+      // By hand, the function keeps the row in the Trash for thirty days
+      // (20261204090000). For good, it does not; a database without that
+      // migration has no such function and no Trash, so its ordinary delete
+      // IS for good and is what answers.
+      const owner = this.requireOwnerId(userId, 'deleteTransaction');
+      let { error } = forGood
+        ? await client.rpc('delete_transaction_for_good', { p_id: id, p_user_id: owner })
+        : await client.rpc('delete_transaction_atomic', { p_id: id, p_user_id: owner });
+      if (forGood && error?.code === 'PGRST202') {
+        ({ error } = await client.rpc('delete_transaction_atomic', { p_id: id, p_user_id: owner }));
+      }
 
       if (error) {
         // Already gone is already done — same idempotency as the API path
@@ -1903,7 +1939,7 @@ class TransactionServiceImpl {
     }
   }
 
-  private async deleteTransactionViaApi(id: string): Promise<boolean> {
+  private async deleteTransactionViaApi(id: string, forGood: boolean): Promise<boolean> {
     if (!this.fetchImpl || !this.authTokenProvider) {
       return false;
     }
@@ -1919,7 +1955,7 @@ class TransactionServiceImpl {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`
       },
-      body: JSON.stringify({ transactionId: id })
+      body: JSON.stringify(forGood ? { transactionId: id, forGood: true } : { transactionId: id })
     });
 
     if (response.ok) {
@@ -2204,8 +2240,8 @@ export class TransactionService {
     return this.service.updateTransaction(id, updates, userId);
   }
 
-  static deleteTransaction(id: string, userId?: string): Promise<void> {
-    return this.service.deleteTransaction(id, userId);
+  static deleteTransaction(id: string, userId?: string, options?: { forGood?: boolean }): Promise<void> {
+    return this.service.deleteTransaction(id, userId, options);
   }
 
   static setTransactionsCleared(ids: string[], cleared: boolean, userId?: string): Promise<number> {

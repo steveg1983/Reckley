@@ -347,6 +347,8 @@ describe('Layout — the Plan menu and split triggers', () => {
       'Transfer Links',
       'Import Data',
       'Export Data',
+      'Past imports',
+      'Trash',
       'Documents',
     ]);
   });

@@ -202,7 +202,8 @@ describe('EditTransactionModal — delete confirmation', () => {
     // The shared confirmation names the row in the question, so nobody deletes
     // blind; nothing is invented on top of that.
     expect(within(dialog).getByText(/Groceries/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/This cannot be undone/)).toBeInTheDocument();
+    // Not "cannot be undone" any more: a delete by hand goes to the Trash.
+    expect(within(dialog).getByText(/goes to the Trash, where it is kept for 30 days and can be put back/)).toBeInTheDocument();
     expect(within(dialog).queryByText(/one half of a transfer/)).not.toBeInTheDocument();
   });
 

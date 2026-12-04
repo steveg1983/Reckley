@@ -474,7 +474,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
               try {
                 await createTransferCounterpart(created.id, targetAccountId);
               } catch (counterpartError) {
-                await deleteTransaction(created.id);
+                await deleteTransaction(created.id, { forGood: true });
                 throw counterpartError;
               }
             }

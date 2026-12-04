@@ -156,7 +156,11 @@ export function planEntry({ item, date, amount, today, categories }: EntryInput)
 export interface EntryWriters {
   addTransaction: (transaction: Omit<Transaction, 'id'>) => Promise<Transaction>;
   linkTransferPair: (idA: string, idB: string) => Promise<unknown>;
-  deleteTransaction: (id: string) => Promise<unknown>;
+  /**
+   * Called only to take back a row this function wrote a moment ago and
+   * could not finish, so always for good: never into the Trash.
+   */
+  deleteTransaction: (id: string, options?: { forGood?: boolean }) => Promise<unknown>;
 }
 
 /**
@@ -176,7 +180,7 @@ export async function writeEntry(rows: ReadonlyArray<Omit<Transaction, 'id'>>, w
   } catch (error) {
     for (const row of [...written].reverse()) {
       try {
-        await writers.deleteTransaction(row.id);
+        await writers.deleteTransaction(row.id, { forGood: true });
       } catch {
         // The first failure is the one reported; a row that would not go is
         // left for the person to see in its register.

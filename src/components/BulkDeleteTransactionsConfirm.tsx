@@ -109,7 +109,7 @@ export default function BulkDeleteTransactionsConfirm({
           ) : (
             <>
               <p className="text-gray-600 dark:text-gray-400 mb-3">
-                This cannot be undone.
+                They go to the Trash, where each is kept for 30 days and can be put back.
               </p>
               <ul className="mb-4 max-h-40 overflow-y-auto text-sm text-gray-700 dark:text-gray-300 space-y-1 pl-4 list-disc marker:text-gray-400">
                 {plan.deleting.map(transaction => (

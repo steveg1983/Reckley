@@ -195,7 +195,9 @@ describe('the desktop router', () => {
     // FORTY-FOUR again: `documents` LEFT on 3 Dec 2026. Its page became a
     // list of files kept in the cloud account's storage, and this edition's
     // own place for a file (a folder beside the ledger file) is a later slice.
-    expect(mounted.length).toBe(44);
+    // FORTY-SIX: `past-imports` and `trash` joined on 4 Dec 2026 (undo). Both
+    // read and write the open file through `@data`, as the register does.
+    expect(mounted.length).toBe(46);
 
     // ONE, and it is the entry the list was kept for — `routes.ts` says why
     // the list outlived being empty: this is one of three ANSWERS a route can

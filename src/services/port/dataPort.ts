@@ -166,6 +166,7 @@ import type {
   QuoteWriteback
 } from '../investments/holding';
 import type { InvestmentEvent, InvestmentEventDraft } from '../investments/events';
+import type { ImportRun, ImportRunDraft, ImportRunRow, TrashEntry } from '../../types/undo';
 
 export type {
   InvestmentChanges,
@@ -482,6 +483,12 @@ export interface ReconciliationOutcome {
   reconciledOn: Date;
 }
 
+/** How a delete is meant. See `deleteTransaction`. */
+export interface DeleteTransactionOptions {
+  /** No Trash entry: the app is taking back its own unfinished write. */
+  forGood?: boolean;
+}
+
 export interface DataPortTransactionWrites {
   createTransaction(transaction: Omit<Transaction, 'id'>): Promise<Transaction>;
   /**
@@ -529,8 +536,18 @@ export interface DataPortTransactionWrites {
    * `transferAccountId`: it is an UNMATCHED transfer leg, which is a real state
    * the app has a name and a repair flow for, and re-typing it on the user's
    * behalf would be inventing an answer to a question only they can settle.
+   *
+   * ── BY HAND, OR FOR GOOD (owner, 3 Dec 2026) ────────────────────────────
+   *
+   * A delete is BY HAND unless told otherwise: the row, whole, with its split
+   * lines, goes to the Trash for thirty days and can be put back exactly as
+   * it was. `forGood` is for the app taking back a row it wrote a moment ago
+   * and could not finish (the second side of a transfer that failed, a create
+   * whose follow-up write was refused): that row was never the person's to
+   * miss, and a Trash holding it would be offering to restore half a mistake.
+   * Nothing a person presses may pass `forGood`.
    */
-  deleteTransaction(id: string): Promise<void>;
+  deleteTransaction(id: string, options?: DeleteTransactionOptions): Promise<void>;
   /**
    * Mark rows off against a statement, or take the mark back. Balance-neutral
    * by definition. Returns rows touched.
@@ -704,6 +721,12 @@ export interface BulkImportResult {
   complete: boolean;
   /** Why it stopped, in prose a user can act on, when it did not finish. */
   error?: string;
+  /**
+   * The import this run was recorded as, when the caller asked for one
+   * (`options.run`) and at least one row was written under it. Absent when
+   * nothing new was written: an import that brought nothing in is not listed.
+   */
+  importRunId?: string;
 }
 
 /**
@@ -777,6 +800,14 @@ export interface DataPortBulkWrites {
       onProgress?: (progress: BulkImportProgress) => void;
       /** What the rows carry; defaults to 'file'. See {@link ImportSourceKind}. */
       source?: ImportSourceKind;
+      /**
+       * Record this as one import (owner, 3 Dec 2026), so the file can be
+       * listed under Past imports and undone as one thing. The statement
+       * importers send it; a caller that does not gets rows that name no
+       * import, exactly as before. Recording is bookkeeping: an engine that
+       * cannot record it imports the rows all the same, unlisted.
+       */
+      run?: ImportRunDraft;
     }
   ): Promise<BulkImportResult>;
 }
@@ -1494,6 +1525,58 @@ export interface DataPortExpectedPlans {
 }
 
 /**
+ * Undo (owner, 3 Dec 2026): the Trash, and a file import as one thing.
+ *
+ * A transaction deleted by hand (`deleteTransaction` without `forGood`) is
+ * kept, whole, with its split lines, for thirty days. Each statement import
+ * that asked to be recorded (`importTransactions` with `run`) is one entry.
+ *
+ * ── WHAT EVERY ENGINE PROMISES ──────────────────────────────────────────
+ *
+ * PUTTING ONE BACK IS EXACT. The row returns under its own id with every
+ * field it had, its split lines return, and the account's balance moves by
+ * its amount, to the penny. A transfer is linked again ONLY when its other
+ * side is still in the ledger and still on its own, and that side is then
+ * given back the transfer fields it had; a pair deleted whole is whole again
+ * once the second is back, in either order. Otherwise the row comes back
+ * unlinked. It rejects, changing nothing, when the entry is not there or
+ * the row is already in the ledger again.
+ *
+ * AN UNDONE IMPORT'S ROWS GO TO THE TRASH, not away: `undoImportRun` is a
+ * delete by hand of each chosen row, in one unit, so the undo can itself be
+ * undone. It rejects, removing nothing, if any row named did not come from
+ * that import or is no longer in the ledger.
+ *
+ * THIRTY DAYS is the engine's to count: the cloud by a daily job, a device
+ * and the browser's store when the Trash is listed.
+ *
+ * Errors are prose for a person (seam rule 4), each engine's own.
+ *
+ * ── DECLARED DIFFERENCES ────────────────────────────────────────────────
+ *
+ * Attached files wait in the Trash with their transaction in the cloud; the
+ * other engines hold no attached files. The cloud lifts the bank feed's
+ * record of a deletion on a restore; the other engines have no feed.
+ */
+export interface DataPortUndo {
+  /** Every entry in the Trash, newest first. */
+  listTrash(): Promise<TrashEntry[]>;
+  /** Put one entry back exactly as it was; the row as it now stands. */
+  restoreFromTrash(id: string): Promise<Transaction>;
+  /** Remove entries for good: the ones named, or all when none are. How many went. */
+  emptyTrash(ids?: readonly string[]): Promise<number>;
+  /** Every recorded import, newest first, with where its rows are now. */
+  listImportRuns(): Promise<ImportRun[]>;
+  /**
+   * One import's rows that are still in the ledger, oldest first, each beside
+   * the row as the import wrote it (null when that cannot be read).
+   */
+  listImportRunRows(runId: string): Promise<ImportRunRow[]>;
+  /** Move the chosen rows of one import to the Trash. How many went. */
+  undoImportRun(runId: string, ids: readonly string[]): Promise<number>;
+}
+
+/**
  * What a finished restore looks like, whichever engine did it.
  *
  * Derived from the outcome the restore already reports rather than restated, so
@@ -1904,6 +1987,7 @@ export interface DataPort extends
   DataPortInvestmentWrites,
   DataPortDismissalWrites,
   DataPortExpectedPlans,
+  DataPortUndo,
   DataPortBackupLifecycle,
   DataPortMigration,
   DataPortLifecycle,

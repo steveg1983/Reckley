@@ -867,6 +867,60 @@ then 308 while the account, category, planning and dismissal families had taken
 it to 433. 435 of the 459 actually COMPARE two engines and 24
 (`verify_integrity`, which is not a port of anything) run on one.
 
+### The Trash and an import as one thing, 2026-12-04
+
+`20261204090000_trash_and_import_runs.sql` is schema version 8 here
+(`import_runs`, `deleted_transactions`, `transactions.import_run_id`) and two
+verb families in the crate, `verbs::trash` and `verbs::import_runs`. Measured
+with the bridge built in release and a cluster rebuilt from the whole history:
+**537 verb specs · 537 pass · 31 declared divergences · 26 single-engine**, and
+the constraint lane **70/70, 16 declared divergences**.
+
+Fifteen verb specs (`trash-*`, `undo-import-*`, `import-a-row-names-*`,
+`import-an-undone-*`, `import-a-row-naming-*`, `import-a-local-import-*`) and
+three constraint specs (`specs/undo-*`). Fourteen of the verb specs match. A
+restore spec needs a row already in the Trash: on Postgres its setup calls
+`delete_transaction_atomic`; on SQLite, where a setup cannot reach the Rust
+verb, `verb-specs/_trash.mjs` writes the entry in the verb's own shape, its
+column lists read off `schema.sql`. A second writer of one format, safe because
+a disagreement is loud: the restore specs would put back different rows.
+
+**Declared, with a spec:**
+
+* `import-a-local-import-records-itself-in-the-same-call` (divergent): the
+  local import verb takes a `run` and records the import in the same
+  transaction as its rows. The cloud records it with a separate insert made by
+  its server-only importer, and its RPC reads `import_run_id` per row only. The
+  rows, the balance and the answer match.
+
+**Declared, with no spec, because the local file has nothing to compare:**
+
+* **No attachments.** The cloud moves a deleted row's files to its Trash entry
+  and back. This file has no attachments table.
+* **No feed tombstone.** The cloud lifts `deleted_feed_transactions` when a fed
+  row is put back. This file has no bank feed and no tombstone table.
+* **No plan guard.** The cloud refuses a restore from an account with no plan;
+  the desktop's licence gate refuses the write instead.
+* **`transactions.import_run_id` is a plain key** where the cloud pairs it with
+  the owner (`ON DELETE SET NULL (import_run_id)`): SQLite cannot ADD a
+  composite key to an existing table nor SET NULL one column of a pair. The
+  import verb refuses another login's or account's import by name
+  (`import_run_not_found`) before it writes.
+* **The thirty days are counted when a ledger opens.** The cloud purges daily
+  from a cron; the desktop has none, so the port calls `purge_expired_trash`.
+
+**Found while porting, and fixed in both engines:** `trash.test.sql`'s
+`d_and_the_pair_is_whole_again_correct` first printed NULL, not `t`: with both
+sides of a transfer deleted, the second delete found its link already cleared
+by the first (`ON DELETE SET NULL`), so putting both back left them unlinked
+(`test.sh` fails only a file that stops early, so the check read as passing).
+The migration now gives the second entry the first side's id and keeps
+`own_before`, the transfer fields that row had while it was the other side,
+applied when it is put back and linked again. Mirrored here (schema version 8
+gained `own_before`), proved in either order by `tests/trash.rs` and by
+`trash-a-transfer-deleted-on-both-sides-comes-back-whole-*` against the cloud:
+**539 verb specs · 539 pass · 31 declared divergences · 26 single-engine**.
+
 ### An account's interest rate, 2026-12-03
 
 `accounts.interest_rate` (`20261203150000`, `numeric(7,4)`, 0 to 100) is
