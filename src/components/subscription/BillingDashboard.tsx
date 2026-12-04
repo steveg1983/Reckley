@@ -23,6 +23,7 @@ import type { UserSubscription } from '../../types/subscription';
 import { formatDate } from '../../utils/dateFormatter';
 import { isAppTrial, trialDaysLeft } from '../../utils/subscriptionLive';
 import { formatCount } from '../../utils/localeFormat';
+import { NOT_SOLD_HERE, plansAreSoldHere } from '../../utils/plansOnSale';
 import { AlertTriangleIcon, LinkIcon } from '../icons';
 
 interface BillingDashboardProps {
@@ -50,6 +51,8 @@ export default function BillingDashboard({
   };
   const onTrial = isAppTrial(facts);
   const bought = Boolean(subscription.stripeSubscriptionId);
+  // The iPhone app says what is held and offers nothing (utils/plansOnSale).
+  const sold = plansAreSoldHere();
   const periodEnd = subscription.currentPeriodEnd ? formatDate(subscription.currentPeriodEnd, LONG_DATE) : null;
 
   const handleManageBilling = async (): Promise<void> => {
@@ -62,7 +65,9 @@ export default function BillingDashboard({
         return;
       }
       const portalUrl = await StripeService.createPortalSession(token);
-      window.open(portalUrl, '_blank', 'noopener');
+      // The same tab. A window opened after an await is one Safari's pop-up
+      // blocker refuses without a word, and the portal returns here anyway.
+      window.location.assign(portalUrl);
     } catch (err) {
       console.error('Error creating portal session:', err);
       setPortalError('Billing could not be opened just now. Nothing about your plan has changed. Try again.');
@@ -82,7 +87,7 @@ export default function BillingDashboard({
             No card is held and nothing will be charged.
           </p>
           <p className="text-gray-600 dark:text-gray-400 text-sm mt-2">
-            Nothing is deleted when it ends. Choose a plan at any time to carry on with it.
+            Nothing is deleted when it ends.{sold ? ' Choose a plan at any time to carry on with it.' : ''}
           </p>
         </>
       );
@@ -101,8 +106,8 @@ export default function BillingDashboard({
         <div className="flex items-start gap-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
           <AlertTriangleIcon size={20} className="text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
           <p className="text-red-800 dark:text-red-200 text-sm">
-            Your last payment did not go through, so this plan will end unless it is paid. Open billing
-            to update your card.
+            Your last payment did not go through, so this plan will end unless it is paid.
+            {sold ? ' Open billing to update your card.' : ''}
           </p>
         </div>
       );
@@ -136,6 +141,11 @@ export default function BillingDashboard({
         </p>
       )}
 
+      {!sold && (
+        <p className="text-gray-600 dark:text-gray-400 text-sm mt-4">{NOT_SOLD_HERE}</p>
+      )}
+
+      {sold && (
       <div className="flex flex-wrap gap-3 mt-6">
         {bought && (
           <button
@@ -156,10 +166,11 @@ export default function BillingDashboard({
           {onTrial ? 'Choose a plan' : 'See the plans'}
         </button>
       </div>
+      )}
 
-      {bought && (
+      {sold && bought && (
         <p className="text-gray-600 dark:text-gray-400 text-sm mt-4">
-          Your card, your invoices and cancelling are all in billing, which opens with Stripe in a new tab.
+          Your card, your invoices and cancelling are all in billing, which opens with Stripe and brings you back here.
         </p>
       )}
     </div>

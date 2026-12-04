@@ -24,6 +24,7 @@ import { earliestRereadDay } from '../services/banking/syncWindow';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { holdSignOutForBankConnection, releaseBankConnectionHold } from '../utils/bankConnectionHold';
 import { useHoldsPro } from '../hooks/useHoldsPro';
+import { plansAreSoldHere } from '../utils/plansOnSale';
 
 // Module scope, not a useMemo: the loaders below are started from a mount
 // effect, and a logger created inside the component makes them look unstable to
@@ -517,9 +518,11 @@ function BankConnectionsPanel({
               ? 'Your connected banks are kept but are not being read, so no new transactions will arrive from them. Everything already imported stays in your ledger, and they start again when you hold Pro.'
               : 'A bank cannot be connected on your current plan. You can still import statement files from your bank at any time.'}
           </p>
-          <a href="/subscription" className="inline-block text-sm font-medium text-gray-900 dark:text-white underline mt-2">
-            See the plans
-          </a>
+          {plansAreSoldHere() && (
+            <a href="/subscription" className="inline-block text-sm font-medium text-gray-900 dark:text-white underline mt-2">
+              See the plans
+            </a>
+          )}
         </div>
       )}
 

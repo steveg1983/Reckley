@@ -50,7 +50,9 @@ describe('BillingDashboard', () => {
 
   it('a bought plan says when it renews and opens billing with Stripe', async () => {
     const portal = vi.spyOn(StripeService, 'createPortalSession').mockResolvedValue('https://billing.example/session');
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const assign = vi.fn();
+    const original = window.location;
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...original, assign } });
 
     render(
       <BillingDashboard
@@ -65,7 +67,9 @@ describe('BillingDashboard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /manage billing/i }));
     await waitFor(() => expect(portal).toHaveBeenCalledWith('token'));
-    expect(open).toHaveBeenCalledWith('https://billing.example/session', '_blank', 'noopener');
+    // The same tab: a window opened after an await is blocked by Safari.
+    expect(assign).toHaveBeenCalledWith('https://billing.example/session');
+    Object.defineProperty(window, 'location', { configurable: true, value: original });
   });
 
   it('billing that will not open says so, and that the plan is unchanged', async () => {

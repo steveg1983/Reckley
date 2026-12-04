@@ -2,7 +2,14 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { AuthError, requireAuth } from '../_lib/auth.js';
 import { setCorsHeaders, isRedirectUrlAllowed } from '../_lib/cors.js';
 import { getServiceRoleSupabase } from '../_lib/supabase.js';
-import { getStripe, getPriceIdForTier, type BillingInterval, type PaidTier } from '../_lib/stripe.js';
+import {
+  getStripe,
+  getPriceIdForTier,
+  holdsUnendedSubscription,
+  isMissingInStripe,
+  type BillingInterval,
+  type PaidTier
+} from '../_lib/stripe.js';
 import { applyRateLimit } from '../_lib/rate-limit.js';
 import { withSentry } from '../_lib/sentry.js';
 
@@ -73,6 +80,30 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     const user = userResult.data as { id: string; email: string; stripe_customer_id: string | null };
 
     let customerId = user.stripe_customer_id;
+    if (customerId) {
+      // ONE SUBSCRIPTION PER ACCOUNT, asked of Stripe and not of our own row:
+      // a second Checkout beside a subscription that is still running makes a
+      // second subscription, and both are charged. A plan is changed in the
+      // billing portal. A customer id Stripe does not hold (one a sandbox
+      // proof left behind) or has deleted is dropped, and a new one made.
+      try {
+        const customer = await stripe.customers.retrieve(customerId);
+        if (customer.deleted) {
+          customerId = null;
+        } else {
+          const held = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 100 });
+          if (holdsUnendedSubscription(held.data)) {
+            return res.status(409).json({
+              error: 'This account already has a subscription. Change it from your billing page.',
+              code: 'already_subscribed'
+            });
+          }
+        }
+      } catch (error) {
+        if (!isMissingInStripe(error)) throw error;
+        customerId = null;
+      }
+    }
     if (!customerId) {
       const customer = await stripe.customers.create({
         email: user.email,

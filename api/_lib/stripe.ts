@@ -50,6 +50,25 @@ export const getTierForPriceId = (priceId: string): PaidTier | null => {
 };
 
 /**
+ * Stripe's answer for an id it does not hold. The one place this matters is a
+ * customer id written by another Stripe account: a sandbox proof leaves its
+ * test customer on the users row, and the live key has never heard of it.
+ */
+export const isMissingInStripe = (error: unknown): boolean =>
+  error instanceof Stripe.errors.StripeInvalidRequestError && error.code === 'resource_missing';
+
+const ENDED_IN_STRIPE: ReadonlySet<Stripe.Subscription.Status> = new Set(['canceled', 'incomplete_expired']);
+
+/**
+ * Does this customer still hold a subscription Stripe may bill? Everything
+ * short of ended counts, a failed payment included: a second Checkout beside
+ * any of them is a second subscription, charged as well as the first.
+ */
+export const holdsUnendedSubscription = (
+  subscriptions: ReadonlyArray<{ status: Stripe.Subscription.Status }>
+): boolean => subscriptions.some((subscription) => !ENDED_IN_STRIPE.has(subscription.status));
+
+/**
  * Map Stripe subscription status to the database vocabulary.
  * Note: the DB constraint uses British 'cancelled'; Stripe uses 'canceled'.
  */

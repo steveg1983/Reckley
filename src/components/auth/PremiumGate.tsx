@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useSubscription } from '../../contexts/SubscriptionContext';
 import { Skeleton } from '../loading/Skeleton';
 import type { SubscriptionPlan, SubscriptionStatus } from '../../types/subscription';
+import { plansAreSoldHere } from '../../utils/plansOnSale';
 
 /**
  * Blocks a route unless the signed-in user holds a paid tier.
@@ -54,12 +55,14 @@ export function PremiumGate({ children }: { children: ReactNode }): React.JSX.El
           This page is part of the Premium and Pro plans. Your other accounts,
           transactions and reports are unaffected.
         </p>
-        <Link
-          to="/subscription"
-          className="inline-block px-4 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-[#2d3a4d] transition-colors text-sm"
-        >
-          See plans
-        </Link>
+        {plansAreSoldHere() && (
+          <Link
+            to="/subscription"
+            className="inline-block px-4 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-[#2d3a4d] transition-colors text-sm"
+          >
+            See plans
+          </Link>
+        )}
       </div>
     </div>
   );

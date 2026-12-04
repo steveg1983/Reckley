@@ -54,6 +54,19 @@ describe('PlanEndedBanner', () => {
     expect(screen.getByRole('link', { name: 'Choose a plan' })).toHaveAttribute('href', '/subscription');
   });
 
+  it('inside the iPhone app it says the consequence and offers no plan', () => {
+    state.holdsPlan = false;
+    window.Capacitor = { isNativePlatform: () => true };
+    try {
+      render(<PlanEndedBanner />);
+
+      expect(screen.getByRole('status')).toHaveTextContent(/read-only/);
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    } finally {
+      delete window.Capacitor;
+    }
+  });
+
   it('reserves its own height above the header, and gives it back when it goes', () => {
     state.holdsPlan = false;
     const { unmount } = render(<PlanEndedBanner />);
