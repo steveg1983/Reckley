@@ -62,6 +62,35 @@ import { toDecimal, type DecimalInstance } from './decimal.js';
  * supplier swapped for another at the same price) deliberately does NOT
  * stitch — that is a question for the user, not an inference.
  *
+ * ── ONE PAYEE, SEVERAL COMMITMENTS (owner, 4 Dec 2026) ─────────────────────
+ * The owner's own case: one streaming service taking three payments a month
+ * from one card, on three days at three prices, all under one name. Grouped
+ * by payee alone they are one muddle: no run of identical amounts, a rhythm
+ * of about ten days, and a forecast of the latest figure on dates that are
+ * nobody's. "It should show 3 lines if each have been regularly coming out
+ * of the account."
+ *
+ * So a payee's rows are read by AMOUNT first. Each amount with three or more
+ * payments holding a weekly, monthly or annual rhythm is a stream (older rows
+ * that break the rhythm are left out of it). When two or more streams RUN AT
+ * THE SAME TIME, the payee is split into LANES, one pattern each, and every
+ * rule below then reads a lane as it reads any payee:
+ *
+ *   - a stream that begins after another ended, on the same rhythm, is that
+ *     lane's PRICE CHANGE, not a new lane. Streams that never overlap are one
+ *     commitment whose price moved, and the payee is not split at all;
+ *   - a later row at an amount of its own joins the lane whose rhythm it
+ *     continues (the first payment at a new price is still the payment);
+ *   - a later row the bank has relabelled ("ACME" become "ACME LONDON") is
+ *     taken into the lane when one label's words contain the other's, the
+ *     figure is the lane's to the penny, the category matches and the rhythm
+ *     holds: the stitch's evidence, asked of one row.
+ *
+ * A lane's key is the payee's key plus `::@` and its oldest figure, and
+ * `amountKeys` lists the figures its rows have had, so a reader matching real
+ * rows to a pattern does not take a sibling lane's. A verdict is still stored
+ * per PAYEE: confirming one lane confirms the payee, so its lanes together.
+ *
  * ── TRANSFERS ARE A KIND OF THEIR OWN (owner, 2 Dec 2026) ──────────────────
  * A standing order to an ISA and a monthly card payment are regular money,
  * and a forecast that leaves them out is wrong. They are detected by the same
@@ -181,6 +210,13 @@ export interface RecurringDetection {
   amountsVary: boolean;
   /** The other leg of a linked transfer, or null. Always null for a payment. */
   counterpart: RecurringCounterpart | null;
+  /**
+   * For one of several commitments at one payee (a lane), every figure its
+   * rows have had, to the penny as "9.00": a real row of the payee at another
+   * figure is a sibling lane's, not this one's. null for a payee that is one
+   * pattern, where every row under its labels is its own.
+   */
+  amountKeys: string[] | null;
 }
 
 interface TransactionLike {
@@ -344,6 +380,10 @@ interface Group {
   formerLabels: string[];
   /** The normalised keys of every stitched-away label. */
   formerPayeeKeys: string[];
+  /** Other labels a lane has taken relabelled rows from: matched, never shown as "previously". */
+  alsoPayeeKeys: string[];
+  /** One of several commitments at one payee, split apart by amount. */
+  lane: boolean;
 }
 
 const tokensOf = (payeeKey: string): Set<string> =>
@@ -372,6 +412,129 @@ const rhythmHolds = (rows: readonly QualifyingRow[]): boolean => {
   const medianDays = median(intervals);
   return intervals.every(days => Math.abs(days - medianDays) <= medianDays * 0.5);
 };
+
+const firstTime = (rows: readonly QualifyingRow[]): number => rows[0].date.getTime();
+const lastTime = (rows: readonly QualifyingRow[]): number => rows[rows.length - 1].date.getTime();
+
+/** Were both of these being paid over some of the same days? */
+const ranTogether = (a: readonly QualifyingRow[], b: readonly QualifyingRow[]): boolean =>
+  firstTime(a) <= lastTime(b) && firstTime(b) <= lastTime(a);
+
+/** Do these dates hold a weekly, monthly or annual rhythm? */
+const holdsNamedRhythm = (rows: readonly QualifyingRow[]): boolean => {
+  const intervals: number[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    intervals.push((rows[i].date.getTime() - rows[i - 1].date.getTime()) / DAY_MS);
+  }
+  if (intervals.length === 0 || intervals.some(days => days < 1)) return false;
+  const medianDays = median(intervals);
+  const maxDeviation = Math.max(...intervals.map(days => Math.abs(days - medianDays)));
+  return classifyCadence(medianDays, maxDeviation).cadence !== 'irregular';
+};
+
+/** The longest run of the newest rows, three or more, that holds a named rhythm. */
+const steadyTail = (rows: readonly QualifyingRow[]): QualifyingRow[] | null => {
+  for (let start = 0; rows.length - start >= MIN_PAYMENTS; start++) {
+    const tail = rows.slice(start);
+    if (holdsNamedRhythm(tail)) return tail;
+  }
+  return null;
+};
+
+/** How far a row lands from the lane's next beat, in days. */
+const distanceFromNextBeat = (lane: readonly QualifyingRow[], row: QualifyingRow): number => {
+  const intervals: number[] = [];
+  for (let i = 1; i < lane.length; i++) {
+    intervals.push((lane[i].date.getTime() - lane[i - 1].date.getTime()) / DAY_MS);
+  }
+  return Math.abs((row.date.getTime() - lastTime(lane)) / DAY_MS - median(intervals));
+};
+
+/**
+ * Split a payee that is several commitments at once into lanes (the header's
+ * ONE PAYEE, SEVERAL COMMITMENTS). A payee with one steady figure, or whose
+ * figures followed one another, is left exactly as it was.
+ */
+function splitConcurrentAmounts(groups: Map<string, Group>): void {
+  for (const [key, group] of [...groups.entries()]) {
+    const byAmount = new Map<string, QualifyingRow[]>();
+    for (const row of group.rows) {
+      const rows = byAmount.get(row.amountKey);
+      if (rows) rows.push(row);
+      else byAmount.set(row.amountKey, [row]);
+    }
+    const streams = [...byAmount.values()]
+      .flatMap(rows => {
+        const tail = steadyTail(rows);
+        return tail ? [tail] : [];
+      })
+      .sort((a, b) => firstTime(a) - firstTime(b));
+    if (streams.length < 2) continue;
+
+    // A stream that begins after a lane ended, on its rhythm, is its price change.
+    const lanes: QualifyingRow[][] = [];
+    for (const stream of streams) {
+      const continued = lanes.find(lane => lastTime(lane) < firstTime(stream) && rhythmHolds([...lane, ...stream]));
+      if (continued) continued.push(...stream);
+      else lanes.push([...stream]);
+    }
+    if (!lanes.some((lane, i) => lanes.some((other, j) => j > i && ranTogether(lane, other)))) continue;
+
+    // A later row at a figure of its own joins the lane whose rhythm it continues.
+    const laned = new Set(lanes.flat());
+    for (const row of group.rows) {
+      if (laned.has(row)) continue;
+      const fits = lanes
+        .filter(lane => lastTime(lane) < row.date.getTime() && rhythmHolds([...lane, row]))
+        .sort((a, b) => distanceFromNextBeat(a, row) - distanceFromNextBeat(b, row));
+      if (fits.length > 0) fits[0].push(row);
+    }
+
+    groups.delete(key);
+    for (const lane of lanes) {
+      groups.set(`${key}::@${lane[0].amountKey}`, {
+        ...group,
+        rows: lane,
+        formerLabels: [...group.formerLabels],
+        formerPayeeKeys: [...group.formerPayeeKeys],
+        alsoPayeeKeys: [],
+        lane: true,
+      });
+    }
+  }
+}
+
+/**
+ * A lane takes the later rows the bank has relabelled: the label's words
+ * contain the lane's or are contained by them, the figure is the lane's to
+ * the penny, the category matches, and the rhythm holds with the row added.
+ * Only from a label that is not itself split into lanes; two lanes under two
+ * labels are the stitch's to join.
+ */
+function adoptRelabelledRows(groups: Map<string, Group>): void {
+  for (const lane of [...groups.values()]) {
+    if (!lane.lane) continue;
+    for (const [otherKey, other] of [...groups.entries()]) {
+      if (other.lane || other.payeeKey === lane.payeeKey) continue;
+      if (other.accountId !== lane.accountId || other.direction !== lane.direction || other.kind !== lane.kind) continue;
+      if (!oneLabelContainsTheOther(other.payeeKey, lane.payeeKey)) continue;
+      const left: QualifyingRow[] = [];
+      for (const row of other.rows) {
+        const last = lane.rows[lane.rows.length - 1];
+        const isTheLanes = row.date.getTime() > last.date.getTime()
+          && row.amountKey === last.amountKey
+          && row.category !== null && row.category === last.category
+          && rhythmHolds([...lane.rows, row]);
+        if (isTheLanes) lane.rows.push(row);
+        else left.push(row);
+      }
+      if (left.length === other.rows.length) continue;
+      if (!lane.alsoPayeeKeys.includes(other.payeeKey)) lane.alsoPayeeKeys.push(other.payeeKey);
+      other.rows = left;
+      if (left.length === 0) groups.delete(otherKey);
+    }
+  }
+}
 
 /**
  * Merge groups that are one commitment under a renamed label — the five
@@ -405,6 +568,7 @@ function stitchRenamedPayees(groups: Map<string, Group>): void {
         newer.rows = combined;
         newer.formerLabels.push(...older.formerLabels, olderLast.description);
         newer.formerPayeeKeys.push(...older.formerPayeeKeys, older.payeeKey);
+        newer.alsoPayeeKeys.push(...older.alsoPayeeKeys.filter(k => !newer.alsoPayeeKeys.includes(k)));
         groups.delete(olderKey);
         merged = true;
         break outer;
@@ -443,7 +607,7 @@ function findTransferCounterparts(groups: ReadonlyMap<string, Group>): Map<strin
       key: best,
       accountId: other.accountId,
       direction: other.direction,
-      payeeKeys: [other.payeeKey, ...other.formerPayeeKeys],
+      payeeKeys: [other.payeeKey, ...other.formerPayeeKeys, ...other.alsoPayeeKeys],
     });
   }
   return found;
@@ -493,7 +657,7 @@ export function detectRecurring(
     else {
       groups.set(key, {
         accountId: t.accountId, direction, kind, payeeKey,
-        rows: [row], formerLabels: [], formerPayeeKeys: [],
+        rows: [row], formerLabels: [], formerPayeeKeys: [], alsoPayeeKeys: [], lane: false,
       });
     }
   }
@@ -501,6 +665,8 @@ export function detectRecurring(
   for (const group of groups.values()) {
     group.rows.sort((a, b) => a.date.getTime() - b.date.getTime());
   }
+  splitConcurrentAmounts(groups);
+  adoptRelabelledRows(groups);
   stitchRenamedPayees(groups);
 
   const counterparts = findTransferCounterparts(groups);
@@ -511,7 +677,7 @@ export function detectRecurring(
 
   for (const [key, group] of groups) {
     const { accountId, direction, kind, payeeKey, rows, formerLabels, formerPayeeKeys } = group;
-    const payeeKeys = [payeeKey, ...formerPayeeKeys];
+    const payeeKeys = [payeeKey, ...formerPayeeKeys, ...group.alsoPayeeKeys];
     const counterpart = counterparts.get(key) ?? null;
     // Vouched under ANY of its labels — a Confirm given before the bank
     // renamed the payee still counts; or, for a linked transfer, under the
@@ -611,6 +777,7 @@ export function detectRecurring(
       kind,
       amountsVary,
       counterpart,
+      amountKeys: group.lane ? [...new Set(rows.map(row => row.amountKey))] : null,
     });
   }
 

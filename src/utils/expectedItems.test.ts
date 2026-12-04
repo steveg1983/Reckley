@@ -270,3 +270,41 @@ describe('a regular payment met by its amount, whatever the words (owner, 4 Dec 
     expect(select(transactions, [confirm('WRITE BOT')]).dropped.map(i => i.date)).toEqual(['2026-11-21']);
   });
 });
+
+describe('one payee taking several regular payments (owner, 4 Dec 2026)', () => {
+  // Three a month under one name, the latest of each before today, 2 Dec.
+  const transactions = [
+    ...monthly('TELLYBOX', -6, '2026-11-04', 6),
+    ...monthly('TELLYBOX', -2.5, '2026-11-16', 6),
+    ...monthly('TELLYBOX', -14.99, '2026-11-20', 6),
+  ];
+
+  it('is three expected lines, each on its own day at its own figure', () => {
+    const items = select(transactions, [confirm('TELLYBOX')]);
+    expect(items.expected.map(i => [i.date, i.amount, i.about])).toEqual([
+      ['2026-12-04', -6, false],
+      ['2026-12-16', -2.5, false],
+      ['2026-12-20', -14.99, false],
+    ]);
+    expect(items.dropped).toEqual([]);
+    expect(items.patternCount).toBe(3);
+  });
+
+  it('a sibling payment four days earlier does not pass for this one', () => {
+    // The 16th's payment has arrived; the 20th's has not.
+    const items = select(
+      [...transactions, { accountId: ACCOUNT, description: 'TELLYBOX', amount: -2.5, date: on('2026-12-16'), type: 'expense', category: 'cat-bills' }],
+      [confirm('TELLYBOX')],
+      '2026-12-21'
+    );
+    expect(items.expected.filter(i => i.date <= '2026-12-21').map(i => [i.date, i.amount, i.state])).toEqual([
+      ['2026-12-20', -14.99, 'late'],
+    ]);
+    expect(items.dropped.map(i => [i.date, i.amount])).toEqual([['2026-12-04', -6]]);
+  });
+
+  it('each line has a key of its own, so a say about one is not a say about another', () => {
+    const keys = select(transactions, [confirm('TELLYBOX')]).expected.map(i => i.key);
+    expect(new Set(keys).size).toBe(3);
+  });
+});

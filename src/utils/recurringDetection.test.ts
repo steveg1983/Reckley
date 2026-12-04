@@ -378,3 +378,136 @@ describe('stepRecurringDate: the one stepping rule (owner, 2 Dec 2026)', () => {
     expect(found.nextExpected).toEqual(D(2026, 12, 5));
   });
 });
+
+describe('one payee, several commitments (owner, 4 Dec 2026)', () => {
+  /** Three payments a month under one name: the 4th, the 16th and the 20th. */
+  const threeAMonth = (months: number, category = 'cat-tv') => [
+    ...monthlyRun('TELLYBOX', 6, D(2026, 2, 4), months, category),
+    ...monthlyRun('TELLYBOX', 2.5, D(2026, 2, 16), months, category),
+    ...monthlyRun('TELLYBOX', 14.99, D(2026, 2, 20), months - 1, category),
+  ];
+  const figures = (found: ReturnType<typeof detectRecurring>) =>
+    found.map(d => d.amount.toNumber()).sort((a, b) => a - b);
+
+  it('three figures on three days are three monthly patterns, each on its own day', () => {
+    const found = detectRecurring(threeAMonth(7), NOW);
+    expect(figures(found)).toEqual([2.5, 6, 14.99]);
+    expect(found.every(d => d.cadence === 'monthly')).toBe(true);
+    const next = Object.fromEntries(found.map(d => [d.amount.toNumber(), d.nextExpected]));
+    expect(next[6]).toEqual(D(2026, 9, 4));
+    expect(next[2.5]).toEqual(D(2026, 9, 16));
+    expect(next[14.99]).toEqual(D(2026, 8, 20));
+  });
+
+  it('each has a key of its own, one payee, and the figures that are its own', () => {
+    const found = detectRecurring(threeAMonth(7), NOW);
+    expect(found.map(d => d.key).sort()).toEqual([
+      'acc-1::out::tellybox::@14.99',
+      'acc-1::out::tellybox::@2.50',
+      'acc-1::out::tellybox::@6.00',
+    ]);
+    expect(new Set(found.map(d => d.payeeKey))).toEqual(new Set(['tellybox']));
+    expect(found.find(d => d.amount.toNumber() === 6)?.amountKeys).toEqual(['6.00']);
+  });
+
+  it('needs no vouching: each is a steady figure on a steady day', () => {
+    expect(detectRecurring(threeAMonth(4), NOW)).toHaveLength(3);
+  });
+
+  it('a price that changed is one pattern with a price change, never two lanes', () => {
+    const rows = [
+      ...monthlyRun('FLIXWATCH', 9.99, D(2025, 10, 3), 6),
+      ...monthlyRun('FLIXWATCH', 10.99, D(2026, 4, 3), 5),
+    ];
+    const found = detectRecurring(rows, NOW);
+    expect(found).toHaveLength(1);
+    expect(found[0].key).toBe('acc-1::out::flixwatch');
+    expect(found[0].amountKeys).toBeNull();
+    expect(found[0].priceChange?.to.toNumber()).toBe(10.99);
+  });
+
+  it('a price change inside one lane stays in that lane', () => {
+    const rows = [
+      ...monthlyRun('TELLYBOX', 6, D(2026, 2, 4), 7),
+      ...monthlyRun('TELLYBOX', 14.99, D(2026, 2, 20), 3),
+      ...monthlyRun('TELLYBOX', 16.99, D(2026, 5, 20), 3),
+    ];
+    const found = detectRecurring(rows, NOW);
+    expect(figures(found)).toEqual([6, 16.99]);
+    const dearer = found.find(d => d.amount.toNumber() === 16.99);
+    expect(dearer?.priceChange?.from.toNumber()).toBe(14.99);
+    expect(dearer?.key).toBe('acc-1::out::tellybox::@14.99');
+    expect(dearer?.amountKeys).toEqual(['14.99', '16.99']);
+  });
+
+  it('the first payment at a new price joins the lane whose day it lands on', () => {
+    const rows = [...threeAMonth(6), expense('TELLYBOX', 3, D(2026, 8, 16), 'acc-1', 'cat-tv')];
+    const found = detectRecurring(rows, NOW);
+    expect(found).toHaveLength(3);
+    const lane = found.find(d => d.amount.toNumber() === 2.5);
+    // The old figure stands until the new one repeats, but the row is the lane's.
+    expect(lane?.amountKeys).toEqual(['2.50', '3.00']);
+  });
+
+  it('an early stray at the same figure is left out, not allowed to break the rhythm', () => {
+    const rows = [...threeAMonth(6), expense('TELLYBOX', 2.5, D(2026, 2, 9), 'acc-1', 'cat-tv')];
+    const found = detectRecurring(rows, NOW);
+    expect(figures(found)).toEqual([2.5, 6, 14.99]);
+    expect(found.find(d => d.amount.toNumber() === 2.5)?.firstDate).toEqual(D(2026, 2, 16));
+  });
+
+  it('a later row the bank relabelled is taken into its lane', () => {
+    const rows = [
+      ...threeAMonth(6),
+      expense('TELLYBOX LONDON', 6, D(2026, 8, 4), 'acc-1', 'cat-tv'),
+      expense('TELLYBOX LONDON', 2.5, D(2026, 8, 16), 'acc-1', 'cat-tv'),
+    ];
+    const found = detectRecurring(rows, NOW);
+    expect(found).toHaveLength(3);
+    const lane = found.find(d => d.amount.toNumber() === 6);
+    expect(lane?.lastDate).toEqual(D(2026, 8, 4));
+    expect(lane?.description).toBe('TELLYBOX LONDON');
+    expect(lane?.payeeKeys).toEqual(['tellybox', 'tellybox london']);
+    expect(lane?.formerLabels).toEqual([]);
+  });
+
+  it('a relabelled row filed elsewhere, or unfiled, is not taken', () => {
+    const rows = [
+      ...threeAMonth(6),
+      expense('TELLYBOX LONDON', 6, D(2026, 8, 4), 'acc-1', 'cat-other'),
+      expense('TELLYBOX LONDON', 2.5, D(2026, 8, 16)),
+    ];
+    const found = detectRecurring(rows, NOW);
+    expect(found.find(d => d.amount.toNumber() === 6)?.lastDate).toEqual(D(2026, 7, 4));
+    expect(found.find(d => d.amount.toNumber() === 2.5)?.lastDate).toEqual(D(2026, 7, 16));
+  });
+
+  it('a row under words that share nothing is never taken, whatever its figure', () => {
+    const rows = [...threeAMonth(6), expense('CORNER SHOP', 6, D(2026, 8, 4), 'acc-1', 'cat-tv')];
+    const found = detectRecurring(rows, NOW);
+    expect(found.find(d => d.amount.toNumber() === 6)?.lastDate).toEqual(D(2026, 7, 4));
+  });
+
+  it('a shop where two figures happen to repeat, on no rhythm, is not split', () => {
+    const rows = [
+      expense('BEAN COUNTER', 3.2, D(2026, 3, 2)),
+      expense('BEAN COUNTER', 6.4, D(2026, 3, 9)),
+      expense('BEAN COUNTER', 3.2, D(2026, 3, 12)),
+      expense('BEAN COUNTER', 6.4, D(2026, 4, 28)),
+      expense('BEAN COUNTER', 3.2, D(2026, 5, 30)),
+      expense('BEAN COUNTER', 6.4, D(2026, 6, 3)),
+    ];
+    expect(detectRecurring(rows, NOW).filter(d => d.amountKeys !== null)).toEqual([]);
+  });
+
+  it('confirming the payee confirms its lanes together: a verdict is stored per payee', () => {
+    const asked: string[] = [];
+    detectRecurring(threeAMonth(6), NOW, {
+      isVouched: (_account, _direction, payeeKey) => {
+        asked.push(payeeKey);
+        return true;
+      },
+    });
+    expect(new Set(asked)).toEqual(new Set(['tellybox']));
+  });
+});
