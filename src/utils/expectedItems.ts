@@ -101,6 +101,18 @@ import {
  * the occurrence as well would take the money twice. A real row dated in the
  * future counts the same way, so an entered-ahead payment is not doubled.
  *
+ * ── …AND BY ITS AMOUNT, WHATEVER THE WORDS (owner, 4 Dec 2026) ─────────────
+ * A payment renamed by one space ("OPENAI" for "OPEN AI") is under no label
+ * the pattern has worn, and its occurrence was listed as never having come
+ * while the row sat in the same register on the same day. So an occurrence
+ * the wording did not see is also met by a row in the same account, of the
+ * same kind and direction, at EXACTLY the pattern's figure, dated from
+ * MEET_BEFORE_DAYS before to MEET_AFTER_DAYS after it: the rule a hand-made
+ * item is met by. Nearer date first; one row, one occurrence, across every
+ * pattern and the hand-made items too. Never for a pattern whose amounts vary
+ * (it has no exact figure), never by a row that is some confirmed pattern's
+ * own payment, and never by a row entered from another occurrence.
+ *
  * ── THE RHYTHM ──────────────────────────────────────────────────────────────
  * stepRecurringDate in utils/recurringDetection, the one stepping rule: the
  * first occurrence walked here is exactly the pattern's `nextExpected`.
@@ -122,7 +134,7 @@ export const VARYING_AMOUNT_SAMPLE = 6;
 /** The furthest a say follows an occurrence whose computed date moved. */
 export const SAY_REACH_DAYS = 7;
 
-/** A real row meets a hand-made occurrence from this many days before it… */
+/** A real row meets an occurrence by its amount from this many days before it… */
 export const MEET_BEFORE_DAYS = 3;
 /** …to this many days after it (owner, 2 Dec 2026). */
 export const MEET_AFTER_DAYS = 5;
@@ -320,20 +332,28 @@ const indexRowsByAccount = (
   return byAccount;
 };
 
+/** A row of the pattern's kind and direction, whatever it is called. */
+const isOfPatternShape = (pattern: RecurringDetection, row: ExpectedSourceTransaction): boolean =>
+  (row.type === 'transfer') === (pattern.kind === 'transfer')
+  && recurringDirectionOf(row.amount) === pattern.direction;
+
+/** The rows a pattern is made of: its account's, of its shape, under a label it has worn. */
+const ownRowsOf = (
+  pattern: RecurringDetection,
+  accountRows: readonly ExpectedSourceTransaction[]
+): ExpectedSourceTransaction[] => {
+  const labels = new Set(pattern.payeeKeys);
+  return accountRows.filter(t => isOfPatternShape(pattern, t) && labels.has(normalisePayeeKey(t.description)));
+};
+
 /** The real payments a pattern is made of: its account, kind, direction and labels, oldest first. */
 const paymentsOf = (
   pattern: RecurringDetection,
   accountRows: readonly ExpectedSourceTransaction[]
-): PaymentRow[] => {
-  const labels = new Set(pattern.payeeKeys);
-  return accountRows
-    .filter(t =>
-      (t.type === 'transfer') === (pattern.kind === 'transfer')
-      && recurringDirectionOf(t.amount) === pattern.direction
-      && labels.has(normalisePayeeKey(t.description)))
+): PaymentRow[] =>
+  ownRowsOf(pattern, accountRows)
     .map(t => ({ day: dayOf(t.date), magnitude: toDecimal(t.amount).abs(), category: t.category || null }))
     .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
-};
 
 /** The rule (owner, 2 Dec 2026): the run's figure, or the median of the last six when the amounts vary. */
 const figureFrom = (pattern: RecurringDetection, payments: readonly PaymentRow[]): DecimalInstance =>
@@ -569,6 +589,45 @@ const meetHandMade = (
   return met;
 };
 
+/**
+ * Which of a steady pattern's unseen occurrences a row has met by its amount
+ * alone (owner, 4 Dec 2026): the dates met, and the rows that met them.
+ * Nearer date first, then the earlier occurrence, then the earlier row.
+ */
+const meetPatternByAmount = (
+  pattern: RecurringDetection,
+  magnitude: DecimalInstance,
+  unseen: readonly string[],
+  accountRows: readonly ExpectedSourceTransaction[],
+  unavailable: ReadonlySet<ExpectedSourceTransaction>
+): Map<string, ExpectedSourceTransaction> => {
+  const met = new Map<string, ExpectedSourceTransaction>();
+  if (pattern.amountsVary || unseen.length === 0) return met;
+  const candidates: { date: string; row: ExpectedSourceTransaction; rowDay: string; distance: number; order: number }[] = [];
+  accountRows.forEach((row, order) => {
+    if (unavailable.has(row) || row.origin === 'expected' || !isOfPatternShape(pattern, row)) return;
+    if (!toDecimal(row.amount).abs().toDecimalPlaces(2).equals(magnitude)) return;
+    const rowDay = dayOf(row.date);
+    for (const date of unseen) {
+      const offset = daysBetween(date, rowDay);
+      if (offset < -MEET_BEFORE_DAYS || offset > MEET_AFTER_DAYS) continue;
+      candidates.push({ date, row, rowDay, distance: Math.abs(offset), order });
+    }
+  });
+  candidates.sort((a, b) =>
+    a.distance - b.distance
+    || compareDays(a.date, b.date)
+    || compareDays(a.rowDay, b.rowDay)
+    || a.order - b.order);
+  const taken = new Set<ExpectedSourceTransaction>();
+  for (const candidate of candidates) {
+    if (met.has(candidate.date) || taken.has(candidate.row)) continue;
+    met.set(candidate.date, candidate.row);
+    taken.add(candidate.row);
+  }
+  return met;
+};
+
 /** A real row's memory of the occurrence it was entered from, in the shape the pairing reads. */
 interface EnteredFrom {
   id: string;
@@ -595,6 +654,11 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
   const rowsByAccount = indexRowsByAccount(transactions);
   // The rows "Enter it now" wrote, which meet the occurrence they remember.
   const entered = enteredRowsOf(transactions);
+  // Rows that are some pattern's own payments, or have met an occurrence by
+  // their amount: neither can meet another by its amount.
+  const spokenFor = new Set<ExpectedSourceTransaction>(
+    patterns.flatMap(pattern => ownRowsOf(pattern, rowsByAccount.get(pattern.accountId) ?? [])));
+  const metByAmountRows = new Set<ExpectedSourceTransaction>();
 
   const expected: ExpectedItem[] = [];
   const dropped: ExpectedItem[] = [];
@@ -611,7 +675,8 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
     says.filter(say => say.expectedItemId === null && say.accountId === account && say.patternSubject === subject);
 
   for (const pattern of patterns) {
-    const payments = paymentsOf(pattern, rowsByAccount.get(pattern.accountId) ?? []);
+    const accountRows = rowsByAccount.get(pattern.accountId) ?? [];
+    const payments = paymentsOf(pattern, accountRows);
     const magnitude = figureFrom(pattern, payments);
     const amount = (pattern.direction === 'out' ? magnitude.negated() : magnitude).plus(0).toNumber();
     const halfRhythm = pattern.medianIntervalDays / 2;
@@ -637,7 +702,13 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
       entered.filter(entry => entry.row.accountId === pattern.accountId && entry.row.originPatternSubject === subject),
       sayReach(pattern.medianIntervalDays)
     );
-    const unseen = walked.filter(date => !seenDates.has(date) && !metByEntry.has(date));
+    const unworded = walked.filter(date => !seenDates.has(date) && !metByEntry.has(date));
+    const metByAmount = meetPatternByAmount(pattern, magnitude, unworded, accountRows, spokenFor);
+    for (const row of metByAmount.values()) {
+      spokenFor.add(row);
+      metByAmountRows.add(row);
+    }
+    const unseen = unworded.filter(date => !metByAmount.has(date));
     const latestCategory = payments.length > 0 ? payments[payments.length - 1].category : null;
 
     // A leg's own says first, so they win a tie with the other leg's.
@@ -677,7 +748,7 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
 
   // Legs met by the row entered from them: one row each way, per item and account.
   const metByEntry = new Set<number>();
-  const usedRows = new Set<ExpectedSourceTransaction>();
+  const usedRows = new Set<ExpectedSourceTransaction>(metByAmountRows);
   const legsByItemAccount = new Map<string, number[]>();
   legs.forEach((leg, index) => {
     const groupKey = `${leg.item.itemId ?? ''}|${leg.item.accountId}`;
