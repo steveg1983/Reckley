@@ -1866,7 +1866,12 @@ CREATE INDEX idx_import_runs_user ON import_runs(user_id, created_at DESC);
 --
 -- `counterpart_before` is the other side of a linked transfer as it stood
 -- before the delete left it alone: type, category, transfer account,
--- category_confirmed and needs_review. `import_run_id` is the import an undo
+-- category_confirmed and needs_review. `own_before` is for the SECOND side of
+-- a pair deleted whole: by then its link was already cleared, so its other
+-- side is found through the first side's entry (which named it), and this
+-- holds the same five fields as THIS row had them while it was that other
+-- side, applied only if it is put back and linked again. `import_run_id` is
+-- the import an undo
 -- removed it from. No attachments: this file has no attachments table (the
 -- desktop edition's files are a later slice).
 CREATE TABLE deleted_transactions (
@@ -1877,6 +1882,7 @@ CREATE TABLE deleted_transactions (
   splits             TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(splits) AND json_type(splits) = 'array'),
   counterpart_id     TEXT,
   counterpart_before TEXT CHECK (counterpart_before IS NULL OR (json_valid(counterpart_before) AND json_type(counterpart_before) = 'object')),
+  own_before         TEXT CHECK (own_before IS NULL OR (json_valid(own_before) AND json_type(own_before) = 'object')),
   import_run_id      TEXT,
   deleted_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   FOREIGN KEY (account_id, user_id) REFERENCES accounts(id, user_id) ON DELETE CASCADE

@@ -36,11 +36,19 @@ const pairs = (alias, columns) => columns.map((column) => `'${column}', ${alias}
 const ROW_PAIRS = pairs('t', storedColumns('transactions'));
 const SPLIT_PAIRS = pairs('s', storedColumns('transaction_splits'));
 
-/** Put one of USER's rows in the Trash, as a delete by hand would. */
+/**
+ * Put one of USER's rows in the Trash, as a delete by hand would, including
+ * the second side of a pair deleted whole: with no link of its own, it names
+ * the newest entry that named it, and keeps that entry's counterpart_before
+ * as its own_before (20261204090000).
+ */
 export function trashed(id) {
+  const firstSide = (column) => `(SELECT d.${column} FROM deleted_transactions d
+                                   WHERE d.user_id = t.user_id AND d.counterpart_id = t.id
+                                   ORDER BY d.deleted_at DESC, d.id DESC LIMIT 1)`;
   return {
     sqlite: `
-      INSERT INTO deleted_transactions (id, user_id, account_id, row_data, splits, counterpart_id, counterpart_before)
+      INSERT INTO deleted_transactions (id, user_id, account_id, row_data, splits, counterpart_id, counterpart_before, own_before)
       SELECT t.id, t.user_id, t.account_id,
              json_insert(json_object(${ROW_PAIRS}), '$.tags',
                json((SELECT json_group_array(tag) FROM (SELECT tag FROM transaction_tags
@@ -48,12 +56,13 @@ export function trashed(id) {
              (SELECT json_group_array(json(o)) FROM (SELECT json_object(${SPLIT_PAIRS}) AS o
                                                        FROM transaction_splits s WHERE s.transaction_id = t.id
                                                       ORDER BY s.sort_order, s.created_at, s.id)),
-             t.linked_transfer_id,
+             COALESCE(t.linked_transfer_id, ${firstSide('id')}),
              (SELECT json_object('type', c.type, 'category', c.category,
                                  'transfer_account_id', c.transfer_account_id,
                                  'category_confirmed', c.category_confirmed,
                                  'needs_review', c.needs_review)
-                FROM transactions c WHERE c.id = t.linked_transfer_id AND c.user_id = t.user_id)
+                FROM transactions c WHERE c.id = t.linked_transfer_id AND c.user_id = t.user_id),
+             CASE WHEN t.linked_transfer_id IS NULL THEN ${firstSide('counterpart_before')} END
         FROM transactions t WHERE t.id = '${id}';
       UPDATE accounts SET balance_minor = balance_minor - (SELECT amount_minor FROM transactions WHERE id = '${id}')
        WHERE id = (SELECT account_id FROM transactions WHERE id = '${id}');

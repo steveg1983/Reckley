@@ -909,13 +909,17 @@ a disagreement is loud: the restore specs would put back different rows.
 * **The thirty days are counted when a ledger opens.** The cloud purges daily
   from a cron; the desktop has none, so the port calls `purge_expired_trash`.
 
-**Found while porting, in the cloud:** `scripts/local-db/trash.test.sql`'s
-`d_and_the_pair_is_whole_again_correct` prints NULL, not `t`, against the
-migration. With both sides of a transfer deleted, the second delete finds its
-link already cleared by the first (`ON DELETE SET NULL`), so its entry names no
-counterpart and putting both back leaves them unlinked. `test.sh` fails only a
-file that stops early, so the check reads as passing. The port does what the
-cloud does (`tests/trash.rs` pins it) rather than what the check claims.
+**Found while porting, and fixed in both engines:** `trash.test.sql`'s
+`d_and_the_pair_is_whole_again_correct` first printed NULL, not `t`: with both
+sides of a transfer deleted, the second delete found its link already cleared
+by the first (`ON DELETE SET NULL`), so putting both back left them unlinked
+(`test.sh` fails only a file that stops early, so the check read as passing).
+The migration now gives the second entry the first side's id and keeps
+`own_before`, the transfer fields that row had while it was the other side,
+applied when it is put back and linked again. Mirrored here (schema version 8
+gained `own_before`), proved in either order by `tests/trash.rs` and by
+`trash-a-transfer-deleted-on-both-sides-comes-back-whole-*` against the cloud:
+**539 verb specs · 539 pass · 31 declared divergences · 26 single-engine**.
 
 ### An account's interest rate, 2026-12-03
 
