@@ -602,9 +602,17 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * verbs over the open file, and the browser store's own copy of the rules
  * (the demo's engine, which this renderer also carries). Inside the budgets
  * set the day before, which are unchanged.
+ *
+ *     + dividends, splits     3977.4 KiB raw   1230.2 KiB gzip   +14.0 / +3.7
+ *
+ * Intended (4 Dec 2026): the holding register's Dividend and Split forms, the
+ * two new event kinds in the four folds, and the split's price correction.
+ * This edition has no event lane yet, so it carries the forms without
+ * offering them, as it already carries Buy more and Sell. Inside the same
+ * budgets, with 12.6 KiB raw left.
  */
-const BASELINE_TOTAL_RAW_KIB = 3963.4;
-const BASELINE_TOTAL_GZIP_KIB = 1226.5;
+const BASELINE_TOTAL_RAW_KIB = 3977.4;
+const BASELINE_TOTAL_GZIP_KIB = 1230.2;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that

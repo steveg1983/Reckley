@@ -54,9 +54,11 @@
 import { supabase, handleSupabaseError } from './supabaseClient';
 import { createScopedLogger } from '../../loggers/scopedLogger';
 import {
+  readEventKind,
   toInvestmentEvent,
   type InvestmentEvent,
-  type InvestmentEventDraft
+  type InvestmentEventDraft,
+  type InvestmentEventKind
 } from '../investments/events';
 import { toHolding, toHoldings, type InvestmentHolding } from '../investments/holding';
 
@@ -85,6 +87,10 @@ import type {
  * result to GenericStringError. Keep it on one line however long it gets.
  */
 const SELECTED_COLUMNS = 'id, account_id, symbol, name, quantity, cost_basis, current_price, currency, asset_type, purchase_date, purchase_price, last_updated, notes';
+
+/** An event's columns, with and without the split's: literals, for the reason above. */
+const EVENT_COLUMNS = 'id, account_id, symbol, security_name, event_date, kind, quantity, price, fees, amount, currency, source';
+const EVENT_COLUMNS_WITH_SPLIT = 'id, account_id, symbol, security_name, event_date, kind, quantity, price, fees, amount, currency, source, split_from';
 
 const requireClient = (action: string) => {
   if (!supabase) {
@@ -523,21 +529,39 @@ export class InvestmentService {
    * history, and what the closed-portfolio registers derive from.
    */
   static async listEvents(userId: string, accountId: string): Promise<InvestmentEvent[]> {
+    return this.readEvents(userId, accountId);
+  }
+
+  /**
+   * The one read behind both lists. `split_from` (migration
+   * 20261204150000) is asked for first; a database that does not have the
+   * column yet answers 42703, and the read is asked again without it, so the
+   * registers and net worth keep working in the hours between a deploy and
+   * the migration. Every row is then a kind that has no split to describe.
+   */
+  private static async readEvents(userId: string, accountId: string | null): Promise<InvestmentEvent[]> {
     const client = requireClient('this trading history');
-    const { data, error } = await client
-      .from('investment_events')
-      .select(
-        'id, account_id, symbol, security_name, event_date, kind, quantity, price, fees, amount, currency, source'
-      )
-      .eq('user_id', userId)
-      .eq('account_id', accountId)
-      .order('event_date', { ascending: true });
-    if (error) {
-      this.logger.error('Failed to read trading history', error);
-      throw new Error(handleSupabaseError(error));
+    const read = async (withSplit: boolean): Promise<{
+      rows: Record<string, unknown>[];
+      error: { code?: string; message: string } | null;
+    }> => {
+      const table = client.from('investment_events');
+      const selected = withSplit ? table.select(EVENT_COLUMNS_WITH_SPLIT) : table.select(EVENT_COLUMNS);
+      const owned = selected.eq('user_id', userId);
+      const scoped = accountId === null ? owned : owned.eq('account_id', accountId);
+      const { data, error } = await scoped.order('event_date', { ascending: true });
+      return { rows: data ?? [], error };
+    };
+    let answer = await read(true);
+    if (answer.error !== null && answer.error.code === '42703') {
+      answer = await read(false);
+    }
+    if (answer.error !== null) {
+      this.logger.error('Failed to read trading history', answer.error);
+      throw new Error(handleSupabaseError(answer.error));
     }
     const events: InvestmentEvent[] = [];
-    for (const row of data ?? []) {
+    for (const row of answer.rows) {
       const event = toInvestmentEvent(row);
       if (event !== null) events.push(event);
     }
@@ -570,7 +594,10 @@ export class InvestmentService {
       amount: draft.amount,
       currency: draft.currency,
       source: 'manual' as const,
-      source_ref: null
+      source_ref: null,
+      // Named only for a split: a database without the column refuses the
+      // whole insert when it is named, and every other kind has none.
+      ...(draft.splitFrom == null ? {} : { split_from: draft.splitFrom })
     }]);
     if (error) {
       this.logger.error('Failed to record trade', error);
@@ -667,7 +694,7 @@ export class InvestmentService {
   static async deleteEvent(
     userId: string,
     eventId: string
-  ): Promise<{ date: string; kind: 'buy' | 'sell' | 'write_off'; quantity: string; amount: string; symbol: string | null }> {
+  ): Promise<{ date: string; kind: InvestmentEventKind; quantity: string; amount: string; symbol: string | null }> {
     const client = requireClient('this trade');
     const { data: row, error: readError } = await client
       .from('investment_events')
@@ -714,9 +741,13 @@ export class InvestmentService {
       }
     }
 
+    const kind = readEventKind(row.kind);
+    if (kind === null) {
+      throw new Error('That trade was deleted, but what kind it was could not be read. Reload and check the holding.');
+    }
     return {
       date,
-      kind: String(row.kind) as 'buy' | 'sell' | 'write_off',
+      kind,
       quantity: String(row.quantity),
       amount: String(row.amount),
       symbol
@@ -729,24 +760,7 @@ export class InvestmentService {
    * accounts at once, and the owner has over a hundred closed ones.
    */
   static async listAllEvents(userId: string): Promise<InvestmentEvent[]> {
-    const client = requireClient('this trading history');
-    const { data, error } = await client
-      .from('investment_events')
-      .select(
-        'id, account_id, symbol, security_name, event_date, kind, quantity, price, fees, amount, currency, source'
-      )
-      .eq('user_id', userId)
-      .order('event_date', { ascending: true });
-    if (error) {
-      this.logger.error('Failed to read trading history', error);
-      throw new Error(handleSupabaseError(error));
-    }
-    const events: InvestmentEvent[] = [];
-    for (const row of data ?? []) {
-      const event = toInvestmentEvent(row);
-      if (event !== null) events.push(event);
-    }
-    return events;
+    return this.readEvents(userId, null);
   }
 
   /**

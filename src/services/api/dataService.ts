@@ -64,6 +64,7 @@ import type {
   InvestmentDraft,
   InvestmentEvent,
   InvestmentEventDraft,
+  InvestmentEventKind,
   InvestmentHolding,
   MsMoneyImportResult,
   QuoteWriteback,
@@ -3576,7 +3577,7 @@ class DataServiceImpl implements DataPort {
   }
 
   async deleteInvestmentEvent(eventId: string): Promise<{
-    date: string; kind: 'buy' | 'sell' | 'write_off'; quantity: string; amount: string; symbol: string | null;
+    date: string; kind: InvestmentEventKind; quantity: string; amount: string; symbol: string | null;
   }> {
     const lane = await this.investmentLane();
     if (lane) {
@@ -4345,7 +4346,7 @@ export class DataService {
   }
 
   static deleteInvestmentEvent(eventId: string): Promise<{
-    date: string; kind: 'buy' | 'sell' | 'write_off'; quantity: string; amount: string; symbol: string | null;
+    date: string; kind: InvestmentEventKind; quantity: string; amount: string; symbol: string | null;
   }> {
     return this.service.deleteInvestmentEvent(eventId);
   }

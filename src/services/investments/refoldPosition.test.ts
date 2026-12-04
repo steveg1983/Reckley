@@ -42,4 +42,28 @@ describe('refoldPosition', () => {
       ])
     ).toBeNull();
   });
+
+  it('a dividend taken as shares adds its units and its cost', () => {
+    const fold = refoldPosition([
+      { kind: 'buy', quantity: '100', amount: '1000' },
+      { kind: 'reinvest', quantity: '5', amount: '60' },
+    ]);
+    expect(fold!.quantity.toString()).toBe('105');
+    expect(fold!.quantity.times(fold!.averageCost).toDecimalPlaces(2).toString()).toBe('1060');
+  });
+
+  it('a split multiplies the units held on its day and leaves the cost', () => {
+    const fold = refoldPosition([
+      { kind: 'buy', quantity: '100', amount: '1000' },
+      { kind: 'split', quantity: '2', amount: '0', splitFrom: '1' },
+      { kind: 'buy', quantity: '10', amount: '60' },
+    ]);
+    // 100 became 200; the later 10 were bought after it and are not doubled.
+    expect(fold!.quantity.toString()).toBe('210');
+    expect(fold!.quantity.times(fold!.averageCost).toDecimalPlaces(2).toString()).toBe('1060');
+  });
+
+  it('a split alone is a position of nothing', () => {
+    expect(refoldPosition([{ kind: 'split', quantity: '2', amount: '0', splitFrom: '1' }])).toBeNull();
+  });
 });

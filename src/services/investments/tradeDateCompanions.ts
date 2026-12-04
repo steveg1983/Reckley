@@ -23,6 +23,8 @@
 
 import { toDecimal } from '../../utils/decimal';
 import { formatDecimal } from '../../utils/decimal-format';
+import { reinvestedDividendDescription } from './dividends';
+import type { InvestmentEventKind } from './events';
 
 /** The slice of Transaction this decision reads. */
 export interface TransactionForTradeMove {
@@ -37,7 +39,7 @@ export interface TransactionForTradeMove {
 export interface EventForTradeMove {
   /** YYYY-MM-DD. */
   date: string;
-  kind: 'buy' | 'sell' | 'write_off';
+  kind: InvestmentEventKind;
   /** Decimal string. */
   quantity: string;
   symbol: string | null;
@@ -67,6 +69,11 @@ export function tradeRowDescriptions(event: EventForTradeMove): string[] {
       `Buy ${formatted} ${event.symbol}`,
       `Opening position — ${quantity.toString()} ${event.symbol}`,
     ];
+  }
+  if (event.kind === 'reinvest') {
+    // The income row that carries the new shares' cost. A split and a
+    // write-off move no money, so they have no row.
+    return [reinvestedDividendDescription(quantity, event.symbol)];
   }
   if (event.kind === 'sell') {
     return [

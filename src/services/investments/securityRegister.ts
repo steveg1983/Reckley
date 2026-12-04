@@ -34,12 +34,12 @@
 
 import { toDecimal } from '../../utils/decimal';
 import type { DecimalInstance } from '../../utils/decimal';
-import type { InvestmentEvent } from './events';
+import { addsUnits, splitFactor, type InvestmentEvent } from './events';
 import type { HoldingPricePoint } from './holdingRegister';
 import { compareText } from '../../utils/localeFormat';
 
 export interface SecurityRegisterLine {
-  kind: 'buy' | 'sell' | 'write_off' | 'revaluation';
+  kind: 'buy' | 'reinvest' | 'sell' | 'write_off' | 'split' | 'revaluation';
   /** YYYY-MM-DD. */
   date: string;
   /** Per unit. Trades carry their own; a write-off and an unpriced buy have none. */
@@ -47,11 +47,14 @@ export interface SecurityRegisterLine {
   /** Units held after this line. */
   quantityAfter: DecimalInstance;
   /**
-   * The line's own money: a buy's total cost (positive), a sell's proceeds
-   * (negative — money left the position), a revaluation's movement, zero
-   * for a write-off. Money's own amount column, not a running sum.
+   * The line's own money: a buy's total cost (positive), a reinvested
+   * dividend's cost (positive), a sell's proceeds (negative — money left the
+   * position), a revaluation's movement, zero for a write-off or a split.
+   * Money's own amount column, not a running sum.
    */
   amount: DecimalInstance;
+  /** A split's ratio as typed: `to` new units for every `from` held. */
+  ratio?: { to: DecimalInstance; from: DecimalInstance };
   /** Sells and write-offs only: proceeds minus the pooled cost of the units. */
   realised: DecimalInstance | null;
   /** The position's value after this line — quantity × price where one is known. */
@@ -73,6 +76,12 @@ export interface SecurityRegister {
   endValue: DecimalInstance;
   /** Σ buy amounts — everything ever paid in, fees included. */
   invested: DecimalInstance;
+  /**
+   * Σ dividends taken as new shares. In the cost pool like a buy, and kept
+   * apart from `invested` because nobody paid it in: it is the holding's own
+   * income, put back.
+   */
+  reinvested: DecimalInstance;
   /** Σ sell proceeds — everything ever taken out. */
   proceeds: DecimalInstance;
   /** Σ per-sale realised gain and write-off loss, on the pooled basis. */
@@ -121,6 +130,7 @@ export function buildSecurityRegister(
   let lastPrice: DecimalInstance | null = null;
   let running = ZERO;
   let invested = ZERO;
+  let reinvested = ZERO;
   let proceeds = ZERO;
   let realisedGain = ZERO;
 
@@ -174,15 +184,44 @@ export function buildSecurityRegister(
     const price = event.price === null ? null : toDecimal(event.price);
     if (price !== null) lastPrice = price;
 
-    if (event.kind === 'buy') {
+    if (event.kind === 'split') {
+      // More units (or fewer) for the same cost and the same worth: the
+      // price known so far was per OLD unit, so it scales the other way and
+      // the running value does not move. A split that does not say its old
+      // side changes nothing and still shows, so it can be deleted.
+      const factor = splitFactor(event);
+      if (factor !== null) {
+        poolQty = poolQty.times(factor);
+        if (lastPrice !== null) lastPrice = lastPrice.dividedBy(factor);
+      }
+      lines.push({
+        eventId: event.id,
+        kind: 'split',
+        date: event.date,
+        price: null,
+        quantityAfter: poolQty,
+        amount: ZERO,
+        ...(event.splitFrom === null ? {} : { ratio: { to: quantity, from: toDecimal(event.splitFrom) } }),
+        realised: null,
+        runningValue: running,
+        source: 'event'
+      });
+      continue;
+    }
+
+    if (addsUnits(event.kind)) {
       poolQty = poolQty.plus(quantity);
       poolCost = poolCost.plus(amount);
-      invested = invested.plus(amount);
+      if (event.kind === 'reinvest') {
+        reinvested = reinvested.plus(amount);
+      } else {
+        invested = invested.plus(amount);
+      }
       // At cost until the market says otherwise — the fees-absorption ruling.
       running = running.plus(amount);
       lines.push({
         eventId: event.id,
-        kind: 'buy',
+        kind: event.kind,
         date: event.date,
         price,
         quantityAfter: poolQty,
@@ -231,6 +270,7 @@ export function buildSecurityRegister(
     endQuantity: poolQty,
     endValue: running,
     invested,
+    reinvested,
     proceeds,
     realisedGain,
     skipped

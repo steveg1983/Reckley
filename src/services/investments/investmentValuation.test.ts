@@ -24,6 +24,7 @@ const event = (over: Partial<InvestmentEvent> = {}): InvestmentEvent => ({
   amount: '1000',
   currency: 'GBP',
   source: 'import',
+  splitFrom: null,
   ...over
 });
 
@@ -179,5 +180,46 @@ describe('buildInvestmentValuation', () => {
     expect(v.deltaAt('acct-1', '2013-03-01').toString()).toBe('100');
     expect(v.deltaAt('acct-2', '2013-03-01').toString()).toBe('100');
     expect(v.deltaAt('acct-3', '2013-03-01').toString()).toBe('0');
+  });
+
+  it('a reinvested dividend is in the pool at its cost: no gain appears from it', () => {
+    const v = buildInvestmentValuation(
+      [
+        event(),
+        event({ id: 'e-2', date: '2013-06-01', kind: 'reinvest', quantity: '5', price: '10', amount: '50' })
+      ],
+      [],
+      [price('2013-05-01', '10')]
+    );
+    expect(v.deltaAt('acct-1', '2013-06-02').toString()).toBe('0');
+  });
+
+  it('a split leaves the delta where it was, and a later price is per new unit', () => {
+    const v = buildInvestmentValuation(
+      [
+        event(),
+        event({ id: 'e-2', date: '2013-06-01', kind: 'split', quantity: '2', price: null, amount: '0', splitFrom: '1' })
+      ],
+      [],
+      [price('2013-03-01', '12'), price('2013-09-01', '7')]
+    );
+    expect(v.deltaAt('acct-1', '2013-05-31').toString()).toBe('200');
+    // 200 units x (12 / 2) - 1000: unchanged by the split itself.
+    expect(v.deltaAt('acct-1', '2013-06-01').toString()).toBe('200');
+    // 200 x 7 - 1000.
+    expect(v.deltaAt('acct-1', '2013-09-01').toString()).toBe('400');
+  });
+
+  it('a split is never folded as a sale', () => {
+    const v = buildInvestmentValuation(
+      [
+        event(),
+        event({ id: 'e-2', date: '2013-06-01', kind: 'split', quantity: '100', price: null, amount: '0', splitFrom: '50' })
+      ],
+      [],
+      [price('2013-09-01', '6')]
+    );
+    // Read as a sale of 100 this would close the position and value nothing.
+    expect(v.deltaAt('acct-1', '2013-09-01').toString()).toBe('200');
   });
 });
