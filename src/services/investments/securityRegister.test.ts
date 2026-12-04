@@ -21,6 +21,7 @@ const event = (over: Partial<InvestmentEvent> = {}): InvestmentEvent => ({
   amount: '1000',
   currency: 'GBP',
   source: 'import',
+  splitFrom: null,
   ...over
 });
 
@@ -173,5 +174,85 @@ describe('the currency guard — account money only', () => {
 
     expect(out.lines.map((l) => l.kind)).toEqual(['buy', 'revaluation', 'revaluation']);
     expect(out.skipped.pricesInOtherCurrency).toBe(0);
+  });
+
+  it('a dividend taken as shares joins the pool at its cost, and is not money paid in', () => {
+    const out = buildSecurityRegister(
+      [
+        event(),
+        event({ id: 'e-2', date: '2013-06-01', kind: 'reinvest', quantity: '5', price: '12', amount: '60' })
+      ],
+      []
+    );
+    expect(out.lines.map((l) => l.kind)).toEqual(['buy', 'reinvest']);
+    expect(out.endQuantity.toString()).toBe('105');
+    expect(out.invested.toString()).toBe('1000');
+    expect(out.reinvested.toString()).toBe('60');
+    // Sold whole at cost: nothing realised, so the 60 is in the pool.
+    const sold = buildSecurityRegister(
+      [
+        event(),
+        event({ id: 'e-2', date: '2013-06-01', kind: 'reinvest', quantity: '5', price: '12', amount: '60' }),
+        event({ id: 'e-3', date: '2013-09-01', kind: 'sell', quantity: '105', price: '10.0952381', amount: '1060' })
+      ],
+      []
+    );
+    expect(sold.realisedGain.toString()).toBe('0');
+  });
+
+  it('a two-for-one split doubles the units and moves neither the cost nor the value', () => {
+    const out = buildSecurityRegister(
+      [
+        event(),
+        event({ id: 'e-2', date: '2013-06-01', kind: 'split', quantity: '2', price: null, amount: '0', splitFrom: '1' })
+      ],
+      [point('2013-03-01', '12'), point('2013-09-01', '7')]
+    );
+    const split = out.lines.find((l) => l.kind === 'split');
+    expect(split?.quantityAfter.toString()).toBe('200');
+    expect(split?.amount.toString()).toBe('0');
+    // Worth 100 x 12 the day before and the day of the split.
+    expect(split?.runningValue.toString()).toBe('1200');
+    expect(split?.ratio?.to.toString()).toBe('2');
+    expect(split?.ratio?.from.toString()).toBe('1');
+    // The later price is a price per NEW unit: 200 x 7.
+    expect(out.endValue.toString()).toBe('1400');
+    expect(out.invested.toString()).toBe('1000');
+  });
+
+  it('after a split, a sale leaves at the pooled cost of the NEW units', () => {
+    const out = buildSecurityRegister(
+      [
+        event(),
+        event({ id: 'e-2', date: '2013-06-01', kind: 'split', quantity: '2', price: null, amount: '0', splitFrom: '1' }),
+        event({ id: 'e-3', date: '2013-09-01', kind: 'sell', quantity: '100', price: '6', amount: '600' })
+      ],
+      []
+    );
+    // Half the units, half the 1000 cost: realised 600 - 500.
+    expect(out.realisedGain.toString()).toBe('100');
+    expect(out.endQuantity.toString()).toBe('100');
+    expect(out.skipped.soldMoreThanHeld).toBe(0);
+  });
+
+  it('a one-for-ten consolidation is the same fold the other way', () => {
+    const out = buildSecurityRegister(
+      [
+        event(),
+        event({ id: 'e-2', date: '2013-06-01', kind: 'split', quantity: '1', price: null, amount: '0', splitFrom: '10' })
+      ],
+      [point('2013-03-01', '12')]
+    );
+    expect(out.endQuantity.toString()).toBe('10');
+    expect(out.endValue.toString()).toBe('1200');
+  });
+
+  it('a split that does not say its old side changes nothing and still shows', () => {
+    const out = buildSecurityRegister(
+      [event(), event({ id: 'e-2', date: '2013-06-01', kind: 'split', quantity: '2', price: null, amount: '0' })],
+      []
+    );
+    expect(out.endQuantity.toString()).toBe('100');
+    expect(out.lines.map((l) => l.kind)).toEqual(['buy', 'split']);
   });
 });

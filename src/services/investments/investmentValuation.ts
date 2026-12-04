@@ -40,7 +40,7 @@
 
 import { toDecimal } from '../../utils/decimal';
 import type { DecimalInstance } from '../../utils/decimal';
-import type { InvestmentEvent } from './events';
+import { addsUnits, removesUnits, splitFactor, type InvestmentEvent, type InvestmentEventKind } from './events';
 import type { InvestmentHolding } from './holding';
 import { compareText } from '../../utils/localeFormat';
 
@@ -98,12 +98,14 @@ interface Position {
   accountId: string;
   accountCurrency: string;
   symbol: string | null;
-  /** Chronological quantity/cost changes: buys add, sells/write-offs remove. */
+  /** Chronological quantity/cost changes: buys add, sells/write-offs remove, a split multiplies. */
   moves: Array<{
     day: string;
-    kind: 'buy' | 'sell' | 'write_off';
+    kind: InvestmentEventKind;
     quantity: DecimalInstance;
     amount: DecimalInstance;
+    /** A split's units multiplier (new ÷ old); null for every other kind. */
+    factor: DecimalInstance | null;
     /** The trade's own per-unit price — a value anchor, like the registers'. */
     price: DecimalInstance | null;
   }>;
@@ -136,6 +138,7 @@ export function buildInvestmentValuation(
       kind: event.kind,
       quantity: toDecimal(event.quantity),
       amount: toDecimal(event.amount),
+      factor: splitFactor(event),
       price: event.price === null ? null : toDecimal(event.price)
     });
   }
@@ -155,7 +158,7 @@ export function buildInvestmentValuation(
       // No price anchor from the holding row itself: costBasis already tells
       // the at-cost story, and the register's snapshot price arrives through
       // the price table like any other.
-      moves: [{ day, kind: 'buy', quantity: holding.quantity, amount: holding.costBasis, price: null }]
+      moves: [{ day, kind: 'buy', quantity: holding.quantity, amount: holding.costBasis, factor: null, price: null }]
     });
   }
 
@@ -217,10 +220,19 @@ export function buildInvestmentValuation(
         // delta the register's fees-absorption ruling prescribes, and the
         // remainder after a partial sell values at the sale's own price.
         if (move.price !== null) lastPrice = move.price;
-        if (move.kind === 'buy') {
+        if (addsUnits(move.kind)) {
           poolQty = poolQty.plus(move.quantity);
           poolCost = poolCost.plus(move.amount);
-        } else {
+        } else if (move.kind === 'split') {
+          // The units multiply, the cost stays, and the price known so far
+          // was a price per OLD unit: it scales the other way, so the
+          // position is worth on the day of the split what it was the day
+          // before. A price dated later is already a price per new unit.
+          if (move.factor !== null) {
+            poolQty = poolQty.times(move.factor);
+            if (lastPrice !== null) lastPrice = lastPrice.dividedBy(move.factor);
+          }
+        } else if (removesUnits(move.kind)) {
           const leaving = move.quantity.greaterThan(poolQty) ? poolQty : move.quantity;
           const costOut = poolQty.isZero() ? ZERO : poolCost.times(leaving).dividedBy(poolQty);
           poolQty = poolQty.minus(leaving);

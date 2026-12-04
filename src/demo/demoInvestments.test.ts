@@ -180,6 +180,22 @@ describe('the demo’s holdings engine', () => {
     expect(await engine.listEvents(OWNER, 'acc-sipp')).toEqual([]);
   });
 
+  it('keeps a split’s old side and a reinvested dividend’s kind, as the table does', async () => {
+    const base = {
+      accountId: 'acc-isa', symbol: 'FUND', securityName: 'A Fund', fees: null, currency: 'GBP',
+    };
+    await engine.recordEvent(OWNER, {
+      ...base, date: '2022-03-01', kind: 'reinvest', quantity: '2', price: '3', amount: '6',
+    });
+    await engine.recordEvent(OWNER, {
+      ...base, date: '2022-04-01', kind: 'split', quantity: '2', price: null, amount: '0', splitFrom: '1',
+    });
+    const recorded = (await engine.listEvents(OWNER, 'acc-isa')).filter(e => e.source === 'manual');
+    expect(recorded.map(e => [e.kind, e.splitFrom])).toEqual([['reinvest', null], ['split', '1']]);
+    const split = recorded[1];
+    expect((await engine.deleteEvent(OWNER, split.id)).kind).toBe('split');
+  });
+
   it('moves a trade’s own price with it, and leaves a stronger price where it is', async () => {
     const moved = await engine.moveEventDate(OWNER, 'e-1', '2020-01-09');
     expect(moved).toEqual({ previousDate: '2020-01-06' });

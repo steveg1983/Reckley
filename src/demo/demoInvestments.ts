@@ -32,7 +32,12 @@
  * may be found by the account that signs up on this browser next. A reload
  * starts it again, and the banner says so.
  */
-import { toInvestmentEvent, type InvestmentEvent, type InvestmentEventDraft } from '../services/investments/events';
+import {
+  toInvestmentEvent,
+  type InvestmentEvent,
+  type InvestmentEventDraft,
+  type InvestmentEventKind
+} from '../services/investments/events';
 import {
   toHolding,
   toHoldings,
@@ -68,7 +73,7 @@ export interface DemoEventRow {
   symbol: string | null;
   security_name: string;
   event_date: string;
-  kind: 'buy' | 'sell' | 'write_off';
+  kind: InvestmentEventKind;
   quantity: string;
   price: string | null;
   fees: string | null;
@@ -76,6 +81,8 @@ export interface DemoEventRow {
   currency: string;
   source: 'import' | 'manual';
   source_ref: string | null;
+  /** A split's old units; absent on every other kind, as in the table. */
+  split_from?: string | null;
 }
 
 /** `public.investment_prices`: one row per symbol per day. */
@@ -341,7 +348,8 @@ export const DemoInvestmentService = {
       amount: draft.amount,
       currency: draft.currency,
       source: 'manual',
-      source_ref: null
+      source_ref: null,
+      split_from: draft.splitFrom ?? null
     });
   },
 
@@ -368,7 +376,7 @@ export const DemoInvestmentService = {
   async deleteEvent(
     _owner: string,
     eventId: string
-  ): Promise<{ date: string; kind: 'buy' | 'sell' | 'write_off'; quantity: string; amount: string; symbol: string | null }> {
+  ): Promise<{ date: string; kind: InvestmentEventKind; quantity: string; amount: string; symbol: string | null }> {
     const row = events.find((held) => held.id === eventId);
     if (!row) {
       throw new Error('That trade no longer exists.');

@@ -165,7 +165,7 @@ import type {
   InvestmentHolding,
   QuoteWriteback
 } from '../investments/holding';
-import type { InvestmentEvent, InvestmentEventDraft } from '../investments/events';
+import type { InvestmentEvent, InvestmentEventDraft, InvestmentEventKind } from '../investments/events';
 import type { ImportRun, ImportRunDraft, ImportRunRow, TrashEntry } from '../../types/undo';
 
 export type {
@@ -174,7 +174,8 @@ export type {
   InvestmentHolding,
   QuoteWriteback,
   InvestmentEvent,
-  InvestmentEventDraft
+  InvestmentEventDraft,
+  InvestmentEventKind
 };
 
 export type {
@@ -1410,10 +1411,12 @@ export interface DataPortInvestmentWrites {
   listInvestmentEvents(accountId: string): Promise<InvestmentEvent[]>;
 
   /**
-   * ONE quantity event, typed by hand — a live buy or sell (slice 4). No
+   * ONE quantity event, typed by hand — a live buy or sell (slice 4), a
+   * dividend taken as new shares, or a share split (4 Dec 2026). No
    * idempotency key: a person's second identical buy is a second buy. The
    * event is the register's record; the CASH truth of the trade is the
-   * caller's transfer or sale split, written separately.
+   * caller's transfer, sale split or dividend income row, written
+   * separately. A split moves no money and writes none.
    */
   recordInvestmentEvent(draft: Omit<InvestmentEventDraft, 'sourceRef'>): Promise<void>;
 
@@ -1456,7 +1459,7 @@ export interface DataPortInvestmentWrites {
    * the caller can find them.
    */
   deleteInvestmentEvent(eventId: string): Promise<{
-    date: string; kind: 'buy' | 'sell' | 'write_off'; quantity: string; amount: string; symbol: string | null;
+    date: string; kind: InvestmentEventKind; quantity: string; amount: string; symbol: string | null;
   }>;
 
   /**

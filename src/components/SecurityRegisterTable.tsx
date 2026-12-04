@@ -35,9 +35,21 @@ interface SecurityRegisterTableProps {
 
 const EVENT_WORD: Record<SecurityRegisterLine['kind'], string> = {
   buy: 'Buy',
+  reinvest: 'Bought from a dividend',
   sell: 'Sell',
+  split: 'Share split',
   write_off: 'Written off — worthless',
   revaluation: 'Revaluation'
+};
+
+/** The same lines as nouns, for "change the date of this …" and "delete this …". */
+const EVENT_NOUN: Record<SecurityRegisterLine['kind'], string> = {
+  buy: 'buy',
+  reinvest: 'dividend purchase',
+  sell: 'sale',
+  split: 'share split',
+  write_off: 'write-off',
+  revaluation: 'revaluation'
 };
 
 const SOURCE_WORD: Record<HoldingPricePoint['source'], string> = {
@@ -87,7 +99,7 @@ export default function SecurityRegisterTable({
                     <button
                       type="button"
                       onClick={() => onMoveDate(movableEventId, line.date)}
-                      aria-label={`Change the date of this ${EVENT_WORD[line.kind].toLowerCase()}`}
+                      aria-label={`Change the date of this ${EVENT_NOUN[line.kind]}`}
                       className="ml-2 text-xs text-gray-500 dark:text-gray-400 underline underline-offset-2 hover:text-gray-900 dark:hover:text-white"
                     >
                       change
@@ -97,7 +109,7 @@ export default function SecurityRegisterTable({
                     <button
                       type="button"
                       onClick={() => deleteEvent(deletableEventId, line.kind)}
-                      aria-label={`Delete this ${EVENT_WORD[line.kind].toLowerCase()}`}
+                      aria-label={`Delete this ${EVENT_NOUN[line.kind]}`}
                       className="ml-1 text-xs text-gray-500 dark:text-gray-400 underline underline-offset-2 hover:text-expense"
                     >
                       delete
@@ -108,6 +120,11 @@ export default function SecurityRegisterTable({
                   {line.kind === 'revaluation'
                     ? `Revaluation — ${SOURCE_WORD[line.source as HoldingPricePoint['source']] ?? 'recorded'}`
                     : EVENT_WORD[line.kind]}
+                  {line.ratio !== undefined && (
+                    <span className="block text-xs text-gray-500 dark:text-gray-400">
+                      {line.ratio.to.toString()} for {line.ratio.from.toString()}
+                    </span>
+                  )}
                   {line.realised !== null && (
                     <span className="block text-xs text-gray-500 dark:text-gray-400">
                       Realised {formatCurrency(line.realised, currency)}
@@ -121,7 +138,7 @@ export default function SecurityRegisterTable({
                   {line.price === null ? '—' : formatUnitPrice(line.price, currency)}
                 </td>
                 <td className="py-2 px-3 text-right tabular-nums text-gray-900 dark:text-white">
-                  {line.amount.isZero() && line.kind === 'write_off'
+                  {line.amount.isZero() && (line.kind === 'write_off' || line.kind === 'split')
                     ? '—'
                     : formatCurrency(line.amount, currency)}
                 </td>
@@ -137,7 +154,10 @@ export default function SecurityRegisterTable({
 
       <div className="border-t border-gray-200 dark:border-gray-700 pt-3 space-y-1">
         <p className="text-body text-gray-500 dark:text-gray-400">
-          Bought {formatCurrency(register.invested, currency)} · Sold{' '}
+          Bought {formatCurrency(register.invested, currency)}
+          {register.reinvested.isZero()
+            ? ''
+            : ` · From dividends ${formatCurrency(register.reinvested, currency)}`} · Sold{' '}
           {formatCurrency(register.proceeds, currency)} · Realised{' '}
           {formatCurrency(register.realisedGain, currency)}
           {register.endQuantity.isZero()

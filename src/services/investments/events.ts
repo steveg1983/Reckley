@@ -10,9 +10,60 @@
  *
  * Figures are register figures in the ACCOUNT's currency; `amount` is a
  * positive magnitude (paid or received) with direction carried by `kind`.
+ *
+ * TWO MORE KINDS (owner's rulings, 1 Dec 2026; built 4 Dec):
+ *
+ *  - `reinvest`: a dividend taken as new shares, "a purchase from dividend,
+ *    distinct from a purchase from cash". It folds exactly as a buy does
+ *    (units in, their cost into the pool). What differs is the money: no cash
+ *    leaves anywhere, and the register row that carries the cost is dividend
+ *    INCOME of the same amount. The dividend itself is still a ledger row, so
+ *    the 26 Aug ruling above stands.
+ *  - `split`: a share split or consolidation. `quantity` new units for every
+ *    `splitFrom` old ones. The units held multiply by quantity / splitFrom,
+ *    what they cost does not move, no money moves, and the last known price
+ *    scales the other way so the position is worth what it was.
+ *
+ * Every fold asks {@link addsUnits} and {@link splitFactor} rather than
+ * comparing kinds itself: three folds once read "a buy, else a sale", and a
+ * new kind met by that sentence would have been folded as a sale.
  */
 
-export type InvestmentEventKind = 'buy' | 'sell' | 'write_off';
+import { toDecimal, type DecimalInstance } from '../../utils/decimal';
+
+export type InvestmentEventKind = 'buy' | 'reinvest' | 'sell' | 'write_off' | 'split';
+
+const KINDS: readonly InvestmentEventKind[] = ['buy', 'reinvest', 'sell', 'write_off', 'split'];
+
+/** A stored kind, read: null for a word no writer of this app produces. */
+export const readEventKind = (value: unknown): InvestmentEventKind | null =>
+  KINDS.find((kind) => kind === value) ?? null;
+
+/** Units arrive and their cost joins the pool: a buy, or a dividend taken as shares. */
+export const addsUnits = (kind: InvestmentEventKind): kind is 'buy' | 'reinvest' =>
+  kind === 'buy' || kind === 'reinvest';
+
+/** Units leave at the pool's average cost: a sale, or a write-off. */
+export const removesUnits = (kind: InvestmentEventKind): kind is 'sell' | 'write_off' =>
+  kind === 'sell' || kind === 'write_off';
+
+/**
+ * What a split multiplies the units held by: new ÷ old. Null for every other
+ * kind, and for a split row that does not say its old side (which no writer
+ * produces): such a row changes nothing rather than guessing a ratio.
+ */
+export function splitFactor(event: {
+  kind: InvestmentEventKind;
+  quantity: string | DecimalInstance;
+  splitFrom?: string | DecimalInstance | null;
+}): DecimalInstance | null {
+  if (event.kind !== 'split') return null;
+  if (event.splitFrom === null || event.splitFrom === undefined) return null;
+  const from = toDecimal(event.splitFrom);
+  const to = toDecimal(event.quantity);
+  if (from.isZero() || from.isNegative() || to.isZero() || to.isNegative()) return null;
+  return to.dividedBy(from);
+}
 
 export interface InvestmentEvent {
   id: string;
@@ -23,16 +74,18 @@ export interface InvestmentEvent {
   /** YYYY-MM-DD. */
   date: string;
   kind: InvestmentEventKind;
-  /** Decimal string, always positive. */
+  /** Decimal string, always positive. For a split: the NEW units of the ratio. */
   quantity: string;
-  /** Per unit, decimal string; a write-off has none. */
+  /** Per unit, decimal string; a write-off and a split have none. */
   price: string | null;
   /** Commission and charges, decimal string, when recorded. */
   fees: string | null;
-  /** Positive magnitude — paid (buy) or received (sell); '0' for a write-off. */
+  /** Positive magnitude — paid (buy) or received (sell); '0' for a write-off or a split. */
   amount: string;
   currency: string;
   source: 'import' | 'manual';
+  /** A split's OLD units: `quantity` new for every `splitFrom` held. Null otherwise. */
+  splitFrom: string | null;
 }
 
 /** A row headed for the store — an import's unit of work. */
@@ -47,6 +100,8 @@ export interface InvestmentEventDraft {
   fees: string | null;
   amount: string;
   currency: string;
+  /** A split's old units; absent or null for every other kind. */
+  splitFrom?: string | null;
   /** The originating program's per-row id — the store's idempotency key. */
   sourceRef: string;
 }
@@ -57,7 +112,7 @@ export function toInvestmentEvent(row: Record<string, unknown>): InvestmentEvent
   const accountId = typeof row.account_id === 'string' ? row.account_id : null;
   const securityName = typeof row.security_name === 'string' ? row.security_name : null;
   const date = row.event_date == null ? null : String(row.event_date);
-  const kind = row.kind === 'buy' || row.kind === 'sell' || row.kind === 'write_off' ? row.kind : null;
+  const kind = readEventKind(row.kind);
   if (id === null || accountId === null || securityName === null || date === null || kind === null) {
     return null;
   }
@@ -73,6 +128,7 @@ export function toInvestmentEvent(row: Record<string, unknown>): InvestmentEvent
     fees: row.fees == null ? null : String(row.fees),
     amount: String(row.amount ?? '0'),
     currency: typeof row.currency === 'string' && row.currency !== '' ? row.currency : 'GBP',
-    source: row.source === 'manual' ? 'manual' : 'import'
+    source: row.source === 'manual' ? 'manual' : 'import',
+    splitFrom: row.split_from == null ? null : String(row.split_from)
   };
 }

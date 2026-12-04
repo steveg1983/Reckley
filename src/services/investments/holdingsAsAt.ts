@@ -6,8 +6,10 @@
  * register"). Same three sources and the same rulings as the net-worth
  * valuation, arranged per POSITION rather than per account:
  *
- *   * EVENTS give quantity over time — buys add, sells and write-offs
- *     remove, folded to the as-at day and never past it. Cost follows the
+ *   * EVENTS give quantity over time — buys and reinvested dividends add,
+ *     sells and write-offs remove, a split multiplies, folded to the as-at
+ *     day and never past it. A price quoted BEFORE a split is a price per
+ *     old unit and is scaled when it is the one that values the day. Cost follows the
  *     s.104 average-cost pool, exactly as buildSecurityRegister does, so a
  *     position's cost here and its register's cost cannot disagree.
  *   * HOLDINGS with no events count constant since purchase (the pre-event
@@ -26,7 +28,7 @@
 
 import { toDecimal } from '../../utils/decimal';
 import type { DecimalInstance } from '../../utils/decimal';
-import type { InvestmentEvent } from './events';
+import { addsUnits, removesUnits, splitFactor, type InvestmentEvent } from './events';
 import type { InvestmentHolding } from './holding';
 import type { SymbolPricePoint } from './investmentValuation';
 import { compareText } from '../../utils/localeFormat';
@@ -103,6 +105,8 @@ export function buildHoldingsAsAt(
     quantity: DecimalInstance;
     cost: DecimalInstance;
     source: 'events' | 'holding';
+    /** Splits folded so far: a price dated before one is per OLD unit. */
+    splits: Array<{ date: string; factor: DecimalInstance }>;
   }
   const folds = new Map<string, Fold>();
   const eventKeys = new Set<string>();
@@ -126,14 +130,21 @@ export function buildHoldingsAsAt(
           currency: event.currency,
           quantity: ZERO,
           cost: ZERO,
-          source: 'events'
+          source: 'events',
+          splits: []
         })
         .get(key)!;
     const quantity = toDecimal(event.quantity);
-    if (event.kind === 'buy') {
+    if (addsUnits(event.kind)) {
       fold.quantity = fold.quantity.plus(quantity);
       fold.cost = fold.cost.plus(toDecimal(event.amount));
-    } else {
+    } else if (event.kind === 'split') {
+      const factor = splitFactor(event);
+      if (factor !== null) {
+        fold.quantity = fold.quantity.times(factor);
+        fold.splits.push({ date: event.date, factor });
+      }
+    } else if (removesUnits(event.kind)) {
       const leaving = quantity.greaterThan(fold.quantity) ? fold.quantity : quantity;
       const costOut = fold.quantity.isZero()
         ? ZERO
@@ -159,7 +170,8 @@ export function buildHoldingsAsAt(
       currency: holding.currency,
       quantity: holding.quantity,
       cost: holding.costBasis,
-      source: 'holding'
+      source: 'holding',
+      splits: []
     });
   }
 
@@ -175,7 +187,10 @@ export function buildHoldingsAsAt(
     let price: DecimalInstance | null = null;
     let priceDate: string | null = null;
     if (found !== null && 'price' in found) {
-      price = found.price;
+      // Quoted before a split that has since happened: a price per old unit.
+      price = fold.splits
+        .filter((split) => split.date > found.date)
+        .reduce((perUnit, split) => perUnit.dividedBy(split.factor), found.price);
       priceDate = found.date;
     } else if (found !== null) {
       currencyMismatches += 1;

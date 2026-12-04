@@ -617,9 +617,75 @@ describe('listEvents', () => {
         fees: null,
         amount: '1250',
         currency: 'GBP',
-        source: 'import'
+        source: 'import',
+        splitFrom: null
       }
     ]);
+  });
+
+  it('asks for a split\'s old side, and reads it', async () => {
+    outcomes = {
+      select: [
+        ok([
+          {
+            id: 'e-2',
+            account_id: 'acct-1',
+            symbol: 'ABC.L',
+            security_name: 'Alphabet Soup Holdings',
+            event_date: '2026-03-01',
+            kind: 'split',
+            quantity: '2',
+            price: null,
+            fees: null,
+            amount: '0',
+            currency: 'GBP',
+            source: 'manual',
+            split_from: '1'
+          }
+        ])
+      ]
+    };
+
+    const events = await InvestmentService.listEvents(USER, 'acct-1');
+
+    expect(lastCall('select').columns).toContain('split_from');
+    expect(events.map((event) => [event.kind, event.quantity, event.splitFrom])).toEqual([['split', '2', '1']]);
+  });
+
+  it('asks again without it when the database has no such column yet', async () => {
+    outcomes = {
+      select: [
+        { data: null, error: { message: 'column investment_events.split_from does not exist', code: '42703' } },
+        ok([
+          {
+            id: 'e-1',
+            account_id: 'acct-1',
+            symbol: 'ABC.L',
+            security_name: 'Alphabet Soup Holdings',
+            event_date: '2013-05-01',
+            kind: 'buy',
+            quantity: '500',
+            price: '2.5',
+            fees: null,
+            amount: '1250',
+            currency: 'GBP',
+            source: 'import'
+          }
+        ])
+      ]
+    };
+
+    const events = await InvestmentService.listEvents(USER, 'acct-1');
+
+    const selects = calls.filter((call) => call.op === 'select');
+    expect(selects).toHaveLength(2);
+    expect(selects[0].columns).toContain('split_from');
+    expect(selects[1].columns).not.toContain('split_from');
+    expect(selects[1].filters).toEqual([
+      ['user_id', USER],
+      ['account_id', 'acct-1']
+    ]);
+    expect(events.map((event) => [event.id, event.splitFrom])).toEqual([['e-1', null]]);
   });
 
   it('drops a row the mapper cannot make sense of rather than crashing the list', async () => {
@@ -728,6 +794,42 @@ describe('recordEvent — a live trade, typed by hand', () => {
       source: 'manual',
       source_ref: null
     }]);
+  });
+
+  it('names a split\'s old side for a split, and for nothing else', async () => {
+    outcomes = { insert: [ok(null)] };
+
+    await InvestmentService.recordEvent(USER, {
+      accountId: 'acct-1',
+      symbol: 'ABC.L',
+      securityName: 'Alphabet Soup Holdings',
+      date: '2026-03-01',
+      kind: 'split',
+      quantity: '2',
+      price: null,
+      fees: null,
+      amount: '0',
+      currency: 'GBP',
+      splitFrom: '1'
+    });
+    const split = lastCall('insert').payload;
+    expect(Array.isArray(split) && split[0].split_from).toBe('1');
+
+    await InvestmentService.recordEvent(USER, {
+      accountId: 'acct-1',
+      symbol: 'ABC.L',
+      securityName: 'Alphabet Soup Holdings',
+      date: '2026-03-01',
+      kind: 'reinvest',
+      quantity: '2',
+      price: '3',
+      fees: null,
+      amount: '6',
+      currency: 'GBP'
+    });
+    const reinvest = lastCall('insert').payload;
+    // Not named at all: a database without the column refuses a row that names it.
+    expect(Array.isArray(reinvest) && 'split_from' in reinvest[0]).toBe(false);
   });
 
   it('throws on failure — a trade that silently failed would be inexplicable later', async () => {

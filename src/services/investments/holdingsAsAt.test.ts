@@ -23,6 +23,7 @@ const event = (over: Partial<InvestmentEvent> = {}): InvestmentEvent => ({
   amount: '1000',
   currency: 'GBP',
   source: 'import',
+  splitFrom: null,
   ...over
 });
 
@@ -166,5 +167,39 @@ describe('buildHoldingsAsAt', () => {
     );
 
     expect(out.positions.map((p) => p.securityName)).toEqual(['Aardvark Ltd', 'Zebra Ltd']);
+  });
+
+  it('a split multiplies the units, and a price from before it is scaled to the new unit', () => {
+    const events = [
+      event(),
+      event({ id: 'e-2', date: '2013-06-01', kind: 'split', quantity: '2', price: null, amount: '0', splitFrom: '1' })
+    ];
+    const prices = [price('2013-03-01', '12'), price('2013-09-01', '7')];
+
+    const before = buildHoldingsAsAt(events, [], prices, '2013-05-31');
+    expect(before.positions[0].quantity.toString()).toBe('100');
+    expect(before.positions[0].value?.toString()).toBe('1200');
+
+    // The day of the split and after, until a new price: 200 units at 12 / 2.
+    const onTheDay = buildHoldingsAsAt(events, [], prices, '2013-06-01');
+    expect(onTheDay.positions[0].quantity.toString()).toBe('200');
+    expect(onTheDay.positions[0].price?.toString()).toBe('6');
+    expect(onTheDay.positions[0].value?.toString()).toBe('1200');
+    expect(onTheDay.positions[0].cost.toString()).toBe('1000');
+
+    // A price quoted after the split is already per new unit.
+    const later = buildHoldingsAsAt(events, [], prices, '2013-09-01');
+    expect(later.positions[0].value?.toString()).toBe('1400');
+  });
+
+  it('a dividend taken as shares adds its units at their cost', () => {
+    const out = buildHoldingsAsAt(
+      [event(), event({ id: 'e-2', date: '2013-06-01', kind: 'reinvest', quantity: '5', price: '12', amount: '60' })],
+      [],
+      [],
+      '2013-12-31'
+    );
+    expect(out.positions[0].quantity.toString()).toBe('105');
+    expect(out.positions[0].cost.toString()).toBe('1060');
   });
 });

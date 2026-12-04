@@ -10,6 +10,10 @@ import InvestmentMarketView from '../components/InvestmentMarketView';
 import PortfolioManager, { type HoldingFormValues, type HoldingTraceOffer, type PurchaseDetails } from '../components/PortfolioManager';
 import { allInAverageCost } from '../services/investments/purchaseMath';
 import { openingPositionRow } from '../services/investments/openingPosition';
+import { cashDividendDescription, reinvestedDividendDescription } from '../services/investments/dividends';
+import { priceAfterSplit } from '../services/investments/shareSplit';
+import { refoldPosition } from '../services/investments/refoldPosition';
+import type { InvestmentEvent } from '../services/investments/events';
 import { holdingTraceRows, openingPositionRowsFor, localDayKey } from '../services/investments/tradeDateCompanions';
 import { bumpInvestmentValuation } from '../hooks/useInvestmentValuation';
 import { transferCategoryIdFor } from '../utils/transferRepoint';
@@ -28,7 +32,9 @@ import { useLocalStorage } from '../hooks/useLocalStorage';
 import { CHROME_HAS_PRICE_HISTORY } from '@chrome';
 import HoldingRegisterModal, {
   type LiveBuyDetails,
-  type LiveSellDetails
+  type LiveDividendDetails,
+  type LiveSellDetails,
+  type LiveSplitDetails
 } from '../components/HoldingRegisterModal';
 import PortfolioTradingHistory from '../components/PortfolioTradingHistory';
 import { useInvestmentValuation } from '../hooks/useInvestmentValuation';
@@ -72,7 +78,7 @@ import { DEMO_HAS_NO_LIVE_PRICES, fetchQuotes } from '../services/stockPriceServ
 import { capSeriesWithRemainder, categoricalColor, categoricalRamp, useIsDarkGround, useChartTooltipStyle, useChartTooltipItemStyle } from '../components/charts/chartColors';
 import { resolvePeriod } from '../hooks/usePeriod';
 import DatePicker from '../components/common/DatePicker';
-import { compareNames, compareText } from '../utils/localeFormat';
+import { compareNames, compareText, formatCount } from '../utils/localeFormat';
 
 /**
  * Names this page's Portfolio Performance wash in the document. Stated once
@@ -656,6 +662,254 @@ function InvestmentsView() {
     return created.id;
   }, [categories, addCategory]);
 
+  /** Dividends file under the tree's own Dividends category; made once if a tree has none. */
+  const dividendsCategoryId = useCallback(async (): Promise<string> => {
+    const named = categories.filter(
+      (c) => c.type === 'income' && c.isActive !== false && /^dividends?$/i.test(c.name.trim())
+    );
+    const existing = named.find((c) => c.level === 'detail') ?? named[0];
+    if (existing) return existing.id;
+    const anchor = categories.find((c) => c.level === 'type' && c.type === 'income');
+    const created = await addCategory({
+      name: 'Dividends',
+      type: 'income',
+      level: 'sub',
+      parentId: anchor?.id ?? null,
+      isSystem: false
+    });
+    return created.id;
+  }, [categories, addCategory]);
+
+  /**
+   * A HOLDING WITH NO EVENTS GETS ITS FIRST ONE before anything is added to
+   * it. Holdings from before the event lane are valued from their own row:
+   * so many units, bought for so much, on a day. The valuation and the
+   * register both take events over that row the moment one exists, so a
+   * single later event recorded alone would BECOME the position: a holding
+   * of 100 with a dividend of 2 new shares would read as 2, and one with a
+   * split alone as nothing. The row's own figures are written as the buy
+   * they describe, which values exactly as the row did, and the new event
+   * then lands on a whole history.
+   *
+   * Refused in words when the row has no purchase date, because a history
+   * needs a first day and inventing one would move the valuation.
+   */
+  const ensureHistory = useCallback(async (holding: InvestmentHolding): Promise<InvestmentEvent[]> => {
+    const accountId = holding.accountId;
+    if (accountId === null) throw new Error('This holding names no account.');
+    const read = async (): Promise<InvestmentEvent[]> =>
+      (await dataPort.listInvestmentEvents(accountId)).filter((event) => event.symbol === holding.symbol);
+    const own = await read();
+    if (own.length > 0) return own;
+    if (!holding.purchaseDate) {
+      throw new Error(
+        `Give ${holding.symbol} a purchase date first (Edit, on the Portfolio tab), so its history has a start.`
+      );
+    }
+    await dataPort.recordInvestmentEvent({
+      accountId,
+      symbol: holding.symbol,
+      securityName: holding.name,
+      date: localDayKey(holding.purchaseDate),
+      kind: 'buy',
+      quantity: holding.quantity.toString(),
+      price: null,
+      fees: null,
+      amount: holding.costBasis.toString(),
+      currency: holding.currency
+    });
+    return read();
+  }, []);
+
+  /**
+   * A DIVIDEND (owner's rulings, 1 Dec 2026). Paid as cash it is one income
+   * row where the cash landed, and nothing about the holding changes. Taken
+   * as new shares it is "a purchase from dividend": the shares join the
+   * holding at what they cost, and the SAME amount is recorded as dividend
+   * income in the portfolio, so the ledger carries their cost as it carries
+   * every buy's and no cash account is touched.
+   *
+   * The shares' event is written FIRST, unlike a buy. A buy's cash is real
+   * money that has already moved; here the income row exists only because
+   * the shares do, so an event the database refuses must leave nothing
+   * behind.
+   */
+  const handleDividend = useCallback(
+    async (holding: InvestmentHolding, dividend: LiveDividendDetails): Promise<void> => {
+      const accountId = holding.accountId;
+      if (accountId === null) throw new Error('This holding names no account.');
+      const category = await dividendsCategoryId();
+
+      if (dividend.choice === 'cash') {
+        await addTransaction({
+          accountId: dividend.paidIntoAccountId ?? accountId,
+          amount: dividend.amount.toNumber(),
+          type: 'income',
+          date: dividend.date,
+          description: cashDividendDescription(holding.symbol),
+          category,
+          cleared: false,
+        });
+        return;
+      }
+
+      const quantity = dividend.quantity;
+      if (quantity === null) throw new Error('Say how many new shares the dividend bought.');
+      await ensureHistory(holding);
+      const day = localDayKey(dividend.date);
+      const price = dividend.amount.dividedBy(quantity);
+      await dataPort.recordInvestmentEvent({
+        accountId,
+        symbol: holding.symbol,
+        securityName: holding.name,
+        date: day,
+        kind: 'reinvest',
+        quantity: quantity.toString(),
+        price: price.toString(),
+        fees: null,
+        amount: dividend.amount.toString(),
+        currency: holding.currency
+      });
+      try {
+        await addTransaction({
+          accountId,
+          amount: dividend.amount.toNumber(),
+          type: 'income',
+          date: dividend.date,
+          description: reinvestedDividendDescription(quantity, holding.symbol),
+          category,
+          cleared: false,
+        });
+      } catch (error) {
+        throw new Error(
+          'The new shares were recorded, but their dividend income could not be written' +
+          `${error instanceof Error ? ` (${error.message})` : ''}. ` +
+          'Delete the "Bought from a dividend" line in this register, then record it again.'
+        );
+      }
+      await dataPort.recordTradePrices([
+        { symbol: holding.symbol, date: day, price: price.toString(), currency: holding.currency }
+      ]);
+      const newQuantity = holding.quantity.plus(quantity);
+      await dataPort.updateInvestment(holding.id, {
+        quantity: newQuantity,
+        averageCost: holding.costBasis.plus(dividend.amount).dividedBy(newQuantity)
+      });
+      await reloadHoldings();
+    },
+    [addTransaction, dividendsCategoryId, ensureHistory, reloadHoldings]
+  );
+
+  /**
+   * A SHARE SPLIT (owner, 1 Dec 2026: "share splits; Money offers them").
+   * One event per portfolio that holds the security, because a split is a
+   * fact about the security and not about one account: recorded in one
+   * portfolio only, the other would go on multiplying post-split prices by
+   * pre-split units. No money moves and no register row is written.
+   *
+   * The holding row follows by RE-FOLDING its events, the delete-a-trade
+   * rule, rather than by multiplying what the row says: a split dated before
+   * some of the buys must only multiply the units held on its day.
+   *
+   * A portfolio is left alone, and said so, when the split cannot be folded
+   * there: the holding is priced in another currency than its account (no
+   * event lane, see handleAddHolding), it has no purchase date to start a
+   * history from, or it was first bought after the split.
+   */
+  const handleSplit = useCallback(
+    async (holding: InvestmentHolding, split: LiveSplitDetails): Promise<string> => {
+      const day = localDayKey(split.date);
+      const sameSecurity = holdings.filter(
+        (candidate) => candidate.symbol === holding.symbol && candidate.accountId !== null
+      );
+      let recorded = 0;
+      const leftAlone: string[] = [];
+      for (const target of sameSecurity) {
+        const targetAccountId = target.accountId;
+        if (targetAccountId === null) continue;
+        const account = accounts.find((candidate) => candidate.id === targetAccountId);
+        const accountName = account?.name ?? 'another portfolio';
+        if (account !== undefined && account.currency !== target.currency) {
+          leftAlone.push(accountName);
+          continue;
+        }
+        let history: InvestmentEvent[];
+        try {
+          history = await ensureHistory(target);
+        } catch (error) {
+          // The open holding's own refusal is the answer to the press.
+          if (target.id === holding.id) throw error;
+          leftAlone.push(accountName);
+          continue;
+        }
+        if (history.every((event) => event.date > day)) {
+          if (target.id === holding.id) {
+            throw new Error('Nothing was held on that day: the first trade here is later.');
+          }
+          leftAlone.push(accountName);
+          continue;
+        }
+        await dataPort.recordInvestmentEvent({
+          accountId: targetAccountId,
+          symbol: target.symbol,
+          securityName: target.name,
+          date: day,
+          kind: 'split',
+          quantity: split.ratio.to.toString(),
+          price: null,
+          fees: null,
+          amount: '0',
+          currency: target.currency,
+          splitFrom: split.ratio.from.toString()
+        });
+        recorded += 1;
+        const after = [
+          ...history.map((event) => ({
+            date: event.date,
+            kind: event.kind,
+            quantity: event.quantity,
+            amount: event.amount,
+            splitFrom: event.splitFrom
+          })),
+          {
+            date: day,
+            kind: 'split' as const,
+            quantity: split.ratio.to.toString(),
+            amount: '0',
+            splitFrom: split.ratio.from.toString()
+          }
+        ].sort((a, b) => compareText(a.date, b.date));
+        const refolded = refoldPosition(after);
+        if (refolded !== null) {
+          await dataPort.updateInvestment(target.id, {
+            quantity: refolded.quantity,
+            averageCost: refolded.averageCost
+          });
+        }
+      }
+
+      // The price snapshot is still a price per OLD unit unless a later
+      // price already exists (shareSplit.ts says why).
+      const series = await dataPort.listInvestmentPrices(holding.symbol);
+      const adjusted = priceAfterSplit(series, day, split.ratio);
+      if (adjusted !== null) {
+        await dataPort.recordInvestmentPrice({
+          symbol: holding.symbol,
+          date: day,
+          price: adjusted,
+          currency: holding.currency
+        });
+      }
+      await reloadHoldings();
+
+      const where = recorded === 1 ? 'Split recorded.' : `Split recorded in ${formatCount(recorded)} portfolios.`;
+      return leftAlone.length === 0
+        ? where
+        : `${where} Not recorded in ${leftAlone.join(', ')}: record it there by hand if it applies.`;
+    },
+    [accounts, ensureHistory, holdings, reloadHoldings]
+  );
+
   /**
    * BUY MORE (slice 4): extend a live position from its register. Same
    * write order as the add — cash truth first, then the event, then the
@@ -670,6 +924,8 @@ function InvestmentsView() {
       const amount = trade.quantity.times(trade.price).plus(trade.charges);
       // LOCAL day — see handleAddHolding's event date.
       const day = localDayKey(trade.date);
+      // Before any money moves: see ensureHistory.
+      await ensureHistory(holding);
 
       if (trade.fundingAccountId !== null) {
         const outLeg = await addTransaction({
@@ -743,7 +999,7 @@ function InvestmentsView() {
       });
       await reloadHoldings();
     },
-    [addTransaction, categories, createTransferCounterpart, reloadHoldings]
+    [addTransaction, categories, createTransferCounterpart, ensureHistory, reloadHoldings]
   );
 
   /**
@@ -770,6 +1026,8 @@ function InvestmentsView() {
       const realised = proceeds.minus(costOut);
       // LOCAL day — see handleAddHolding's event date.
       const day = localDayKey(trade.date);
+      // Before any money moves: see ensureHistory.
+      await ensureHistory(holding);
 
       if (trade.destinationAccountId !== null) {
         const outLeg = await addTransaction({
@@ -831,7 +1089,7 @@ function InvestmentsView() {
       await reloadHoldings();
       return fullySold;
     },
-    [addTransaction, categories, createTransferCounterpart, realisedGainsCategoryId, reloadHoldings]
+    [addTransaction, categories, createTransferCounterpart, ensureHistory, realisedGainsCategoryId, reloadHoldings]
   );
 
   const holdingsByAccount = useMemo(() => {
@@ -2961,6 +3219,13 @@ function InvestmentsView() {
               .map(a => ({ id: a.id, name: a.name }))}
             onBuyMore={(trade: LiveBuyDetails) => handleBuyMore(live, trade)}
             onSell={(trade: LiveSellDetails) => handleSell(live, trade)}
+            onDividend={(dividend: LiveDividendDetails) => handleDividend(live, dividend)}
+            onSplit={(split: LiveSplitDetails) => handleSplit(live, split)}
+            portfolioAccount={portfolioAccount === undefined
+              ? undefined
+              : { id: portfolioAccount.id, name: portfolioAccount.name }}
+            alsoHeldIn={holdings.filter(h =>
+              h.symbol === live.symbol && h.id !== live.id && h.accountId !== null).length}
           />
         );
       })()}

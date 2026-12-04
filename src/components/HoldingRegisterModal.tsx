@@ -15,12 +15,19 @@
  * MANUAL provenance — the strongest, overwriting its day — and everything
  * reloads so the new line lands where it will always land. The snapshot on
  * the holding row follows only when the typed date is the newest.
+ *
+ * DIVIDENDS AND SPLITS (owner's rulings, 1 Dec 2026; built 4 Dec). A
+ * dividend asks each time whether it came as cash or as new shares, starting
+ * on what this holding did last. A split asks for its ratio. The page does
+ * the writing; this form only collects.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { dataPort } from '@data';
 import { useApp } from '../contexts/AppContextSupabase';
 import { tradeDateCompanions } from '../services/investments/tradeDateCompanions';
 import { refoldPosition } from '../services/investments/refoldPosition';
+import { holdingDividends, type DividendChoice } from '../services/investments/dividends';
+import { priceAfterSplitRemoved, readSplitRatio, type SplitRatio } from '../services/investments/shareSplit';
 import { Modal, ModalBody } from './common/Modal';
 import DatePicker from './common/DatePicker';
 import { buildHoldingRegister, type HoldingPricePoint } from '../services/investments/holdingRegister';
@@ -31,6 +38,7 @@ import type { InvestmentHolding } from '../services/investments/holding';
 import { formatCurrency, formatUnitPrice } from '../utils/currency-decimal';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import { FUTURE_DATE_MESSAGE, isAfterToday, todayIsoDay } from '../utils/futureDate';
+import { formatCount } from '../utils/localeFormat';
 
 /** A live buy, as the register's form collects it (slice 4). */
 export interface LiveBuyDetails {
@@ -53,6 +61,24 @@ export interface LiveSellDetails {
   destinationAccountId: string | null;
 }
 
+/** A dividend, as the register's form collects it. */
+export interface LiveDividendDetails {
+  choice: DividendChoice;
+  /** Cash: what was paid. Shares: what the new shares cost in total. */
+  amount: DecimalInstance;
+  /** Shares only: how many were added. */
+  quantity: DecimalInstance | null;
+  date: Date;
+  /** Cash only: the account it was paid into. */
+  paidIntoAccountId: string | null;
+}
+
+/** A share split or consolidation. */
+export interface LiveSplitDetails {
+  ratio: SplitRatio;
+  date: Date;
+}
+
 interface HoldingRegisterModalProps {
   holding: InvestmentHolding;
   onClose: () => void;
@@ -65,6 +91,13 @@ interface HoldingRegisterModalProps {
   onBuyMore?: (trade: LiveBuyDetails) => Promise<void>;
   /** Resolves true when the position is fully sold — the page closes this. */
   onSell?: (trade: LiveSellDetails) => Promise<boolean>;
+  onDividend?: (dividend: LiveDividendDetails) => Promise<void>;
+  /** Resolves with what to say afterwards (which portfolios it reached). */
+  onSplit?: (split: LiveSplitDetails) => Promise<string>;
+  /** The portfolio itself, as somewhere a cash dividend can be paid. */
+  portfolioAccount?: { id: string; name: string };
+  /** How many OTHER portfolios hold this security: a split reaches them too. */
+  alsoHeldIn?: number;
 }
 
 const SOURCE_WORD: Record<HoldingPricePoint['source'] | 'purchase', string> = {
@@ -90,7 +123,11 @@ export default function HoldingRegisterModal({
   accountCurrency,
   fundingAccounts = [],
   onBuyMore,
-  onSell
+  onSell,
+  onDividend,
+  onSplit,
+  portfolioAccount,
+  alsoHeldIn = 0
 }: HoldingRegisterModalProps): React.JSX.Element {
   const [series, setSeries] = useState<HoldingPricePoint[] | null>(null);
   const [events, setEvents] = useState<InvestmentEvent[] | null>(null);
@@ -101,7 +138,15 @@ export default function HoldingRegisterModal({
   const [saveError, setSaveError] = useState<string | null>(null);
 
   /** Which action form is open: Revalue always exists; trades when offered. */
-  const [mode, setMode] = useState<'revalue' | 'buy' | 'sell'>('revalue');
+  const [mode, setMode] = useState<'revalue' | 'buy' | 'sell' | 'dividend' | 'split'>('revalue');
+  /** Null until the person chooses: the form then starts on what this holding did last. */
+  const [dividendChoice, setDividendChoice] = useState<DividendChoice | null>(null);
+  const [dividendAmount, setDividendAmount] = useState('');
+  const [dividendUnits, setDividendUnits] = useState('');
+  /** '' = the first place offered (the portfolio's cash, else the portfolio). */
+  const [dividendPaidInto, setDividendPaidInto] = useState('');
+  const [splitTo, setSplitTo] = useState('');
+  const [splitFrom, setSplitFrom] = useState('');
   const [tradeQty, setTradeQty] = useState('');
   const [tradePrice, setTradePrice] = useState('');
   const [tradeCosts, setTradeCosts] = useState('');
@@ -243,6 +288,9 @@ export default function HoldingRegisterModal({
     setDeletingEventId(eventId);
   }, [events]);
 
+  /** What is being deleted decides the sentence that asks. */
+  const deletingKind = events?.find((candidate) => candidate.id === deletingEventId)?.kind ?? null;
+
   const submitDelete = useCallback(async (): Promise<void> => {
     if (deletingEventId === null || events === null) return;
     const event = events.find((candidate) => candidate.id === deletingEventId) ?? null;
@@ -273,10 +321,38 @@ export default function HoldingRegisterModal({
           averageCost: refolded.averageCost
         });
       }
+      // A deleted split takes its price correction with it (shareSplit.ts),
+      // unless the security is held elsewhere, where the split still stands
+      // and the price is still a price per new unit.
+      let splitNote = 'Deleted. The units are back to what the other trades say.';
+      if (outcome.kind === 'split' && event.splitFrom !== null) {
+        if (alsoHeldIn > 0) {
+          splitNote +=
+            ` ${holding.symbol} is held in ${alsoHeldIn} other portfolio${alsoHeldIn === 1 ? '' : 's'}, where the split still stands: delete it there too, then check the price.`;
+        } else {
+          const restored = priceAfterSplitRemoved(series ?? [], event.date, {
+            to: toDecimal(event.quantity),
+            from: toDecimal(event.splitFrom)
+          });
+          if (restored === 'later') {
+            splitNote += ' The latest price is one from after the split, so revalue it.';
+          } else if (restored !== null) {
+            await dataPort.recordInvestmentPrice({
+              symbol: holding.symbol,
+              date: event.date,
+              price: restored,
+              currency: holding.currency
+            });
+            splitNote += ' The price is back to a price per old unit.';
+          }
+        }
+      }
       setMoveNote(
-        companions.length > 0
-          ? `Deleted, with ${companions.length} register row${companions.length === 1 ? '' : 's'}. Nothing was realised \u2014 a deletion is not a sale.`
-          : 'Deleted. No register row sat on its date \u2014 one you had redated by hand stays yours to remove.'
+        outcome.kind === 'split'
+          ? splitNote
+          : companions.length > 0
+            ? `Deleted, with ${companions.length} register row${companions.length === 1 ? '' : 's'}. Nothing was realised \u2014 a deletion is not a sale.`
+            : 'Deleted. No register row sat on its date \u2014 one you had redated by hand stays yours to remove.'
       );
       setDeletingEventId(null);
       await load();
@@ -286,7 +362,7 @@ export default function HoldingRegisterModal({
     } finally {
       setIsSaving(false);
     }
-  }, [deleteTransaction, deletingEventId, events, holding.id, load, onPricesChanged, transactions]);
+  }, [alsoHeldIn, deleteTransaction, deletingEventId, events, holding.currency, holding.id, holding.symbol, load, onPricesChanged, series, transactions]);
 
   /** The events derivation, when the position has any — see the header. */
   const securityRegister = useMemo(
@@ -413,6 +489,100 @@ export default function HoldingRegisterModal({
       setIsSaving(false);
     }
   }, [holding.quantity, load, mode, onBuyMore, onClose, onSell, tradeCashId, tradeCosts, tradeDate, tradeEntryMode, tradePrice, tradeQty, tradeTotal]);
+
+  /**
+   * What this holding has been paid, read from the portfolio's own accounts,
+   * and how it took the last one: the dividend form's starting choice.
+   */
+  const dividends = useMemo(
+    () =>
+      holdingDividends(
+        holding.symbol,
+        [
+          ...(holding.accountId === null ? [] : [holding.accountId]),
+          ...fundingAccounts.map((account) => account.id)
+        ],
+        transactions
+      ),
+    [fundingAccounts, holding.accountId, holding.symbol, transactions]
+  );
+  const chosenDividend: DividendChoice = dividendChoice ?? dividends.lastChoice ?? 'cash';
+
+  /** Where a cash dividend can land: the portfolio's cash first, then the portfolio. */
+  const dividendAccounts = useMemo(
+    () => [...fundingAccounts, ...(portfolioAccount === undefined ? [] : [portfolioAccount])],
+    [fundingAccounts, portfolioAccount]
+  );
+
+  const submitDividend = useCallback(async (): Promise<void> => {
+    if (onDividend === undefined) return;
+    const amount = parsed(dividendAmount, { allowZero: false });
+    const quantity = chosenDividend === 'shares' ? parsed(dividendUnits, { allowZero: false }) : null;
+    if (amount === null || (chosenDividend === 'shares' && quantity === null)) {
+      setSaveError(
+        chosenDividend === 'shares'
+          ? 'The new shares and what they cost must be plain numbers above zero.'
+          : 'The amount paid must be a plain number above zero.'
+      );
+      return;
+    }
+    // A dividend writes a register row, so it is held to the transaction rule.
+    if (isAfterToday(tradeDate, today())) {
+      setSaveError(FUTURE_DATE_MESSAGE);
+      return;
+    }
+    const paidInto = dividendPaidInto !== '' ? dividendPaidInto : dividendAccounts[0]?.id ?? null;
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      await onDividend({
+        choice: chosenDividend,
+        amount: amount.toDecimalPlaces(2),
+        quantity,
+        date: new Date(`${tradeDate}T00:00:00`),
+        paidIntoAccountId: chosenDividend === 'cash' ? paidInto : null
+      });
+      setDividendAmount('');
+      setDividendUnits('');
+      await load();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'The dividend could not be recorded.');
+    } finally {
+      setIsSaving(false);
+    }
+  }, [chosenDividend, dividendAccounts, dividendAmount, dividendPaidInto, dividendUnits, load, onDividend, tradeDate]);
+
+  const typedSplit = useMemo(
+    () => (splitTo.trim() === '' || splitFrom.trim() === '' ? null : readSplitRatio(splitTo, splitFrom)),
+    [splitFrom, splitTo]
+  );
+
+  const submitSplit = useCallback(async (): Promise<void> => {
+    if (onSplit === undefined) return;
+    const read = readSplitRatio(splitTo, splitFrom);
+    if (read.ratio === null) {
+      setSaveError(read.error);
+      return;
+    }
+    if (isAfterToday(tradeDate, today())) {
+      setSaveError('A split cannot be dated in the future.');
+      return;
+    }
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const said = await onSplit({ ratio: read.ratio, date: new Date(`${tradeDate}T00:00:00`) });
+      setSplitTo('');
+      setSplitFrom('');
+      setMoveNote(said);
+      await load();
+      onPricesChanged();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'The split could not be recorded.');
+    } finally {
+      setIsSaving(false);
+    }
+  }, [load, onPricesChanged, onSplit, splitFrom, splitTo, tradeDate]);
 
   /** Total mode's derived per-unit price, said out loud once both are typed. */
   const derivedTradePrice = useMemo(() => {
@@ -588,6 +758,162 @@ export default function HoldingRegisterModal({
     </div>
   );
 
+  const savingButtonClass =
+    'px-4 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-secondary transition-colors disabled:opacity-50';
+
+  const dateField = (label: string): React.JSX.Element => (
+    <label className="block">
+      <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">On</span>
+      <DatePicker
+        value={tradeDate}
+        onChange={setTradeDate}
+        aria-label={label}
+        max={today()}
+        className={fieldClass}
+        usePortal
+      />
+    </label>
+  );
+
+  const dividendForm = (
+    <div className="mt-3">
+      <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">It came as</span>
+      <div className="inline-flex rounded-lg border border-line dark:border-gray-600 overflow-hidden mb-3">
+        {(['cash', 'shares'] as const).map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            onClick={() => { setDividendChoice(choice); setSaveError(null); }}
+            aria-pressed={chosenDividend === choice}
+            disabled={isSaving}
+            className={`px-3 py-1.5 text-sm ${
+              chosenDividend === choice
+                ? 'bg-primary-action text-on-primary-action'
+                : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+            }`}
+          >
+            {choice === 'cash' ? 'Cash' : 'New shares'}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        {chosenDividend === 'shares' && (
+          <label className="block">
+            <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">New shares</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={dividendUnits}
+              onChange={(e) => setDividendUnits(e.target.value)}
+              placeholder="0"
+              className={`w-28 ${fieldClass}`}
+            />
+          </label>
+        )}
+        <label className="block">
+          <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">
+            {chosenDividend === 'shares' ? 'What they cost in total' : 'Amount paid'} ({holding.currency})
+          </span>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={dividendAmount}
+            onChange={(e) => setDividendAmount(e.target.value)}
+            placeholder="0.00"
+            className={`w-32 ${fieldClass}`}
+          />
+        </label>
+        {dateField('Dividend date')}
+        {chosenDividend === 'cash' && dividendAccounts.length > 1 && (
+          <label className="block">
+            <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Paid into</span>
+            <select
+              value={dividendPaidInto !== '' ? dividendPaidInto : dividendAccounts[0].id}
+              onChange={(e) => setDividendPaidInto(e.target.value)}
+              className={fieldClass}
+            >
+              {dividendAccounts.map((account) => (
+                <option key={account.id} value={account.id}>{account.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button
+          type="button"
+          onClick={() => void submitDividend()}
+          disabled={isSaving}
+          className={savingButtonClass}
+        >
+          {isSaving ? 'Saving…' : 'Record dividend'}
+        </button>
+      </div>
+      {saveError && (
+        <p role="alert" className="mt-2 text-body text-red-700 dark:text-red-400">{saveError}</p>
+      )}
+      <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+        {chosenDividend === 'shares'
+          ? 'Adds the shares to this holding at what they cost, and records the same amount as dividend income. Your cash is not touched.'
+          : dividendAccounts.length === 1
+            ? `Recorded as dividend income in ${dividendAccounts[0].name}.`
+            : 'Recorded as dividend income in the account you choose.'}
+      </p>
+    </div>
+  );
+
+  const splitForm = (
+    <div className="mt-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="block">
+          <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">New shares</span>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={splitTo}
+            onChange={(e) => setSplitTo(e.target.value)}
+            placeholder="2"
+            className={`w-24 ${fieldClass}`}
+          />
+        </label>
+        <label className="block">
+          <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">For every</span>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={splitFrom}
+            onChange={(e) => setSplitFrom(e.target.value)}
+            placeholder="1"
+            className={`w-24 ${fieldClass}`}
+          />
+        </label>
+        {dateField('Split date')}
+        <button
+          type="button"
+          onClick={() => void submitSplit()}
+          disabled={isSaving}
+          className={savingButtonClass}
+        >
+          {isSaving ? 'Saving…' : 'Record split'}
+        </button>
+      </div>
+      {typedSplit !== null && typedSplit.ratio !== null && (
+        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          {holding.quantity.toString()} units become{' '}
+          {holding.quantity.times(typedSplit.ratio.to).dividedBy(typedSplit.ratio.from).toDecimalPlaces(8).toString()}.
+          What they cost you does not change.
+        </p>
+      )}
+      {saveError && (
+        <p role="alert" className="mt-2 text-body text-red-700 dark:text-red-400">{saveError}</p>
+      )}
+      <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+        A split changes how many units you hold and nothing else: no money moves and the holding
+        is worth what it was. A consolidation is the same thing the other way, 1 for every 10.
+        {alsoHeldIn > 0 &&
+          ` ${holding.symbol} is held in ${alsoHeldIn} other portfolio${alsoHeldIn === 1 ? '' : 's'}, and the split is recorded there too.`}
+      </p>
+    </div>
+  );
+
   const revalueForm = (
     <div>
       <p className="sr-only">Revalue</p>
@@ -644,7 +970,10 @@ export default function HoldingRegisterModal({
   );
 
   /** The register's actions: Revalue always; Buy more / Sell when offered. */
-  const modeButton = (value: 'revalue' | 'buy' | 'sell', label: string): React.JSX.Element => (
+  const modeButton = (
+    value: 'revalue' | 'buy' | 'sell' | 'dividend' | 'split',
+    label: string
+  ): React.JSX.Element => (
     <button
       type="button"
       onClick={() => { setMode(value); setSaveError(null); }}
@@ -665,6 +994,8 @@ export default function HoldingRegisterModal({
         {modeButton('revalue', 'Revalue')}
         {canTrade && modeButton('buy', 'Buy more')}
         {canTrade && modeButton('sell', 'Sell')}
+        {canTrade && onDividend !== undefined && modeButton('dividend', 'Dividend')}
+        {canTrade && onSplit !== undefined && modeButton('split', 'Split')}
       </div>
       {!canTrade && (onBuyMore !== undefined || onSell !== undefined) && (
         <p className="mb-3 text-xs text-gray-500 dark:text-gray-400">
@@ -675,6 +1006,17 @@ export default function HoldingRegisterModal({
       {mode === 'revalue' && revalueForm}
       {mode === 'buy' && canTrade && tradeForm('buy')}
       {mode === 'sell' && canTrade && tradeForm('sell')}
+      {mode === 'dividend' && canTrade && dividendForm}
+      {mode === 'split' && canTrade && splitForm}
+      {dividends.count > 0 && (
+        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+          Dividends so far: {formatCurrency(dividends.total, holding.currency)} in {formatCount(dividends.count)}
+          {dividends.count === 1 ? ' payment' : ' payments'}
+          {dividends.reinvested.isZero()
+            ? '.'
+            : `, of which ${formatCurrency(dividends.reinvested, holding.currency)} was taken as new shares.`}
+        </p>
+      )}
     </div>
   );
 
@@ -705,8 +1047,11 @@ export default function HoldingRegisterModal({
             {deletingEventId !== null && (
               <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg bg-gray-50 dark:bg-gray-700/50">
                 <p className="m-0 text-sm text-gray-900 dark:text-white">
-                  Delete this trade? It never happened — this is not a sale, and nothing is
-                  realised. Its register rows go with it.
+                  {deletingKind === 'split'
+                    ? 'Delete this split? It never happened: the units go back to what the other trades say.'
+                    : deletingKind === 'reinvest'
+                      ? 'Delete this dividend? It never happened: the shares it bought and its income row go with it.'
+                      : 'Delete this trade? It never happened — this is not a sale, and nothing is realised. Its register rows go with it.'}
                 </p>
                 <button
                   type="button"
@@ -714,7 +1059,7 @@ export default function HoldingRegisterModal({
                   disabled={isSaving}
                   className="px-4 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-secondary transition-colors disabled:opacity-50"
                 >
-                  {isSaving ? 'Deleting\u2026' : 'Delete the trade'}
+                  {isSaving ? 'Deleting\u2026' : deletingKind === 'split' ? 'Delete the split' : deletingKind === 'reinvest' ? 'Delete the dividend' : 'Delete the trade'}
                 </button>
                 <button
                   type="button"

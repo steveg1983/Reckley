@@ -40,6 +40,18 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-04',
+    area: 'Investments',
+    title: 'Share splits',
+    body: 'A holding’s register can now record a share split or a consolidation: so many new shares for every so many held. The units change, what they cost you does not, no money moves, and the holding is worth what it was. It is recorded in each of your portfolios that holds the security, and you are told of any where it could not be. A split entered by mistake can be deleted.',
+  },
+  {
+    date: '2026-12-04',
+    area: 'Investments',
+    title: 'Dividends, as cash or as new shares',
+    body: 'A holding’s register now has a Dividend button. Each time, you say whether it came as cash or as new shares, and it starts on what that holding did last time. Cash is recorded as dividend income in the portfolio’s cash. New shares are added to the holding at what they cost, with the same amount recorded as dividend income, and your cash is not touched.',
+  },
+  {
+    date: '2026-12-04',
     area: 'Import',
     title: 'Undo an import',
     body: 'Each CSV, OFX or QIF file you import is now listed under Manage, Past imports, and can be undone as one thing. Transactions you have not touched since are ticked for removal; any you have edited, re-filed, ticked, reconciled or linked are listed apart, each saying what changed, for you to decide. What is removed goes to the Trash. Imports made before today are not listed.',
