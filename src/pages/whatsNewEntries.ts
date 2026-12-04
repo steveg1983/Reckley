@@ -39,6 +39,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    date: '2026-12-04',
+    area: 'Import',
+    title: 'Undo an import',
+    body: 'Each CSV, OFX or QIF file you import is now listed under Manage, Past imports, and can be undone as one thing. Transactions you have not touched since are ticked for removal; any you have edited, re-filed, ticked, reconciled or linked are listed apart, each saying what changed, for you to decide. What is removed goes to the Trash. Imports made before today are not listed.',
+  },
+  {
+    date: '2026-12-04',
+    area: 'App',
+    title: 'A deleted transaction can be put back',
+    body: 'A transaction you delete now goes to the Trash, under Manage, and is kept for 30 days. Putting it back restores it exactly as it was: its split lines, its attached files, its tick and reconciled state, and the account’s balance, and a transfer is linked to its other side again if that side is still there. After 30 days it is removed for good. Delete all my data is still permanent.',
+  },
+  {
     date: '2026-12-03',
     area: 'App',
     title: 'Attach a receipt or an invoice to a transaction',

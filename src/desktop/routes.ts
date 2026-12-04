@@ -212,6 +212,8 @@ export const DESKTOP_ROUTES = [
   { path: 'data-intelligence', at: 'data-intelligence', title: 'Reports' },
   { path: 'enhanced-import', at: 'enhanced-import', title: 'Import' },
   { path: 'export-manager', at: 'export-manager', title: 'Export' },
+  { path: 'past-imports', at: 'past-imports', title: 'Past imports' },
+  { path: 'trash', at: 'trash', title: 'Trash' },
   { path: 'performance', at: 'performance', title: 'Dashboard' },
   { path: 'advanced', at: 'advanced', title: 'Dashboard' },
   { path: 'settings', at: 'settings', title: 'Settings' },

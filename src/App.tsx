@@ -51,6 +51,8 @@ const Find = lazyWithPreload(() => import(/* webpackChunkName: "find" */ './page
 const Reconciliation = lazyWithPreload(() => import(/* webpackChunkName: "reconciliation" */ './pages/Reconciliation'));
 const Categorisation = lazyWithPreload(() => import(/* webpackChunkName: "categorisation" */ './pages/Categorisation'));
 const TransferLinks = lazyWithPreload(() => import(/* webpackChunkName: "transfer-links" */ './pages/TransferLinks'));
+const Trash = lazyWithPreload(() => import(/* webpackChunkName: "trash" */ './pages/Trash'));
+const PastImports = lazyWithPreload(() => import(/* webpackChunkName: "past-imports" */ './pages/PastImports'));
 const Investments = lazyWithPreload(() => import(/* webpackChunkName: "investments" */ './pages/Investments'));
 const Budget = lazyWithPreload(() => import(/* webpackChunkName: "budget", webpackPreload: true */ './pages/Budget'));
 const Calendar = lazyWithPreload(() => import(/* webpackChunkName: "calendar" */ './pages/Calendar'));
@@ -362,6 +364,16 @@ function App(): React.JSX.Element {
                           <Route path="documents" element={
                             <ProtectedSuspense>
                               <Documents />
+                            </ProtectedSuspense>
+                          } />
+                          <Route path="past-imports" element={
+                            <ProtectedSuspense>
+                              <PastImports />
+                            </ProtectedSuspense>
+                          } />
+                          <Route path="trash" element={
+                            <ProtectedSuspense>
+                              <Trash />
                             </ProtectedSuspense>
                           } />
                   <Route path="open-banking" element={
