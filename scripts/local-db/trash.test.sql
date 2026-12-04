@@ -294,6 +294,20 @@ SELECT
   (SELECT count(*) FROM public.deleted_transactions) = 0 AS k_the_trash_went_with_the_accounts_correct,
   (SELECT count(*) FROM public.import_runs) = 0 AS k_and_so_did_the_imports_correct;
 
+-- ── (l) A restored ledger names no import ───────────────────────────────────
+-- The wipe above left this login empty, which is what a restore needs. A
+-- backup's copy of a transaction still names the import it came in with.
+SELECT public.zz_trash_spec_try($q$SELECT public.restore_user_chunk('accounts', jsonb_build_array(jsonb_build_object(
+    'id', 'b7100000-0000-0000-0000-0000000000c1', 'name', 'Restored', 'type', 'checking', 'balance', -2.00, 'initial_balance', 0)),
+    'b7000000-0000-0000-0000-000000000001')$q$) = 'ok' AS l_an_account_restores_correct;
+SELECT public.zz_trash_spec_try($q$SELECT public.restore_user_chunk('transactions', jsonb_build_array(jsonb_build_object(
+    'id', 'b7200000-0000-0000-0000-0000000000c1', 'account_id', 'b7100000-0000-0000-0000-0000000000c1',
+    'description', 'Came from an import', 'amount', -2.00, 'type', 'expense', 'date', (public.ledger_today() - 4)::text,
+    'import_run_id', 'b7500000-0000-0000-0000-000000000001')),
+    'b7000000-0000-0000-0000-000000000001')$q$) = 'ok' AS l_a_row_that_named_an_import_restores_correct;
+SELECT (SELECT import_run_id IS NULL FROM public.transactions WHERE id = 'b7200000-0000-0000-0000-0000000000c1')
+  AS l_and_names_no_import_correct;
+
 -- ── Teardown ────────────────────────────────────────────────────────────────
 RESET ROLE;
 SELECT set_config('request.jwt.claims', '', false) IS NOT NULL AS claim_cleared;
