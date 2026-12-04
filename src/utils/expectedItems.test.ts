@@ -190,3 +190,83 @@ describe('one answer for the next date (owner, 2 Dec 2026)', () => {
     expect(detection.nextExpected && dayOf(detection.nextExpected)).toBe(first.date);
   });
 });
+
+describe('a regular payment met by its amount, whatever the words (owner, 4 Dec 2026)', () => {
+  const row = (description: string, amount: number, day: string): ExpectedSourceTransaction =>
+    ({ accountId: ACCOUNT, description, amount, date: on(day), type: amount < 0 ? 'expense' : 'income', category: 'cat-bills' });
+
+  it('a row renamed by one space, at the figure on the day, meets the occurrence', () => {
+    const transactions = [...monthly('WRITE BOT', -20, '2026-10-21', 6), row('WRITEBOT', -20, '2026-11-21')];
+    const items = select(transactions, [confirm('WRITE BOT')]);
+    expect(items.dropped).toEqual([]);
+    expect(items.expected.map(i => [i.date, i.state])).toEqual([['2026-12-21', 'upcoming']]);
+  });
+
+  it('three days before and five days after are inside the window', () => {
+    const early = [...monthly('WRITE BOT', -20, '2026-10-21', 6), row('WRITEBOT', -20, '2026-11-18')];
+    const late = [...monthly('WRITE BOT', -20, '2026-10-21', 6), row('WRITEBOT', -20, '2026-11-26')];
+    expect(select(early, [confirm('WRITE BOT')]).dropped).toEqual([]);
+    expect(select(late, [confirm('WRITE BOT')]).dropped).toEqual([]);
+  });
+
+  it('four days before and six days after are outside it', () => {
+    const early = [...monthly('WRITE BOT', -20, '2026-10-21', 6), row('WRITEBOT', -20, '2026-11-17')];
+    const late = [...monthly('WRITE BOT', -20, '2026-10-21', 6), row('WRITEBOT', -20, '2026-11-27')];
+    expect(select(early, [confirm('WRITE BOT')]).dropped.map(i => i.date)).toEqual(['2026-11-21']);
+    expect(select(late, [confirm('WRITE BOT')]).dropped.map(i => i.date)).toEqual(['2026-11-21']);
+  });
+
+  it('a penny out under other words is not the payment', () => {
+    const transactions = [...monthly('WRITE BOT', -20, '2026-10-21', 6), row('WRITEBOT', -20.01, '2026-11-21')];
+    expect(select(transactions, [confirm('WRITE BOT')]).dropped.map(i => i.date)).toEqual(['2026-11-21']);
+  });
+
+  it('money in at the figure does not meet money out', () => {
+    const transactions = [...monthly('WRITE BOT', -20, '2026-10-21', 6), row('REFUND', 20, '2026-11-21')];
+    expect(select(transactions, [confirm('WRITE BOT')]).dropped.map(i => i.date)).toEqual(['2026-11-21']);
+  });
+
+  it('a row in another account does not meet it', () => {
+    const transactions = [
+      ...monthly('WRITE BOT', -20, '2026-10-21', 6),
+      { ...row('WRITEBOT', -20, '2026-11-21'), accountId: 'acc-other' },
+    ];
+    expect(select(transactions, [confirm('WRITE BOT')]).dropped.map(i => i.date)).toEqual(['2026-11-21']);
+  });
+
+  it('one row meets one occurrence: two patterns at the same figure are not both retired', () => {
+    const transactions = [
+      ...monthly('WRITE BOT', -20, '2026-10-21', 6),
+      ...monthly('CLOUD DISK', -20, '2026-10-22', 6),
+      row('SOMETHING ELSE', -20, '2026-11-21'),
+    ];
+    const items = select(transactions, [confirm('WRITE BOT'), confirm('CLOUD DISK')]);
+    expect(items.dropped).toHaveLength(1);
+  });
+
+  it('another confirmed pattern\'s own payment is never borrowed', () => {
+    const transactions = [
+      ...monthly('WRITE BOT', -20, '2026-10-21', 6),
+      ...monthly('CLOUD DISK', -20, '2026-11-22', 6),
+    ];
+    const items = select(transactions, [confirm('WRITE BOT'), confirm('CLOUD DISK')]);
+    expect(items.dropped.map(i => [i.label, i.date])).toEqual([['WRITE BOT', '2026-11-21']]);
+  });
+
+  it('a pattern whose amounts vary has no exact figure, so is met by its words alone', () => {
+    // The median of the last six is 53.50; a row at exactly that under other words is not it.
+    const transactions = [
+      ...monthly('ENERGY CO', [-90, -55, -47, -61, -52, -58, -49], '2026-10-21', 7),
+      row('ENERGYCO', -53.5, '2026-11-21'),
+    ];
+    expect(select(transactions, [confirm('ENERGY CO')]).dropped.map(i => i.date)).toEqual(['2026-11-21']);
+  });
+
+  it('a row entered from another occurrence is not taken', () => {
+    const transactions = [
+      ...monthly('WRITE BOT', -20, '2026-10-21', 6),
+      { ...row('A HAND-MADE THING', -20, '2026-11-21'), origin: 'expected' as const, originExpectedItemId: 'item-1', originOccurrenceDate: '2026-11-21' },
+    ];
+    expect(select(transactions, [confirm('WRITE BOT')]).dropped.map(i => i.date)).toEqual(['2026-11-21']);
+  });
+});

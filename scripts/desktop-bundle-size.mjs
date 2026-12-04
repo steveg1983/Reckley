@@ -610,9 +610,15 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * This edition has no event lane yet, so it carries the forms without
  * offering them, as it already carries Buy more and Sell. Inside the same
  * budgets, with 12.6 KiB raw left.
+ *
+ *     + met by its amount     3979.6 KiB raw   1231.2 KiB gzip   +2.2 / +1.0
+ *
+ * Intended (4 Dec 2026): a regular payment's occurrence is met by a row at
+ * exactly its figure whatever the words, as a hand-made item already was.
+ * Inside the same budgets, with 10.4 KiB raw left.
  */
-const BASELINE_TOTAL_RAW_KIB = 3977.4;
-const BASELINE_TOTAL_GZIP_KIB = 1230.2;
+const BASELINE_TOTAL_RAW_KIB = 3979.6;
+const BASELINE_TOTAL_GZIP_KIB = 1231.2;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that
