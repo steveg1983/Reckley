@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type Stripe from 'stripe';
-import { getStripe, getTierForPriceId, mapStripeStatus } from '../_lib/stripe.js';
+import { getStripe, getTierForPriceId, isMissingInStripe, mapStripeStatus } from '../_lib/stripe.js';
 import { getServiceRoleSupabase } from '../_lib/supabase.js';
 import { getRequiredEnv } from '../_lib/env.js';
 import { captureServerError, withSentry } from '../_lib/sentry.js';
@@ -247,7 +247,21 @@ async function handler(req: VercelRequest, res: VercelResponse) {
       case 'customer.subscription.created':
       case 'customer.subscription.updated':
       case 'customer.subscription.deleted': {
-        await syncSubscription(event.data.object);
+        // The event says WHICH subscription; Stripe is asked what it is NOW.
+        // Deliveries are not ordered, so the snapshot inside a late "created"
+        // (incomplete) would overwrite the "updated" (active) that beat it
+        // here, and a paid plan would read as unpaid until the nightly
+        // reconcile. Asking also reads the object at this code's pinned API
+        // version, whatever version the endpoint was registered with. Only a
+        // subscription Stripe no longer holds is taken from the event.
+        const snapshot = event.data.object;
+        let current: Stripe.Subscription = snapshot;
+        try {
+          current = await stripe.subscriptions.retrieve(snapshot.id);
+        } catch (error) {
+          if (!isMissingInStripe(error)) throw error;
+        }
+        await syncSubscription(current);
         break;
       }
 

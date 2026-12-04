@@ -62,7 +62,9 @@ export default function BillingDashboard({
         return;
       }
       const portalUrl = await StripeService.createPortalSession(token);
-      window.open(portalUrl, '_blank', 'noopener');
+      // The same tab. A window opened after an await is one Safari's pop-up
+      // blocker refuses without a word, and the portal returns here anyway.
+      window.location.assign(portalUrl);
     } catch (err) {
       console.error('Error creating portal session:', err);
       setPortalError('Billing could not be opened just now. Nothing about your plan has changed. Try again.');

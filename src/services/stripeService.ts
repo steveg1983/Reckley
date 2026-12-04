@@ -50,6 +50,21 @@ interface NormalizedDependencies {
   logger: Logger;
 }
 
+/**
+ * A checkout the server refused, with the server's own code for why. The one
+ * a screen acts on is `already_subscribed`: the account has a subscription
+ * running, and a plan is changed in the billing portal, never bought twice.
+ */
+export class CheckoutRefused extends Error {
+  readonly code: string | null;
+
+  constructor(message: string, code: string | null) {
+    super(message);
+    this.name = 'CheckoutRefused';
+    this.code = code;
+  }
+}
+
 export class StripeService {
   private static stripe: Promise<Stripe | null> | null = null;
   private static dependencies: NormalizedDependencies = StripeService.getDefaultDependencies();
@@ -335,8 +350,11 @@ export class StripeService {
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || `Failed to create checkout: ${response.statusText}`);
+        const refusal: { error?: unknown; code?: unknown } = await response.json();
+        throw new CheckoutRefused(
+          typeof refusal.error === 'string' ? refusal.error : `Failed to create checkout: ${response.statusText}`,
+          typeof refusal.code === 'string' ? refusal.code : null
+        );
       }
 
       const data = await response.json();
