@@ -219,12 +219,63 @@ fn a_transfer_is_linked_again_and_its_other_side_gets_back_its_transfer_fields()
     assert_eq!((balance(&connection, EVERYDAY), balance(&connection, RAINY_DAY)), (-7500, 5000));
 }
 
-#[test]
-fn a_transfer_whose_other_side_has_gone_comes_back_unlinked_and_so_does_the_second_side_as_in_the_cloud() {
-    let mut connection = fixture();
-    delete(&mut connection, TO_SAVINGS);
-    delete(&mut connection, FROM_EVERYDAY);
+/// Delete one side by hand, re-file the side left behind as ordinary income
+/// (what the app does between the two deletes), then delete that side too.
+fn delete_the_pair_whole(connection: &mut Connection) {
+    delete(connection, TO_SAVINGS);
+    connection
+        .execute_batch(&format!(
+            "UPDATE transactions SET type = 'income', category = NULL, transfer_account_id = NULL, needs_review = 1
+              WHERE id = '{FROM_EVERYDAY}';"
+        ))
+        .unwrap();
+    delete(connection, FROM_EVERYDAY);
+    // The second entry names the first side, found through the first
+    // side's entry, and keeps the transfer it was while it was the other side.
+    let (counterpart, own_type): (Option<String>, Option<String>) = connection
+        .query_row(
+            "SELECT counterpart_id, json_extract(own_before, '$.type') FROM deleted_transactions WHERE id = ?1",
+            [FROM_EVERYDAY],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((counterpart.as_deref(), own_type.as_deref()), (Some(TO_SAVINGS), Some("transfer")));
+    // Its kept row is the row as it stood: the re-filed income.
+    assert_eq!(
+        scalar::<String>(connection, "SELECT json_extract(row_data, '$.type') FROM deleted_transactions WHERE id = '70000000-0000-0000-0000-000000000005'"),
+        "income"
+    );
+}
 
+/// Both sides are one linked transfer again, as they began.
+fn the_pair_is_whole(connection: &Connection) {
+    for (id, other, target, account) in [
+        (TO_SAVINGS, FROM_EVERYDAY, RAINY_DAY, EVERYDAY),
+        (FROM_EVERYDAY, TO_SAVINGS, EVERYDAY, RAINY_DAY),
+    ] {
+        let (link, kind, transfer_account, review, home): (Option<String>, String, Option<String>, i64, String) = connection
+            .query_row(
+                "SELECT linked_transfer_id, type, transfer_account_id, needs_review, account_id FROM transactions WHERE id = ?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            (link.as_deref(), kind.as_str(), transfer_account.as_deref(), review, home.as_str()),
+            (Some(other), "transfer", Some(target), 0, account),
+            "{id}"
+        );
+    }
+    assert_eq!((balance(connection, EVERYDAY), balance(connection, RAINY_DAY)), (-7500, 5000));
+    assert!(identity_holds(connection, EVERYDAY) && identity_holds(connection, RAINY_DAY));
+}
+
+#[test]
+fn a_transfer_deleted_on_both_sides_comes_back_whole_first_side_first() {
+    let mut connection = fixture();
+    delete_the_pair_whole(&mut connection);
+
+    // The first side alone: an unlinked transfer, exactly its row_data.
     assert_eq!(restore(&mut connection, TO_SAVINGS), Ok(false));
     let (link, kind): (Option<String>, String) = connection
         .query_row("SELECT linked_transfer_id, type FROM transactions WHERE id = ?1", [TO_SAVINGS], |row| {
@@ -233,24 +284,32 @@ fn a_transfer_whose_other_side_has_gone_comes_back_unlinked_and_so_does_the_seco
         .unwrap();
     assert_eq!((link, kind.as_str()), (None, "transfer"));
 
-    // The second side's entry names no counterpart: by the time it was
-    // deleted, the first delete's ON DELETE SET NULL had already left it on
-    // its own. So it too comes back unlinked. The CLOUD DOES THE SAME,
-    // measured: scripts/local-db/trash.test.sql's
-    // `d_and_the_pair_is_whole_again_correct` prints NULL, not t, against
-    // 20261204090000 (test.sh only fails a file that stops early, so the
-    // check reads as passing). This pins the port to the cloud's behaviour,
-    // not to that check's claim.
+    // The second side: linked again, and a transfer again through own_before.
+    assert_eq!(restore(&mut connection, FROM_EVERYDAY), Ok(true));
+    the_pair_is_whole(&connection);
+}
+
+#[test]
+fn a_transfer_deleted_on_both_sides_comes_back_whole_second_side_first() {
+    let mut connection = fixture();
+    delete_the_pair_whole(&mut connection);
+
+    // The second side alone: its own_before is ignored, so it comes back
+    // exactly as its row_data says, the re-filed income.
     assert_eq!(restore(&mut connection, FROM_EVERYDAY), Ok(false));
-    assert_eq!(
-        scalar::<Option<String>>(&connection, "SELECT linked_transfer_id FROM transactions WHERE id = '70000000-0000-0000-0000-000000000005'"),
-        None
-    );
-    assert_eq!(
-        scalar::<Option<String>>(&connection, "SELECT linked_transfer_id FROM transactions WHERE id = '70000000-0000-0000-0000-000000000004'"),
-        None
-    );
-    assert_eq!((balance(&connection, EVERYDAY), balance(&connection, RAINY_DAY)), (-7500, 5000));
+    let (link, kind, target): (Option<String>, String, Option<String>) = connection
+        .query_row(
+            "SELECT linked_transfer_id, type, transfer_account_id FROM transactions WHERE id = ?1",
+            [FROM_EVERYDAY],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!((link, kind.as_str(), target), (None, "income", None));
+
+    // The first side: linked again, the other side given back its transfer
+    // fields through the first side's counterpart_before.
+    assert_eq!(restore(&mut connection, TO_SAVINGS), Ok(true));
+    the_pair_is_whole(&connection);
 }
 
 fn import(connection: &mut Connection, payload: serde_json::Value) -> Result<serde_json::Value, String> {

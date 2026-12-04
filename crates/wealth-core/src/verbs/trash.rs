@@ -30,6 +30,17 @@
 //! as text. Nothing passes through a float or a re-rendering, which is what
 //! lets a put-back row be byte for byte the row that went.
 //!
+//! # A transfer deleted on both sides
+//!
+//! The first delete's `ON DELETE SET NULL` clears the second side's link, so
+//! by the time the second side is deleted it has no other side of its own.
+//! As in the cloud (`own_before`, 20261204090000): its entry then names the
+//! first side, found through the first side's entry, which named it, and
+//! keeps that entry's `counterpart_before` as `own_before`, the transfer this
+//! row was while it was the other side. Put back and linked again, it takes
+//! those fields back; put back alone, it is exactly its `row_data`. So both
+//! sides put back, in either order, are one linked transfer again.
+//!
 //! # What the cloud does here that this file cannot
 //!
 //! * **Attachments.** The cloud moves a deleted row's files to its entry and
@@ -59,6 +70,10 @@ use crate::error::{CoreError, CoreResult, Refusal};
 use crate::row::{self, ListedTransaction, WrittenTransaction};
 
 use super::reads::{Answered, OwnedRead};
+
+/// An entry as a restore reads it: `row_data`, `splits`, `counterpart_id`,
+/// `counterpart_before`, `own_before`.
+type KeptEntry = (String, String, Option<String>, Option<String>, Option<String>);
 
 /// How long an entry waits, as SQLite's date modifier spells it.
 const THIRTY_DAYS: &str = "-30 days";
@@ -145,7 +160,7 @@ pub(super) fn write_entry(transaction: &rusqlite::Transaction<'_>, id: &str, now
 
     let user_id = string_of(&row_data, "user_id")?;
     let account_id = string_of(&row_data, "account_id")?;
-    let counterpart_id = row_data
+    let mut counterpart_id = row_data
         .get("linked_transfer_id")
         .and_then(Value::as_str)
         .map(ToOwned::to_owned);
@@ -164,15 +179,40 @@ pub(super) fn write_entry(transaction: &rusqlite::Transaction<'_>, id: &str, now
             .optional()?,
     };
 
+    // The second side of a pair whose first side is already in the Trash:
+    // its own link was cleared by that first delete, so its other side is
+    // found through the entry that named it, and that entry's
+    // `counterpart_before` is the transfer this row was while it was the
+    // other side. `row_data` is left as the row now stands.
+    let mut own_before: Option<String> = None;
+    if counterpart_id.is_none() {
+        let first_side: Option<(String, Option<String>)> = transaction
+            .query_row(
+                "SELECT id, counterpart_before FROM deleted_transactions
+                  WHERE user_id = ?1 AND counterpart_id = ?2
+                  ORDER BY deleted_at DESC, id DESC
+                  LIMIT 1",
+                params![user_id, id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        if let Some((first, before)) = first_side {
+            counterpart_id = Some(first);
+            own_before = before;
+        }
+    }
+
     transaction.execute(
         "INSERT INTO deleted_transactions (
-           id, user_id, account_id, row_data, splits, counterpart_id, counterpart_before, deleted_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+           id, user_id, account_id, row_data, splits, counterpart_id, counterpart_before,
+           own_before, deleted_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9, ?8)
          ON CONFLICT (id) DO UPDATE
            SET row_data = excluded.row_data,
                splits = excluded.splits,
                counterpart_id = excluded.counterpart_id,
                counterpart_before = excluded.counterpart_before,
+               own_before = excluded.own_before,
                import_run_id = NULL,
                deleted_at = excluded.deleted_at",
         params![
@@ -183,7 +223,8 @@ pub(super) fn write_entry(transaction: &rusqlite::Transaction<'_>, id: &str, now
             json_text(&Value::from(splits.into_iter().map(Value::Object).collect::<Vec<_>>()))?,
             counterpart_id,
             counterpart_before,
-            now
+            now,
+            own_before
         ],
     )?;
     Ok(())
@@ -242,16 +283,16 @@ pub fn restore_deleted_transaction(
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let now = db::now(&transaction)?;
 
-    let entry: Option<(String, String, Option<String>, Option<String>)> = transaction
+    let entry: Option<KeptEntry> = transaction
         .query_row(
-            "SELECT row_data, splits, counterpart_id, counterpart_before
+            "SELECT row_data, splits, counterpart_id, counterpart_before, own_before
                FROM deleted_transactions
               WHERE id = ?1 AND user_id = ?2",
             params![command.id, command.user_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
         )
         .optional()?;
-    let Some((row_text, splits_text, counterpart_id, counterpart_before)) = entry else {
+    let Some((row_text, splits_text, counterpart_id, counterpart_before, own_before)) = entry else {
         return Err(CoreError::refuse(
             "trash_entry_not_found",
             "trash_entry_not_found: that transaction is not in the Trash.",
@@ -321,9 +362,23 @@ pub fn restore_deleted_transaction(
         }
     };
     if let (true, Some(counterpart)) = (relinked, counterpart_id.as_deref()) {
+        // Linked again and, when it was the second side of a pair deleted
+        // whole, a transfer again as it was while it was the other side
+        // (`own_before`, NULL for every other entry, which keeps the row as
+        // its `row_data` says).
         transaction.execute(
-            "UPDATE transactions SET linked_transfer_id = ?2 WHERE id = ?1",
-            params![command.id, counterpart],
+            "UPDATE transactions
+                SET linked_transfer_id = ?2,
+                    type = COALESCE(json_extract(?3, '$.type'), type),
+                    category = CASE WHEN json_type(?3, '$.category') IS NOT NULL
+                                    THEN json_extract(?3, '$.category') ELSE category END,
+                    transfer_account_id = CASE WHEN json_type(?3, '$.transfer_account_id') IS NOT NULL
+                                               THEN NULLIF(json_extract(?3, '$.transfer_account_id'), '')
+                                               ELSE transfer_account_id END,
+                    category_confirmed = COALESCE(json_extract(?3, '$.category_confirmed'), category_confirmed),
+                    needs_review = COALESCE(json_extract(?3, '$.needs_review'), needs_review)
+              WHERE id = ?1",
+            params![command.id, counterpart, own_before],
         )?;
         transaction.execute(
             "UPDATE transactions
