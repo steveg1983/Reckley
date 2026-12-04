@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { useTopBannerHeight } from './DemoModeIndicator';
 import { sidePadding } from './layout/chromeOffsets';
 import { useHoldsPlan } from '../hooks/useHoldsPro';
+import { plansAreSoldHere } from '../utils/plansOnSale';
 
 /**
  * The strip above the header for an account whose plan has ended.
@@ -41,9 +42,12 @@ export default function PlanEndedBanner(): React.JSX.Element | null {
         Your plan has ended, so your ledger is read-only. Everything can still be read and exported, and
         nothing has been deleted.
       </span>
-      <a href="/subscription" className="ml-3 text-sm font-semibold underline hover:no-underline">
-        Choose a plan
-      </a>
+      {/* The iPhone app says the consequence and offers nothing (utils/plansOnSale). */}
+      {plansAreSoldHere() && (
+        <a href="/subscription" className="ml-3 text-sm font-semibold underline hover:no-underline">
+          Choose a plan
+        </a>
+      )}
     </div>
   );
 }

@@ -126,6 +126,39 @@ describe('SubscriptionPage', () => {
     expect(screen.queryByText(/could not be checked/)).not.toBeInTheDocument();
   });
 
+  describe('inside the iPhone app, where nothing is sold', () => {
+    beforeEach(() => {
+      window.Capacitor = { isNativePlatform: () => true };
+    });
+
+    afterEach(() => {
+      delete window.Capacitor;
+    });
+
+    it('a bought plan is named, with no door to billing and no plans to see', async () => {
+      vi.spyOn(StripeService, 'getCurrentSubscription').mockResolvedValue(bought);
+
+      render(<SubscriptionPage />);
+
+      expect(await screen.findByRole('heading', { name: 'Premium' })).toBeInTheDocument();
+      expect(screen.getByText(/Renews on/)).toBeInTheDocument();
+      expect(screen.getByText('Plans cannot be bought or changed in the iPhone app.')).toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('an account with no plan is told what that means, and shown no price', async () => {
+      vi.spyOn(StripeService, 'getCurrentSubscription').mockResolvedValue(null);
+
+      render(<SubscriptionPage />);
+
+      expect(await screen.findByRole('heading', { name: 'No plan' })).toBeInTheDocument();
+      expect(screen.getByText(/read-only/)).toBeInTheDocument();
+      expect(screen.queryByText(/£/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    });
+  });
+
   it('back from paying, the plan is waited for and then said to be active', async () => {
     standAt('?success=true');
     const replaceState = vi.spyOn(window.history, 'replaceState').mockImplementation(() => undefined);
