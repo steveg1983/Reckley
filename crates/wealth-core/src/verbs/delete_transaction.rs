@@ -124,8 +124,14 @@ pub struct DeleteTransactionResult {
     pub audit_row_hash: String,
 }
 
-/// Delete one transaction, reverse its effect on its account, and audit it — all
-/// in one SQLite transaction, or none of it.
+/// Delete one transaction BY HAND: into the Trash, then exactly as before:
+/// the balance reversed and the delete audited, all in one SQLite transaction,
+/// or none of it.
+///
+/// The Trash entry (20261204090000, owner 3 Dec 2026) is written FIRST, while
+/// the row, its splits and the other side of its transfer can still be read:
+/// see [`super::trash`]. Same request and same answer as before the Trash
+/// existed, so every caller keeps working.
 ///
 /// # Errors
 /// [`CoreError::Refused`] for a named refusal or a constraint the file enforced;
@@ -137,7 +143,63 @@ pub fn delete_transaction(
 ) -> CoreResult<DeleteTransactionResult> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let now = db::now(&transaction)?;
+    let result = delete_within(
+        &transaction,
+        &command.id,
+        command.user_id.as_deref(),
+        Disposal::IntoTheTrash,
+        &now,
+    )?;
+    transaction.commit()?;
+    Ok(result)
+}
 
+/// `delete_transaction_for_good`: the delete with NO Trash entry.
+///
+/// The port of the cloud function of the same name (20261204090000), whose
+/// body is the old `delete_transaction_atomic`'s under a new name. For the app
+/// taking back a row it wrote a moment ago and could not finish: that row was
+/// never the person's to miss. Same request and answer as
+/// [`delete_transaction`].
+///
+/// # Errors
+/// As [`delete_transaction`].
+#[allow(clippy::needless_pass_by_value)]
+pub fn delete_transaction_for_good(
+    connection: &mut Connection,
+    command: DeleteTransaction,
+) -> CoreResult<DeleteTransactionResult> {
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let now = db::now(&transaction)?;
+    let result = delete_within(
+        &transaction,
+        &command.id,
+        command.user_id.as_deref(),
+        Disposal::ForGood,
+        &now,
+    )?;
+    transaction.commit()?;
+    Ok(result)
+}
+
+/// Where a deleted row goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Disposal {
+    /// A delete by hand: the Trash first.
+    IntoTheTrash,
+    /// The app taking back its own half-finished write: nowhere.
+    ForGood,
+}
+
+/// The body both deletes share, inside the caller's transaction, so the undo
+/// of an import can run it once per row and keep them all or none.
+pub(super) fn delete_within(
+    transaction: &rusqlite::Transaction<'_>,
+    id: &str,
+    user_id: Option<&str>,
+    disposal: Disposal,
+    now: &str,
+) -> CoreResult<DeleteTransactionResult> {
     // The cloud does this as one `DELETE … RETURNING *` with `IF NOT FOUND`.
     // Locally it is a read and then a delete, which is equivalent under
     // BEGIN IMMEDIATE (one writer, nothing can interleave) and necessary
@@ -146,7 +208,7 @@ pub fn delete_transaction(
         "SELECT 1 FROM transactions
           WHERE id = ?1
             AND (?2 IS NULL OR user_id = ?2)",
-        params![command.id, command.user_id],
+        params![id, user_id],
         |row| row.get::<_, i64>(0),
     ) {
         Ok(_) => {}
@@ -166,10 +228,15 @@ pub fn delete_transaction(
     // answer describes is the row that WAS deleted, so the flag is read at the
     // only moment it can be. The audit below still serialises `before.row`, the
     // audit projection, unchanged.
-    let before = row::written(&transaction, row::read_transaction(&transaction, &command.id)?)?;
+    let before = row::written(transaction, row::read_transaction(transaction, id)?)?;
+
+    // Into the Trash, while the row, its lines and its other side still exist.
+    if disposal == Disposal::IntoTheTrash {
+        super::trash::write_entry(transaction, id, now)?;
+    }
 
     // ── R-5. The leg guard, held only where the design says. ────────────────
-    let guarded = touches_a_transfer_leg(&transaction, &command.id)?;
+    let guarded = touches_a_transfer_leg(transaction, id)?;
     if guarded {
         transaction.execute("INSERT OR IGNORE INTO _rpc_guard VALUES ('leg')", [])?;
     }
@@ -178,7 +245,7 @@ pub fn delete_transaction(
         "DELETE FROM transactions
           WHERE id = ?1
             AND (?2 IS NULL OR user_id = ?2)",
-        params![command.id, command.user_id],
+        params![id, user_id],
     )?;
 
     if guarded {
@@ -232,19 +299,17 @@ pub fn delete_transaction(
         .map_err(|error| CoreError::InvalidCommand(format!("audit payload: {error}")))?;
 
     let entry = audit::write(
-        &transaction,
+        transaction,
         &before.row.user_id,
         "transaction",
-        &command.id,
+        id,
         Action::Delete,
         Some(&before_json),
         // U-6: a delete has no `after`. The local table's
         // `audit_delete_has_no_after` check says so too.
         None,
-        &now,
+        now,
     )?;
-
-    transaction.commit()?;
 
     Ok(DeleteTransactionResult {
         transaction: before,

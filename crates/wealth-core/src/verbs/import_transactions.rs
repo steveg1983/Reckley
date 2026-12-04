@@ -199,6 +199,17 @@ pub struct ImportTransactions {
     /// refusal order.
     #[serde(default)]
     pub rows: Option<serde_json::Value>,
+    /// The recorded import every row of this call belongs to, when the caller
+    /// made it earlier (an import sent in chunks names it on each chunk). A
+    /// row's own `import_run_id` wins over it, as in the cloud, where the run is
+    /// named per row. Local convenience; the cloud RPC takes only per-row ids.
+    #[serde(default)]
+    pub import_run_id: Option<String>,
+    /// Record a NEW import and put this call's rows in it, in the same
+    /// transaction (20261204090000). Its id comes back as `import_run_id`.
+    /// Refused beside `import_run_id`: one call, one import.
+    #[serde(default)]
+    pub run: Option<super::import_runs::ImportRunDraft>,
 }
 
 /// One row of the file, as the RPC reads it.
@@ -262,6 +273,11 @@ pub struct ImportRow {
     /// `NULLIF(btrim(r->>'import_source_id'),'')`.
     #[serde(default)]
     pub import_source_id: Option<serde_json::Value>,
+    /// `NULLIF(r->>'import_run_id','')::uuid` (20261204090000): the recorded
+    /// import this row belongs to. Must be this login's, this account's, and
+    /// not undone, or the whole call is refused as `import_run_not_found`.
+    #[serde(default)]
+    pub import_run_id: Option<String>,
 }
 
 /// What the verb hands back.
@@ -279,6 +295,11 @@ pub struct ImportTransactionsResult {
     /// Its chained hash.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audit_row_hash: Option<String>,
+    /// The recorded import this call's rows went into: the one `run` made, or
+    /// the `import_run_id` the call named. Absent when neither was given.
+    /// Outside `answer`, so the two-engine comparison is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub import_run_id: Option<String>,
 }
 
 /// `{inserted, skipped, idempotent}`.
@@ -323,6 +344,15 @@ pub fn import_transactions(
     // ── 2, 3, 4. The provenance block, whole, before the first insert. ───────
     let provenance = validate_provenance(elements)?;
 
+    // A call names one import or makes one, never both. Local-only, because
+    // only the local verb takes either at call level.
+    if command.run.is_some() && command.import_run_id.is_some() {
+        return Err(CoreError::refuse(
+            "import_run_ambiguous",
+            "send a new `run` or the `import_run_id` of one already made, not both",
+        ));
+    }
+
     let write = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let now = db::now(&write)?;
 
@@ -339,6 +369,33 @@ pub fn import_transactions(
         ));
     };
 
+    // ── 5b. The import the rows belong to (20261204090000). After the
+    // account, as in the cloud. A run made here is new, open and this
+    // account's by construction; one named, at call level or on a row, must be
+    // this login's, this account's and not undone, or nothing is written.
+    let call_run = match command.run.as_ref() {
+        Some(draft) => Some(super::import_runs::create_run(
+            &write,
+            draft,
+            &command.user_id,
+            &command.account_id,
+            &now,
+        )?),
+        None => crate::wire::null_if_empty(command.import_run_id.as_deref()).map(ToOwned::to_owned),
+    };
+    if let (Some(run), None) = (call_run.as_deref(), command.run.as_ref()) {
+        super::import_runs::check_run(&write, run, &command.user_id, &command.account_id)?;
+    }
+    for element in elements {
+        if let Some(run) = element
+            .get("import_run_id")
+            .and_then(as_text)
+            .filter(|run| !run.is_empty())
+        {
+            super::import_runs::check_run(&write, &run, &command.user_id, &command.account_id)?;
+        }
+    }
+
     // ── 6. The loop, in array order. ────────────────────────────────────────
     let mut inserted = 0_i64;
     let mut skipped = 0_i64;
@@ -354,7 +411,8 @@ pub fn import_transactions(
             serde_json::from_value(element.clone()).map_err(|error| super::row_error(&error))?;
 
         let id = uuid::Uuid::new_v4().to_string();
-        let landed = insert_row(&write, &id, &command, &row, &now)?;
+        let run = crate::wire::null_if_empty(row.import_run_id.as_deref()).or(call_run.as_deref());
+        let landed = insert_row(&write, &id, &command, &row, run, &now)?;
         if landed == 0 {
             // This user already holds this exact source row. It is in the
             // account, it has already moved the balance once, and it must not
@@ -402,6 +460,7 @@ pub fn import_transactions(
         },
         audit_seq: last.as_ref().map(|entry| entry.seq),
         audit_row_hash: last.map(|entry| entry.row_hash),
+        import_run_id: call_run,
     })
 }
 
@@ -526,6 +585,7 @@ fn insert_row(
     id: &str,
     command: &ImportTransactions,
     row: &ImportRow,
+    run: Option<&str>,
     now: &str,
 ) -> CoreResult<usize> {
     let statement_sequence = match row.statement_sequence.as_ref().map(Ordinal::resolve) {
@@ -561,12 +621,12 @@ fn insert_row(
            id, user_id, account_id, description, amount_minor, type, date,
            category, notes, is_recurring, is_cleared, statement_sequence,
            category_confirmed, needs_review, import_source, import_source_id,
-           created_at, updated_at
+           created_at, updated_at, import_run_id
          ) VALUES (
            ?1, ?2, ?3, ?4, ?5, ?6, ?7,
            ?8, ?9, ?10, ?11, ?12,
            ?13, 1, ?14, ?15,
-           ?16, ?16
+           ?16, ?16, ?17
          )
          ON CONFLICT (user_id, import_source, import_source_id) DO NOTHING",
         params![
@@ -586,6 +646,7 @@ fn insert_row(
             source,
             source_id,
             now,
+            run,
         ],
     )?;
 

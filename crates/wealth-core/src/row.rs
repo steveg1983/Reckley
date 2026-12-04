@@ -624,37 +624,7 @@ pub fn list_owned(connection: &Connection, user_id: &str) -> CoreResult<Vec<List
     // The ONE thing interpolated is `LISTED_COLUMNS`, a crate constant; the
     // owner is a bound parameter (DESIGN §6.4).
     let mut statement = connection.prepare(&list_owned_sql())?;
-    let rows = statement.query_map(params![user_id], |record| {
-        Ok(ListedTransaction {
-            id: record.get(0)?,
-            account_id: record.get(1)?,
-            amount: Money::from_minor(record.get(2)?),
-            archived: record.get::<_, i64>(3)? != 0,
-            category: record.get(4)?,
-            category_confirmed: record.get::<_, i64>(5)? != 0,
-            category_id: record.get(6)?,
-            created_at: record.get(7)?,
-            date: record.get(8)?,
-            description: record.get(9)?,
-            is_cleared: record.get::<_, i64>(10)? != 0,
-            is_reconciled: record.get::<_, Option<i64>>(11)?.map(|value| value != 0),
-            is_recurring: record.get::<_, i64>(12)? != 0,
-            is_split: record.get::<_, i64>(13)? != 0,
-            linked_transfer_id: record.get(14)?,
-            linked_transfer_split_id: record.get(15)?,
-            needs_review: record.get::<_, i64>(16)? != 0,
-            notes: record.get(17)?,
-            statement_sequence: record.get(18)?,
-            tags: Vec::new(),
-            kind: record.get(19)?,
-            updated_at: record.get(20)?,
-            transfer_account_id: record.get(21)?,
-            origin: record.get(22)?,
-            origin_expected_item_id: record.get(23)?,
-            origin_pattern_subject: record.get(24)?,
-            origin_occurrence_date: record.get(25)?,
-        })
-    })?;
+    let rows = statement.query_map(params![user_id], listed_from_record)?;
 
     let mut transactions = Vec::new();
     let mut at = HashMap::new();
@@ -672,6 +642,142 @@ pub fn list_owned(connection: &Connection, user_id: &str) -> CoreResult<Vec<List
         }
     }
     Ok(transactions)
+}
+
+/// The rows one recorded file import brought in that are still in the ledger,
+/// newest first, in the boot's own shape (20261204090000).
+///
+/// A run is a file's worth of rows, so the tags are read per row rather than in
+/// [`owned_tags`]' one pass over the whole login.
+///
+/// # Errors
+/// [`crate::error::CoreError::Storage`] if the read fails.
+pub fn list_in_import_run(
+    connection: &Connection,
+    user_id: &str,
+    run_id: &str,
+) -> CoreResult<Vec<ListedTransaction>> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT {LISTED_COLUMNS}
+           FROM transactions
+          WHERE user_id = ?1 AND import_run_id = ?2
+          ORDER BY date DESC, id DESC"
+    ))?;
+    let rows = statement.query_map(params![user_id, run_id], listed_from_record)?;
+    let mut tags = connection
+        .prepare("SELECT tag FROM transaction_tags WHERE transaction_id = ?1 ORDER BY tag")?;
+    let mut listed = Vec::new();
+    for row in rows {
+        let mut row = row?;
+        for tag in tags.query_map(params![row.id], |record| record.get::<_, String>(0))? {
+            row.tags.push(tag?);
+        }
+        listed.push(row);
+    }
+    Ok(listed)
+}
+
+/// A row as the Trash keeps it (`deleted_transactions.row_data`: every stored
+/// column by name, and `tags`), in the boot's own shape, so the Trash draws a
+/// deleted row exactly as the register drew it.
+///
+/// # Errors
+/// [`crate::error::CoreError::Refused`] (`trash_entry_unreadable`) when a key
+/// the boot needs is missing or of the wrong kind: the entry was written by
+/// this crate, so that is a damaged file, said by name rather than guessed at.
+pub fn listed_from_stored(
+    stored: &serde_json::Map<String, serde_json::Value>,
+) -> CoreResult<ListedTransaction> {
+    let unreadable = |key: &str| {
+        crate::error::CoreError::refuse(
+            "trash_entry_unreadable",
+            &format!("a Trash entry's stored row has no readable {key:?}"),
+        )
+    };
+    let text = |key: &str| -> CoreResult<String> {
+        stored
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(ToOwned::to_owned)
+            .ok_or_else(|| unreadable(key))
+    };
+    let optional_text = |key: &str| -> Option<String> {
+        stored.get(key).and_then(serde_json::Value::as_str).map(ToOwned::to_owned)
+    };
+    let integer = |key: &str| -> CoreResult<i64> {
+        stored.get(key).and_then(serde_json::Value::as_i64).ok_or_else(|| unreadable(key))
+    };
+    let flag = |key: &str| -> CoreResult<bool> { integer(key).map(|value| value != 0) };
+    let tags = stored
+        .get("tags")
+        .and_then(serde_json::Value::as_array)
+        .map(|tags| tags.iter().filter_map(|tag| tag.as_str().map(ToOwned::to_owned)).collect())
+        .unwrap_or_default();
+    Ok(ListedTransaction {
+        id: text("id")?,
+        account_id: text("account_id")?,
+        amount: Money::from_minor(integer("amount_minor")?),
+        archived: flag("archived")?,
+        category: optional_text("category"),
+        category_confirmed: flag("category_confirmed")?,
+        category_id: optional_text("category_id"),
+        created_at: text("created_at")?,
+        date: text("date")?,
+        description: text("description")?,
+        is_cleared: flag("is_cleared")?,
+        is_reconciled: stored
+            .get("is_reconciled")
+            .and_then(serde_json::Value::as_i64)
+            .map(|value| value != 0),
+        is_recurring: flag("is_recurring")?,
+        is_split: flag("is_split")?,
+        linked_transfer_id: optional_text("linked_transfer_id"),
+        linked_transfer_split_id: optional_text("linked_transfer_split_id"),
+        needs_review: flag("needs_review")?,
+        notes: optional_text("notes"),
+        statement_sequence: stored.get("statement_sequence").and_then(serde_json::Value::as_i64),
+        tags,
+        kind: text("type")?,
+        updated_at: text("updated_at")?,
+        transfer_account_id: optional_text("transfer_account_id"),
+        origin: optional_text("origin"),
+        origin_expected_item_id: optional_text("origin_expected_item_id"),
+        origin_pattern_subject: optional_text("origin_pattern_subject"),
+        origin_occurrence_date: optional_text("origin_occurrence_date"),
+    })
+}
+
+/// One row of a `SELECT {LISTED_COLUMNS}`, in [`ListedTransaction`]'s shape.
+fn listed_from_record(record: &rusqlite::Row<'_>) -> rusqlite::Result<ListedTransaction> {
+    Ok(ListedTransaction {
+        id: record.get(0)?,
+        account_id: record.get(1)?,
+        amount: Money::from_minor(record.get(2)?),
+        archived: record.get::<_, i64>(3)? != 0,
+        category: record.get(4)?,
+        category_confirmed: record.get::<_, i64>(5)? != 0,
+        category_id: record.get(6)?,
+        created_at: record.get(7)?,
+        date: record.get(8)?,
+        description: record.get(9)?,
+        is_cleared: record.get::<_, i64>(10)? != 0,
+        is_reconciled: record.get::<_, Option<i64>>(11)?.map(|value| value != 0),
+        is_recurring: record.get::<_, i64>(12)? != 0,
+        is_split: record.get::<_, i64>(13)? != 0,
+        linked_transfer_id: record.get(14)?,
+        linked_transfer_split_id: record.get(15)?,
+        needs_review: record.get::<_, i64>(16)? != 0,
+        notes: record.get(17)?,
+        statement_sequence: record.get(18)?,
+        tags: Vec::new(),
+        kind: record.get(19)?,
+        updated_at: record.get(20)?,
+        transfer_account_id: record.get(21)?,
+        origin: record.get(22)?,
+        origin_expected_item_id: record.get(23)?,
+        origin_pattern_subject: record.get(24)?,
+        origin_occurrence_date: record.get(25)?,
+    })
 }
 
 /// Every tag on every row of one login's, in ONE pass.

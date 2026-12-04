@@ -731,6 +731,48 @@ const VERBS = {
               NULLIF(${payloadLiteral}::jsonb->>'user_id', '')::uuid
             ) t;`,
 
+  // ── THE TRASH AND AN IMPORT AS ONE THING (20261204090000) ──────────────────
+  //
+  // The two that return a transaction are projected through ROW_JSON like the
+  // delete above. `undo_import_run` and `purge_expired_trash` return a bare
+  // integer and are wrapped as `{removed}`, the Rust side's `answer`.
+  // `empty_trash` is a PostgREST DELETE on the person's own rows in the cloud,
+  // so its oracle is that DELETE written out, counted the same way.
+  delete_transaction_for_good: (payloadLiteral) =>
+    `SELECT ${ROW_JSON} INTO v_row
+       FROM public.delete_transaction_for_good(
+              (${payloadLiteral}::jsonb->>'id')::uuid,
+              NULLIF(${payloadLiteral}::jsonb->>'user_id', '')::uuid
+            ) t;`,
+
+  restore_deleted_transaction: (payloadLiteral) =>
+    `SELECT ${ROW_JSON} INTO v_row
+       FROM public.restore_deleted_transaction(
+              (${payloadLiteral}::jsonb->>'id')::uuid,
+              (${payloadLiteral}::jsonb->>'user_id')::uuid
+            ) t;`,
+
+  undo_import_run: (payloadLiteral) =>
+    `SELECT jsonb_build_object('removed', public.undo_import_run(
+              (${payloadLiteral}::jsonb->>'run_id')::uuid,
+              (${payloadLiteral}::jsonb->>'user_id')::uuid,
+              ARRAY(SELECT x::uuid
+                      FROM jsonb_array_elements_text(
+                             COALESCE(${payloadLiteral}::jsonb->'ids', '[]'::jsonb)) AS x)))
+       INTO v_row;`,
+
+  purge_expired_trash: () =>
+    `SELECT jsonb_build_object('removed', public.purge_expired_trash()) INTO v_row;`,
+
+  empty_trash: (payloadLiteral) =>
+    `WITH gone AS (
+       DELETE FROM public.deleted_transactions d
+        WHERE d.user_id = (${payloadLiteral}::jsonb->>'user_id')::uuid
+          AND (${payloadLiteral}::jsonb->'ids' IS NULL
+               OR d.id IN (SELECT x::uuid FROM jsonb_array_elements_text(${payloadLiteral}::jsonb->'ids') AS x))
+       RETURNING 1)
+     SELECT jsonb_build_object('removed', count(*)) INTO v_row FROM gone;`,
+
   set_transaction_splits_with_legs: (payloadLiteral) =>
     `PERFORM public.set_transaction_splits_with_legs(
                (${payloadLiteral}::jsonb->>'id')::uuid,
