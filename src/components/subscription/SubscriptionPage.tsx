@@ -310,7 +310,12 @@ export default function SubscriptionPage({
           currentSubscription ? (
             <BillingDashboard
               subscription={currentSubscription}
-              onSeePlans={() => setCurrentView('plans')}
+              onSeePlans={() => {
+                setCurrentView('plans');
+                // The thank-you belongs to the arrival. Left standing over
+                // the plans it reads as a reply to choosing one of them.
+                setCheckoutReturn((held) => (held === 'arrived' ? 'none' : held));
+              }}
             />
           ) : (
             // No plan is held, so there is no billing to show: the plans are
