@@ -170,6 +170,19 @@ describe('SubscriptionPage', () => {
     expect(replaceState).toHaveBeenCalledWith(null, '', '/subscription');
   });
 
+  it('the thank-you for paying does not follow the person onto the plans', async () => {
+    standAt('?success=true');
+    vi.spyOn(window.history, 'replaceState').mockImplementation(() => undefined);
+    vi.spyOn(StripeService, 'getCurrentSubscription').mockResolvedValue(bought);
+
+    render(<SubscriptionPage />);
+    await screen.findByText(/Your Premium plan is active/);
+    fireEvent.click(screen.getByRole('button', { name: /plans/i }));
+
+    expect(await screen.findByRole('button', { name: /Upgrade/ })).toBeInTheDocument();
+    expect(screen.queryByText(/is active/)).not.toBeInTheDocument();
+  });
+
   it('back from paying with the plan not yet written, nobody is told it is active', async () => {
     standAt('?success=true');
     vi.spyOn(window.history, 'replaceState').mockImplementation(() => undefined);
