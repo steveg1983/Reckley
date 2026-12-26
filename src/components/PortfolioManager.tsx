@@ -215,12 +215,14 @@ function assetTypeFromLookup(type: string): InvestmentAssetType {
   if (normalised.includes('fund')) return 'mutual_fund';
   if (normalised.includes('crypto')) return 'crypto';
   if (normalised.includes('bond')) return 'bond';
-  if (normalised.includes('equity') || normalised.includes('stock')) return 'stock';
+  // A depositary receipt is how an overseas share trades in New York.
+  if (/equity|stock|depositary receipt/.test(normalised)) return 'stock';
   return 'other';
 }
 
 /**
- * The currency to OFFER before (or without) a quote: LSE listings price in
+ * The currency to OFFER before (or without) a quote, when the lookup did not
+ * say what the listing trades in: LSE listings price in
  * pounds once the proxy has normalised the pence, a bare symbol is Yahoo's US
  * dialect, anything else falls back to the account. A guess, deliberately
  * displayed in an editable dropdown — the quote corrects it when one arrives,
@@ -1045,7 +1047,9 @@ export default function PortfolioManager({
                   setPickingSymbol(false);
                   setIsManualSecurity(false);
                   if (!currencyTouched) {
-                    setHoldingCurrency(defaultCurrencyFor(picked, match.exchange, currency));
+                    setHoldingCurrency(
+                      match.currency ?? defaultCurrencyFor(picked, match.exchange, currency)
+                    );
                   }
                   loadQuote(picked);
                 }}
