@@ -32,7 +32,29 @@ describe('the symbol a search returns must be one the quote path can price', () 
 
   it('leaves a US listing bare, which is what Yahoo takes', () => {
     expect(toYahooSymbol({ symbol: 'AAPL', exchange: 'NASDAQ', micCode: 'XNAS' })).toBe('AAPL');
-    expect(toYahooSymbol({ symbol: 'BRK.B', exchange: 'NYSE', micCode: 'XNYS' })).toBe('BRK.B');
+  });
+
+  it('writes a share class the way Yahoo does', () => {
+    // 'BRK.B' and 'BT.A' were offered as they came, and neither could be priced.
+    expect(toYahooSymbol({ symbol: 'BRK.B', exchange: 'NYSE', micCode: 'XNYS' })).toBe('BRK-B');
+    expect(toYahooSymbol({ symbol: 'BT.A', exchange: 'LSE', micCode: 'XLON' })).toBe('BT-A.L');
+    expect(toYahooSymbol({ symbol: 'RCI.B', exchange: 'TSX', micCode: 'XTSE' })).toBe('RCI-B.TO');
+  });
+
+  it('does not offer a dotted form nobody has checked', () => {
+    expect(toYahooSymbol({ symbol: 'BAC.PR.B', exchange: 'NYSE', micCode: 'XNYS' })).toBeNull();
+    expect(toYahooSymbol({ symbol: 'XYZ.WS', exchange: 'NYSE', micCode: 'XNYS' })).toBeNull();
+  });
+
+  it('reads which Euronext market it is, rather than calling them all Paris', () => {
+    const on = (micCode: string): string | null =>
+      toYahooSymbol({ symbol: 'ABC', exchange: 'Euronext', micCode });
+    expect(on('XAMS')).toBe('ABC.AS');
+    expect(on('XPAR')).toBe('ABC.PA');
+    expect(on('XBRU')).toBe('ABC.BR');
+    expect(on('XLIS')).toBe('ABC.LS');
+    // "Euronext" alone names six markets, so it names none.
+    expect(on('')).toBeNull();
   });
 
   it('falls back to the MIC when the exchange name is unfamiliar', () => {
@@ -73,6 +95,50 @@ describe('the Twelve Data adapter', () => {
 
     expect(matches.map((m) => m.symbol)).toEqual(['SHEL.L', 'SHEL']);
     expect(matches[0]).toMatchObject({ name: 'Shell plc', exchange: 'LSE' });
+  });
+
+  const askedFor = async (query: string): Promise<string | null> => {
+    const fetchImpl = stub(twelveDataBody([]));
+    await searchSymbolsTwelveData(query, { apiKey: 'k', fetchImpl });
+    const [url] = (fetchImpl as unknown as { mock: { calls: [string][] } }).mock.calls[0];
+    return new URL(url).searchParams.get('symbol');
+  };
+
+  it('asks for a ticker typed the way this app shows one, in the provider\'s spelling', async () => {
+    expect(await askedFor('VOD.L')).toBe('VOD');
+    expect(await askedFor('heia.as')).toBe('HEIA');
+    expect(await askedFor('BT-A.L')).toBe('BT.A');
+    expect(await askedFor('BRK-B')).toBe('BRK.B');
+    // Not a suffix this app knows, and not a ticker: left alone.
+    expect(await askedFor('Berkshire Hathaway')).toBe('Berkshire Hathaway');
+    expect(await askedFor('BRK.B')).toBe('BRK.B');
+  });
+
+  it('puts the exact ticker first and warrants last', async () => {
+    const warrant = (symbol: string) =>
+      ({ symbol, instrument_name: 'Warrant on Rivermouth', exchange: 'HKEX', mic_code: 'XHKG', instrument_type: 'Warrant' });
+    const matches = await searchSymbolsTwelveData('RVMH', {
+      apiKey: 'k',
+      fetchImpl: stub(twelveDataBody([
+        ...Array.from({ length: 14 }, (_, i) => warrant(String(10000 + i))),
+        { symbol: 'RVMG', instrument_name: 'Rivermouth', exchange: 'XETR', mic_code: 'XETR', instrument_type: 'Common Stock' },
+        { symbol: 'RVMH', instrument_name: 'Rivermouth', exchange: 'NYSE', mic_code: 'XNYS', instrument_type: 'American Depositary Receipt' }
+      ]))
+    });
+    expect(matches.slice(0, 3).map((m) => m.symbol)).toEqual(['RVMH', 'RVMG.DE', '10000.HK']);
+    expect(matches).toHaveLength(12);
+  });
+
+  it('says what a listing trades in, in the major unit, and unescapes its name', async () => {
+    const matches = await searchSymbolsTwelveData('x', {
+      apiKey: 'k',
+      fetchImpl: stub(twelveDataBody([
+        { symbol: 'RVM', instrument_name: 'Rivermouth', exchange: 'TSX', mic_code: 'XTSE', instrument_type: 'Common Stock', currency: 'CAD' },
+        { symbol: '0P0001BBBB', instrument_name: 'Smith &amp; Jones Income', exchange: 'LSE', mic_code: 'XLON', instrument_type: 'Mutual Fund', currency: 'GBp' }
+      ]))
+    });
+    expect(matches[0]).toMatchObject({ symbol: 'RVM.TO', currency: 'CAD' });
+    expect(matches[1]).toMatchObject({ symbol: '0P0001BBBB.L', currency: 'GBP', name: 'Smith & Jones Income' });
   });
 
   it('treats a 200 carrying an error code as a failure, not as "no results"', async () => {
@@ -172,6 +238,19 @@ describe('prices: which provider, and in what unit', () => {
     expect(toTwelveDataQuoteRequest('APC.DE')).toBeNull();
     expect(toTwelveDataQuoteRequest('AAPL.TO')).toBeNull();
     expect(toTwelveDataQuoteRequest('.L')).toBeNull();
+  });
+
+  it('never routes a London fund code, whose pounds the provider labels as pence', () => {
+    expect(toTwelveDataQuoteRequest('0P0000AAAA.L')).toBeNull();
+    expect(toTwelveDataQuoteRequest('0P0001BBBB.L')).toBeNull();
+    // An LSE share whose ticker starts with a nought is not a fund code.
+    expect(toTwelveDataQuoteRequest('0HCI.L')).toEqual({ symbol: '0HCI', exchange: 'LSE' });
+  });
+
+  it('asks for a share class in the provider\'s spelling, and leaves a pair alone', () => {
+    expect(toTwelveDataQuoteRequest('BRK-B')).toEqual({ symbol: 'BRK.B' });
+    expect(toTwelveDataQuoteRequest('BT-A.L')).toEqual({ symbol: 'BT.A', exchange: 'LSE' });
+    expect(toTwelveDataQuoteRequest('BTC-USD')).toEqual({ symbol: 'BTC-USD' });
   });
 
   it('asks Twelve Data in ITS dialect and answers in Yahoo\'s', async () => {

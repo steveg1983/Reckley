@@ -58,6 +58,8 @@ export interface SymbolMatch {
   name: string;
   exchange: string;
   type: string;
+  /** Major-unit code the listing trades in, when the lookup said. */
+  currency?: string;
 }
 
 /**
@@ -358,11 +360,13 @@ export async function searchSymbols(query: string): Promise<SymbolMatch[]> {
     if (!isRecord(row)) continue;
     const symbol = readString(row, 'symbol');
     if (symbol === null) continue;
+    const listedIn = readString(row, 'currency');
     matches.push({
       symbol: cleanSymbol(symbol),
       name: readString(row, 'name') ?? cleanSymbol(symbol),
       exchange: readString(row, 'exchange') ?? '',
-      type: readString(row, 'type') ?? ''
+      type: readString(row, 'type') ?? '',
+      ...(listedIn === null ? {} : { currency: listedIn })
     });
   }
   return matches;
