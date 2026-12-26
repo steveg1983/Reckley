@@ -77,12 +77,6 @@ vi.mock('../icons', () => ({
   GoalIcon: () => <div data-testid="goal-icon">Goal</div>
 }));
 
-vi.mock('dompurify', () => ({
-  default: {
-    sanitize: (html: string) => html
-  }
-}));
-
 const mockNavigate = vi.fn();
 
 const renderSearch = (props: Partial<React.ComponentProps<typeof GlobalSearch>> = {}) => {
@@ -146,6 +140,34 @@ describe('GlobalSearch (inline)', () => {
       // Find"), and an unanchored match would find either and prove neither.
       expect(screen.getByText(/^2 results$/i)).toBeInTheDocument();
     });
+  });
+
+  it('marks every match, and only the match', async () => {
+    renderSearch({ autoFocus: true });
+    await userEvent.type(screen.getByRole('combobox'), 'ac');
+
+    // "Coffee Shop Transaction" and "Main Checking Account": one "ac" each,
+    // in whatever case the row is written in.
+    const options = await screen.findAllByRole('option');
+    expect(options.map(option => [...option.querySelectorAll('mark')].map(mark => mark.textContent)))
+      .toEqual([['Ac'], ['ac']]);
+    expect(options[0]).toHaveTextContent('Main Checking Account');
+  });
+
+  it('shows a payee written with angle brackets as it is written', async () => {
+    const written = baseResults[1].title;
+    baseResults[1].title = 'Shop <b>& Sons</b> <img src=x>';
+    try {
+      renderSearch({ autoFocus: true });
+      await userEvent.type(screen.getByRole('combobox'), 'sons');
+
+      const option = (await screen.findAllByRole('option'))[1];
+      expect(option).toHaveTextContent('Shop <b>& Sons</b> <img src=x>');
+      expect(option.querySelector('img, b')).toBeNull();
+      expect(option.querySelector('mark')).toHaveTextContent('Sons');
+    } finally {
+      baseResults[1].title = written;
+    }
   });
 
   it('shows no results message when nothing matches', async () => {

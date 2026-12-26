@@ -18,12 +18,6 @@
  * happened to be built next.
  */
 
-import SubscriptionStatusComponent from '../../components/SubscriptionStatus';
-import BankFeedRefreshSettingsComponent from '../../components/settings/BankFeedRefreshSettings';
-import PhoneNotificationSettingsComponent from '../../components/settings/PhoneNotificationSettings';
-import WidgetSettingsComponent from '../../components/settings/WidgetSettings';
-import DangerZoneComponent from '../../components/settings/DangerZone';
-import SignOutPanelComponent from '../../components/settings/SignOutPanel';
 import SessionGuardComponent from '../../components/SessionGuard';
 import BankingCriticalIncidentBadgeComponent from '../../components/BankingCriticalIncidentBadge';
 import { Suspense, createElement } from 'react';
@@ -54,23 +48,31 @@ export type {
   UseServiceBankSync
 } from '../service';
 
+/*
+ * The settings cards share one chunk (`./settingsPanels` says why), and suspend
+ * to the PAGE's boundary, unlike the attachments below: a settings page is
+ * drawn once, whole, rather than with cards arriving in it one by one.
+ */
+const settingsPanel = (name: keyof typeof import('./settingsPanels')): ServicePanel =>
+  lazyWithRecovery(() => import('./settingsPanels').then(panels => ({ default: panels[name] })));
+
 /** The billing card at the top of /settings: plan, renewal, manage. */
-export const SubscriptionStatus: ServicePanel = SubscriptionStatusComponent;
+export const SubscriptionStatus: ServicePanel = settingsPanel('SubscriptionStatus');
 
 /** How often the server re-polls the bank, on /settings/app. */
-export const BankFeedRefreshSettings: ServicePanel = BankFeedRefreshSettingsComponent;
+export const BankFeedRefreshSettings: ServicePanel = settingsPanel('BankFeedRefreshSettings');
 
 /** What the phone may push, on /settings/app — drawn only inside the iOS shell. */
-export const PhoneNotificationSettings: ServicePanel = PhoneNotificationSettingsComponent;
+export const PhoneNotificationSettings: ServicePanel = settingsPanel('PhoneNotificationSettings');
 
 /** The home-screen widgets' key and how they draw, on /settings/app — only in a shell that has them. */
-export const WidgetSettings: ServicePanel = WidgetSettingsComponent;
+export const WidgetSettings: ServicePanel = settingsPanel('WidgetSettings');
 
 /** Delete the whole account — Stripe, rows, and the Clerk identity. */
-export const DangerZone: ServicePanel = DangerZoneComponent;
+export const DangerZone: ServicePanel = settingsPanel('DangerZone');
 
 /** End the session, from the page people look on for it. */
-export const SignOutPanel: ServicePanel = SignOutPanelComponent;
+export const SignOutPanel: ServicePanel = settingsPanel('SignOutPanel');
 export const SessionGuard: ServiceSessionGuard = SessionGuardComponent;
 
 /** "The bank feed is having an incident", on /accounts. */

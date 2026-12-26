@@ -11,7 +11,7 @@ import {
   type Attachment
 } from '../../services/attachments/attachmentStore';
 import { ATTACHMENT_ALLOWANCE_BYTES, formatBytes } from '../../services/attachments/attachmentRules';
-import { isDemoMode } from '../../utils/demoData';
+import { isDemoMode } from '../../utils/demoMode';
 import { formatDate } from '../../utils/dateFormatter';
 import { formatCount } from '../../utils/localeFormat';
 import { buildTransactionRegisterPath } from '../../utils/transactionDeepLink';

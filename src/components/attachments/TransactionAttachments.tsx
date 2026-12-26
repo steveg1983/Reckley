@@ -11,7 +11,7 @@ import {
 } from '../../services/attachments/attachmentStore';
 import { ATTACHMENT_ACCEPT, refuseAttachment } from '../../services/attachments/attachmentRules';
 import { useHoldsPlan } from '../../hooks/useHoldsPro';
-import { isDemoMode } from '../../utils/demoData';
+import { isDemoMode } from '../../utils/demoMode';
 import { formatCount } from '../../utils/localeFormat';
 
 export interface TransactionAttachmentsProps {

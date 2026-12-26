@@ -13,7 +13,7 @@ import PageWrapper from '../../components/PageWrapper';
 import { DangerZone } from '@service';
 import type { SecuritySettings as SecuritySettingsType } from '../../services/securityService';
 import { formatDateTime } from '../../utils/dateFormatter';
-import { isDemoMode } from '../../utils/demoData';
+import { isDemoMode } from '../../utils/demoMode';
 import { SESSION_ENDS_ON_LEAVE, SESSION_TIMEOUT_CHANGED_EVENT } from '../../hooks/useSessionTimeout';
 
 export default function SecuritySettings() {

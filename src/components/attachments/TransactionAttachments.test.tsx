@@ -21,7 +21,7 @@ vi.mock('../../services/attachments/attachmentStore', () => {
   return { ...store, AttachmentError };
 });
 vi.mock('../../hooks/useHoldsPro', () => ({ useHoldsPlan: () => plan.holds }));
-vi.mock('../../utils/demoData', () => ({ isDemoMode: () => demo.on }));
+vi.mock('../../utils/demoMode', () => ({ isDemoMode: () => demo.on }));
 
 const receipt: Attachment = {
   id: 'a1',

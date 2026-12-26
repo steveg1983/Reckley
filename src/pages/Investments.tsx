@@ -49,7 +49,7 @@ import type { DecimalInstance } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
 import { describeRate, rateToStorageString } from '../utils/fx';
 import PageWrapper from '../components/PageWrapper';
-import { isDemoMode } from '../utils/demoData';
+import { isDemoMode } from '../utils/demoMode';
 import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsContext';
 import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRedContext';
 import ToggleSwitch from '../components/ui/ToggleSwitch';

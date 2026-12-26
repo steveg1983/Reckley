@@ -23,19 +23,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { toDecimal } from './decimal';
-import { isDemoModeRuntimeAllowed, isDemoSession } from './runtimeMode';
 import { compareText } from './localeFormat';
-
-export { isDemoModeRuntimeAllowed } from './runtimeMode';
-
-// Check if we're in demo mode
-export const isDemoMode = (): boolean => {
-  if (typeof window === 'undefined') return false;
-  if (!isDemoModeRuntimeAllowed(import.meta.env)) {
-    return false;
-  }
-  return isDemoSession();
-};
 
 // Demo accounts.
 //

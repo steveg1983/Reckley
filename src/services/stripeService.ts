@@ -3,20 +3,12 @@
  * 
  * Features:
  * - Subscription creation and management
- * - Payment processing with Stripe Elements
+ * - Checkout and billing on Stripe's own pages: no Stripe script runs in the app
  * - Webhook handling for real-time updates
  * - Feature access control
  * - Billing management
  */
 
-// '/pure' is deliberate: the default '@stripe/stripe-js' entry injects the
-// 234 KB js.stripe.com script as a SIDE EFFECT of the import — on every page
-// of the app, including the dashboard. The pure entry defers injection until
-// loadStripe() is actually called (checkout/billing flows). Trade-off: we
-// forgo Stripe's all-pages fraud telemetry in exchange for not taxing every
-// page view; fraud signals still collect on the payment pages themselves.
-import { loadStripe } from '@stripe/stripe-js/pure';
-import type { Stripe } from '@stripe/stripe-js';
 import { formatCurrency as formatCurrencyDecimal } from '../utils/currency-decimal';
 import type {
   SubscriptionPlan,
@@ -30,10 +22,8 @@ type Logger = Pick<Console, 'warn' | 'error'>;
 
 interface StripeServiceDependencies {
   fetch?: FetchLike | null;
-  loadStripe?: typeof loadStripe;
   apiBaseUrl?: string | null;
   locationOrigin?: string | null;
-  publishableKey?: string | null;
   premiumPriceId?: string | null;
   proPriceId?: string | null;
   logger?: Logger;
@@ -41,10 +31,8 @@ interface StripeServiceDependencies {
 
 interface NormalizedDependencies {
   fetch: FetchLike | null;
-  loadStripe: typeof loadStripe;
   apiBaseUrl: string;
   locationOrigin: string;
-  publishableKey: string;
   premiumPriceId: string;
   proPriceId: string;
   logger: Logger;
@@ -66,20 +54,15 @@ export class CheckoutRefused extends Error {
 }
 
 export class StripeService {
-  private static stripe: Promise<Stripe | null> | null = null;
   private static dependencies: NormalizedDependencies = StripeService.getDefaultDependencies();
   
   static configure(overrides: StripeServiceDependencies = {}): void {
     const normalized = StripeService.normalizeOverrides(overrides);
     this.dependencies = { ...this.dependencies, ...normalized };
-    if (overrides.publishableKey !== undefined || overrides.loadStripe !== undefined) {
-      this.stripe = null;
-    }
   }
 
   static resetForTesting(): void {
     this.dependencies = StripeService.getDefaultDependencies();
-    this.stripe = null;
   }
 
   private static getDefaultDependencies(): NormalizedDependencies {
@@ -92,7 +75,6 @@ export class StripeService {
 
     return {
       fetch: globalFetch,
-      loadStripe,
       /**
        * SAME ORIGIN by default — a RELATIVE '/api/…', exactly as every other
        * service in this app addresses the API.
@@ -115,7 +97,6 @@ export class StripeService {
       apiBaseUrl: env.VITE_API_BASE_URL ?? env.VITE_API_URL ??
         (typeof window !== 'undefined' ? '' : 'http://localhost:3000'),
       locationOrigin,
-      publishableKey: env.VITE_STRIPE_PUBLISHABLE_KEY ?? '',
       premiumPriceId: env.VITE_STRIPE_PREMIUM_PRICE_ID ?? env.STRIPE_PREMIUM_PRICE_ID ?? '',
       proPriceId: env.VITE_STRIPE_PRO_PRICE_ID ?? env.STRIPE_PRO_PRICE_ID ?? '',
       logger
@@ -127,17 +108,11 @@ export class StripeService {
     if (overrides.fetch !== undefined) {
       normalized.fetch = overrides.fetch;
     }
-    if (overrides.loadStripe !== undefined) {
-      normalized.loadStripe = overrides.loadStripe!;
-    }
     if (overrides.apiBaseUrl !== undefined) {
       normalized.apiBaseUrl = overrides.apiBaseUrl ?? '';
     }
     if (overrides.locationOrigin !== undefined) {
       normalized.locationOrigin = overrides.locationOrigin ?? '';
-    }
-    if (overrides.publishableKey !== undefined) {
-      normalized.publishableKey = overrides.publishableKey ?? '';
     }
     if (overrides.premiumPriceId !== undefined) {
       normalized.premiumPriceId = overrides.premiumPriceId ?? '';
@@ -151,22 +126,6 @@ export class StripeService {
     return normalized;
   }
   
-  /**
-   * Initialize Stripe with publishable key
-   */
-  static getStripe(): Promise<Stripe | null> {
-    if (!this.stripe) {
-      const publishableKey = this.dependencies.publishableKey;
-      if (!publishableKey || publishableKey === '') {
-        this.dependencies.logger.warn('Stripe publishable key not configured - payment features will be disabled');
-        this.stripe = Promise.resolve(null);
-        return this.stripe;
-      }
-      this.stripe = this.dependencies.loadStripe(publishableKey);
-    }
-    return this.stripe;
-  }
-
   /**
    * Get subscription plans configuration
    */

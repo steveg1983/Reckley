@@ -28,7 +28,7 @@ import { initClerkSafariCompat } from './utils/clerkSafarifix';
 import { ProtectedSuspense } from './components/auth/ProtectedSuspense';
 import SafariWarning from './components/SafariWarning';
 import ConsentBanner from './components/ConsentBanner';
-import { isDemoMode } from './utils/demoData';
+import { isDemoMode } from './utils/demoMode';
 import { isMnyLocalImportRequested, loadMnyLocalSeed } from './utils/mnyLocalImport';
 import { DebugErrorBoundary } from './components/DebugErrorBoundary';
 // Eager, and deliberately: it is four lines of routing decision, and a lazy

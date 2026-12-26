@@ -1,5 +1,5 @@
 import { useState, Suspense } from 'react';
-import { isDemoMode } from '../utils/demoData';
+import { isDemoMode } from '../utils/demoMode';
 import { lazyWithRecovery } from '../utils/lazyWithRecovery';
 import { usePreferences } from '../contexts/PreferencesContext';
 import { useApp } from '../contexts/AppContextSupabase';

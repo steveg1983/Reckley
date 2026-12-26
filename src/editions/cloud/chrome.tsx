@@ -27,7 +27,7 @@ import { UserButton } from '@clerk/clerk-react';
 import AskAssistant from '../../components/assistant/AskAssistant';
 import DemoModeIndicator from '../../components/DemoModeIndicator';
 import AccountBanner from '../../components/NewFeedbackBanner';
-import { isDemoMode } from '../../utils/demoData';
+import { isDemoMode } from '../../utils/demoMode';
 import EnhancedNotificationBell from '../../components/EnhancedNotificationBell';
 import GlobalSearchComponent from '../../components/GlobalSearch';
 import { MobileBreadcrumb as MobileBreadcrumbComponent } from '../../components/layout/Breadcrumbs';
