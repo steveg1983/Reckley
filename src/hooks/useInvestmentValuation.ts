@@ -51,6 +51,9 @@ const subscribeToValuation = (listener: () => void): (() => void) => {
   return () => valuationListeners.delete(listener);
 };
 const readValuationVersion = (): number => valuationVersion;
+/** Changes whenever a holding, a trade or a price does: a read keyed on it stays current. */
+export const useInvestmentValuationVersion = (): number =>
+  useSyncExternalStore(subscribeToValuation, readValuationVersion, readValuationVersion);
 
 const NO_PRICES: readonly SymbolPricePoint[] = [];
 
@@ -63,7 +66,7 @@ const EMPTY: InvestmentValuation = {
 };
 
 export function useInvestmentValuation(): InvestmentValuation {
-  const version = useSyncExternalStore(subscribeToValuation, readValuationVersion, readValuationVersion);
+  const version = useInvestmentValuationVersion();
   const [inputs, setInputs] = useState<{
     events: InvestmentEvent[];
     holdings: InvestmentHolding[];

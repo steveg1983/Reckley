@@ -93,6 +93,8 @@ export default defineConfig({
       // half is where the 488 KiB spreadsheet writer is reachable from — the
       // desktop's half reaches no writer at all, which is what keeps it out of a
       // binary that embeds every chunk it builds. See docs/edition-gating.md.
+      // An SVG converter jsPDF would otherwise bring, for a method nothing calls.
+      canvg: path.resolve(__dirname, './src/lib/canvgNotBuilt.ts'),
       '@spreadsheet': path.resolve(__dirname, './src/editions/cloud/spreadsheet'),
       '@': path.resolve(__dirname, './src'),
       // Fix for recharts es-toolkit import issue

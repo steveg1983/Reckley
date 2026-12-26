@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import type { InvestmentEvent } from '../../services/investments/events';
 
 // Every figure invented. Pinned here: the grouping and the EMPTY STORY —
@@ -19,6 +19,7 @@ vi.mock('@data', () => ({
   }
 }));
 
+const { bumpInvestmentValuation } = await import('../../hooks/useInvestmentValuation');
 const { default: PortfolioTradingHistory } = await import('../PortfolioTradingHistory');
 
 const event = (over: Partial<InvestmentEvent> = {}): InvestmentEvent => ({
@@ -58,6 +59,16 @@ describe('PortfolioTradingHistory', () => {
     // A never-sold position says so instead of pretending it closed — and
     // realises nothing, so no "Realised £0.00" noise.
     expect(screen.getByText(/2012 · 1 trade · still held/)).toBeInTheDocument();
+  });
+
+  it('reads again when a holding is removed, and stops naming it', async () => {
+    mockListEvents.mockResolvedValue([event()]);
+    render(<PortfolioTradingHistory accountId="acct-1" hasHoldings />);
+    await screen.findByText('Alphabet Soup Holdings (ABC.L)');
+
+    mockListEvents.mockResolvedValue([]);
+    act(() => bumpInvestmentValuation());
+    await waitFor(() => expect(screen.queryByText('Securities traded')).not.toBeInTheDocument());
   });
 
   it('tells the no-history closed card its honest sentence', async () => {

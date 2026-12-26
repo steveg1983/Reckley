@@ -16,7 +16,7 @@ import { priceAfterSplit } from '../services/investments/shareSplit';
 import { inOwnCurrency, tradeMoney } from '../services/investments/foreignTrade';
 import { refoldPosition } from '../services/investments/refoldPosition';
 import type { InvestmentEvent } from '../services/investments/events';
-import { holdingTraceRows, openingPositionRowsFor } from '../services/investments/tradeDateCompanions';
+import { holdingRedatedRows, holdingTraceRows, openingPositionRowsFor } from '../services/investments/tradeDateCompanions';
 import { ledgerDayOf } from '../utils/dayKey';
 import { todayIsoDay } from '../utils/futureDate';
 import { bumpInvestmentValuation } from '../hooks/useInvestmentValuation';
@@ -391,6 +391,16 @@ function InvestmentsView() {
   }, [reloadHoldings]);
 
   /**
+   * After units are added: what they are worth now, not what they were dealt
+   * at. Until this ran, a new holding showed no gain at all, and one bought
+   * more of kept its old price, until somebody pressed Update quotes.
+   */
+  const priceNewUnits = useCallback((accountId: string, symbols: readonly string[]): void => {
+    // The demo has no live prices to ask for, and nobody pressed anything.
+    if (!isDemoMode()) void updateQuotes(accountId, symbols);
+  }, [updateQuotes]);
+
+  /**
    * One holding and everything that goes with it, written. The caller reloads:
    * a list of fifty reads the holdings back once, not fifty times. Once the
    * holding itself is in, a failure is a {@link HoldingPartlySavedError}, so
@@ -604,8 +614,9 @@ function InvestmentsView() {
     async (accountId: string, values: HoldingFormValues, purchase: PurchaseDetails): Promise<void> => {
       await saveHolding(accountId, values, purchase);
       await reloadHoldings();
+      priceNewUnits(accountId, [values.symbol]);
     },
-    [saveHolding, reloadHoldings]
+    [saveHolding, reloadHoldings, priceNewUnits]
   );
 
   /** The account several holdings are being added to at once. */
@@ -638,9 +649,16 @@ function InvestmentsView() {
       const events = await dataPort.listInvestmentEvents(holding.accountId);
       const own = events.filter((e) => e.symbol === holding.symbol);
       const ids = new Set(holdingTraceRows(own, holding.accountId, transactions));
+      const redated = new Set(holdingRedatedRows(own, holding.accountId, transactions));
       return transactions
-        .filter((t) => ids.has(t.id))
-        .map((t) => ({ id: t.id, description: t.description, date: t.date, amount: t.amount }));
+        .filter((t) => ids.has(t.id) || redated.has(t.id))
+        .map((t) => ({
+          id: t.id,
+          description: t.description,
+          date: t.date,
+          amount: t.amount,
+          redated: redated.has(t.id)
+        }));
     },
     [transactions]
   );
@@ -1067,8 +1085,9 @@ function InvestmentsView() {
         averageCost: holding.costBasis.plus(money.own).dividedBy(newQuantity)
       });
       await reloadHoldings();
+      priceNewUnits(accountId, [holding.symbol]);
     },
-    [addTransaction, categories, createTransferCounterpart, ensureHistory, portfolioCurrencyOf, reloadHoldings]
+    [addTransaction, categories, createTransferCounterpart, ensureHistory, portfolioCurrencyOf, priceNewUnits, reloadHoldings]
   );
 
   /**
@@ -3299,7 +3318,7 @@ function InvestmentsView() {
             fundingAccounts={fundingAccountsOf(bulkAccount)}
             onSave={(values, purchase) => saveHolding(bulkAccount.id, values, purchase)}
             onSaved={(symbols) => {
-              void reloadHoldings().then(() => updateQuotes(bulkAccount.id, symbols));
+              void reloadHoldings().then(() => priceNewUnits(bulkAccount.id, symbols));
             }}
             onClose={() => setBulkAccountId(null)}
           />

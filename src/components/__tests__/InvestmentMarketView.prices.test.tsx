@@ -61,6 +61,19 @@ describe('InvestmentMarketView prices', () => {
     expect(screen.getByText('20 days old')).toBeInTheDocument();
   });
 
+  it('colours no gain as neither good nor bad', () => {
+    show([holding({ currentPrice: toDecimal(10), marketValue: toDecimal(1000) })]);
+    for (const figure of [screen.getByText('£0.00'), screen.getByText('0.00%')]) {
+      expect(figure.className).not.toMatch(/green|red/);
+    }
+  });
+
+  it('gives no percentage on a cost of pennies', () => {
+    show([holding({ costBasis: toDecimal('0.01') })]);
+    expect(screen.getByText('+£1099.99')).toBeInTheDocument();
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+  });
+
   it('says nothing when every live price is recent', () => {
     show([holding()]);
     expect(screen.queryByText(/out of date|days old/)).not.toBeInTheDocument();

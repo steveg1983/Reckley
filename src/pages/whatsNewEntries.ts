@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-26',
     area: 'Investments',
+    title: 'Holdings priced as soon as you add them',
+    body: 'Adding a holding or buying more of one now looks up its live price straight away, so its gain is right without pressing Update quotes. For a share priced in another currency, the form offers the published exchange rate for the day you bought it, not today’s. Removing a holding also names any rows its trades wrote that were later given another date, so nothing is left in the balance without you knowing.',
+  },
+  {
+    date: '2026-12-26',
+    area: 'Investments',
     title: 'Add many holdings at once',
     body: 'On the Portfolio tab, Add several takes the lines you copy from a spreadsheet or a statement’s CSV file. It works out which column is which for you to check, looks up each ticker, and shows what is missing before anything is saved. A line that is not ready stays on the list with the reason, and the total cost is shown so you can compare it with your statement.',
   },
