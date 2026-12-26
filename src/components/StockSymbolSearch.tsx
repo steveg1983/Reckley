@@ -36,6 +36,8 @@ interface StockSymbolSearchProps {
    * holding that will only be updated for price manually").
    */
   onManual?: (typed: string) => void;
+  /** What the field opens already searching for. Read once, on mount. */
+  initialQuery?: string;
 }
 
 /** Long enough that a two-letter ticker still searches, short enough to be cheap. */
@@ -47,9 +49,10 @@ export default function StockSymbolSearch({
   placeholder = 'Search by ticker or name (SHEL.L, Vanguard, AAPL…)',
   hint,
   autoFocus = false,
-  onManual
+  onManual,
+  initialQuery = ''
 }: StockSymbolSearchProps): React.JSX.Element {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [matches, setMatches] = useState<SymbolMatch[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { preserveDemoParam } from '../utils/navigation';
 import { Modal, ModalBody } from '../components/common/Modal';
@@ -8,6 +8,7 @@ import { BarChart3Icon, AlertCircleIcon, LineChartIcon, EyeIcon, ChevronDownIcon
 import TrendArrow from '../components/TrendArrow';
 import InvestmentMarketView from '../components/InvestmentMarketView';
 import PortfolioManager, { type HoldingFormValues, type HoldingTraceOffer, type PurchaseDetails } from '../components/PortfolioManager';
+import { HoldingPartlySavedError } from '../services/investments/bulkHoldings';
 import { allInAverageCost } from '../services/investments/purchaseMath';
 import { openingPositionRow } from '../services/investments/openingPosition';
 import { cashDividendDescription, reinvestedDividendDescription } from '../services/investments/dividends';
@@ -17,6 +18,7 @@ import { refoldPosition } from '../services/investments/refoldPosition';
 import type { InvestmentEvent } from '../services/investments/events';
 import { holdingTraceRows, openingPositionRowsFor } from '../services/investments/tradeDateCompanions';
 import { ledgerDayOf } from '../utils/dayKey';
+import { todayIsoDay } from '../utils/futureDate';
 import { bumpInvestmentValuation } from '../hooks/useInvestmentValuation';
 import { transferCategoryIdFor } from '../utils/transferRepoint';
 import StockWatchlist from '../components/StockWatchlist';
@@ -82,6 +84,12 @@ import { capSeriesWithRemainder, categoricalColor, categoricalRamp, useIsDarkGro
 import { resolvePeriod } from '../hooks/usePeriod';
 import DatePicker from '../components/common/DatePicker';
 import { compareNames, compareText, formatCount } from '../utils/localeFormat';
+
+// Its own chunk: most visits to this page add nothing.
+// Asked for only where it is offered, so the desktop edition does not carry it.
+const AddHoldingsModal = CHROME_HAS_PRICE_HISTORY
+  ? lazy(() => import('../components/AddHoldingsModal'))
+  : null;
 
 /**
  * Names this page's Portfolio Performance wash in the document. Stated once
@@ -382,7 +390,13 @@ function InvestmentsView() {
     }
   }, [reloadHoldings]);
 
-  const handleAddHolding = useCallback(
+  /**
+   * One holding and everything that goes with it, written. The caller reloads:
+   * a list of fifty reads the holdings back once, not fifty times. Once the
+   * holding itself is in, a failure is a {@link HoldingPartlySavedError}, so
+   * nobody saves the same shares again.
+   */
+  const saveHolding = useCallback(
     async (accountId: string, values: HoldingFormValues, purchase: PurchaseDetails): Promise<void> => {
       const fundingAccount = purchase.fundingAccountId !== null
         ? accounts.find(a => a.id === purchase.fundingAccountId) ?? null
@@ -412,7 +426,11 @@ function InvestmentsView() {
       if (purchase.fx) {
         provenance.push(
           `Converted at ${describeRate(purchase.fx.rate, { from: purchase.fx.from, to: purchase.fx.to })}` +
-          `${purchase.fx.source === 'api' ? " (today's rate)" : ' (your rate)'}.`
+          `${purchase.fx.source !== 'api'
+            ? ' (your rate)'
+            : ledgerDayOf(purchase.fx.asOf) === todayIsoDay()
+              ? " (today's rate)"
+              : ` (the published rate for ${formatDate(purchase.fx.asOf)})`}.`
         );
       }
 
@@ -459,7 +477,7 @@ function InvestmentsView() {
         } catch (error) {
           // The holding IS saved. Saying so is what stops a retry from
           // doubling the position.
-          throw new Error(
+          throw new HoldingPartlySavedError(
             `The holding was saved, but the transfer from ${fundingAccount.name} could not be written` +
             `${error instanceof Error ? ` (${error.message})` : ''}. ` +
             'Close this dialog and add the transfer from the register instead.'
@@ -523,7 +541,7 @@ function InvestmentsView() {
             cleared: false,
           });
         } catch (error) {
-          throw new Error(
+          throw new HoldingPartlySavedError(
             'The holding was saved, but its opening position could not be written into the register' +
             `${error instanceof Error ? ` (${error.message})` : ''}. ` +
             'Without that row the account undercounts by the cost — add it from the register: ' +
@@ -571,18 +589,27 @@ function InvestmentsView() {
         } catch (error) {
           // Holding and transfer are saved; only the register's event line is
           // missing, and the register falls back to the holding itself.
-          throw new Error(
+          throw new HoldingPartlySavedError(
             'The holding was saved, but the buy could not be recorded in its register' +
             `${error instanceof Error ? ` (${error.message})` : ''}. ` +
             'The register will show the position from the holding until a trade is recorded.'
           );
         }
       }
+    },
+    [accounts, categories, addTransaction, createTransferCounterpart, formatCurrency]
+  );
 
+  const handleAddHolding = useCallback(
+    async (accountId: string, values: HoldingFormValues, purchase: PurchaseDetails): Promise<void> => {
+      await saveHolding(accountId, values, purchase);
       await reloadHoldings();
     },
-    [accounts, categories, addTransaction, createTransferCounterpart, formatCurrency, reloadHoldings]
+    [saveHolding, reloadHoldings]
   );
+
+  /** The account several holdings are being added to at once. */
+  const [bulkAccountId, setBulkAccountId] = useState<string | null>(null);
 
   const handleEditHolding = useCallback(
     async (id: string, values: HoldingFormValues): Promise<void> => {
@@ -1166,6 +1193,19 @@ function InvestmentsView() {
   };
 
   const openAccounts = useMemo(() => accounts.filter(acc => acc.isActive !== false), [accounts]);
+
+  /**
+   * Where a purchase's money may come from: this portfolio's OWN nested cash
+   * and nothing else, in the same currency (owner's ruling, 27 Aug).
+   */
+  const fundingAccountsOf = useCallback(
+    (account: { id: string; currency: string }) =>
+      openAccounts
+        .filter((a) => a.parentAccountId === account.id && a.currency === account.currency)
+        .sort((a, b) => compareText(a.name, b.name)),
+    [openAccounts]
+  );
+  const bulkAccount = openAccounts.find((account) => account.id === bulkAccountId);
 
   // The portfolio set that drives the tabs and the empty state: every
   // investment account, including one paired inside another.
@@ -3114,6 +3154,7 @@ function InvestmentsView() {
                   holdingsPanelOpen={managingAccountId === account.id}
                   onOpenRegister={CHROME_HAS_PRICE_HISTORY ? setRegisterHolding : undefined}
                   onAddHolding={() => openAddHoldingFor(account.id)}
+                  onAddSeveral={CHROME_HAS_PRICE_HISTORY ? () => setBulkAccountId(account.id) : undefined}
                   fallbackCurrency={account.currency}
                   onUpdateQuotes={() =>
                     void updateQuotes(
@@ -3152,11 +3193,7 @@ function InvestmentsView() {
                       // Same-currency still holds: the counterpart write copies
                       // the row's digits, and a converted transfer needs its
                       // confirmed figure.
-                      fundingAccounts={openAccounts
-                        .filter(a =>
-                          a.parentAccountId === account.id &&
-                          a.currency === account.currency)
-                        .sort((a, b) => compareText(a.name, b.name))}
+                      fundingAccounts={fundingAccountsOf(account)}
                       onAdd={(values, purchase) => handleAddHolding(account.id, values, purchase)}
                       onEdit={handleEditHolding}
                       onDelete={handleDeleteHolding}
@@ -3254,6 +3291,20 @@ function InvestmentsView() {
         </div>
       )}
 
+      {AddHoldingsModal !== null && bulkAccount !== undefined && (
+        <Suspense fallback={null}>
+          <AddHoldingsModal
+            account={bulkAccount}
+            holdings={holdingsByAccount.get(bulkAccount.id) ?? []}
+            fundingAccounts={fundingAccountsOf(bulkAccount)}
+            onSave={(values, purchase) => saveHolding(bulkAccount.id, values, purchase)}
+            onSaved={(symbols) => {
+              void reloadHoldings().then(() => updateQuotes(bulkAccount.id, symbols));
+            }}
+            onClose={() => setBulkAccountId(null)}
+          />
+        </Suspense>
+      )}
       {registerHolding && (() => {
         /* The LIVE row, so a buy-more in this very modal updates the sell
            form's ceiling; the captured object would go stale on reload. */

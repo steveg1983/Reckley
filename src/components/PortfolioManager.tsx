@@ -35,6 +35,7 @@ import {
   type InvestmentAssetType,
   type InvestmentHolding
 } from '../services/investments/holding';
+import { ASSET_TYPE_LABELS, assetTypeFromLookup } from '../services/investments/assetTypes';
 import { purchaseCashTotal } from '../services/investments/purchaseMath';
 import type { Account } from '../types';
 
@@ -203,29 +204,6 @@ interface PortfolioManagerProps {
    * spring the form open at nobody's request.
    */
   onAddSignalHandled?: () => void;
-}
-
-const ASSET_TYPE_LABELS: Readonly<Record<InvestmentAssetType, string>> = {
-  stock: 'Share',
-  bond: 'Bond',
-  etf: 'ETF',
-  mutual_fund: 'Fund',
-  crypto: 'Crypto',
-  commodity: 'Commodity',
-  real_estate: 'Property',
-  other: 'Other'
-};
-
-/** Yahoo's own type words, mapped to the asset types the table admits. */
-function assetTypeFromLookup(type: string): InvestmentAssetType {
-  const normalised = type.toLowerCase();
-  if (normalised.includes('etf')) return 'etf';
-  if (normalised.includes('fund')) return 'mutual_fund';
-  if (normalised.includes('crypto')) return 'crypto';
-  if (normalised.includes('bond')) return 'bond';
-  // A depositary receipt is how an overseas share trades in New York.
-  if (/equity|stock|depositary receipt/.test(normalised)) return 'stock';
-  return 'other';
 }
 
 /**

@@ -845,6 +845,28 @@ share splits, as Money offers them.
 - **Both register tables share `components/registerTableLayout`**: six columns
   from `md`, two by two on a phone.
 
+### Many holdings at once (2026‑12‑26)
+
+"Add several" on the Portfolio tab: paste or choose a table, say which column
+is which, check every line, save the ones that are ready.
+
+- **`services/investments/bulkHoldings` reads and checks; `AddHoldingsModal`
+  draws it; `Investments.saveHolding` writes**, one line at a time. It is the
+  one-holding form's own writer, without its reload: the page reloads once at
+  the end of a run.
+- ⚠️ **`HoldingPartlySavedError` means the shares are IN.** Anything that fails
+  after the holding is created throws it. Such a line leaves the list with a
+  note, because offering it again would hold the shares twice. Any other error
+  keeps the line, with its reason.
+- **Nothing is guessed**: a name is never turned into a ticker, a line with no
+  units is listed as left out, a date that cannot be read is asked for, and a
+  statement price more than a quarter away from the live one is pointed out.
+- Costs are the ACCOUNT's money. The published rate for the day it was bought
+  is offered for a share priced abroad, and can be typed over.
+- **The bell says nothing about the rows it writes** (`utils/quietActivity`):
+  two notices a holding, to somebody watching the list that made them.
+- **Its own chunk, and not in the desktop edition** (`CHROME_HAS_PRICE_HISTORY`).
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 Stripe has never taken a real payment. The owner has never run a transaction,
