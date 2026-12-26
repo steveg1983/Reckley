@@ -160,6 +160,21 @@ export function buildSecurityRegister(
       const movement = valueAt.minus(running);
       lastPrice = price;
       if (movement.isZero()) continue; // a zero line is noise, not information
+      // The price of a trade that IS the whole holding, on its own day, is that
+      // trade again: its line takes the value. With units already held it is
+      // news about those, so the line is drawn.
+      const written = lines[lines.length - 1];
+      const heldBefore = lines[lines.length - 2]?.quantityAfter ?? ZERO;
+      if (
+        point.source === 'trade' &&
+        written?.source === 'event' &&
+        written.date === point.date &&
+        heldBefore.isZero()
+      ) {
+        written.runningValue = valueAt;
+        running = valueAt;
+        continue;
+      }
       lines.push({
         kind: 'revaluation',
         date: point.date,

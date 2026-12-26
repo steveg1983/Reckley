@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { dataPort } from '@data';
 import { Modal, ModalBody } from './common/Modal';
+import { holdingLabel } from '../services/investments/holdingLabel';
 import { buildSecurityRegister } from '../services/investments/securityRegister';
 import SecurityRegisterTable from './SecurityRegisterTable';
 import type { InvestmentEvent } from '../services/investments/events';
@@ -61,7 +62,7 @@ export default function SecurityHistoryModal({
     [events, series]
   );
 
-  const title = symbol === null ? `${securityName} — register` : `${symbol} — register`;
+  const title = `${symbol === null ? securityName : holdingLabel({ symbol, name: securityName }).title} — register`;
 
   return (
     <Modal isOpen onClose={onClose} title={title} size="xl">

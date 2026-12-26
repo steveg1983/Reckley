@@ -137,9 +137,10 @@ describe('an instrument the lookup does not know', () => {
     renderManager();
     fireEvent.click(screen.getByRole('button', { name: 'add typed text by hand' }));
 
-    // The ticker convention: the symbol is the text, uppercased; the name
-    // starts as what was typed and stays the owner's to change.
-    expect(screen.getByText('MY BACKWATER FUND')).toBeInTheDocument();
+    // The symbol stored is the text in capitals; what is SHOWN is the name as
+    // it was typed, once, and it stays the owner's to change.
+    expect(screen.getByText('My Backwater Fund')).toBeInTheDocument();
+    expect(screen.queryByText('MY BACKWATER FUND')).not.toBeInTheDocument();
     const nameField = screen.getByLabelText('Name');
     expect(nameField).toHaveValue('My Backwater Fund');
     fireEvent.change(nameField, { target: { value: 'Backwater Special Situations Acc' } });

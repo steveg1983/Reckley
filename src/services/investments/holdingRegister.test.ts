@@ -34,6 +34,20 @@ describe('buildHoldingRegister — the Money shape, derived', () => {
     expect(out.gain.toString()).toBe('-100');
   });
 
+  it('does not report the price the buy was dealt at as a revaluation', () => {
+    // 100 units at 9.80 cost 1,000 with charges: the buy line ends at 980.
+    const out = buildHoldingRegister(holding(), [
+      point('2026-01-10', '9.8', 'trade'),
+      point('2026-02-01', '11')
+    ]);
+
+    expect(out.lines.map((l) => ({ kind: l.kind, amount: l.amount.toString(), running: l.runningValue.toString() }))).toEqual([
+      { kind: 'buy', amount: '1000', running: '980' },
+      { kind: 'revaluation', amount: '120', running: '1100' }
+    ]);
+    expect(out.gain.toString()).toBe('100');
+  });
+
   it('ignores — and counts — prices from before the position existed', () => {
     // Eight imported years of a security’s prices are not revaluations of a
     // holding bought last month.

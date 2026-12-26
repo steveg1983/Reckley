@@ -149,6 +149,47 @@ describe('buildSecurityRegister', () => {
   });
 });
 
+describe('a price that is the trade itself', () => {
+  it('is folded into the trade’s line, and the value still follows it', () => {
+    const out = buildSecurityRegister(
+      [event()],
+      [
+        { date: '2013-01-10', price: '9.9', source: 'trade' },
+        { date: '2013-02-01', price: '11', source: 'quote' }
+      ]
+    );
+
+    expect(out.lines.map((l) => ({ kind: l.kind, amount: l.amount.toString(), running: l.runningValue.toString() }))).toEqual([
+      { kind: 'buy', amount: '1000', running: '990' },
+      { kind: 'revaluation', amount: '110', running: '1100' }
+    ]);
+    expect(out.endValue.toString()).toBe('1100');
+  });
+
+  it('is still drawn when it revalues units that were already held', () => {
+    const out = buildSecurityRegister(
+      [event(), event({ id: 'e-2', date: '2013-06-01', quantity: '10', price: '12', amount: '120' })],
+      [
+        { date: '2013-01-10', price: '10', source: 'trade' },
+        { date: '2013-06-01', price: '12', source: 'trade' }
+      ]
+    );
+
+    // The buy adds what it cost; the 100 already held then gain 2 each.
+    expect(out.lines.map((l) => ({ kind: l.kind, running: l.runningValue.toString() }))).toEqual([
+      { kind: 'buy', running: '1000' },
+      { kind: 'buy', running: '1120' },
+      { kind: 'revaluation', running: '1320' }
+    ]);
+  });
+
+  it('is still drawn on a day with no trade of its own', () => {
+    // Another account's buy: news to this one.
+    const out = buildSecurityRegister([event()], [{ date: '2013-02-01', price: '11', source: 'trade' }]);
+    expect(out.lines.map((l) => l.kind)).toEqual(['buy', 'revaluation']);
+  });
+});
+
 describe('the currency guard — account money only', () => {
   it('refuses to draw a price in another currency, and counts it', () => {
     // The owner's first live FX holding: GBP events, a USD price series —

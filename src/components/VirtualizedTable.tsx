@@ -275,7 +275,7 @@ const TableHeader = memo(function TableHeader<T>({
               setOverKey(null);
             } : undefined}
             onDragEnd={reorderable ? () => { setDragKey(null); setOverKey(null); } : undefined}
-            className={`relative px-3 py-2 ${headerCellClassName} ${headerClassName ? '' : 'text-gray-700 dark:text-gray-300'} ${column.headerClassName || ''} ${reorderable ? 'cursor-move select-none' : ''} ${isDropTarget ? 'border-l-2 border-primary' : ''} ${dragKey === column.key ? 'opacity-50' : ''}`}
+            className={`relative px-3 py-2 overflow-hidden ${headerCellClassName} ${headerClassName ? '' : 'text-gray-700 dark:text-gray-300'} ${column.headerClassName || ''} ${reorderable ? 'cursor-move select-none' : ''} ${isDropTarget ? 'border-l-2 border-primary' : ''} ${dragKey === column.key ? 'opacity-50' : ''}`}
             style={{ width: column.width }}
           >
             {column.sortable && onSort ? (

@@ -15,6 +15,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { dataPort } from '@data';
 import { buildSecurityRegister } from '../services/investments/securityRegister';
+import { nameWithSymbol } from '../services/investments/holdingLabel';
 import type { InvestmentEvent } from '../services/investments/events';
 import { useInvestmentValuationVersion } from '../hooks/useInvestmentValuation';
 import SecurityHistoryModal from './SecurityHistoryModal';
@@ -118,8 +119,7 @@ export default function PortfolioTradingHistory({
               className="w-full flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-left hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors rounded"
             >
               <span className="text-body text-gray-900 dark:text-white">
-                {security.securityName}
-                {security.symbol ? ` (${security.symbol})` : ''}
+                {nameWithSymbol(security.securityName, security.symbol)}
               </span>
               <span className="text-body text-gray-500 dark:text-gray-400 tabular-nums">
                 {security.firstYear === security.lastYear

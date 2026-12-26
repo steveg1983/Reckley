@@ -33,9 +33,11 @@ import { quietly } from '../utils/quietActivity';
 import { tradeDateCompanions } from '../services/investments/tradeDateCompanions';
 import { refoldPosition } from '../services/investments/refoldPosition';
 import { holdingDividends, type DividendChoice } from '../services/investments/dividends';
+import { holdingLabel } from '../services/investments/holdingLabel';
 import { inOwnCurrency, tradeMoney } from '../services/investments/foreignTrade';
 import { priceInMoney } from '../services/investments/priceConversion';
 import { usePriceRates } from '../hooks/usePriceRates';
+import { useFxQuote } from '../hooks/useFxQuote';
 import { priceAfterSplitRemoved, readSplitRatio, type SplitRatio } from '../services/investments/shareSplit';
 import { Modal, ModalBody } from './common/Modal';
 import DatePicker from './common/DatePicker';
@@ -185,7 +187,8 @@ export default function HoldingRegisterModal({
   const [tradeEntryMode, setTradeEntryMode] = useState<'unit' | 'total'>('unit');
   const [tradeTotal, setTradeTotal] = useState('');
   /** Priced abroad: what moved, in the account's money. */
-  const [tradeAccountTotal, setTradeAccountTotal] = useState('');
+  /** What the person typed, or null while the box shows the figure worked out for them. */
+  const [typedAccountTotal, setTypedAccountTotal] = useState<string | null>(null);
   const [dividendUnitPrice, setDividendUnitPrice] = useState('');
 
   const canTrade = onBuyMore !== undefined || onSell !== undefined;
@@ -478,6 +481,27 @@ export default function HoldingRegisterModal({
     return value;
   };
 
+  /**
+   * What a trade priced abroad came to in the account's money. The contract
+   * note is the authority, so the figure worked out here is a suggestion: the
+   * box shows it until something is typed, and the form says where it is from.
+   */
+  const trading = pricedAbroad && (mode === 'buy' || mode === 'sell');
+  const fxQuote = useFxQuote(trading ? holding.currency : null, trading ? accountMoney : null, tradeDate);
+  const suggestedAccountTotal = ((): string => {
+    const quantity = parsed(tradeQty, { allowZero: false });
+    const price = parsed(tradePrice, { allowZero: false });
+    const costs = tradeCosts.trim() === '' ? toDecimal('0') : parsed(tradeCosts);
+    // The built-in table is what is left when no rate could be fetched: not
+    // published for any day, so nothing is suggested from it.
+    if (!trading || fxQuote.status !== 'ready' || fxQuote.source === 'fallback') return '';
+    if (quantity === null || price === null || costs === null) return '';
+    const gross = quantity.times(price);
+    const own = mode === 'buy' ? gross.plus(costs) : gross.minus(costs);
+    return own.greaterThan(0) ? own.times(fxQuote.rate).toFixed(2) : '';
+  })();
+  const tradeAccountTotal = typedAccountTotal ?? suggestedAccountTotal;
+
   const submitTrade = useCallback(async (): Promise<void> => {
     const quantity = parsed(tradeQty, { allowZero: false });
     // Total mode: the typed figure is the money that moved; the per-unit
@@ -553,7 +577,7 @@ export default function HoldingRegisterModal({
       setTradeQty('');
       setTradeCosts('');
       setTradeTotal('');
-      setTradeAccountTotal('');
+      setTypedAccountTotal(null);
       await load();
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'The trade could not be recorded.');
@@ -810,7 +834,7 @@ export default function HoldingRegisterModal({
                   type="text"
                   inputMode="decimal"
                   value={tradeAccountTotal}
-                  onChange={(e) => setTradeAccountTotal(e.target.value)}
+                  onChange={(e) => setTypedAccountTotal(e.target.value)}
                   placeholder="0.00"
                   className={`w-32 ${fieldClass}`}
                 />
@@ -853,6 +877,12 @@ export default function HoldingRegisterModal({
           {isSaving ? 'Saving…' : kind === 'buy' ? 'Record buy' : 'Record sale'}
         </button>
       </div>
+      {typedAccountTotal === null && tradeAccountTotal !== '' && fxQuote.status === 'ready' && (
+        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          {kind === 'buy' ? 'Total paid' : 'Total received'} is worked out from the published rate for{' '}
+          {formatShortDate(fxQuote.asOf)}. Type the figure on your contract note over it.
+        </p>
+      )}
       {impliedRate !== null && (
         <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
           That is {describeRate(impliedRate, { from: holding.currency, to: accountMoney })}. Check it against the
@@ -1154,7 +1184,7 @@ export default function HoldingRegisterModal({
   );
 
   return (
-    <Modal isOpen onClose={onClose} title={`${holding.symbol} — register`} size="xl">
+    <Modal isOpen onClose={onClose} title={`${holdingLabel(holding).title} — register`} size="xl">
       <ModalBody>
       <div className="space-y-4">
         {loadError && (
