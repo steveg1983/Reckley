@@ -29,9 +29,10 @@
  * WHAT IS COUNTED, NEVER GUESSED:
  *   - a position with no usable price counts at cost — delta zero, and the
  *     position is counted in `unpricedPositions` so a basis line can say so;
- *   - a price series in a different currency than its account is NOT mixed
- *     into the account's arithmetic — the position counts at cost and the
- *     mismatch is counted (`currencyMismatches`), the unconverted pattern.
+ *   - a price in a different currency than its account is read in the account's
+ *     money at the rate for the price's own day (priceConversion.ts). With no
+ *     rate for it the position counts at cost and the mismatch is counted
+ *     (`currencyMismatches`): never mixed in unconverted.
  *
  * Deltas are in the ACCOUNT's own currency, exactly like ledger balances —
  * the net-worth walks convert native figures at the summing, and a delta
@@ -43,6 +44,7 @@ import type { DecimalInstance } from '../../utils/decimal';
 import { addsUnits, removesUnits, splitFactor, type InvestmentEvent, type InvestmentEventKind } from './events';
 import type { InvestmentHolding } from './holding';
 import { compareText } from '../../utils/localeFormat';
+import { priceInMoney, type DayRates } from './priceConversion';
 
 /** A dated price with its symbol and currency — the user-wide price read. */
 export interface SymbolPricePoint {
@@ -66,8 +68,10 @@ export interface InvestmentValuation {
   accountIds: ReadonlySet<string>;
   /** Positions that never had a usable price — counted at cost throughout. */
   unpricedPositions: number;
-  /** Positions whose price currency differs from the account's — at cost. */
+  /** Positions priced in another currency with no rate for it — at cost. */
   currencyMismatches: number;
+  /** Positions priced in another currency and converted, day by day. */
+  convertedPositions: number;
 }
 
 const ZERO = toDecimal('0');
@@ -114,7 +118,9 @@ interface Position {
 export function buildInvestmentValuation(
   events: readonly InvestmentEvent[],
   holdings: readonly InvestmentHolding[],
-  prices: readonly SymbolPricePoint[]
+  prices: readonly SymbolPricePoint[],
+  /** Daily rates for prices in another currency; null while there are none. */
+  rates: DayRates | null = null
 ): InvestmentValuation {
   // ── positions from events, keyed (account, security) ──────────────────────
   const positions = new Map<string, Position>();
@@ -176,17 +182,26 @@ export function buildInvestmentValuation(
   const accountIds = new Set<string>();
   let unpricedPositions = 0;
   let currencyMismatches = 0;
+  let convertedPositions = 0;
 
   for (const position of positions.values()) {
     position.moves.sort((a, b) => compareText(a.day, b.day));
 
-    let series = position.symbol === null ? [] : pricesBySymbol.get(position.symbol) ?? [];
-    if (series.length > 0 && series.some((p) => p.currency !== position.accountCurrency)) {
-      // Mixed currencies are not arithmetic — the position stays at cost.
+    const recorded = position.symbol === null ? [] : pricesBySymbol.get(position.symbol) ?? [];
+    let series: Array<{ date: string; price: DecimalInstance }> = [];
+    for (const point of recorded) {
+      const price = priceInMoney(point, position.accountCurrency, rates);
+      if (price !== null) series.push({ date: point.date, price });
+    }
+    if (recorded.length === 0) {
+      unpricedPositions += 1;
+    } else if (series.length < recorded.length) {
+      // Two currencies are not arithmetic, and a series with holes in it would
+      // value on a price the owner has since replaced: at cost, and counted.
       currencyMismatches += 1;
       series = [];
-    } else if (series.length === 0) {
-      unpricedPositions += 1;
+    } else if (recorded.some((point) => point.currency !== position.accountCurrency)) {
+      convertedPositions += 1;
     }
 
     // Merge move-days and price-days chronologically; a same-day price lands
@@ -269,7 +284,8 @@ export function buildInvestmentValuation(
     },
     accountIds,
     unpricedPositions,
-    currencyMismatches
+    currencyMismatches,
+    convertedPositions
   };
 }
 

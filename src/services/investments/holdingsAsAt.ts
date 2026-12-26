@@ -32,6 +32,7 @@ import { addsUnits, removesUnits, splitFactor, type InvestmentEvent } from './ev
 import type { InvestmentHolding } from './holding';
 import type { SymbolPricePoint } from './investmentValuation';
 import { compareText } from '../../utils/localeFormat';
+import { priceInMoney, type DayRates } from './priceConversion';
 
 export interface HeldPosition {
   /** Stable key for a row: account + security. */
@@ -59,29 +60,34 @@ export interface HoldingsAsAt {
   positions: HeldPosition[];
   /** Positions counted at cost because nothing priced them. */
   unpriced: number;
-  /** Positions whose price series is in another currency — at cost. */
+  /** Positions priced in another currency with no rate for it — at cost. */
   currencyMismatches: number;
 }
 
 const ZERO = toDecimal('0');
 
-/** The last price on or before `day`, ignoring any in another currency. */
+/**
+ * The last price on or before `day`, in the position's money. One in another
+ * currency is read at its own day's rate, and passed over when there is none.
+ */
 const priceAsAt = (
   series: readonly SymbolPricePoint[],
   day: string,
-  currency: string
+  currency: string,
+  rates: DayRates | null
 ): { price: DecimalInstance; date: string } | { mismatch: true } | null => {
-  let best: SymbolPricePoint | null = null;
+  let best: { price: DecimalInstance; date: string } | null = null;
   let sawMismatch = false;
   for (const point of series) {
     if (point.date > day) continue;
-    if (point.currency !== currency) {
+    const price = priceInMoney(point, currency, rates);
+    if (price === null) {
       sawMismatch = true;
       continue;
     }
-    if (best === null || point.date > best.date) best = point;
+    if (best === null || point.date > best.date) best = { price, date: point.date };
   }
-  if (best !== null) return { price: toDecimal(best.price), date: best.date };
+  if (best !== null) return best;
   return sawMismatch ? { mismatch: true } : null;
 };
 
@@ -90,7 +96,9 @@ export function buildHoldingsAsAt(
   holdings: readonly InvestmentHolding[],
   prices: readonly SymbolPricePoint[],
   /** YYYY-MM-DD. */
-  asAt: string
+  asAt: string,
+  /** Daily rates for prices in another currency; null while there are none. */
+  rates: DayRates | null = null
 ): HoldingsAsAt {
   const pricesBySymbol = new Map<string, SymbolPricePoint[]>();
   for (const point of prices) {
@@ -182,7 +190,7 @@ export function buildHoldingsAsAt(
   for (const [key, fold] of folds) {
     if (fold.quantity.isZero() || fold.quantity.isNegative()) continue; // closed: absent, not zero
     const series = fold.symbol === null ? [] : pricesBySymbol.get(fold.symbol) ?? [];
-    const found = priceAsAt(series, asAt, fold.currency);
+    const found = priceAsAt(series, asAt, fold.currency, rates);
 
     let price: DecimalInstance | null = null;
     let priceDate: string | null = null;

@@ -39,6 +39,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    date: '2026-12-26',
+    area: 'Investments',
+    title: 'Overseas shares count at market value',
+    body: 'A share priced in dollars, euros or another currency, held in an account that counts in pounds, now counts at its market value in that account and in your net worth. It used to count there at what you paid for it. Each price is converted at the European Central Bank reference rate for the day of the price, so past values keep their own day’s rate.',
+  },
+  {
     date: '2026-12-04',
     area: 'Investments',
     title: 'Share splits',
