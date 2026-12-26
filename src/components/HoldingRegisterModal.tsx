@@ -39,6 +39,7 @@ import { formatCurrency, formatUnitPrice } from '../utils/currency-decimal';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import { FUTURE_DATE_MESSAGE, isAfterToday, todayIsoDay } from '../utils/futureDate';
 import { formatCount } from '../utils/localeFormat';
+import { ledgerDate } from '../utils/dayKey';
 
 /** A live buy, as the register's form collects it (slice 4). */
 export interface LiveBuyDetails {
@@ -243,7 +244,7 @@ export default function HoldingRegisterModal({
         transactions
       );
       for (const id of companions) {
-        await updateTransaction(id, { date: new Date(`${moveDate}T00:00:00`) });
+        await updateTransaction(id, { date: ledgerDate(moveDate) });
       }
       setMoveNote(
         companions.length > 0
@@ -457,7 +458,7 @@ export default function HoldingRegisterModal({
     setIsSaving(true);
     setSaveError(null);
     try {
-      const date = new Date(`${tradeDate}T00:00:00`);
+      const date = ledgerDate(tradeDate);
       if (mode === 'buy' && onBuyMore) {
         await onBuyMore({
           quantity,
@@ -539,7 +540,7 @@ export default function HoldingRegisterModal({
         choice: chosenDividend,
         amount: amount.toDecimalPlaces(2),
         quantity,
-        date: new Date(`${tradeDate}T00:00:00`),
+        date: ledgerDate(tradeDate),
         paidIntoAccountId: chosenDividend === 'cash' ? paidInto : null
       });
       setDividendAmount('');
@@ -571,7 +572,7 @@ export default function HoldingRegisterModal({
     setIsSaving(true);
     setSaveError(null);
     try {
-      const said = await onSplit({ ratio: read.ratio, date: new Date(`${tradeDate}T00:00:00`) });
+      const said = await onSplit({ ratio: read.ratio, date: ledgerDate(tradeDate) });
       setSplitTo('');
       setSplitFrom('');
       setMoveNote(said);

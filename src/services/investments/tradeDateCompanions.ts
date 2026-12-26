@@ -23,6 +23,7 @@
 
 import { toDecimal } from '../../utils/decimal';
 import { formatDecimal } from '../../utils/decimal-format';
+import { ledgerDayOf } from '../../utils/dayKey';
 import { reinvestedDividendDescription } from './dividends';
 import type { InvestmentEventKind } from './events';
 
@@ -44,16 +45,6 @@ export interface EventForTradeMove {
   quantity: string;
   symbol: string | null;
 }
-
-/**
- * LOCAL calendar day, the house idiom (categorySpendSummary et al) — never
- * toISOString, which shifts a local-midnight Date across the boundary in any
- * timezone east of Greenwich and matched nothing in BST.
- */
-export const localDayKey = (date: string | Date): string => {
-  if (typeof date === 'string') return date.slice(0, 10);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-};
 
 /**
  * Every description a trade's register rows can carry, verbatim from the
@@ -99,7 +90,7 @@ export function tradeDateCompanions(
   const wanted = new Set(tradeRowDescriptions(event));
   if (wanted.size === 0) return [];
   return transactions
-    .filter((row) => localDayKey(row.date) === event.date && wanted.has(row.description))
+    .filter((row) => ledgerDayOf(row.date) === event.date && wanted.has(row.description))
     .map((row) => row.id);
 }
 
