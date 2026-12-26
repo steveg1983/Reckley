@@ -134,6 +134,20 @@ describe('Layout', () => {
     });
   });
 
+  it('leaves the search results room to hang below the box', async () => {
+    renderWithProviders(<Layout />);
+
+    // Its frame wore overflow-hidden for months: the results were found, and
+    // clipped, and nobody on a computer saw one. jsdom lays nothing out, so
+    // the classes are what can be read here.
+    const bar = screen.getByRole('navigation', { name: 'Main navigation' });
+    const clipped: string[] = [];
+    for (let el = (await screen.findByPlaceholderText('Search...')).parentElement; el && el !== bar.parentElement; el = el.parentElement) {
+      if (/\boverflow-(hidden|clip|auto|scroll)\b/.test(el.className)) clipped.push(el.className);
+    }
+    expect(clipped).toEqual([]);
+  });
+
   it('opens mobile search when shortcut is used on small screens', async () => {
     const originalInnerWidth = window.innerWidth;
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 500 });

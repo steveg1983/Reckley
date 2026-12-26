@@ -272,7 +272,7 @@ const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(
         {shouldShowPanel && (
           <div
             id="global-search-results"
-            className="absolute left-0 right-0 mt-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl overflow-hidden z-40"
+            className="absolute right-0 w-full min-w-[18rem] mt-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl overflow-hidden z-40"
             onMouseEnter={() => setIsHoveringResults(true)}
             onMouseLeave={() => setIsHoveringResults(false)}
           >
