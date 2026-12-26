@@ -83,6 +83,8 @@ export interface DemoEventRow {
   source_ref: string | null;
   /** A split's old units; absent on every other kind, as in the table. */
   split_from?: string | null;
+  /** The rate of a trade in a foreign-priced security, as in the table. */
+  fx_rate?: string | null;
 }
 
 /** `public.investment_prices`: one row per symbol per day. */
@@ -349,7 +351,8 @@ export const DemoInvestmentService = {
       currency: draft.currency,
       source: 'manual',
       source_ref: null,
-      split_from: draft.splitFrom ?? null
+      split_from: draft.splitFrom ?? null,
+      fx_rate: draft.fxRate ?? null
     });
   },
 

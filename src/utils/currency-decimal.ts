@@ -79,26 +79,81 @@ const FALLBACK_RATES: ExchangeRates = {
   CNY: 9.19,
   INR: 105.85,
   NZD: 2.09,
+  // The rest from the ECB's figures for 24 December 2026.
+  DKK: 8.93,
+  NOK: 12.74,
+  SEK: 13.42,
+  ISK: 162.21,
+  PLN: 5.28,
+  CZK: 29.26,
+  HUF: 436.68,
+  RON: 6.39,
+  HKD: 10.01,
+  SGD: 1.66,
+  ZAR: 22.68,
+  MXN: 25.47,
+  KRW: 1705.15,
+  ILS: 4.22,
+  BRL: 7.22,
 };
 
-// Currency symbols
-export const currencySymbols: Record<string, string> = {
-  GBP: '£',
-  USD: '$',
-  EUR: '€',
-  CAD: '$',
-  AUD: '$',
-  JPY: '¥',
-  CHF: 'CHF',
-  CNY: '¥',
-  INR: '₹',
-  NZD: '$',
-};
+/**
+ * Every currency the app offers, in the order it offers them: the common ones,
+ * the rest of Europe, then further afield.
+ *
+ * THE ONE LIST. Settings kept its own until 26 December 2026 and the two had
+ * drifted: one had no New Zealand dollar, the other no Mexican peso, so a
+ * person could choose a currency on one screen that the other did not have.
+ *
+ * A currency belongs here only if the European Central Bank publishes a daily
+ * rate for it, because that is what values a past day (historicalRatesService).
+ * Luxembourg, France, Germany, Belgium and the rest of the euro area are EUR.
+ *
+ * The symbol is the code itself wherever the everyday one is shared: `kr` is
+ * four countries' money.
+ */
+export const supportedCurrencies = [
+  { code: 'GBP', name: 'British Pound', symbol: '£' },
+  { code: 'USD', name: 'US Dollar', symbol: '$' },
+  { code: 'EUR', name: 'Euro', symbol: '€' },
+  { code: 'CHF', name: 'Swiss Franc', symbol: 'CHF' },
+  { code: 'DKK', name: 'Danish Krone', symbol: 'DKK' },
+  { code: 'NOK', name: 'Norwegian Krone', symbol: 'NOK' },
+  { code: 'SEK', name: 'Swedish Krona', symbol: 'SEK' },
+  { code: 'ISK', name: 'Icelandic Króna', symbol: 'ISK' },
+  { code: 'PLN', name: 'Polish Złoty', symbol: 'PLN' },
+  { code: 'CZK', name: 'Czech Koruna', symbol: 'CZK' },
+  { code: 'HUF', name: 'Hungarian Forint', symbol: 'HUF' },
+  { code: 'RON', name: 'Romanian Leu', symbol: 'RON' },
+  { code: 'CAD', name: 'Canadian Dollar', symbol: '$' },
+  { code: 'AUD', name: 'Australian Dollar', symbol: '$' },
+  { code: 'NZD', name: 'New Zealand Dollar', symbol: '$' },
+  { code: 'JPY', name: 'Japanese Yen', symbol: '¥' },
+  { code: 'CNY', name: 'Chinese Yuan', symbol: '¥' },
+  { code: 'HKD', name: 'Hong Kong Dollar', symbol: 'HKD' },
+  { code: 'SGD', name: 'Singapore Dollar', symbol: 'SGD' },
+  { code: 'KRW', name: 'South Korean Won', symbol: 'KRW' },
+  { code: 'INR', name: 'Indian Rupee', symbol: '₹' },
+  { code: 'ZAR', name: 'South African Rand', symbol: 'ZAR' },
+  { code: 'ILS', name: 'Israeli Shekel', symbol: 'ILS' },
+  { code: 'BRL', name: 'Brazilian Real', symbol: 'BRL' },
+  { code: 'MXN', name: 'Mexican Peso', symbol: 'MXN' },
+];
+
+export const currencySymbols: Record<string, string> = Object.fromEntries(
+  supportedCurrencies.map(({ code, symbol }) => [code, symbol])
+);
 
 // Get currency symbol
 export function getCurrencySymbol(currency: string): string {
   return currencySymbols[currency] || currency;
 }
+
+/** `£50.00`, but `50.00 DKK`: a code standing in for a symbol follows the figure. */
+const withSymbol = (figure: string, currency: string): string => {
+  const symbol = getCurrencySymbol(currency);
+  return symbol === currency ? `${figure} ${symbol}` : `${symbol}${figure}`;
+};
 
 /**
  * Whether to print a minus sign — false for anything that has ROUNDED to zero.
@@ -159,10 +214,9 @@ export function formatCurrency(
 ): string {
   const places = options.wholePounds ? 0 : 2;
   const decimal = toDecimal(amount).toDecimalPlaces(places, Decimal.ROUND_HALF_UP);
-  const symbol = getCurrencySymbol(currency);
   const isNegative = showsMinus(decimal);
   const formatted = formatDecimal(decimal.abs(), places, { group: true });
-  const body = currency === 'CHF' ? `${formatted} ${symbol}` : `${symbol}${formatted}`;
+  const body = withSymbol(formatted, currency);
 
   return isNegative ? `(${body})` : body;
 }
@@ -186,9 +240,8 @@ export function formatUnitPrice(
 ): string {
   const decimal = toDecimal(amount).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
   const places = Math.max(2, decimal.decimalPlaces());
-  const symbol = getCurrencySymbol(currency);
   const formatted = formatDecimal(decimal.abs(), places, { group: true });
-  const body = currency === 'CHF' ? `${formatted} ${symbol}` : `${symbol}${formatted}`;
+  const body = withSymbol(formatted, currency);
 
   return showsMinus(decimal) ? `(${body})` : body;
 }
@@ -208,9 +261,8 @@ export function formatCurrencyForSpeech(
   currency: string = 'GBP'
 ): string {
   const decimal = toDecimal(amount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-  const symbol = getCurrencySymbol(currency);
   const formatted = formatDecimal(decimal.abs(), 2, { group: true });
-  const body = currency === 'CHF' ? `${formatted} ${symbol}` : `${symbol}${formatted}`;
+  const body = withSymbol(formatted, currency);
 
   return showsMinus(decimal) ? `minus ${body}` : body;
 }
@@ -230,16 +282,15 @@ export function formatCurrencyCompact(
   const decimal = toDecimal(amount);
   const abs = decimal.abs();
   const sign = decimal.isNegative() ? '-' : '';
-  const symbol = getCurrencySymbol(currency);
   if (abs.greaterThanOrEqualTo(1_000_000)) {
     const millions = abs.dividedBy(1_000_000);
-    return `${sign}${symbol}${formatDecimal(millions, millions.isInteger() ? 0 : 1)}m`;
+    return `${sign}${withSymbol(`${formatDecimal(millions, millions.isInteger() ? 0 : 1)}m`, currency)}`;
   }
   if (abs.greaterThanOrEqualTo(1_000)) {
     const thousands = abs.dividedBy(1_000);
-    return `${sign}${symbol}${formatDecimal(thousands, thousands.isInteger() ? 0 : 1, { group: true })}k`;
+    return `${sign}${withSymbol(`${formatDecimal(thousands, thousands.isInteger() ? 0 : 1, { group: true })}k`, currency)}`;
   }
-  return `${sign}${symbol}${formatDecimal(abs, 0, { group: true })}`;
+  return `${sign}${withSymbol(formatDecimal(abs, 0, { group: true }), currency)}`;
 }
 
 // Format currency without fractional digits (floored values) for dashboard summaries
@@ -252,11 +303,10 @@ export function formatCurrencyWhole(
   // ROUND_DOWN takes -0.40 to zero, so this needs the same guard: a summary
   // card reading "-£0" is the same lie in fewer digits.
   const isNegative = showsMinus(rounded);
-  const symbol = getCurrencySymbol(currency);
   const grouped = formatDecimal(rounded.abs(), 0, { group: true });
 
   // Same convention as `formatCurrency` above, for the same reason.
-  const body = currency === 'CHF' ? `${grouped} ${symbol}` : `${symbol}${grouped}`;
+  const body = withSymbol(grouped, currency);
   return isNegative ? `(${body})` : body;
 }
 
@@ -522,17 +572,3 @@ export async function convertMultipleCurrenciesWithProvenance(
     };
   }
 }
-
-// Get all supported currencies
-export const supportedCurrencies = [
-  { code: 'GBP', name: 'British Pound', symbol: '£' },
-  { code: 'USD', name: 'US Dollar', symbol: '$' },
-  { code: 'EUR', name: 'Euro', symbol: '€' },
-  { code: 'CAD', name: 'Canadian Dollar', symbol: '$' },
-  { code: 'AUD', name: 'Australian Dollar', symbol: '$' },
-  { code: 'JPY', name: 'Japanese Yen', symbol: '¥' },
-  { code: 'CHF', name: 'Swiss Franc', symbol: 'CHF' },
-  { code: 'CNY', name: 'Chinese Yuan', symbol: '¥' },
-  { code: 'INR', name: 'Indian Rupee', symbol: '₹' },
-  { code: 'NZD', name: 'New Zealand Dollar', symbol: '$' },
-];

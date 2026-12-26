@@ -33,6 +33,12 @@ vi.mock('@data', () => ({
   }
 }));
 
+// The daily rates come from the network; here a dollar is 80p on every day.
+vi.mock('../hooks/usePriceRates', () => {
+  const rates = (from: string, to: string) => (from === 'USD' && to === 'GBP' ? toDecimal('0.8') : null);
+  return { usePriceRates: () => rates };
+});
+
 const { default: HoldingRegisterModal } = await import('./HoldingRegisterModal');
 
 const holding = (): InvestmentHolding => ({
@@ -228,13 +234,118 @@ describe('HoldingRegisterModal — live trades (slice 4)', () => {
     expect(props.onClose).toHaveBeenCalled();
   });
 
-  it('offers no trade forms when the holding prices in another currency, and says why', async () => {
-    const props = { ...tradeProps(), accountCurrency: 'USD' };
-    render(<HoldingRegisterModal {...props} />);
-    await screen.findByText('Buy');
+  describe('a share priced abroad', () => {
+    const abroad = () => ({
+      ...tradeProps(),
+      holding: { ...holding(), currency: 'USD' },
+      onDividend: vi.fn().mockResolvedValue(undefined),
+      onSplit: vi.fn().mockResolvedValue('Split recorded.')
+    });
+    const type = (label: string | RegExp, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    // 100 units at $10, bought for £750.
+    const FIRST = {
+      id: 'e-1', accountId: 'acct-1', symbol: 'RR.L', securityName: 'Rolls-Royce Holdings',
+      date: '2026-01-10', kind: 'buy' as const, quantity: '100', price: '7.5', fees: null,
+      amount: '750', currency: 'GBP', source: 'manual' as const, splitFrom: null, fxRate: null
+    };
 
-    expect(screen.queryByRole('button', { name: 'Buy more' })).not.toBeInTheDocument();
-    expect(screen.getByText(/record\s+its trades through Add a holding/i)).toBeInTheDocument();
+    it('buys with the price in its own currency and the total in the account’s', async () => {
+      const props = abroad();
+      render(<HoldingRegisterModal {...props} />);
+      await screen.findByText('Buy');
+      fireEvent.click(screen.getByRole('button', { name: 'Buy more' }));
+      type('Units', '10');
+      type('Price per unit (USD)', '20');
+      type('Total paid (GBP)', '150');
+      expect(screen.getByText(/That is 1 USD = 0\.75 GBP/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Record buy' }));
+
+      await waitFor(() => expect(props.onBuyMore).toHaveBeenCalledTimes(1));
+      const trade = props.onBuyMore.mock.calls[0][0];
+      expect(trade.price.toString()).toBe('20');
+      expect(trade.accountTotal.toString()).toBe('150');
+    });
+
+    it('asks for the total when it is missing, and records nothing', async () => {
+      const props = abroad();
+      render(<HoldingRegisterModal {...props} />);
+      await screen.findByText('Buy');
+      fireEvent.click(screen.getByRole('button', { name: 'Buy more' }));
+      type('Units', '10');
+      type('Price per unit (USD)', '20');
+      fireEvent.click(screen.getByRole('button', { name: 'Record buy' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('what was paid in GBP');
+      expect(props.onBuyMore).not.toHaveBeenCalled();
+    });
+
+    it('works out a sale’s gain against what the units cost in the account’s money', async () => {
+      mockListEvents.mockResolvedValue([FIRST]);
+      const props = abroad();
+      render(<HoldingRegisterModal {...props} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Sell' }));
+      type('Units', '40');
+      type('Price per unit (USD)', '12');
+      type('Total received (GBP)', '384');
+      // 40 of 100 units cost £300 of the £750.
+      expect(await screen.findByText(/Proceeds £384\.00 · Realised £84\.00/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Record sale' }));
+      await waitFor(() => expect(props.onSell).toHaveBeenCalledTimes(1));
+      expect(props.onSell.mock.calls[0][0].accountTotal.toString()).toBe('384');
+    });
+
+    it('takes a dividend as new shares with their cost in both currencies', async () => {
+      const props = abroad();
+      render(<HoldingRegisterModal {...props} />);
+      await screen.findByText('Buy');
+      fireEvent.click(screen.getByRole('button', { name: 'Dividend' }));
+      fireEvent.click(screen.getByRole('button', { name: 'New shares' }));
+      type('New shares', '2');
+      type('Price per share (USD)', '20');
+      type('What they cost in total (GBP)', '30');
+      fireEvent.click(screen.getByRole('button', { name: 'Record dividend' }));
+      await waitFor(() => expect(props.onDividend).toHaveBeenCalledTimes(1));
+      const dividend = props.onDividend.mock.calls[0][0];
+      expect(dividend.amount.toString()).toBe('30');
+      expect(dividend.ownCost.toString()).toBe('40');
+    });
+
+    it('offers a split', async () => {
+      render(<HoldingRegisterModal {...abroad()} />);
+      await screen.findByText('Buy');
+      expect(screen.getByRole('button', { name: 'Split' })).toBeInTheDocument();
+    });
+
+    it('draws its prices in the account’s money, at the rate', async () => {
+      mockListEvents.mockResolvedValue([FIRST]);
+      mockListPrices.mockResolvedValue([{ date: '2026-02-01', price: '11', source: 'quote', currency: 'USD' }]);
+      render(<HoldingRegisterModal {...abroad()} />);
+      // 100 × $11 at 80p.
+      expect((await screen.findAllByText(/£880\.00/)).length).toBeGreaterThan(0);
+    });
+
+    it('puts the average cost back in its own currency when a trade is deleted', async () => {
+      mockListEvents.mockResolvedValue([
+        FIRST,
+        { ...FIRST, id: 'e-2', date: '2026-02-10', quantity: '100', price: '16', amount: '1600', fxRate: '0.8' }
+      ]);
+      mockDeleteEvent.mockResolvedValue({
+        date: '2026-02-10', kind: 'buy', quantity: '100', amount: '1600', symbol: 'RR.L'
+      });
+      const props = abroad();
+      // $1,000 and $2,000 pooled.
+      props.holding = {
+        ...props.holding, quantity: toDecimal('200'), costBasis: toDecimal('3000'), averageCost: toDecimal('15')
+      };
+      render(<HoldingRegisterModal {...props} />);
+      fireEvent.click((await screen.findAllByRole('button', { name: /delete this buy/i }))[1]);
+      fireEvent.click(screen.getByRole('button', { name: 'Delete the trade' }));
+      await waitFor(() => expect(mockUpdateInvestment).toHaveBeenCalledTimes(1));
+      const [, patch] = mockUpdateInvestment.mock.calls[0];
+      expect(patch.quantity.toString()).toBe('100');
+      // Dollars, never the £7.50 the event would have said.
+      expect(patch.averageCost.toNumber()).toBe(10);
+    });
   });
 });
 

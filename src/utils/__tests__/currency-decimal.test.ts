@@ -84,6 +84,8 @@ describe('currency-decimal', () => {
     it('handles CHF currency position', () => {
       expect(formatCurrency(1234.56, 'CHF')).toBe('1,234.56 CHF');
       expect(formatCurrency(50, 'CHF')).toBe('50.00 CHF');
+      expect(formatCurrency(-1234.5, 'DKK')).toBe('(1,234.50 DKK)');
+      expect(formatCurrencyCompact(8000, 'DKK')).toBe('8k DKK');
     });
 
     it('handles large numbers', () => {
@@ -102,7 +104,7 @@ describe('currency-decimal', () => {
     });
 
     it('handles unknown currencies', () => {
-      expect(formatCurrency(100, 'XYZ')).toBe('XYZ100.00');
+      expect(formatCurrency(100, 'XYZ')).toBe('100.00 XYZ');
     });
 
     it('handles currencies with same symbol', () => {
@@ -200,7 +202,7 @@ describe('currency-decimal', () => {
       const rates = await getExchangeRatesFresh();
 
       expect(consoleErrorSpy).toHaveBeenCalledWith('Error fetching exchange rates:', expect.any(Error));
-      expect(rates).toEqual({
+      expect(rates).toMatchObject({
         GBP: 1,
         USD: 1.27,
         EUR: 1.17,
@@ -512,13 +514,28 @@ describe('currency-decimal', () => {
 
   describe('supportedCurrencies', () => {
     it('contains expected currencies', () => {
-      expect(supportedCurrencies).toHaveLength(10);
-      
       const codes = supportedCurrencies.map(c => c.code);
       expect(codes).toContain('GBP');
       expect(codes).toContain('USD');
       expect(codes).toContain('EUR');
       expect(codes).toContain('JPY');
+      expect(new Set(codes).size).toBe(codes.length);
+    });
+
+    it('covers the rest of Europe, and the larger markets further afield', () => {
+      const codes = supportedCurrencies.map(c => c.code);
+      expect(codes).toEqual(expect.arrayContaining([
+        'CHF', 'DKK', 'NOK', 'SEK', 'ISK', 'PLN', 'CZK', 'HUF', 'RON',
+        'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'KRW', 'ZAR', 'ILS', 'BRL', 'MXN'
+      ]));
+    });
+
+    it('can convert every one of them with both providers down', async () => {
+      mockFetch.mockRejectedValue(new Error('offline'));
+      vi.resetModules();
+      const { getExchangeRates: freshRates } = await import('../currency-decimal');
+      const rates = await freshRates();
+      expect(supportedCurrencies.filter(({ code }) => !(rates[code] > 0))).toEqual([]);
     });
 
     it('has correct structure for each currency', () => {

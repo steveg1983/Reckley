@@ -62,6 +62,19 @@ const EXCHANGE_SUFFIX: Readonly<Record<string, string>> = {
   XSWX: '.SW',
   XMIL: '.MI',
   BME: '.MC',
+  // The Nordics and central Europe, by market code: "OMX" and "PSE" are names
+  // more than one exchange goes by. Each suffix was priced on Yahoo in its own
+  // currency on 26 December 2026. Bucharest is absent because this search
+  // answered with no Romanian listings to translate.
+  XCSE: '.CO',
+  XSTO: '.ST',
+  XOSL: '.OL',
+  XHEL: '.HE',
+  XICE: '.IC',
+  XWBO: '.VI',
+  XWAR: '.WA',
+  XPRA: '.PR',
+  XBUD: '.BD',
   // Further afield, where the mapping is unambiguous.
   TSX: '.TO',
   XTSE: '.TO',
@@ -70,7 +83,19 @@ const EXCHANGE_SUFFIX: Readonly<Record<string, string>> = {
   TSE: '.T',
   XTKS: '.T',
   HKEX: '.HK',
-  XHKG: '.HK'
+  XHKG: '.HK',
+  XSES: '.SI',
+  XSHG: '.SS',
+  XSHE: '.SZ',
+  XNSE: '.NS',
+  XBOM: '.BO',
+  XNZE: '.NZ',
+  XJSE: '.JO',
+  XTAE: '.TA',
+  BVMF: '.SA',
+  XMEX: '.MX'
+  // Not Korea: one market code there covers two boards with two suffixes (.KS
+  // and .KQ), and a guess between them is a symbol nobody prices.
 };
 
 interface TwelveDataRow {

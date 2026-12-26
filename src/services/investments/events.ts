@@ -86,6 +86,12 @@ export interface InvestmentEvent {
   source: 'import' | 'manual';
   /** A split's OLD units: `quantity` new for every `splitFrom` held. Null otherwise. */
   splitFrom: string | null;
+  /**
+   * Account money for one unit of the security's own currency, on a trade
+   * where they differ. Absent when they do not, and on trades recorded
+   * before the rate was kept (foreignTrade.ts says what follows).
+   */
+  fxRate?: string | null;
 }
 
 /** A row headed for the store — an import's unit of work. */
@@ -102,6 +108,8 @@ export interface InvestmentEventDraft {
   currency: string;
   /** A split's old units; absent or null for every other kind. */
   splitFrom?: string | null;
+  /** See {@link InvestmentEvent.fxRate}. */
+  fxRate?: string | null;
   /** The originating program's per-row id — the store's idempotency key. */
   sourceRef: string;
 }
@@ -129,6 +137,7 @@ export function toInvestmentEvent(row: Record<string, unknown>): InvestmentEvent
     amount: String(row.amount ?? '0'),
     currency: typeof row.currency === 'string' && row.currency !== '' ? row.currency : 'GBP',
     source: row.source === 'manual' ? 'manual' : 'import',
-    splitFrom: row.split_from == null ? null : String(row.split_from)
+    splitFrom: row.split_from == null ? null : String(row.split_from),
+    fxRate: row.fx_rate == null ? null : String(row.fx_rate)
   };
 }

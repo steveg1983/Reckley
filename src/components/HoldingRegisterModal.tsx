@@ -20,6 +20,11 @@
  * dividend asks each time whether it came as cash or as new shares, starting
  * on what this holding did last. A split asks for its ratio. The page does
  * the writing; this form only collects.
+ *
+ * A SHARE PRICED ABROAD (owner, 26 Dec 2026: "Buy more" was missing on every
+ * one). Its price is in its own currency and the money that moves is the
+ * account's, so its forms ask for both, as the contract note gives both, and
+ * say the rate the two come to. Nothing is converted for the person.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { dataPort } from '@data';
@@ -27,6 +32,9 @@ import { useApp } from '../contexts/AppContextSupabase';
 import { tradeDateCompanions } from '../services/investments/tradeDateCompanions';
 import { refoldPosition } from '../services/investments/refoldPosition';
 import { holdingDividends, type DividendChoice } from '../services/investments/dividends';
+import { inOwnCurrency, tradeMoney } from '../services/investments/foreignTrade';
+import { priceInMoney } from '../services/investments/priceConversion';
+import { usePriceRates } from '../hooks/usePriceRates';
 import { priceAfterSplitRemoved, readSplitRatio, type SplitRatio } from '../services/investments/shareSplit';
 import { Modal, ModalBody } from './common/Modal';
 import DatePicker from './common/DatePicker';
@@ -40,13 +48,16 @@ import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import { FUTURE_DATE_MESSAGE, isAfterToday, todayIsoDay } from '../utils/futureDate';
 import { formatCount } from '../utils/localeFormat';
 import { ledgerDate } from '../utils/dayKey';
+import { describeRate } from '../utils/fx';
 
 /** A live buy, as the register's form collects it (slice 4). */
 export interface LiveBuyDetails {
   quantity: DecimalInstance;
-  /** Per unit, in the account's currency. */
+  /** Per unit, in the security's own currency, as the charges are. */
   price: DecimalInstance;
   charges: DecimalInstance;
+  /** What was paid in the ACCOUNT's money; null when the two are the same. */
+  accountTotal: DecimalInstance | null;
   date: Date;
   /** null: just record — no cash leg. */
   fundingAccountId: string | null;
@@ -57,6 +68,8 @@ export interface LiveSellDetails {
   quantity: DecimalInstance;
   price: DecimalInstance;
   fees: DecimalInstance;
+  /** What was received in the ACCOUNT's money; null when the two are the same. */
+  accountTotal: DecimalInstance | null;
   date: Date;
   /** null: just record — no cash leg. */
   destinationAccountId: string | null;
@@ -65,8 +78,10 @@ export interface LiveSellDetails {
 /** A dividend, as the register's form collects it. */
 export interface LiveDividendDetails {
   choice: DividendChoice;
-  /** Cash: what was paid. Shares: what the new shares cost in total. */
+  /** Cash: what was paid. Shares: what the new shares cost in total. The account's money. */
   amount: DecimalInstance;
+  /** Shares only, and only when priced abroad: the same cost in the security's currency. */
+  ownCost: DecimalInstance | null;
   /** Shares only: how many were added. */
   quantity: DecimalInstance | null;
   date: Date;
@@ -85,7 +100,7 @@ interface HoldingRegisterModalProps {
   onClose: () => void;
   /** The snapshot may have moved (a newest-date revalue) — the page re-reads. */
   onPricesChanged: () => void;
-  /** The portfolio's currency — trades only offered when the holding's agrees. */
+  /** The portfolio's currency: what its money, and its events, are in. */
   accountCurrency?: string;
   /** The portfolio's own nested cash, for Paid from / Proceeds to. */
   fundingAccounts?: ReadonlyArray<{ id: string; name: string }>;
@@ -160,22 +175,20 @@ export default function HoldingRegisterModal({
    * the total cost for 'buying more' or 'selling'?"). In total mode the
    * price derives from total ÷ units — unrounded, so units × price returns
    * the typed total to the penny — and the Charges/Fees box disappears: a
-   * total already contains them, one or the other. No FX to reason about
-   * here: these forms are only offered when the holding prices in the
-   * account's own currency (canTrade).
+   * total already contains them, one or the other. A share priced abroad is
+   * always asked for its unit price: its total is asked for beside it, in the
+   * account's money.
    */
   const [tradeEntryMode, setTradeEntryMode] = useState<'unit' | 'total'>('unit');
   const [tradeTotal, setTradeTotal] = useState('');
+  /** Priced abroad: what moved, in the account's money. */
+  const [tradeAccountTotal, setTradeAccountTotal] = useState('');
+  const [dividendUnitPrice, setDividendUnitPrice] = useState('');
 
-  /**
-   * Trades are offered only when the holding prices in the ACCOUNT's own
-   * currency — the event lane's invariant (events carry account money). A
-   * foreign-priced holding records its trades through Add a holding, where
-   * the FX machinery lives.
-   */
-  const canTrade =
-    (onBuyMore !== undefined || onSell !== undefined) &&
-    (accountCurrency === undefined || accountCurrency === holding.currency);
+  const canTrade = onBuyMore !== undefined || onSell !== undefined;
+  const accountMoney = accountCurrency ?? holding.currency;
+  const pricedAbroad = accountMoney !== holding.currency;
+  const entryMode = pricedAbroad ? 'unit' : tradeEntryMode;
 
   const load = useCallback(async (): Promise<void> => {
     try {
@@ -296,7 +309,19 @@ export default function HoldingRegisterModal({
     if (deletingEventId === null || events === null) return;
     const event = events.find((candidate) => candidate.id === deletingEventId) ?? null;
     if (event === null) return;
-    const survivors = events.filter((candidate) => candidate.id !== deletingEventId);
+    // The holding row keeps its cost in the security's own currency; the
+    // events are the account's money. Refolding needs the former.
+    const eventsAbroad = event.currency !== holding.currency;
+    const foldable = eventsAbroad ? inOwnCurrency(events, holding.costBasis) : events;
+    if (foldable === null) {
+      setSaveError(
+        `What these trades cost in ${holding.currency} was not recorded, so the holding could not be ` +
+        'put right without this one. Delete the holding and enter it again.'
+      );
+      setDeletingEventId(null);
+      return;
+    }
+    const survivors = foldable.filter((candidate) => candidate.id !== deletingEventId);
     if (refoldPosition(survivors) === null) {
       setSaveError(
         'Deleting this trade would leave the position sold out \u2014 delete the holding itself instead.'
@@ -363,16 +388,44 @@ export default function HoldingRegisterModal({
     } finally {
       setIsSaving(false);
     }
-  }, [alsoHeldIn, deleteTransaction, deletingEventId, events, holding.currency, holding.id, holding.symbol, load, onPricesChanged, series, transactions]);
+  }, [alsoHeldIn, deleteTransaction, deletingEventId, events, holding.costBasis, holding.currency, holding.id, holding.symbol, load, onPricesChanged, series, transactions]);
+
+  /**
+   * The prices in the money the events are in, each at its own day's rate:
+   * the reading net worth makes. One with no rate keeps its own currency, and
+   * the register leaves it out and counts it.
+   */
+  const eventCurrency = events?.[0]?.currency ?? holding.currency;
+  const position = useMemo(
+    () => [{ symbol: holding.symbol, currency: eventCurrency }],
+    [eventCurrency, holding.symbol]
+  );
+  const pricePoints = useMemo(
+    () =>
+      (series ?? []).map((point) => ({
+        symbol: holding.symbol,
+        date: point.date,
+        price: point.price,
+        currency: point.currency ?? eventCurrency
+      })),
+    [eventCurrency, holding.symbol, series]
+  );
+  const rates = usePriceRates(position, pricePoints);
 
   /** The events derivation, when the position has any — see the header. */
-  const securityRegister = useMemo(
-    () =>
-      series === null || events === null || events.length === 0
-        ? null
-        : buildSecurityRegister(events, series),
-    [events, series]
-  );
+  const securityRegister = useMemo(() => {
+    if (series === null || events === null || events.length === 0) return null;
+    const inEventMoney = series.map((point) => {
+      if (point.currency === undefined || point.currency === eventCurrency) return point;
+      const price = priceInMoney(
+        { date: point.date, price: point.price, currency: point.currency },
+        eventCurrency,
+        rates
+      );
+      return price === null ? point : { ...point, price: price.toString(), currency: eventCurrency };
+    });
+    return buildSecurityRegister(events, inEventMoney);
+  }, [eventCurrency, events, rates, series]);
 
   const register = useMemo(
     () =>
@@ -426,22 +479,34 @@ export default function HoldingRegisterModal({
     const quantity = parsed(tradeQty, { allowZero: false });
     // Total mode: the typed figure is the money that moved; the per-unit
     // price is derived and the costs are already inside it.
-    const total = tradeEntryMode === 'total' ? parsed(tradeTotal) : null;
+    const total = entryMode === 'total' ? parsed(tradeTotal) : null;
     const price =
-      tradeEntryMode === 'total'
+      entryMode === 'total'
         ? total !== null && quantity !== null && !quantity.isZero()
           ? total.dividedBy(quantity)
           : null
         : parsed(tradePrice);
     const costs =
-      tradeEntryMode === 'total'
+      entryMode === 'total'
         ? toDecimal('0')
         : tradeCosts.trim() === '' ? toDecimal('0') : parsed(tradeCosts);
     if (quantity === null || price === null || costs === null) {
       setSaveError(
-        tradeEntryMode === 'total'
+        entryMode === 'total'
           ? 'Units and the total must be plain numbers; units above zero.'
           : 'Units, price and charges must be plain numbers; units above zero.'
+      );
+      return;
+    }
+    const accountTotal = pricedAbroad ? parsed(tradeAccountTotal, { allowZero: false }) : null;
+    if (
+      pricedAbroad &&
+      (accountTotal === null ||
+        tradeMoney({ side: mode === 'sell' ? 'sell' : 'buy', quantity, price, costs, accountTotal }) === null)
+    ) {
+      setSaveError(
+        `Enter the price in ${holding.currency} and what was ${mode === 'sell' ? 'received' : 'paid'} ` +
+        `in ${accountMoney}, both above zero. The contract note gives both.`
       );
       return;
     }
@@ -464,6 +529,7 @@ export default function HoldingRegisterModal({
           quantity,
           price,
           charges: costs,
+          accountTotal: accountTotal?.toDecimalPlaces(2) ?? null,
           date,
           fundingAccountId: tradeCashId === '' ? null : tradeCashId
         });
@@ -472,6 +538,7 @@ export default function HoldingRegisterModal({
           quantity,
           price,
           fees: costs,
+          accountTotal: accountTotal?.toDecimalPlaces(2) ?? null,
           date,
           destinationAccountId: tradeCashId === '' ? null : tradeCashId
         });
@@ -483,13 +550,14 @@ export default function HoldingRegisterModal({
       setTradeQty('');
       setTradeCosts('');
       setTradeTotal('');
+      setTradeAccountTotal('');
       await load();
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'The trade could not be recorded.');
     } finally {
       setIsSaving(false);
     }
-  }, [holding.quantity, load, mode, onBuyMore, onClose, onSell, tradeCashId, tradeCosts, tradeDate, tradeEntryMode, tradePrice, tradeQty, tradeTotal]);
+  }, [accountMoney, holding.currency, holding.quantity, load, mode, onBuyMore, onClose, onSell, pricedAbroad, tradeAccountTotal, tradeCashId, tradeCosts, tradeDate, entryMode, tradePrice, tradeQty, tradeTotal]);
 
   /**
    * What this holding has been paid, read from the portfolio's own accounts,
@@ -519,10 +587,17 @@ export default function HoldingRegisterModal({
     if (onDividend === undefined) return;
     const amount = parsed(dividendAmount, { allowZero: false });
     const quantity = chosenDividend === 'shares' ? parsed(dividendUnits, { allowZero: false }) : null;
-    if (amount === null || (chosenDividend === 'shares' && quantity === null)) {
+    const unitPrice =
+      chosenDividend === 'shares' && pricedAbroad ? parsed(dividendUnitPrice, { allowZero: false }) : null;
+    if (
+      amount === null ||
+      (chosenDividend === 'shares' && (quantity === null || (pricedAbroad && unitPrice === null)))
+    ) {
       setSaveError(
         chosenDividend === 'shares'
-          ? 'The new shares and what they cost must be plain numbers above zero.'
+          ? pricedAbroad
+            ? 'The new shares, their price and what they cost must be plain numbers above zero.'
+            : 'The new shares and what they cost must be plain numbers above zero.'
           : 'The amount paid must be a plain number above zero.'
       );
       return;
@@ -540,18 +615,20 @@ export default function HoldingRegisterModal({
         choice: chosenDividend,
         amount: amount.toDecimalPlaces(2),
         quantity,
+        ownCost: quantity === null || unitPrice === null ? null : quantity.times(unitPrice),
         date: ledgerDate(tradeDate),
         paidIntoAccountId: chosenDividend === 'cash' ? paidInto : null
       });
       setDividendAmount('');
       setDividendUnits('');
+      setDividendUnitPrice('');
       await load();
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'The dividend could not be recorded.');
     } finally {
       setIsSaving(false);
     }
-  }, [chosenDividend, dividendAccounts, dividendAmount, dividendPaidInto, dividendUnits, load, onDividend, tradeDate]);
+  }, [chosenDividend, dividendAccounts, dividendAmount, dividendPaidInto, dividendUnitPrice, dividendUnits, load, onDividend, pricedAbroad, tradeDate]);
 
   const typedSplit = useMemo(
     () => (splitTo.trim() === '' || splitFrom.trim() === '' ? null : readSplitRatio(splitTo, splitFrom)),
@@ -587,19 +664,19 @@ export default function HoldingRegisterModal({
 
   /** Total mode's derived per-unit price, said out loud once both are typed. */
   const derivedTradePrice = useMemo(() => {
-    if (tradeEntryMode !== 'total') return null;
+    if (entryMode !== 'total') return null;
     const quantity = parsed(tradeQty, { allowZero: false });
     const total = parsed(tradeTotal);
     if (quantity === null || total === null || quantity.isZero()) return null;
     return total.dividedBy(quantity);
-  }, [tradeEntryMode, tradeQty, tradeTotal]);
+  }, [entryMode, tradeQty, tradeTotal]);
 
   /** The sale's realised preview — pooled basis, same maths the page writes. */
   const sellPreview = useMemo(() => {
     if (mode !== 'sell') return null;
     const quantity = parsed(tradeQty, { allowZero: false });
     if (quantity === null || quantity.greaterThan(holding.quantity)) return null;
-    if (tradeEntryMode === 'total') {
+    if (entryMode === 'total') {
       const total = parsed(tradeTotal);
       if (total === null) return null;
       // The typed total IS the proceeds — fees are already inside it.
@@ -608,9 +685,26 @@ export default function HoldingRegisterModal({
     const price = parsed(tradePrice);
     const fees = tradeCosts.trim() === '' ? toDecimal('0') : parsed(tradeCosts);
     if (price === null || fees === null) return null;
+    if (pricedAbroad) {
+      const total = parsed(tradeAccountTotal, { allowZero: false });
+      const pool = events === null ? null : refoldPosition(events);
+      if (total === null || pool === null) return null;
+      return { proceeds: total, realised: total.minus(pool.averageCost.times(quantity)) };
+    }
     const proceeds = quantity.times(price).minus(fees);
     return { proceeds, realised: proceeds.minus(holding.averageCost.times(quantity)) };
-  }, [holding.averageCost, holding.quantity, mode, tradeCosts, tradeEntryMode, tradePrice, tradeQty, tradeTotal]);
+  }, [events, holding.averageCost, holding.quantity, mode, pricedAbroad, tradeAccountTotal, tradeCosts, entryMode, tradePrice, tradeQty, tradeTotal]);
+
+  /** The rate two typed amounts come to, said out loud so a slip shows. */
+  const impliedRate = useMemo(() => {
+    if (!pricedAbroad || (mode !== 'buy' && mode !== 'sell')) return null;
+    const quantity = parsed(tradeQty, { allowZero: false });
+    const price = parsed(tradePrice, { allowZero: false });
+    const costs = tradeCosts.trim() === '' ? toDecimal('0') : parsed(tradeCosts);
+    const accountTotal = parsed(tradeAccountTotal, { allowZero: false });
+    if (quantity === null || price === null || costs === null || accountTotal === null) return null;
+    return tradeMoney({ side: mode, quantity, price, costs, accountTotal })?.fxRate ?? null;
+  }, [mode, pricedAbroad, tradeAccountTotal, tradeCosts, tradePrice, tradeQty]);
 
   const fieldClass =
     'px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300/50 dark:border-gray-600/50 rounded-lg text-gray-900 dark:text-white';
@@ -619,6 +713,8 @@ export default function HoldingRegisterModal({
     <div className="mt-3">
       {/* Which figure the contract note gives — the same segmented pair Add
           a holding grew an hour earlier, worded for the trade's direction. */}
+      {!pricedAbroad && (
+      <>
       <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">I know the</span>
       <div className="inline-flex rounded-lg border border-line dark:border-gray-600 overflow-hidden mb-3">
         {(['unit', 'total'] as const).map((entry) => (
@@ -646,6 +742,8 @@ export default function HoldingRegisterModal({
           </button>
         ))}
       </div>
+      </>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <label className="block">
           <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Units</span>
@@ -658,7 +756,7 @@ export default function HoldingRegisterModal({
             className={`w-28 ${fieldClass}`}
           />
         </label>
-        {tradeEntryMode === 'total' ? (
+        {entryMode === 'total' ? (
           <label className="block">
             <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">
               {kind === 'buy' ? 'Total cost' : 'Total received'} ({holding.currency})
@@ -689,7 +787,7 @@ export default function HoldingRegisterModal({
             </label>
             <label className="block">
               <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">
-                {kind === 'buy' ? 'Charges' : 'Fees'}
+                {kind === 'buy' ? 'Charges' : 'Fees'}{pricedAbroad ? ` (${holding.currency})` : ''}
               </span>
               <input
                 type="text"
@@ -700,6 +798,21 @@ export default function HoldingRegisterModal({
                 className={`w-24 ${fieldClass}`}
               />
             </label>
+            {pricedAbroad && (
+              <label className="block">
+                <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">
+                  {kind === 'buy' ? 'Total paid' : 'Total received'} ({accountMoney})
+                </span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={tradeAccountTotal}
+                  onChange={(e) => setTradeAccountTotal(e.target.value)}
+                  placeholder="0.00"
+                  className={`w-32 ${fieldClass}`}
+                />
+              </label>
+            )}
           </>
         )}
         <label className="block">
@@ -737,15 +850,22 @@ export default function HoldingRegisterModal({
           {isSaving ? 'Saving…' : kind === 'buy' ? 'Record buy' : 'Record sale'}
         </button>
       </div>
-      {tradeEntryMode === 'total' && derivedTradePrice !== null && (
+      {impliedRate !== null && (
+        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          That is {describeRate(impliedRate, { from: holding.currency, to: accountMoney })}. Check it against the
+          contract note.
+        </p>
+      )}
+      {entryMode === 'total' && derivedTradePrice !== null && (
         <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
           = {formatUnitPrice(derivedTradePrice, holding.currency)} a unit
         </p>
       )}
       {kind === 'sell' && sellPreview && (
         <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-          Proceeds {formatCurrency(sellPreview.proceeds, holding.currency)} · Realised{' '}
-          {formatCurrency(sellPreview.realised, holding.currency)} on the pooled cost.
+          Proceeds {formatCurrency(sellPreview.proceeds, accountMoney)} · Realised{' '}
+          {formatCurrency(sellPreview.realised, accountMoney)} on the pooled cost
+          {pricedAbroad ? ', which includes what the exchange rate did.' : '.'}
         </p>
       )}
       {saveError && (
@@ -811,9 +931,24 @@ export default function HoldingRegisterModal({
             />
           </label>
         )}
+        {chosenDividend === 'shares' && pricedAbroad && (
+          <label className="block">
+            <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">
+              Price per share ({holding.currency})
+            </span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={dividendUnitPrice}
+              onChange={(e) => setDividendUnitPrice(e.target.value)}
+              placeholder="0.00"
+              className={`w-32 ${fieldClass}`}
+            />
+          </label>
+        )}
         <label className="block">
           <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">
-            {chosenDividend === 'shares' ? 'What they cost in total' : 'Amount paid'} ({holding.currency})
+            {chosenDividend === 'shares' ? 'What they cost in total' : 'Amount paid'} ({accountMoney})
           </span>
           <input
             type="text"
@@ -998,12 +1133,6 @@ export default function HoldingRegisterModal({
         {canTrade && onDividend !== undefined && modeButton('dividend', 'Dividend')}
         {canTrade && onSplit !== undefined && modeButton('split', 'Split')}
       </div>
-      {!canTrade && (onBuyMore !== undefined || onSell !== undefined) && (
-        <p className="mb-3 text-xs text-gray-500 dark:text-gray-400">
-          This holding prices in {holding.currency}, not the portfolio&rsquo;s own currency — record
-          its trades through Add a holding, where the conversion machinery lives.
-        </p>
-      )}
       {mode === 'revalue' && revalueForm}
       {mode === 'buy' && canTrade && tradeForm('buy')}
       {mode === 'sell' && canTrade && tradeForm('sell')}
@@ -1011,11 +1140,11 @@ export default function HoldingRegisterModal({
       {mode === 'split' && canTrade && splitForm}
       {dividends.count > 0 && (
         <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-          Dividends so far: {formatCurrency(dividends.total, holding.currency)} in {formatCount(dividends.count)}
+          Dividends so far: {formatCurrency(dividends.total, accountMoney)} in {formatCount(dividends.count)}
           {dividends.count === 1 ? ' payment' : ' payments'}
           {dividends.reinvested.isZero()
             ? '.'
-            : `, of which ${formatCurrency(dividends.reinvested, holding.currency)} was taken as new shares.`}
+            : `, of which ${formatCurrency(dividends.reinvested, accountMoney)} was taken as new shares.`}
         </p>
       )}
     </div>
@@ -1040,7 +1169,7 @@ export default function HoldingRegisterModal({
                 as "$23,184.92" while this line read holding.currency. */}
             <SecurityRegisterTable
               register={securityRegister}
-              currency={events?.[0]?.currency ?? holding.currency}
+              currency={eventCurrency}
               symbol={holding.symbol}
               onMoveDate={beginMove}
               onDeleteEvent={beginDelete}

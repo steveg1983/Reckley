@@ -13,6 +13,7 @@ import { BankFeedRefreshSettings, PhoneNotificationSettings, WidgetSettings } fr
 // Directly, no seam: a balance reminder is the app talking to its own owner —
 // no bank, no server, both editions alike.
 import BalanceReminderSettings from '../../components/settings/BalanceReminderSettings';
+import { supportedCurrencies } from '../../utils/currency-decimal';
 
 export default function AppSettings() {
   const navigate = useNavigate();
@@ -24,19 +25,6 @@ export default function AppSettings() {
     themeSchedule,
     setThemeSchedule,
   } = usePreferences();
-
-  const currencies = [
-    { code: 'USD', name: 'US Dollar', symbol: '$' },
-    { code: 'EUR', name: 'Euro', symbol: '€' },
-    { code: 'GBP', name: 'British Pound', symbol: '£' },
-    { code: 'JPY', name: 'Japanese Yen', symbol: '¥' },
-    { code: 'CAD', name: 'Canadian Dollar', symbol: 'C$' },
-    { code: 'AUD', name: 'Australian Dollar', symbol: 'A$' },
-    { code: 'CHF', name: 'Swiss Franc', symbol: 'Fr' },
-    { code: 'CNY', name: 'Chinese Yuan', symbol: '¥' },
-    { code: 'INR', name: 'Indian Rupee', symbol: '₹' },
-    { code: 'MXN', name: 'Mexican Peso', symbol: '$' },
-  ];
 
   const themeOptions = [
     { value: 'light', label: 'Light', icon: SunIcon },
@@ -102,9 +90,9 @@ export default function AppSettings() {
           onChange={(e) => setCurrency(e.target.value)}
           className="w-full px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300/50 dark:border-gray-600/50 rounded-xl focus:border-transparent dark:text-white"
         >
-          {currencies.map((curr) => (
+          {supportedCurrencies.map((curr) => (
             <option key={curr.code} value={curr.code}>
-              {curr.code} - {curr.name} ({curr.symbol})
+              {curr.code} - {curr.name}{curr.symbol === curr.code ? '' : ` (${curr.symbol})`}
             </option>
           ))}
         </select>

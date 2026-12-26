@@ -111,6 +111,13 @@ export interface PurchaseDetails {
   fundingAccountId: string | null;
   /** What actually left the funding account, in ITS currency. null without funding. */
   totalPaid: DecimalInstance | null;
+  /**
+   * What the holding cost in the ACCOUNT's money, charges in, when its price
+   * is in another currency and the figures were typed in the account's. Null
+   * otherwise. It is what lets a share priced abroad be recorded with no
+   * money moving and still have a cost the ledger can carry.
+   */
+  accountCost: DecimalInstance | null;
   /** The trade date — the transfer's date and the holding's purchase date. */
   date: Date;
   /**
@@ -816,6 +823,12 @@ export default function PortfolioManager({
       charges: storedCharges,
       fundingAccountId: null,
       totalPaid: null,
+      accountCost: enteringInAccountMoney
+        ? (inTotalMode
+            ? toDecimal(typedTotalCost ?? 0)
+            : quantityDecimal.times(toDecimal(typedUnitCost ?? 0)).plus(chargesValue)
+          ).toDecimalPlaces(2)
+        : null,
       date: ledgerDate(purchaseDate),
       // In the reverse entry the conversion happened whether or not any money
       // moves: the stored cost derives from typed figures through the rate,
@@ -1259,7 +1272,7 @@ export default function PortfolioManager({
                     name rides the title for anyone who hovers. */}
                 {supportedCurrencies.map((option) => (
                   <option key={option.code} value={option.code} title={option.name}>
-                    {option.code} {getCurrencySymbol(option.code)}
+                    {option.code}{option.symbol === option.code ? '' : ` ${option.symbol}`}
                   </option>
                 ))}
               </select>
