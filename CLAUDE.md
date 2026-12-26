@@ -880,6 +880,13 @@ is which, check every line, save the ones that are ready.
 - **A read of trades keys on `useInvestmentValuationVersion`**, as "Securities
   traded" does, or it goes stale when a holding changes.
 
+- **Every "add a holding" button is `openAddHoldingFor`**, and opens the form
+  alone (`PortfolioManager formOnly`); the list unfolds only for "Show holdings".
+- **`quietly(work)` (`utils/quietActivity`) wraps what a person has just pressed
+  a button for** on the investments side, so the bell does not announce it back.
+  Never round a feed or an import they are not watching.
+- **`DatePicker` closes on a complete typed date**, and when focus moves to
+  another field. A blur to nowhere keeps it open: that is Safari pressing a day.
 - **`canvg` is aliased to a module that throws, in both Vite configs**
   (`src/lib/canvgNotBuilt`): jsPDF loaded it for SVG drawing nothing here does.
   Web JS total 1,621.0 to 1,569.4 KB; desktop 3,827.5 KiB raw / 1,181.8 gz. The

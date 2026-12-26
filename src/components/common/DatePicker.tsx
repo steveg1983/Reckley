@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, type KeyboardEvent } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, type FocusEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeftIcon, ChevronRightIcon, CalendarIcon } from '../icons';
 
@@ -320,6 +320,9 @@ export default function DatePicker({
     setViewYear(year);
     setViewMonth(month - 1);
     setView('days');
+    // The date is given, so the calendar has nothing left to ask, and in a form
+    // it lies over the buttons the person is about to press. A click reopens it.
+    setIsOpen(false);
     if (ymd !== value) onChange(ymd);
   };
 
@@ -455,10 +458,20 @@ export default function DatePicker({
     setIsOpen(true);
   };
 
+  // Tabbing on to the next field is leaving, as a click elsewhere is. A blur to
+  // nowhere is not: Safari gives a clicked button no focus, so a day being
+  // pressed looks exactly like that.
+  const handleLeave = (event: FocusEvent<HTMLDivElement>): void => {
+    const next = event.relatedTarget;
+    if (!(next instanceof Node)) return;
+    if (containerRef.current?.contains(next) || menuRef.current?.contains(next)) return;
+    setIsOpen(false);
+  };
+
   const chrome = SIZES[size];
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} onBlur={handleLeave} className="relative">
       <div className="relative">
         <input
           id={id}

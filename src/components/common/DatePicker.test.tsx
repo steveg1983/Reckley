@@ -98,7 +98,7 @@ describe('DatePicker drill-up navigation', () => {
 });
 
 describe('DatePicker typed entry', () => {
-  it('navigates the calendar, highlights the day and commits a fully typed date', () => {
+  it('commits a fully typed date and shuts the calendar, which reopens on that day', () => {
     const onCommit = vi.fn();
     render(<ControlledPicker initial="2026-07-10" onCommit={onCommit} />);
     focusField();
@@ -106,6 +106,9 @@ describe('DatePicker typed entry', () => {
     type('14/04/2025');
 
     expect(onCommit).toHaveBeenCalledWith('2025-04-14');
+    // It lies over a form's buttons (26 Dec 2026), and has nothing left to ask.
+    expect(monthHeader()).toBeNull();
+    open();
     expect(monthHeader()).toHaveTextContent('April 2025');
     expect(screen.getByRole('button', { name: '14' }).className).toContain('bg-[#1a2332]');
   });
@@ -178,6 +181,19 @@ describe('DatePicker typed entry', () => {
 
     expect(onCommit).toHaveBeenCalledWith('2025-03-01');
     expect(field().value).toBe('01/03/2025');
+    expect(monthHeader()).toBeNull();
+  });
+
+  it('closes when focus moves on to another field, and not when it goes nowhere', () => {
+    render(<><DatePicker value="2024-02-15" onChange={() => {}} /><button type="button">Record buy</button></>);
+    focusField();
+    // Safari: pressing a day gives focus to nothing at all.
+    fireEvent.blur(field(), { relatedTarget: null });
+    expect(monthHeader()).toBeInTheDocument();
+    // Into the calendar itself, by keyboard.
+    fireEvent.blur(field(), { relatedTarget: monthHeader() });
+    expect(monthHeader()).toBeInTheDocument();
+    fireEvent.blur(field(), { relatedTarget: screen.getByRole('button', { name: 'Record buy' }) });
     expect(monthHeader()).toBeNull();
   });
 

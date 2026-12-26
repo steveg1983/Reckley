@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { dataPort } from '@data';
 import { useApp } from '../contexts/AppContextSupabase';
+import { quietly } from '../utils/quietActivity';
 import { tradeDateCompanions } from '../services/investments/tradeDateCompanions';
 import { refoldPosition } from '../services/investments/refoldPosition';
 import { holdingDividends, type DividendChoice } from '../services/investments/dividends';
@@ -1187,7 +1188,7 @@ export default function HoldingRegisterModal({
                 </p>
                 <button
                   type="button"
-                  onClick={() => void submitDelete()}
+                  onClick={() => void quietly(submitDelete)}
                   disabled={isSaving}
                   className="px-4 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-secondary transition-colors disabled:opacity-50"
                 >
