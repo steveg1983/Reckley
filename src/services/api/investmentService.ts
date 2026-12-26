@@ -91,6 +91,7 @@ const SELECTED_COLUMNS = 'id, account_id, symbol, name, quantity, cost_basis, cu
 /** An event's columns, with and without the split's: literals, for the reason above. */
 const EVENT_COLUMNS = 'id, account_id, symbol, security_name, event_date, kind, quantity, price, fees, amount, currency, source';
 const EVENT_COLUMNS_WITH_SPLIT = 'id, account_id, symbol, security_name, event_date, kind, quantity, price, fees, amount, currency, source, split_from';
+const EVENT_COLUMNS_WITH_RATE = 'id, account_id, symbol, security_name, event_date, kind, quantity, price, fees, amount, currency, source, split_from, fx_rate';
 
 const requireClient = (action: string) => {
   if (!supabase) {
@@ -533,29 +534,31 @@ export class InvestmentService {
   }
 
   /**
-   * The one read behind both lists. `split_from` (migration
-   * 20261204150000) is asked for first; a database that does not have the
-   * column yet answers 42703, and the read is asked again without it, so the
-   * registers and net worth keep working in the hours between a deploy and
-   * the migration. Every row is then a kind that has no split to describe.
+   * The one read behind both lists. The newest columns are asked for first,
+   * `fx_rate` (migration 20261226120000) and then `split_from`
+   * (20261204150000); a database that does not have one yet answers 42703,
+   * and the read is asked again without it, so the registers and net worth
+   * keep working in the hours between a deploy and the migration.
    */
   private static async readEvents(userId: string, accountId: string | null): Promise<InvestmentEvent[]> {
     const client = requireClient('this trading history');
-    const read = async (withSplit: boolean): Promise<{
+    const read = async (columns: 'rate' | 'split' | 'plain'): Promise<{
       rows: Record<string, unknown>[];
       error: { code?: string; message: string } | null;
     }> => {
       const table = client.from('investment_events');
-      const selected = withSplit ? table.select(EVENT_COLUMNS_WITH_SPLIT) : table.select(EVENT_COLUMNS);
+      const selected =
+        columns === 'rate' ? table.select(EVENT_COLUMNS_WITH_RATE)
+          : columns === 'split' ? table.select(EVENT_COLUMNS_WITH_SPLIT)
+            : table.select(EVENT_COLUMNS);
       const owned = selected.eq('user_id', userId);
       const scoped = accountId === null ? owned : owned.eq('account_id', accountId);
       const { data, error } = await scoped.order('event_date', { ascending: true });
       return { rows: data ?? [], error };
     };
-    let answer = await read(true);
-    if (answer.error !== null && answer.error.code === '42703') {
-      answer = await read(false);
-    }
+    let answer = await read('rate');
+    if (answer.error?.code === '42703') answer = await read('split');
+    if (answer.error?.code === '42703') answer = await read('plain');
     if (answer.error !== null) {
       this.logger.error('Failed to read trading history', answer.error);
       throw new Error(handleSupabaseError(answer.error));
@@ -581,7 +584,7 @@ export class InvestmentService {
     draft: Omit<InvestmentEventDraft, 'sourceRef'>
   ): Promise<void> {
     const client = requireClient('this trade');
-    const { error } = await client.from('investment_events').insert([{
+    const row = {
       user_id: userId,
       account_id: draft.accountId,
       symbol: draft.symbol,
@@ -598,7 +601,16 @@ export class InvestmentService {
       // Named only for a split: a database without the column refuses the
       // whole insert when it is named, and every other kind has none.
       ...(draft.splitFrom == null ? {} : { split_from: draft.splitFrom })
-    }]);
+    };
+    const table = client.from('investment_events');
+    const first = await table.insert([draft.fxRate == null ? row : { ...row, fx_rate: draft.fxRate }]);
+    let error = first.error;
+    // PGRST204 is the API's word for a column it does not know. The money rows
+    // are already written, so the trade is saved without its rate rather than
+    // lost: every figure in the account's money is right either way.
+    if (error !== null && draft.fxRate != null && (error.code === 'PGRST204' || error.code === '42703')) {
+      error = (await client.from('investment_events').insert([row])).error;
+    }
     if (error) {
       this.logger.error('Failed to record trade', error);
       throw new Error(handleSupabaseError(error));

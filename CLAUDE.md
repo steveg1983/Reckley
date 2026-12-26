@@ -813,12 +813,20 @@ share splits, as Money offers them.
   row exists only because the shares do, so a refused event leaves nothing.
 - **The app reads events before and after the migration**: the read asks for
   `split_from` and asks again without it on 42703.
+- ⚠️ **A share priced abroad has two currencies** (owner, 26 Dec 2026,
+  `services/investments/foreignTrade`). Events, the pool and the ledger are the
+  ACCOUNT's money; the holding row's average cost and the price series are the
+  SECURITY's own. Buy more, Sell and a dividend taken as shares ask for both
+  totals and convert nothing; `investment_events.fx_rate` (migration
+  `20261226120000`, the owner applies it) is the rate they come to, and
+  deleting a trade needs it to put the average cost back. One buy with no rate
+  is worked out from the pool; two are refused in words. A sale's gain is
+  proceeds less the events' pooled cost, never the holding row's.
 - **Cloud and the demo. Not the desktop edition**, which has no event lane
   (`localDataPort` answers an empty history and refuses the writes), and not
   the Microsoft Money import, which still reads no reinvestments or splits.
-- Not built: tax withheld, cash in lieu of a fraction, a dividend on a
-  holding priced in another currency than its account.
-- Proof: `scripts/local-db/investment-events.test.sql` (16 checks, as the
+- Not built: tax withheld, cash in lieu of a fraction.
+- Proof: `scripts/local-db/investment-events.test.sql` (20 checks, as the
   `authenticated` role). **The owner applies the migration**:
   `npm run db:migrate` from the worktree. It is safe before the code.
 

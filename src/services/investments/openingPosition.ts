@@ -26,10 +26,9 @@
  *
  * Deliberately NOT written:
  *  - a funded buy (the transfer already carries the cost);
- *  - a foreign-priced unfunded holding (its cost is in the instrument's
- *    currency; the event lane skips those for the same reason, and a register
- *    row must be account money — it stays on the gain-only path until the FX
- *    story is built end to end);
+ *  - a foreign-priced unfunded holding whose cost was only given in its own
+ *    currency (a register row must be account money, and the event lane skips
+ *    those for the same reason);
  *  - a holding in an account with no revaluation category to file under
  *    (cannot happen with the system tree, but stated rather than assumed).
  */

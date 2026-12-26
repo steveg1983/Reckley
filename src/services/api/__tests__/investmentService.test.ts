@@ -618,7 +618,8 @@ describe('listEvents', () => {
         amount: '1250',
         currency: 'GBP',
         source: 'import',
-        splitFrom: null
+        splitFrom: null,
+        fxRate: null
       }
     ]);
   });
@@ -655,6 +656,7 @@ describe('listEvents', () => {
   it('asks again without it when the database has no such column yet', async () => {
     outcomes = {
       select: [
+        { data: null, error: { message: 'column investment_events.fx_rate does not exist', code: '42703' } },
         { data: null, error: { message: 'column investment_events.split_from does not exist', code: '42703' } },
         ok([
           {
@@ -678,10 +680,12 @@ describe('listEvents', () => {
     const events = await InvestmentService.listEvents(USER, 'acct-1');
 
     const selects = calls.filter((call) => call.op === 'select');
-    expect(selects).toHaveLength(2);
-    expect(selects[0].columns).toContain('split_from');
-    expect(selects[1].columns).not.toContain('split_from');
-    expect(selects[1].filters).toEqual([
+    expect(selects).toHaveLength(3);
+    expect(selects[0].columns).toContain('fx_rate');
+    expect(selects[1].columns).toContain('split_from');
+    expect(selects[1].columns).not.toContain('fx_rate');
+    expect(selects[2].columns).not.toContain('split_from');
+    expect(selects[2].filters).toEqual([
       ['user_id', USER],
       ['account_id', 'acct-1']
     ]);
@@ -830,6 +834,23 @@ describe('recordEvent — a live trade, typed by hand', () => {
     const reinvest = lastCall('insert').payload;
     // Not named at all: a database without the column refuses a row that names it.
     expect(Array.isArray(reinvest) && 'split_from' in reinvest[0]).toBe(false);
+  });
+
+  it('keeps the rate of a trade priced abroad, and saves the trade without it before the column exists', async () => {
+    const draft = {
+      accountId: 'acct-1', symbol: 'ABC', securityName: 'Alphabet Soup Holdings', date: '2026-03-01',
+      kind: 'buy' as const, quantity: '2', price: '3', fees: null, amount: '6', currency: 'GBP', fxRate: '0.75'
+    };
+    await InvestmentService.recordEvent(USER, draft);
+    const rated = lastCall('insert').payload;
+    expect(Array.isArray(rated) && rated[0].fx_rate).toBe('0.75');
+
+    outcomes = {
+      insert: [{ data: null, error: { message: 'no fx_rate column in the schema cache', code: 'PGRST204' } }, ok([])]
+    };
+    await InvestmentService.recordEvent(USER, draft);
+    const saved = lastCall('insert').payload;
+    expect(Array.isArray(saved) && 'fx_rate' in saved[0]).toBe(false);
   });
 
   it('throws on failure — a trade that silently failed would be inexplicable later', async () => {

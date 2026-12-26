@@ -12,6 +12,7 @@ import { allInAverageCost } from '../services/investments/purchaseMath';
 import { openingPositionRow } from '../services/investments/openingPosition';
 import { cashDividendDescription, reinvestedDividendDescription } from '../services/investments/dividends';
 import { priceAfterSplit } from '../services/investments/shareSplit';
+import { inOwnCurrency, tradeMoney } from '../services/investments/foreignTrade';
 import { refoldPosition } from '../services/investments/refoldPosition';
 import type { InvestmentEvent } from '../services/investments/events';
 import { holdingTraceRows, openingPositionRowsFor } from '../services/investments/tradeDateCompanions';
@@ -43,7 +44,7 @@ import { netWorthPointToken } from '../utils/netWorthSeries';
 import { normaliseSecuredIds } from '../utils/accountSecuring';
 import type { DecimalInstance } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
-import { describeRate } from '../utils/fx';
+import { describeRate, rateToStorageString } from '../utils/fx';
 import PageWrapper from '../components/PageWrapper';
 import { isDemoMode } from '../utils/demoData';
 import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsContext';
@@ -469,11 +470,10 @@ function InvestmentsView() {
        *
        * EVENTS ARE ALWAYS IN THE ACCOUNT'S CURRENCY — the valuation module
        * trusts event.currency as the account's (the import reader guaranteed
-       * it), so a foreign-priced holding recorded WITHOUT a funding total in
-       * account money writes NO event: it stays on the holding-row valuation
-       * path, which handles its currency correctly, and its register derives
-       * from the holding as before. A funded buy always has the account
-       * figure (totalPaid).
+       * it). A funded buy always has the account figure (totalPaid), and so
+       * does a foreign-priced holding whose figures were typed in the
+       * account's money (accountCost). One typed only in its own currency has
+       * none and writes NO event: it stays on the holding-row path.
        */
       const portfolioAccount = accounts.find(a => a.id === accountId) ?? null;
       const accountCurrency = portfolioAccount?.currency ?? values.currency;
@@ -481,7 +481,7 @@ function InvestmentsView() {
         ? purchase.totalPaid
         : values.currency === accountCurrency
           ? values.quantity.times(averageCost)
-          : null;
+          : purchase.accountCost;
 
       /**
        * THE OPENING-POSITION ROW (owner, 30 Aug: holdings recorded without a
@@ -549,7 +549,12 @@ function InvestmentsView() {
             price: eventAmount.minus(chargesInAccountMoney).dividedBy(values.quantity).toString(),
             fees: chargesInAccountMoney.greaterThan(0) ? chargesInAccountMoney.toString() : null,
             amount: eventAmount.toString(),
-            currency: accountCurrency
+            currency: accountCurrency,
+            // What the two totals say, not the rate box: the total paid can be
+            // corrected by hand to what the contract note says.
+            fxRate: values.currency === accountCurrency || eventAmount.isZero() || averageCost.isZero()
+              ? null
+              : rateToStorageString(eventAmount.dividedBy(values.quantity.times(averageCost)))
           });
           // The trade implies the day's price, in the INSTRUMENT's currency —
           // never overwriting a quote or a typed figure.
@@ -701,6 +706,15 @@ function InvestmentsView() {
       (await dataPort.listInvestmentEvents(accountId)).filter((event) => event.symbol === holding.symbol);
     const own = await read();
     if (own.length > 0) return own;
+    // Events are the account's money, and this row only knows its cost in the
+    // security's own. Which rate it was bought at is not this app's to guess.
+    const accountCurrency = accounts.find((candidate) => candidate.id === accountId)?.currency;
+    if (accountCurrency !== undefined && accountCurrency !== holding.currency) {
+      throw new Error(
+        `What ${holding.symbol} cost in ${accountCurrency} was never recorded. ` +
+        `Delete the holding and add it again, entering its figures in ${accountCurrency}.`
+      );
+    }
     if (!holding.purchaseDate) {
       throw new Error(
         `Give ${holding.symbol} a purchase date first (Edit, on the Portfolio tab), so its history has a start.`
@@ -719,7 +733,14 @@ function InvestmentsView() {
       currency: holding.currency
     });
     return read();
-  }, []);
+  }, [accounts]);
+
+  /** The currency a holding's events are kept in: its portfolio's own. */
+  const portfolioCurrencyOf = useCallback(
+    (holding: InvestmentHolding): string =>
+      accounts.find((candidate) => candidate.id === holding.accountId)?.currency ?? holding.currency,
+    [accounts]
+  );
 
   /**
    * A DIVIDEND (owner's rulings, 1 Dec 2026). Paid as cash it is one income
@@ -758,6 +779,9 @@ function InvestmentsView() {
       await ensureHistory(holding);
       const day = ledgerDayOf(dividend.date);
       const price = dividend.amount.dividedBy(quantity);
+      // The same cost in the security's own currency, which is what its price
+      // and the holding's average cost are kept in.
+      const ownCost = dividend.ownCost ?? dividend.amount;
       await dataPort.recordInvestmentEvent({
         accountId,
         symbol: holding.symbol,
@@ -768,7 +792,10 @@ function InvestmentsView() {
         price: price.toString(),
         fees: null,
         amount: dividend.amount.toString(),
-        currency: holding.currency
+        currency: portfolioCurrencyOf(holding),
+        fxRate: dividend.ownCost === null
+          ? null
+          : rateToStorageString(dividend.amount.dividedBy(dividend.ownCost))
       });
       try {
         await addTransaction({
@@ -788,16 +815,16 @@ function InvestmentsView() {
         );
       }
       await dataPort.recordTradePrices([
-        { symbol: holding.symbol, date: day, price: price.toString(), currency: holding.currency }
+        { symbol: holding.symbol, date: day, price: ownCost.dividedBy(quantity).toString(), currency: holding.currency }
       ]);
       const newQuantity = holding.quantity.plus(quantity);
       await dataPort.updateInvestment(holding.id, {
         quantity: newQuantity,
-        averageCost: holding.costBasis.plus(dividend.amount).dividedBy(newQuantity)
+        averageCost: holding.costBasis.plus(ownCost).dividedBy(newQuantity)
       });
       await reloadHoldings();
     },
-    [addTransaction, dividendsCategoryId, ensureHistory, reloadHoldings]
+    [addTransaction, dividendsCategoryId, ensureHistory, portfolioCurrencyOf, reloadHoldings]
   );
 
   /**
@@ -812,9 +839,8 @@ function InvestmentsView() {
    * some of the buys must only multiply the units held on its day.
    *
    * A portfolio is left alone, and said so, when the split cannot be folded
-   * there: the holding is priced in another currency than its account (no
-   * event lane, see handleAddHolding), it has no purchase date to start a
-   * history from, or it was first bought after the split.
+   * there: it has no history and none can be started (ensureHistory says
+   * why), or it was first bought after the split.
    */
   const handleSplit = useCallback(
     async (holding: InvestmentHolding, split: LiveSplitDetails): Promise<string> => {
@@ -829,10 +855,6 @@ function InvestmentsView() {
         if (targetAccountId === null) continue;
         const account = accounts.find((candidate) => candidate.id === targetAccountId);
         const accountName = account?.name ?? 'another portfolio';
-        if (account !== undefined && account.currency !== target.currency) {
-          leftAlone.push(accountName);
-          continue;
-        }
         let history: InvestmentEvent[];
         try {
           history = await ensureHistory(target);
@@ -859,12 +881,17 @@ function InvestmentsView() {
           price: null,
           fees: null,
           amount: '0',
-          currency: target.currency,
+          currency: portfolioCurrencyOf(target),
           splitFrom: split.ratio.from.toString()
         });
         recorded += 1;
+        // The holding row keeps its cost in the security's own currency, so
+        // that is what is folded. Where it cannot be known the units still
+        // follow the split and what they cost in all does not move.
+        const foreign = portfolioCurrencyOf(target) !== target.currency;
+        const owned = foreign ? inOwnCurrency(history, target.costBasis) : history;
         const after = [
-          ...history.map((event) => ({
+          ...(owned ?? history).map((event) => ({
             date: event.date,
             kind: event.kind,
             quantity: event.quantity,
@@ -883,7 +910,9 @@ function InvestmentsView() {
         if (refolded !== null) {
           await dataPort.updateInvestment(target.id, {
             quantity: refolded.quantity,
-            averageCost: refolded.averageCost
+            averageCost: owned === null
+              ? target.costBasis.dividedBy(refolded.quantity)
+              : refolded.averageCost
           });
         }
       }
@@ -907,21 +936,30 @@ function InvestmentsView() {
         ? where
         : `${where} Not recorded in ${leftAlone.join(', ')}: record it there by hand if it applies.`;
     },
-    [accounts, ensureHistory, holdings, reloadHoldings]
+    [accounts, ensureHistory, holdings, portfolioCurrencyOf, reloadHoldings]
   );
 
   /**
    * BUY MORE (slice 4): extend a live position from its register. Same
    * write order as the add — cash truth first, then the event, then the
-   * snapshot — and each failure names what IS saved. The register modal
-   * only offers the form when the holding's currency is the account's, so
-   * the event-currency invariant holds by construction.
+   * snapshot — and each failure names what IS saved. A share priced abroad
+   * brings its total in the account's money with it (foreignTrade.ts): that is
+   * what moves and what the event says, and the holding row's average cost
+   * stays in the share's own currency.
    */
   const handleBuyMore = useCallback(
     async (holding: InvestmentHolding, trade: LiveBuyDetails): Promise<void> => {
       const accountId = holding.accountId;
       if (accountId === null) throw new Error('This holding names no account.');
-      const amount = trade.quantity.times(trade.price).plus(trade.charges);
+      const money = tradeMoney({
+        side: 'buy',
+        quantity: trade.quantity,
+        price: trade.price,
+        costs: trade.charges,
+        accountTotal: trade.accountTotal
+      });
+      if (money === null) throw new Error('The price and the total paid must both be above zero.');
+      const { amount } = money;
       const day = ledgerDayOf(trade.date);
       // Before any money moves: see ensureHistory.
       await ensureHistory(holding);
@@ -975,10 +1013,11 @@ function InvestmentsView() {
           date: day,
           kind: 'buy',
           quantity: trade.quantity.toString(),
-          price: trade.price.toString(),
-          fees: trade.charges.greaterThan(0) ? trade.charges.toString() : null,
+          price: money.price.toString(),
+          fees: money.costs.greaterThan(0) ? money.costs.toString() : null,
           amount: amount.toString(),
-          currency: holding.currency
+          currency: portfolioCurrencyOf(holding),
+          fxRate: money.fxRate
         });
         await dataPort.recordTradePrices([
           { symbol: holding.symbol, date: day, price: trade.price.toString(), currency: holding.currency }
@@ -994,11 +1033,11 @@ function InvestmentsView() {
       const newQuantity = holding.quantity.plus(trade.quantity);
       await dataPort.updateInvestment(holding.id, {
         quantity: newQuantity,
-        averageCost: holding.costBasis.plus(amount).dividedBy(newQuantity)
+        averageCost: holding.costBasis.plus(money.own).dividedBy(newQuantity)
       });
       await reloadHoldings();
     },
-    [addTransaction, categories, createTransferCounterpart, ensureHistory, reloadHoldings]
+    [addTransaction, categories, createTransferCounterpart, ensureHistory, portfolioCurrencyOf, reloadHoldings]
   );
 
   /**
@@ -1020,12 +1059,27 @@ function InvestmentsView() {
       if (trade.quantity.greaterThan(holding.quantity)) {
         throw new Error(`Only ${holding.quantity.toString()} units are held.`);
       }
-      const proceeds = trade.quantity.times(trade.price).minus(trade.fees);
-      const costOut = holding.averageCost.times(trade.quantity);
-      const realised = proceeds.minus(costOut);
+      const money = tradeMoney({
+        side: 'sell',
+        quantity: trade.quantity,
+        price: trade.price,
+        costs: trade.fees,
+        accountTotal: trade.accountTotal
+      });
+      if (money === null) throw new Error('The price and the total received must both be above zero.');
+      const proceeds = money.amount;
       const day = ledgerDayOf(trade.date);
       // Before any money moves: see ensureHistory.
-      await ensureHistory(holding);
+      const history = await ensureHistory(holding);
+      // What the units cost in the ACCOUNT's money, which is what the ledger
+      // holds them at. The holding row says it only when the two currencies
+      // are one; a share priced abroad asks its events.
+      const averageCost = trade.accountTotal === null
+        ? holding.averageCost
+        : refoldPosition(history)?.averageCost;
+      if (averageCost === undefined) throw new Error('What these units cost could not be read from their history.');
+      const gain = proceeds.minus(averageCost.times(trade.quantity));
+      const realised = trade.accountTotal === null ? gain : gain.toDecimalPlaces(2);
 
       if (trade.destinationAccountId !== null) {
         const outLeg = await addTransaction({
@@ -1061,10 +1115,11 @@ function InvestmentsView() {
           date: day,
           kind: 'sell',
           quantity: trade.quantity.toString(),
-          price: trade.price.toString(),
-          fees: trade.fees.greaterThan(0) ? trade.fees.toString() : null,
+          price: money.price.toString(),
+          fees: money.costs.greaterThan(0) ? money.costs.toString() : null,
           amount: proceeds.toString(),
-          currency: holding.currency
+          currency: portfolioCurrencyOf(holding),
+          fxRate: money.fxRate
         });
         await dataPort.recordTradePrices([
           { symbol: holding.symbol, date: day, price: trade.price.toString(), currency: holding.currency }
@@ -1087,7 +1142,7 @@ function InvestmentsView() {
       await reloadHoldings();
       return fullySold;
     },
-    [addTransaction, categories, createTransferCounterpart, ensureHistory, realisedGainsCategoryId, reloadHoldings]
+    [addTransaction, categories, createTransferCounterpart, ensureHistory, portfolioCurrencyOf, realisedGainsCategoryId, reloadHoldings]
   );
 
   const holdingsByAccount = useMemo(() => {

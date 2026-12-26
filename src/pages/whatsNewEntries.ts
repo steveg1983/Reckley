@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-26',
     area: 'Investments',
+    title: 'Trades in shares priced in another currency',
+    body: 'Buy more, Sell, Dividend and Split now work on a holding priced in another currency than its portfolio, such as a US share in a sterling account. You enter the price in the share’s own currency and what was paid or received in yours, as the contract note gives them, and the exchange rate the two come to is shown so you can check it. A sale’s gain is worked out in your own money.',
+  },
+  {
+    date: '2026-12-26',
+    area: 'Investments',
     title: 'Overseas shares count at market value',
     body: 'A share priced in dollars, euros or another currency, held in an account that counts in pounds, now counts at its market value in that account and in your net worth. It used to count there at what you paid for it. Each price is converted at the European Central Bank reference rate for the day of the price, so past values keep their own day’s rate.',
   },

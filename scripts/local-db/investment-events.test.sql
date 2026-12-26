@@ -13,6 +13,9 @@
 --   (f) a word that is not a kind is still refused;
 --   (g) another login's account is still refused by row security: widening
 --       the kinds widened nothing else.
+--   (h) a trade may carry the rate it was struck at
+--       (20261226120000_trade_fx_rate.sql), which must be above zero, and a
+--       split may not.
 --
 -- Every check is asked with `IS NOT DISTINCT FROM`, so an answer that comes
 -- back NULL reads false instead of printing an empty cell.
@@ -108,6 +111,26 @@ SELECT
        VALUES ('1e000000-0000-0000-0000-000000000002', '1e100000-0000-0000-0000-000000000002',
                'TEST', 'Test security', DATE '2026-01-05', 'split', 2, NULL, 0, 'GBP', 'manual', 1)$q$)
     IS NOT DISTINCT FROM '42501' AS g_another_logins_split_is_refused_by_row_security_correct;
+
+-- (h) Refusals only reach the table's CHECK; the accepted one is taken back so
+-- the count below still counts the six.
+CREATE OR REPLACE FUNCTION pg_temp.rated_event(p_kind text, p_amount text, p_split_from text, p_rate text)
+RETURNS text LANGUAGE sql AS $f$
+  SELECT public.zz_inv_spec_try(format(
+    $q$INSERT INTO public.investment_events
+         (user_id, account_id, symbol, security_name, event_date, kind, quantity, price, amount, currency, source, split_from, fx_rate)
+       VALUES ('1e000000-0000-0000-0000-000000000001', '1e100000-0000-0000-0000-000000000001',
+               'RATED', 'Test security', DATE '2026-01-06', %L, 2, NULL, %s, 'GBP', 'manual', %s, %s)$q$,
+    p_kind, p_amount, p_split_from, p_rate))
+$f$;
+SELECT
+  pg_temp.rated_event('buy',   '75.00', 'NULL', '0.7512345678') IS NOT DISTINCT FROM 'ok'    AS h_a_buy_with_a_rate_is_accepted_correct,
+  pg_temp.rated_event('buy',   '75.00', 'NULL', '0')            IS NOT DISTINCT FROM '23514' AS h_a_rate_of_zero_is_refused_correct,
+  pg_temp.rated_event('split', '0',     '1',    '0.75')         IS NOT DISTINCT FROM '23514' AS h_a_split_with_a_rate_is_refused_correct;
+SELECT
+  (SELECT fx_rate FROM public.investment_events WHERE symbol = 'RATED') IS NOT DISTINCT FROM 0.7512345678
+    AS h_the_rate_is_kept_to_ten_places_correct;
+DELETE FROM public.investment_events WHERE symbol = 'RATED';
 
 SELECT
   (SELECT count(*) FROM public.investment_events) IS NOT DISTINCT FROM 6::bigint

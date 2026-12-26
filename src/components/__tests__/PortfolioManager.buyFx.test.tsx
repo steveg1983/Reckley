@@ -262,6 +262,8 @@ describe('PortfolioManager — a buy across a currency boundary', () => {
     // No transfer — but the conversion is still on the record.
     expect(call[1].fundingAccountId).toBeNull();
     expect(call[1].fx?.source).toBe('manual');
+    // 10 x £80 as typed: what the ledger carries, since no transfer will.
+    expect(call[1].accountCost?.toString()).toBe('800');
   });
 
   /**
