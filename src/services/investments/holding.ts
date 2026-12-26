@@ -220,5 +220,36 @@ export function toHoldings(rows: ReadonlyArray<Record<string, unknown>>): Invest
     const holding = toHolding(row);
     if (holding) holdings.push(holding);
   }
-  return holdings;
+  return withOnePricePerSecurity(holdings);
+}
+
+/**
+ * The same share held in two accounts has one price: the latest either row
+ * knows.
+ *
+ * Each row keeps its own snapshot, and a new one is born with the price it was
+ * dealt at, on the day it was dealt. So a buy entered months late showed that
+ * old price beside another account's newer one (26 Dec 2026). Rows in
+ * different currencies are left alone: those are not the same price.
+ */
+function withOnePricePerSecurity(holdings: InvestmentHolding[]): InvestmentHolding[] {
+  const keyOf = (holding: InvestmentHolding): string =>
+    `${holding.symbol.trim().toUpperCase()}|${holding.currency}`;
+  const pricedAt = (holding: InvestmentHolding): number => holding.lastUpdated?.getTime() ?? -Infinity;
+  const latest = new Map<string, InvestmentHolding>();
+  for (const holding of holdings) {
+    if (holding.currentPrice === null) continue;
+    const known = latest.get(keyOf(holding));
+    if (known === undefined || pricedAt(holding) > pricedAt(known)) latest.set(keyOf(holding), holding);
+  }
+  return holdings.map((holding) => {
+    const source = latest.get(keyOf(holding));
+    if (source === undefined || source === holding || source.currentPrice === null) return holding;
+    return {
+      ...holding,
+      currentPrice: source.currentPrice,
+      marketValue: source.currentPrice.times(holding.quantity),
+      lastUpdated: source.lastUpdated
+    };
+  });
 }

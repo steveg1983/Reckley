@@ -622,16 +622,22 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * Intended (4 Dec 2026): a payee taking several regular payments at once is
  * split into one pattern for each. Inside the same budgets, with 8.2 KiB raw
  * left.
+ *
+ *     - canvg, unused         3831.5 KiB raw   1182.9 KiB gzip   -150.3 / -48.9
+ *
+ * A move DOWN (26 Dec 2026), the net of the month's investment work and of
+ * taking out the SVG drawing library jsPDF loaded and nothing here calls. The
+ * budgets followed on the owner's word: 3870 / 1195, about 1 % above measured.
  */
-const BASELINE_TOTAL_RAW_KIB = 3981.8;
-const BASELINE_TOTAL_GZIP_KIB = 1231.8;
+const BASELINE_TOTAL_RAW_KIB = 3831.5;
+const BASELINE_TOTAL_GZIP_KIB = 1182.9;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that
 // slack deliberately rather than banking it, so this is tight ON PURPOSE and
 // intended growth is expected to raise it in the commit that causes it.
-const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 3990);
-const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1235);
+const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 3870);
+const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1195);
 
 const isReport = process.argv.includes('--report');
 

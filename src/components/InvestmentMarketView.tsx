@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { sumInOneCurrency, useRatesTo } from '../hooks/useRatesTo';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
 import { RefreshCwIcon, AlertCircleIcon, InfoIcon } from './icons';
@@ -100,12 +101,11 @@ export default function InvestmentMarketView({
   holdingsPanelOpen = false,
   onOpenRegister
 }: InvestmentMarketViewProps): React.JSX.Element | null {
-  const { formatCurrency } = useCurrencyDecimal();
+  const { formatCurrency, displayCurrency } = useCurrencyDecimal();
 
   /**
-   * Totals are grouped BY CURRENCY and never converted here. A single "total"
-   * across GBP and USD holdings would need an exchange rate, and quietly
-   * applying one turns two honest numbers into one number nobody can check.
+   * Totals are grouped BY CURRENCY first, each one a figure anybody can check.
+   * The one combined figure goes under them, marked ≈ and naming its rates.
    */
   const groups = useMemo<CurrencyGroup[]>(() => {
     const byCurrency = new Map<string, CurrencyGroup>();
@@ -127,6 +127,15 @@ export default function InvestmentMarketView({
     }
     return [...byCurrency.values()];
   }, [holdings, fallbackCurrency]);
+
+  const rates = useRatesTo(groups.map((group) => group.currency), displayCurrency);
+  const combined = groups.some((group) => group.currency !== displayCurrency) && !rates.loading
+    ? sumInOneCurrency(
+        groups.map((group) => ({ currency: group.currency, amount: group.marketValue })),
+        rates.rateOf
+      )
+    : null;
+  const unpricedInAll = groups.reduce((count, group) => count + group.unpriced, 0);
 
   /** The oldest price on the page — the age of the whole picture. */
   const oldestPrice = useMemo(() => {
@@ -410,12 +419,25 @@ export default function InvestmentMarketView({
             </span>
           </div>
         ))}
-        {groups.length > 1 && (
+        {combined !== null && (combined.missing.length > 0 ? (
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Totalled per currency. Combining them would need an exchange rate that is not part of
-            this figure.
+            No combined total: there is no exchange rate for {combined.missing.join(', ')} at the moment.
           </p>
-        )}
+        ) : (
+          <div className="flex items-baseline justify-between gap-3 border-t border-gray-200 dark:border-gray-700 pt-2">
+            <span className="text-sm font-medium text-gray-900 dark:text-white">
+              Everything in {displayCurrency}
+              <span className="text-xs font-normal text-gray-500 dark:text-gray-400">
+                {' '}
+                {rates.basis}
+                {unpricedInAll > 0 && `, excludes ${formatCount(unpricedInAll)} with no price`}
+              </span>
+            </span>
+            <span className="font-bold tabular-nums whitespace-nowrap text-gray-900 dark:text-white">
+              ≈ {formatCurrency(combined.total, displayCurrency)}
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   );

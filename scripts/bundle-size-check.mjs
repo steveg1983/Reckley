@@ -73,8 +73,13 @@ const isReport = process.argv.includes('--report');
 // the total to 1,601.4 KB, under 3 KB from 1604, so the next feature of any
 // size would not have fitted. 1620 is about 1 % above measured. The largest
 // chunk (326.8 KB) did not move and its budget stays at 330.
+//
+// LOWERED to 1590 on the owner's word (26 Dec 2026): taking out the unused
+// `canvg` brought the total from 1,621.0 to 1,569.4 KB, and it is 1,570.8 now.
+// Leaving 1620 would have kept that saving as silent permission to grow. The
+// largest chunk is 329.8 KB, so its budget stays at 330.
 const MAX_CHUNK_GZIP_KB = Number(process.env.BUNDLE_MAX_CHUNK_GZIP_KB ?? 330);
-const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1620);
+const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1590);
 
 function formatKb(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
