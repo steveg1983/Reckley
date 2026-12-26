@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-26',
     area: 'Investments',
+    title: 'Old prices are pointed out',
+    body: 'When a holding’s live price is more than a week old, the Portfolio tab now names it above the list and says how many days old it is, because its value there and in your net worth may be wrong. Holdings with no live price, such as structured products you entered by hand, say that you set the price and are no longer reported as failures. A holding’s register shows its Value column in full, on a phone too, and its dates follow your date format.',
+  },
+  {
+    date: '2026-12-26',
+    area: 'Investments',
     title: 'More currencies, and more stock exchanges',
     body: 'You can now choose from 25 currencies, for a holding and as your base currency. New to the list are the Danish, Norwegian and Swedish crowns, the Icelandic króna, Polish złoty, Czech koruna, Hungarian forint and Romanian leu, and the money of Hong Kong, Singapore, South Korea, South Africa, Israel, Brazil and Mexico. The share search now also finds shares listed in the Nordic countries, Vienna, Warsaw, Prague, Budapest, Singapore, India, mainland China, New Zealand, South Africa, Israel, Brazil and Mexico.',
   },

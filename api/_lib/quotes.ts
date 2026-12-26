@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
 import { MINOR_UNIT_CURRENCIES } from './minorUnits.js';
+import { hasLivePrice } from '../../src/services/investments/livePrice.js';
 import { fetchQuoteTwelveData, toTwelveDataQuoteRequest, type TwelveDataQuote } from './twelvedata.js';
 
 /**
@@ -128,16 +129,14 @@ const readNonEmptyString = (source: Record<string, unknown>, key: string): strin
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 };
 
-/**
- * A symbol we are willing to send upstream. Tickers are letters, digits and a
- * small set of separators (BRK.B, SHEL.L, BTC-USD, 0P0000KSPA.L); anything else
- * is rejected here rather than pasted into a URL.
- */
-const SYMBOL_PATTERN = /^[A-Z0-9][A-Z0-9.\-^=]{0,19}$/;
-
 const cleanSymbol = (raw: string): string => raw.trim().toUpperCase();
 
-const isValidSymbol = (symbol: string): boolean => SYMBOL_PATTERN.test(symbol);
+/**
+ * A symbol we are willing to send upstream; anything else is rejected here
+ * rather than pasted into a URL. The page asks the same question first, so
+ * the pattern is shared (src/services/investments/livePrice).
+ */
+const isValidSymbol = hasLivePrice;
 
 /**
  * The distinct, valid symbols in a caller-supplied list, in first-seen order.
@@ -287,6 +286,10 @@ const timeoutSignal = (): AbortSignal | undefined =>
     ? AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     : undefined;
 
+/** A price service's refusal in words. 429 is its answer to too many requests. */
+const describeRefusal = (status: number): string =>
+  status === 429 ? 'the price service is busy' : `the price service had a fault (${status})`;
+
 /**
  * One symbol's quote. Both Yahoo hosts are tried before giving up — they are
  * independent front ends and one occasionally 5xx's while the other answers.
@@ -342,7 +345,7 @@ export const fetchQuote = async (symbol: string, fetchImpl?: FetchLike): Promise
         return { symbol, error: `${symbol} was not found` };
       }
       if (!response.ok) {
-        lastMessage = `upstream returned ${response.status}`;
+        lastMessage = describeRefusal(response.status);
         continue;
       }
       return parseChartResponse(symbol, await response.json());
@@ -351,7 +354,7 @@ export const fetchQuote = async (symbol: string, fetchImpl?: FetchLike): Promise
     }
   }
 
-  return { symbol, error: `Couldn't fetch ${symbol} — ${lastMessage}` };
+  return { symbol, error: `Couldn't fetch ${symbol}: ${lastMessage}` };
 };
 
 /**

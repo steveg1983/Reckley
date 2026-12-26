@@ -510,8 +510,8 @@ export default function StockWatchlist(): React.JSX.Element {
                   </div>
                   {/* THE MESSAGE AS THE SERVER WROTE IT, not wrapped in a
                       second copy of itself. `fetchQuote` already returns a
-                      whole sentence — "Couldn't fetch AAPL — upstream returned
-                      429" — and this printed "Couldn't fetch AAPL — " in front
+                      whole sentence — "Couldn't fetch AAPL: the price service is
+                      busy" — and this printed "Couldn't fetch AAPL — " in front
                       of it, so the card read the symbol and the apology twice.
 
                       The card's own heading already says WHICH symbol, so the

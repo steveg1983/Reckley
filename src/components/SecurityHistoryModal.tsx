@@ -64,7 +64,7 @@ export default function SecurityHistoryModal({
   const title = symbol === null ? `${securityName} — register` : `${symbol} — register`;
 
   return (
-    <Modal isOpen onClose={onClose} title={title} size="lg">
+    <Modal isOpen onClose={onClose} title={title} size="xl">
       <ModalBody>
         <div className="space-y-4">
           {loadError && (

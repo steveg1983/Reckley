@@ -8,7 +8,9 @@ import { RefreshCwIcon, AlertCircleIcon, InfoIcon } from './icons';
 // module should find the lifted path already in front of them.
 import { formatUnitPrice } from '../utils/currency-decimal';
 import type { InvestmentHolding } from '../services/investments/holding';
+import { hasLivePrice, outOfDateDays } from '../services/investments/livePrice';
 import { formatShortDate } from '../utils/dateFormatter';
+import { formatCount } from '../utils/localeFormat';
 
 /**
  * What the holdings are worth AT THE LAST PRICE WE FETCHED.
@@ -30,6 +32,13 @@ import { formatShortDate } from '../utils/dateFormatter';
  * A price with no date is a claim about now that may be a month old. Each row
  * carries its own as-of date, and a holding that has never been priced says so
  * instead of showing £0.00 — which would read as "this is worthless".
+ *
+ * ── AN OLD LIVE PRICE IS A WARNING, A PRICE YOU SET IS NOT ──────────────────
+ * The price service can refuse one overseas share for months while the rest
+ * move (26 Dec 2026), and a grey date said so too quietly. A live price more
+ * than a week old is named above the table and on its row. A holding with no
+ * ticker has no live price: it says the person sets it, and Update quotes
+ * never asks for it. services/investments/livePrice holds both rules.
  */
 
 interface InvestmentMarketViewProps {
@@ -125,6 +134,22 @@ export default function InvestmentMarketView({
     return dates.length > 0 ? new Date(Math.min(...dates)) : null;
   }, [holdings]);
 
+  /** Live prices older than a week, by holding id: the figures here most likely to be wrong. */
+  const outOfDate = useMemo(() => {
+    const byId = new Map<string, number>();
+    for (const holding of holdings) {
+      const days = holding.quantity.isZero()
+        ? null
+        : outOfDateDays({ ...holding, hasPrice: holding.currentPrice !== null });
+      if (days !== null) byId.set(holding.id, days);
+    }
+    return byId;
+  }, [holdings]);
+  const outOfDateSymbols = holdings.filter((h) => outOfDate.has(h.id)).map((h) => h.symbol);
+
+  /** Nothing to press for when every holding here is one the person prices. */
+  const canUpdateQuotes = holdings.some((holding) => hasLivePrice(holding.symbol));
+
   if (holdings.length === 0) {
     // The panel below is already saying this, and saying it better — with the
     // control that acts on it. Two empty states stacked is one too many.
@@ -177,15 +202,17 @@ export default function InvestmentMarketView({
               Add holding
             </button>
           )}
-          <button
-            type="button"
-            onClick={onUpdateQuotes}
-            disabled={isUpdating}
-            className="flex items-center gap-2 px-4 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <RefreshCwIcon size={16} className={isUpdating ? 'animate-spin' : ''} aria-hidden="true" />
-            {isUpdating ? 'Updating…' : 'Update quotes'}
-          </button>
+          {canUpdateQuotes && (
+            <button
+              type="button"
+              onClick={onUpdateQuotes}
+              disabled={isUpdating}
+              className="flex items-center gap-2 px-4 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <RefreshCwIcon size={16} className={isUpdating ? 'animate-spin' : ''} aria-hidden="true" />
+              {isUpdating ? 'Updating…' : 'Update quotes'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -204,6 +231,21 @@ export default function InvestmentMarketView({
           because that is the figure you reconcile against.
         </p>
       </div>
+
+      {outOfDateSymbols.length > 0 && (
+        <div className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 p-3">
+          <AlertCircleIcon size={16} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+          <p className="text-sm text-gray-800 dark:text-gray-200">
+            <strong>
+              {outOfDateSymbols.length === 1
+                ? '1 price is out of date'
+                : `${formatCount(outOfDateSymbols.length)} prices are out of date`}
+            </strong>
+            : {outOfDateSymbols.join(', ')}. The values here and in your net worth may be
+            wrong. Press Update quotes{onOpenRegister ? ', or open the holding and set its price yourself' : ''}.
+          </p>
+        </div>
+      )}
 
       {updateError && (
         <div role="alert" className="flex items-start gap-2 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-3">
@@ -234,6 +276,7 @@ export default function InvestmentMarketView({
                   ? null
                   : gain.dividedBy(holding.costBasis).times(100);
               const failure = symbolErrors?.get(holding.symbol);
+              const daysOld = outOfDate.get(holding.id);
 
               return (
                 <tr
@@ -252,7 +295,8 @@ export default function InvestmentMarketView({
                     </span>
                     {failure && (
                       <span className="block text-xs text-red-600 dark:text-red-400">
-                        Couldn&rsquo;t fetch {holding.symbol} — {failure}
+                        {/* The reason names its own symbol. */}
+                        {failure}.{holding.currentPrice === null ? '' : ' The last price is still used.'}
                       </span>
                     )}
                   </td>
@@ -273,6 +317,16 @@ export default function InvestmentMarketView({
                         {holding.lastUpdated && (
                           <span className="block text-xs text-gray-500 dark:text-gray-400">
                             {formatShortDate(holding.lastUpdated)}
+                          </span>
+                        )}
+                        {daysOld !== undefined && (
+                          <span className="block text-xs font-medium text-amber-700 dark:text-amber-300">
+                            {formatCount(daysOld)} days old
+                          </span>
+                        )}
+                        {!hasLivePrice(holding.symbol) && (
+                          <span className="block text-xs text-gray-500 dark:text-gray-400">
+                            You set this price
                           </span>
                         )}
                       </>
