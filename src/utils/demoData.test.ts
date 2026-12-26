@@ -24,7 +24,9 @@ vi.mock('../services/storageAdapter', () => ({
   }
 }));
 
-import { demoAccounts, isDemoMode, isDemoModeRuntimeAllowed } from './demoData';
+import { demoAccounts } from './demoData';
+import { isDemoMode } from './demoMode';
+import { isDemoModeRuntimeAllowed } from './runtimeMode';
 // The seeding moved to its own module when the sample DATA stopped being
 // allowed to drag the browser store into a desktop bundle. See demoData.ts.
 import { initializeDemoData } from './demoSeed';

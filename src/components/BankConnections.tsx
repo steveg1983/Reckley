@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import NeedsAnAccount from './NeedsAnAccount';
-import { isDemoMode } from '../utils/demoData';
+import { isDemoMode } from '../utils/demoMode';
 import { useAuth as useClerkAuth } from '@clerk/clerk-react';
 import { bankConnectionService, type BankConnection, type BankInstitution } from '../services/bankConnectionService';
 import { Modal } from './common/Modal';

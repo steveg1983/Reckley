@@ -7,7 +7,6 @@ import React, {
   useCallback
 } from 'react';
 import { useNavigate } from 'react-router-dom';
-import DOMPurify from 'dompurify';
 import {
   SearchIcon,
   WalletIcon,
@@ -90,29 +89,24 @@ const getResultRoute = (result: SearchResult): string => {
   }
 };
 
-const highlightText = (text: string, matches: string[]): React.JSX.Element => {
-  if (!text) return <></>;
-  if (!matches || matches.length === 0) return <>{text}</>;
+/**
+ * The words that matched, marked.
+ *
+ * Drawn as elements and never as HTML, so a payee is shown exactly as it is
+ * written and there is no markup to make safe. One pattern for all the words,
+ * longest first, so a match is never looked for inside another's mark.
+ */
+const highlightText = (text: string, matches: string[]): React.ReactNode => {
+  const words = matches.filter(Boolean).sort((a, b) => b.length - a.length);
+  if (words.length === 0) return text;
 
-  const escapeRegex = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  let highlightedText = text;
-
-  matches.forEach((match) => {
-    if (!match) return;
-    const escapedMatch = escapeRegex(match);
-    const regex = new RegExp(`(${escapedMatch})`, 'gi');
-    highlightedText = highlightedText.replace(
-      regex,
-      '<mark class="bg-yellow-200/80 dark:bg-yellow-800/70 px-1 rounded">$1</mark>'
-    );
-  });
-
-  const sanitized = DOMPurify.sanitize(highlightedText, {
-    ALLOWED_TAGS: ['mark'],
-    ALLOWED_ATTR: ['class']
-  });
-
-  return <span dangerouslySetInnerHTML={{ __html: sanitized }} />;
+  const pattern = words.map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  // Split on a captured group: every odd piece is a match.
+  return text.split(new RegExp(`(${pattern})`, 'gi')).map((piece, index) =>
+    index % 2 === 1
+      ? <mark key={index} className="bg-yellow-200/80 dark:bg-yellow-800/70 px-1 rounded">{piece}</mark>
+      : piece
+  );
 };
 
 const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(

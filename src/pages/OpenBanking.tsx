@@ -8,7 +8,7 @@ import { RefreshCwIcon, AlertCircleIcon, LinkIcon } from '../components/icons';
 import { formatDateTime } from '../utils/dateFormatter';
 import LinkBankAccountsModal from '../components/banking/LinkBankAccountsModal';
 import NeedsAnAccount from '../components/NeedsAnAccount';
-import { isDemoMode } from '../utils/demoData';
+import { isDemoMode } from '../utils/demoMode';
 
 type ConnectStatus = 'idle' | 'connecting' | 'error';
 

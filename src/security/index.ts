@@ -1,13 +1,12 @@
 /**
  * Security Module
- * Central export for all security features
+ * What every page starts with. The app's entry point imports this file, so
+ * whatever is named here is in the main chunk: `./xss-protection` brings
+ * DOMPurify and is imported by the forms that use it, never from here.
  */
 
 // CSP (Content Security Policy)
 export * from './csp';
-
-// XSS Protection
-export * from './xss-protection';
 
 // CSRF Protection
 export * from './csrf-protection';
@@ -98,8 +97,4 @@ export const securityUtils = {
 
 // Security React hooks
 export { useCSRFToken } from './csrf-protection';
-export { useSanitizedInput } from './xss-protection';
 export { useRateLimiter } from './rate-limiting';
-
-// Security components
-export { SafeHTML } from '../components/security/SafeHTML';

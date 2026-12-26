@@ -66,13 +66,8 @@ import {
   reconciledAfterMarking
 } from '../utils/transactionReconciliation';
 import { reviewAfterMarking } from '../utils/transactionReview';
-import {
-  buildTestDataset,
-  planTestDataCategories,
-  type TestDataPhase,
-  type TestDataProgress,
-  type TestDataSeedResult
-} from '../utils/testDataset';
+import type { TestDataPhase, TestDataProgress, TestDataSeedResult } from '../types/testData';
+import { importWithChunkRecovery } from '../utils/lazyWithRecovery';
 import type { ServerAccountBalance } from '../utils/accountBalances';
 import type { DecimalTransaction, DecimalAccount } from '../types/decimal-types';
 import type {
@@ -2428,6 +2423,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const loadTestData = useCallback(async (
     onProgress?: (progress: TestDataProgress) => void
   ): Promise<TestDataSeedResult> => {
+    // Fetched when somebody asks for it: sample data is no part of opening the app.
+    const { buildTestDataset, planTestDataCategories } = await importWithChunkRecovery(
+      () => import('../utils/testDataset'), { autoReload: false }
+    );
     const dataset = buildTestDataset();
     const report = (phase: TestDataPhase, fraction: number, message: string): void => {
       onProgress?.({ phase, fraction, message });

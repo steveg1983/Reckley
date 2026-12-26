@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { isDemoMode } from '../utils/demoData';
+import { isDemoMode } from '../utils/demoMode';
 import { sidePadding } from './layout/chromeOffsets';
 
 /**

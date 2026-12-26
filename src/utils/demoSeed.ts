@@ -17,7 +17,7 @@
 import { storageAdapter, STORAGE_KEYS } from '../services/storageAdapter';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { isMnyLocalImportRequested } from './mnyLocalImport';
-import { isDemoMode } from './demoData';
+import { isDemoMode } from './demoMode';
 
 const demoLogger = createScopedLogger('DemoData');
 

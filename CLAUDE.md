@@ -942,7 +942,8 @@ dashboard). What was measured, not assumed:
   were grepped. `services/stripeService.ts` reads `import.meta.env` as a whole
   object and the production build inlines `{}` for it, so
   `VITE_STRIPE_PUBLISHABLE_KEY` could not reach the browser even if it were
-  set; and nothing outside the service calls `getStripe()`. Checkout is
+  set. Nothing ever called `getStripe()`, and it and Stripe's two browser
+  packages were removed on 26 Dec. Checkout is
   `window.location.href = session.url` to Stripe‑hosted Checkout, and the
   billing portal has the same shape. **The three `VITE_STRIPE_*` variables are
   dead wherever they exist** (`.env.example` and the startup env check stopped asking for one on 29 Oct).
