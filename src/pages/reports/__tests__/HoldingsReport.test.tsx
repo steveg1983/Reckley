@@ -80,7 +80,7 @@ describe('HoldingsReport across currencies', () => {
     render(<HoldingsReport picker={picker} />);
     await screen.findByText(/Everything in GBP/);
     const names = within(screen.getAllByRole('rowgroup')[1]).getAllByRole('button').map((b) => b.textContent);
-    expect(names).toEqual(['STERLING (STERLING)', 'KRONA (KRONA)', 'UNPRICED (UNPRICED)']);
+    expect(names).toEqual(['STERLING', 'KRONA', 'UNPRICED']);
   });
 
   it('gives no combined total when a rate is missing', async () => {

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { holdingLabel, inLabelOrder } from '../services/investments/holdingLabel';
 import { sumInOneCurrency, useRatesTo } from '../hooks/useRatesTo';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
@@ -157,7 +158,7 @@ export default function InvestmentMarketView({
     }
     return byId;
   }, [holdings]);
-  const outOfDateSymbols = holdings.filter((h) => outOfDate.has(h.id)).map((h) => h.symbol);
+  const outOfDateSymbols = inLabelOrder(holdings).filter((h) => outOfDate.has(h.id)).map((h) => holdingLabel(h).title);
 
   /** Nothing to press for when every holding here is one the person prices. */
   const canUpdateQuotes = holdings.some((holding) => hasLivePrice(holding.symbol));
@@ -297,7 +298,7 @@ export default function InvestmentMarketView({
             </tr>
           </thead>
           <tbody>
-            {holdings.map((holding) => {
+            {inLabelOrder(holdings).map((holding) => {
               const currency = holding.currency || fallbackCurrency;
               const gain =
                 holding.marketValue === null ? null : holding.marketValue.minus(holding.costBasis);
@@ -316,6 +317,7 @@ export default function InvestmentMarketView({
               const gainSign = gain !== null && gain.greaterThan(0) ? '+' : '';
               const failure = symbolErrors?.get(holding.symbol);
               const daysOld = outOfDate.get(holding.id);
+              const label = holdingLabel(holding);
 
               return (
                 <tr
@@ -327,11 +329,13 @@ export default function InvestmentMarketView({
                 >
                   <td className="py-3 pr-3">
                     <span className="block font-medium text-gray-900 dark:text-white">
-                      {holding.symbol}
+                      {label.title}
                     </span>
-                    <span className="block text-xs text-gray-500 dark:text-gray-400 truncate max-w-[16rem]">
-                      {holding.name}
-                    </span>
+                    {label.detail !== null && (
+                      <span className="block text-xs text-gray-500 dark:text-gray-400 truncate max-w-[16rem]">
+                        {label.detail}
+                      </span>
+                    )}
                     {failure && (
                       <span className="block text-xs text-red-600 dark:text-red-400">
                         {/* The reason names its own symbol. */}

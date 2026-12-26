@@ -52,7 +52,10 @@ export interface RegisterLine {
   price: DecimalInstance | null;
   /** Signed movement this line contributes. The buy line's is the cost basis. */
   amount: DecimalInstance;
-  /** quantity × price after this line — except the buy line, where it is cost. */
+  /**
+   * quantity × price after this line. The buy line is at cost, unless the
+   * price it was dealt at says otherwise (charges are in the cost, not the price).
+   */
   runningValue: DecimalInstance;
   source: HoldingPricePoint['source'] | 'purchase';
 }
@@ -110,6 +113,13 @@ export function buildHoldingRegister(
     // repeats the last quote, or a same-day manual correction to the same
     // figure.)
     if (movement.isZero()) continue;
+    // The price the buy was dealt at, on its own day, is the buy again: its
+    // line takes the value, and there is no revaluation to report.
+    if (point.source === 'trade' && lines.length === 1 && point.date === purchaseDate) {
+      lines[0].runningValue = valueAt;
+      running = valueAt;
+      continue;
+    }
     lines.push({
       kind: 'revaluation',
       date: point.date,

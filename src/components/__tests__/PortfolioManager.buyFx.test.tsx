@@ -133,6 +133,17 @@ describe('PortfolioManager — a buy across a currency boundary', () => {
     });
   });
 
+  it('keeps the total when the paying account is chosen after the figures, or chosen again', async () => {
+    renderManager();
+    await fillDollarBuy();
+    fireEvent.change(screen.getByLabelText('Enter figures in'), { target: { value: 'account' } });
+    fireEvent.change(screen.getByLabelText('Paid from'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Paid from'), { target: { value: FUNDING.id } });
+
+    // The boxes speak pounds now: 10 × £100, with no rate in between.
+    expect(screen.getByLabelText('Total paid (GBP)')).toHaveValue('1,000.00');
+  });
+
   it('a typed rate replaces the quote, moves the total, and is recorded as the owner’s', async () => {
     renderManager();
     await fillDollarBuy();

@@ -19,6 +19,7 @@ import { dataPort } from '@data';
 import { useApp } from '../../contexts/AppContextSupabase';
 import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
 import { buildHoldingsAsAt, type HeldPosition } from '../../services/investments/holdingsAsAt';
+import { nameWithSymbol } from '../../services/investments/holdingLabel';
 import type { InvestmentEvent } from '../../services/investments/events';
 import type { InvestmentHolding } from '../../services/investments/holding';
 import type { SymbolPricePoint } from '../../services/investments/investmentValuation';
@@ -349,8 +350,7 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
                         className="text-body text-gray-900 dark:text-white hover:underline rounded text-left"
                         title={`${row.securityName} — open its register`}
                       >
-                        {row.securityName}
-                        {row.symbol ? ` (${row.symbol})` : ''}
+                        {nameWithSymbol(row.securityName, row.symbol)}
                       </button>
                     </th>
                     <td className="px-3 py-2 text-body text-gray-500 dark:text-gray-400">

@@ -39,6 +39,13 @@ vi.mock('../hooks/usePriceRates', () => {
   return { usePriceRates: () => rates };
 });
 
+vi.mock('../hooks/useFxQuote', () => ({
+  useFxQuote: (from: string | null, to: string | null) =>
+    from === 'USD' && to === 'GBP'
+      ? { status: 'ready', rate: toDecimal('0.8'), source: 'api', asOf: new Date(2026, 1, 2), provider: 'Sample Rates' }
+      : { status: 'unavailable' }
+}));
+
 const { default: HoldingRegisterModal } = await import('./HoldingRegisterModal');
 
 const holding = (): InvestmentHolding => ({
@@ -267,6 +274,22 @@ describe('HoldingRegisterModal — live trades (slice 4)', () => {
       expect(trade.accountTotal.toString()).toBe('150');
     });
 
+    it('suggests the total from that day’s rate, says so, and records it if it is left', async () => {
+      const props = abroad();
+      render(<HoldingRegisterModal {...props} />);
+      await screen.findByText('Buy');
+      fireEvent.click(screen.getByRole('button', { name: 'Buy more' }));
+      type('Units', '10');
+      type('Price per unit (USD)', '20');
+      type(/^Charges/, '5');
+      // (10 × $20 + $5) at 0.80.
+      expect(screen.getByLabelText('Total paid (GBP)')).toHaveValue('164.00');
+      expect(screen.getByText(/worked out from the published rate for/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Record buy' }));
+      await waitFor(() => expect(props.onBuyMore).toHaveBeenCalledTimes(1));
+      expect(props.onBuyMore.mock.calls[0][0].accountTotal.toString()).toBe('164');
+    });
+
     it('asks for the total when it is missing, and records nothing', async () => {
       const props = abroad();
       render(<HoldingRegisterModal {...props} />);
@@ -274,6 +297,7 @@ describe('HoldingRegisterModal — live trades (slice 4)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Buy more' }));
       type('Units', '10');
       type('Price per unit (USD)', '20');
+      type('Total paid (GBP)', '');
       fireEvent.click(screen.getByRole('button', { name: 'Record buy' }));
       expect(await screen.findByRole('alert')).toHaveTextContent('what was paid in GBP');
       expect(props.onBuyMore).not.toHaveBeenCalled();

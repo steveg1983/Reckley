@@ -40,6 +40,9 @@ describe('picking a security from the lookup', () => {
     await openAndSearch('Rivermouth');
     fireEvent.click(await screen.findByRole('button', { name: /RVM\.TO/ }));
     await waitFor(() => expect(screen.getByLabelText('Priced in')).toHaveValue('CAD'));
+    // And it says why there is no price, rather than nothing at all.
+    expect(await screen.findByText(/No answer for RVM\.TO\. You can still save it/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
   it('calls a depositary receipt a share', async () => {

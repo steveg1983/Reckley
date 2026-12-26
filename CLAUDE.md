@@ -817,7 +817,7 @@ share splits, as Money offers them.
   `services/investments/foreignTrade`). Events, the pool and the ledger are the
   ACCOUNT's money; the holding row's average cost and the price series are the
   SECURITY's own. Buy more, Sell and a dividend taken as shares ask for both
-  totals and convert nothing; `investment_events.fx_rate` (migration
+  totals, and what is stored is what was in the boxes; `investment_events.fx_rate` (migration
   `20261226120000`, the owner applies it) is the rate they come to, and
   deleting a trade needs it to put the average cost back. One buy with no rate
   is worked out from the pool; two are refused in words. A sale's gain is
@@ -906,6 +906,25 @@ is which, check every line, save the ones that are ready.
   marked ≈, in the reader's own. The report's Value sort uses the same rates.
 - **A total gain is the sum of the rows' gains**, not value less cost: a holding
   with no price is in the cost and not the value, and read as a total loss.
+
+### What a holding is called, and suggested totals (2026‑12‑26)
+
+- **`services/investments/holdingLabel` is what a screen calls a holding**: a
+  name typed by hand once, a fund by name with its code beneath, a share by its
+  ticker. Prices, trades and ledger rows still match on `symbol`, which is not
+  changed.
+- **"Total paid" on the add form is read, never copied into state by an effect**
+  (`totalPaidShown`): choosing the paying account last used to empty it.
+- **Buy more and Sell suggest the account's total** for a share priced abroad, at
+  the published rate for the trade's day. A suggestion, said to be one: the
+  contract note's figure is typed over it, and `fx_rate` is still what the two
+  totals come to.
+- **The price of a trade that is the whole holding is not a revaluation.** Both
+  registers fold it into the trade's line. ⚠️ With units already held it revalues
+  those, so the line is drawn: hiding it would move the value unexplained.
+- **The register's Description column has a floor of 180px**; dates and money never
+  shrink, and Category, Tags and Notes give way. Headings are clipped to their
+  column, so a resize cannot draw one over the next.
 
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 

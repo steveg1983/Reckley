@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-26',
     area: 'Investments',
+    title: 'Holdings called by their names',
+    body: 'A holding you typed in by hand is shown once, as you typed it, and a fund is listed by its name with its code underneath. When you buy more of a share priced in another currency, or sell some, the total in your own money is worked out from the published rate for that day, for you to replace with the figure on your contract note. And if no live price comes back when you add a holding, the form now says so and lets you try again.',
+  },
+  {
+    date: '2026-12-26',
+    area: 'Investments',
     title: 'One total across currencies',
     body: 'When your holdings are in more than one currency, the Portfolio tab and the Holdings report now add them up in your own currency too, marked as approximate and saying which exchange rates were used. The report uses the rates for the date you are looking at. And a share you hold in several accounts now shows the same price, the latest one, in all of them.',
   },

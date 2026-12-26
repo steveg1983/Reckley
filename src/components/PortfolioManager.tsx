@@ -36,6 +36,7 @@ import {
   type InvestmentHolding
 } from '../services/investments/holding';
 import { ASSET_TYPE_LABELS, assetTypeFromLookup } from '../services/investments/assetTypes';
+import { holdingLabel, inLabelOrder } from '../services/investments/holdingLabel';
 import { purchaseCashTotal } from '../services/investments/purchaseMath';
 import type { Account } from '../types';
 
@@ -369,6 +370,8 @@ export default function PortfolioManager({
   // exchange, and a price to sanity-check the typed cost against.
   const [quote, setQuote] = useState<StockQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
+  /** Why no price came back: a whole sentence naming its symbol. */
+  const [quoteError, setQuoteError] = useState<string | null>(null);
 
   const resetForm = (): void => {
     setSymbol('');
@@ -390,6 +393,7 @@ export default function PortfolioManager({
     setEntryCurrency('instrument');
     setPurchaseDate(toDateInputValue(new Date()));
     setQuote(null);
+    setQuoteError(null);
     setQuoteLoading(false);
     setFormError('');
   };
@@ -441,12 +445,14 @@ export default function PortfolioManager({
     setHoldingCurrency(holding.currency || currency);
     setCurrencyTouched(true);
     setQuote(null);
+    setQuoteError(null);
     setEditing(holding);
   };
 
   /** Ask the exchange what this instrument trades in, and at. */
   const loadQuote = (picked: string): void => {
     setQuote(null);
+    setQuoteError(null);
     setQuoteLoading(true);
     void fetchQuotes([picked])
       .then((batch) => {
@@ -457,12 +463,11 @@ export default function PortfolioManager({
             if (!touched) setHoldingCurrency(found.currency);
             return touched;
           });
+          return;
         }
+        setQuoteError(batch.errors.get(picked.toUpperCase()) ?? `No price came back for ${picked}`);
       })
-      .catch(() => {
-        // No quote is not an error the form needs to announce: the currency
-        // dropdown already holds a sensible default and stays editable.
-      })
+      .catch(() => setQuoteError(`No price came back for ${picked}`))
       .finally(() => setQuoteLoading(false));
   };
 
@@ -626,8 +631,6 @@ export default function PortfolioManager({
   /** Room for the symbol inside the box: DKK is wider than £. */
   const figurePad = getCurrencySymbol(entryCcy).length > 1 ? 'pl-14' : 'pl-8';
 
-  // A Decimal is a fresh object every render, so the effects below key on its
-  // STRING — stable while the figure is, changed exactly when it changes.
   const cashTotalKey = cashTotal !== null ? cashTotal.toDecimalPlaces(2).toString() : null;
 
   // Keep the editable default in step with the figures above it — until the
@@ -636,10 +639,6 @@ export default function PortfolioManager({
   // instrument's currency, or the boxes themselves are speaking the account's
   // money (the reverse entry) — no rate touches it either way.
   const cashTotalIsMoney = fundingMatchesHoldingCurrency || enteringInAccountMoney;
-  useEffect(() => {
-    if (totalPaidTouched || !cashTotalIsMoney || cashTotalKey === null) return;
-    setTotalPaid(cashTotalKey);
-  }, [totalPaidTouched, cashTotalIsMoney, cashTotalKey]);
 
   // Seed the rate box from the quote, and only while the box is untouched: a
   // quote that resolves late must never overwrite a rate already typed.
@@ -659,10 +658,17 @@ export default function PortfolioManager({
     const converted = destinationForRate(cashTotal, rateValue);
     return converted.ok ? converted.value.toDecimalPlaces(AMOUNT_DP).toString() : null;
   })();
-  useEffect(() => {
-    if (totalPaidTouched || convertedTotalKey === null) return;
-    setTotalPaid(convertedTotalKey);
-  }, [totalPaidTouched, convertedTotalKey]);
+  /**
+   * What the box shows: the person's own figure, or the one worked out above.
+   * Read, never copied in by an effect: choosing the paying account AFTER the
+   * figures emptied the box, and nothing it depended on changed to fill it.
+   */
+  const totalPaidShown = totalPaidTouched
+    ? totalPaid
+    : (cashTotalIsMoney ? cashTotalKey : convertedTotalKey) ?? '';
+
+  /** The chosen security, called what the lists will call it. */
+  const picked = holdingLabel({ symbol, name, assetType });
 
   const previewCostBasis = cashTotal;
   const previewKey = previewCostBasis !== null ? previewCostBasis.toString() : null;
@@ -854,7 +860,7 @@ export default function PortfolioManager({
         );
         return;
       }
-      const paidValue = parseMoneyInput(totalPaid);
+      const paidValue = parseMoneyInput(totalPaidShown);
       if (paidValue === null || paidValue <= 0) {
         setFormError(
           needsConversion
@@ -950,14 +956,14 @@ export default function PortfolioManager({
             </div>
           ) : (
             <div className="space-y-3">
-              {holdings.map((holding) => (
+              {inLabelOrder(holdings).map((holding) => (
                 <div
                   key={holding.id}
                   className="flex items-center justify-between p-4 bg-white dark:bg-gray-800 rounded-lg shadow-sm hover:shadow-md transition-shadow"
                 >
                   <div className="flex-1 min-w-0">
                     <h4 className="font-semibold text-gray-900 dark:text-white">
-                      {holding.symbol}
+                      {holdingLabel(holding).title}
                       <span className="ml-2 text-xs font-normal text-gray-500 dark:text-gray-400">
                         {ASSET_TYPE_LABELS[holding.assetType]}
                       </span>
@@ -981,7 +987,7 @@ export default function PortfolioManager({
                         type="button"
                         onClick={() => startEdit(holding)}
                         className="p-2 text-gray-600 dark:text-gray-400 hover:text-primary dark:hover:text-primary rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                        aria-label={`Edit ${holding.symbol}`}
+                        aria-label={`Edit ${holdingLabel(holding).title}`}
                       >
                         <EditIcon size={18} aria-hidden="true" />
                       </button>
@@ -990,7 +996,7 @@ export default function PortfolioManager({
                         onClick={() => void handleDelete(holding)}
                         disabled={deletingId === holding.id}
                         className="p-2 text-gray-600 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
-                        aria-label={`Remove ${holding.symbol}`}
+                        aria-label={`Remove ${holdingLabel(holding).title}`}
                       >
                         <DeleteIcon size={18} aria-hidden="true" />
                       </button>
@@ -1026,7 +1032,7 @@ export default function PortfolioManager({
       <Modal
         isOpen={isAddOpen || editing !== null}
         onClose={closeModal}
-        title={editing ? `Edit ${editing.symbol}` : 'Add a holding'}
+        title={editing ? `Edit ${holdingLabel(editing).title}` : 'Add a holding'}
       >
         {/* ModalBody, not bare children: the Modal renders children unpadded
             and the 24px gutter lives HERE — measured at ~2px against Add New
@@ -1063,6 +1069,7 @@ export default function PortfolioManager({
                   setPickingSymbol(false);
                   setIsManualSecurity(true);
                   setQuote(null);
+                  setQuoteError(null);
                   setQuoteLoading(false);
                 }}
                 autoFocus={!editing}
@@ -1070,9 +1077,9 @@ export default function PortfolioManager({
             ) : (
               <div className="flex items-center justify-between gap-3 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
                 <span className="min-w-0">
-                  <span className="block font-medium text-gray-900 dark:text-white">{symbol}</span>
-                  {!isManualSecurity && (
-                    <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">{name}</span>
+                  <span className="block font-medium text-gray-900 dark:text-white">{picked.title}</span>
+                  {!isManualSecurity && picked.detail !== null && (
+                    <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">{picked.detail}</span>
                   )}
                 </span>
                 <button
@@ -1107,6 +1114,18 @@ export default function PortfolioManager({
                 cost about to be typed, and the authority for the currency. */}
             {quoteLoading && (
               <p className={helperClass}>Checking the current price…</p>
+            )}
+            {quoteError !== null && !quoteLoading && !pickingSymbol && (
+              <p className={helperClass}>
+                {quoteError}. You can still save it: check the currency below.{' '}
+                <button
+                  type="button"
+                  onClick={() => loadQuote(symbol)}
+                  className="underline underline-offset-2 hover:text-gray-900 dark:hover:text-white"
+                >
+                  Try again
+                </button>
+              </p>
             )}
             {quote && (
               <p className={helperClass}>
@@ -1440,7 +1459,7 @@ export default function PortfolioManager({
                     </label>
                     <MoneyInput
                       id="holding-total-paid"
-                      value={totalPaid}
+                      value={totalPaidShown}
                       onChange={(value) => {
                         setTotalPaid(value);
                         setTotalPaidTouched(true);
@@ -1524,7 +1543,7 @@ export default function PortfolioManager({
         <Modal
           isOpen
           onClose={() => setDeleteAsking(null)}
-          title={`Remove ${deleteAsking.symbol} from this account's holdings?`}
+          title={`Remove ${holdingLabel(deleteAsking).title} from this account's holdings?`}
           size="md"
         >
           <ModalBody>

@@ -2886,8 +2886,8 @@ export default function AccountTransactions() {
             : formatShortDate(transaction.date)}
         </span>
       ),
-      className: 'text-center',
-      headerClassName: 'text-center',
+      className: 'shrink-0 text-center',
+      headerClassName: 'shrink-0 text-center',
       sortable: true
     },
     {
@@ -2925,8 +2925,8 @@ export default function AccountTransactions() {
           <span aria-hidden="true" className="text-line-strong dark:text-gray-600">·</span>
         )
       ),
-      className: 'text-center',
-      headerClassName: 'text-center'
+      className: 'shrink-0 text-center',
+      headerClassName: 'shrink-0 text-center'
     },
     {
       key: 'description',
@@ -2952,8 +2952,11 @@ export default function AccountTransactions() {
           </div>
         );
       },
-      className: 'flex-1 min-w-0',
-      headerClassName: 'flex-1 min-w-0',
+      // Room for a name whatever the window: with no floor it shrank to
+      // nothing in a narrow one, and its heading was drawn over Category's.
+      // Dates and money never shrink; Category, Tags and Notes give way.
+      className: 'flex-1 min-w-[180px]',
+      headerClassName: 'flex-1 min-w-[180px]',
       sortable: true,
       // The flex filler: it absorbs the slack when other columns are resized, so
       // it has no resize handle of its own.
@@ -3034,8 +3037,8 @@ export default function AccountTransactions() {
           </span>
         ) : null
       ),
-      className: 'text-right',
-      headerClassName: 'text-right',
+      className: 'shrink-0 text-right',
+      headerClassName: 'shrink-0 text-right',
       sortable: true
     },
     {
@@ -3051,8 +3054,8 @@ export default function AccountTransactions() {
           </span>
         ) : null
       ),
-      className: 'text-right',
-      headerClassName: 'text-right',
+      className: 'shrink-0 text-right',
+      headerClassName: 'shrink-0 text-right',
       sortable: true
     },
     {
@@ -3071,8 +3074,8 @@ export default function AccountTransactions() {
           {formatRegisterMoney(transaction.amount)}
         </span>
       ),
-      className: 'text-right',
-      headerClassName: 'text-right',
+      className: 'shrink-0 text-right',
+      headerClassName: 'shrink-0 text-right',
       sortable: true
     },
     {
@@ -3118,8 +3121,8 @@ export default function AccountTransactions() {
           {formatRegisterMoney(transaction.balance)}
         </span>
       ),
-      className: 'text-right',
-      headerClassName: 'text-right'
+      className: 'shrink-0 text-right',
+      headerClassName: 'shrink-0 text-right'
     }
   ], [formatRegisterMoney, categoryLabel]);
 
