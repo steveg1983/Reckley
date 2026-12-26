@@ -928,13 +928,38 @@ is which, check every line, save the ones that are ready.
 
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
-Stripe has never taken a real payment. The owner has never run a transaction,
-and the sandbox he opened on 10 Oct was empty — so the "rename the Stripe
-products" step this table carried for three days was a step for products that
-do not exist. Vercel holds **no Stripe variable at all**: the Production and
-Preview build logs both list all four as unset (measured 14 Oct; until then
-this paragraph said Vercel held "test keys only" — those are in the Stripe
-dashboard). What was measured, not assumed:
+**LIVE since 26 Dec 2026, and proven with real money.** That night the owner
+paid for Pro on a fresh account on the live site: Checkout, two webhook
+deliveries both `processed`, the plan on screen. Then the subscription was
+cancelled at once with the payment refunded in full, and
+`customer.subscription.deleted` put the account back to free. The sandbox had
+proven the same loop on 15 Dec, with an upgrade and a cancel at period end.
+**Never tried, anywhere: a failed payment, and a downgrade.**
+
+Six things worth knowing before touching it:
+
+- **Secrets go from Stripe into Vercel by the owner's hand**, type Secret,
+  Production only. A changed value does nothing until a redeploy.
+- **The build refused the first attempt**, because the webhook secret saved was
+  not a `whsec_`. The live site kept serving, as step 5 below says it would.
+- **Complimentary Pro is offered nothing to buy**, so the owner's own account
+  cannot prove a payment. Nor can an account made on a preview: that is Clerk's
+  development instance. Use a fresh sign-up on the live site.
+- **A refund does not end a subscription.** Stripe's "Cancel subscription" box
+  does both at once.
+- ⚠️ **Stripe's customer-facing details form fills in the account holder's own
+  address as the support address, and saves it.** Empty those boxes before
+  saving anything else on that form.
+- **Pause is off in the live Customer Portal** (Stripe turns it on by default);
+  Reckley was never tested with it. Downgrades and cancels take effect at the
+  end of the paid period (owner, 14 Dec), and a subscription whose retries run
+  out is cancelled (owner, 4 Dec).
+
+The sandbox keeps its products and prices, and Preview its variables, but its
+webhook and the `stripe-proof` branch were deleted on 26 Dec: another sandbox
+run needs a new webhook and a new `STRIPE_WEBHOOK_SECRET` in Preview.
+
+What was measured on the way, not assumed:
 
 - **The production bundle carries no Stripe publishable key, and needs none.**
   The one `pk_live_…` in the served JS is **Clerk's** (what follows the prefix
@@ -950,12 +975,12 @@ dashboard). What was measured, not assumed:
 - **The live integration is six server variables**:
   `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PREMIUM_MONTHLY`,
   `STRIPE_PRICE_PRO_MONTHLY`, and since 29 Nov `STRIPE_PRICE_PREMIUM_YEARLY`
-  and `STRIPE_PRICE_PRO_YEARLY`. The code is mode‑agnostic. Going live is
+  and `STRIPE_PRICE_PRO_YEARLY`. The code is mode‑agnostic. Going live was
   configuration, not a change to the repo.
 - **The build judges them as a set (14 Oct), with the allow‑list below.**
   `scripts/verify-server-env.mjs`: no `STRIPE_SECRET_KEY` builds anywhere with
-  one warning — that is today. A `STRIPE_SECRET_KEY` in a **production** build
-  fails it unless the webhook secret (`whsec_`), both price ids (`price_` — a
+  one warning. A `STRIPE_SECRET_KEY` in a **production** build
+  fails it unless the webhook secret (`whsec_`), all four price ids (`price_` — a
   pasted `prod_` is the mistake this catches) and a well‑formed allow‑list are
   all there, test key or live. Elsewhere the same findings only warn, plus one
   for a live key in a preview. Values are never printed. It also refuses any
@@ -977,8 +1002,9 @@ dashboard). What was measured, not assumed:
   name changed on 10 Oct renamed the sandbox. Leave it (account picker, top
   left) before touching anything that matters.
 
-**The sequence**, after `www.reckley.co.uk` is live — the webhook URL and the
-redirect‑origin allow‑list in `api/_lib/cors.ts` both depend on the host:
+**The sequence, all six steps done 26 Dec** and kept for the next time. The
+webhook URL and the redirect‑origin allow‑list in `api/_lib/cors.ts` both
+depend on the host:
 
 1. **Live account, outside the sandbox.** Business name Reckley, support email
    and URL at the new domain, statement descriptor `RECKLEY` (Settings →
@@ -1005,8 +1031,8 @@ redirect‑origin allow‑list in `api/_lib/cors.ts` both depend on the host:
    fails, naming each gap, so a half‑finished step 5 stops at the build and
    the deployment already live keeps serving. Never a `VITE_` prefix on any of
    them (the build refuses that too).
-6. **First transaction — sandbox before live.** Preview holds no Stripe
-   variable today, so this starts by putting the sandbox's test key, webhook
+6. **First transaction — sandbox before live.** Preview held no Stripe
+   variable until 14 Dec, so this started by putting the sandbox's test key, webhook
    secret and price ids into the **Preview** scope. Preview has no
    `BANKING_ALLOWED_ORIGINS` either, so open the preview at its own deployment
    URL (the host `VERCEL_URL` names), not the branch alias — only that host is
