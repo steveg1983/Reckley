@@ -14,7 +14,8 @@ import { cashDividendDescription, reinvestedDividendDescription } from '../servi
 import { priceAfterSplit } from '../services/investments/shareSplit';
 import { refoldPosition } from '../services/investments/refoldPosition';
 import type { InvestmentEvent } from '../services/investments/events';
-import { holdingTraceRows, openingPositionRowsFor, localDayKey } from '../services/investments/tradeDateCompanions';
+import { holdingTraceRows, openingPositionRowsFor } from '../services/investments/tradeDateCompanions';
+import { ledgerDayOf } from '../utils/dayKey';
 import { bumpInvestmentValuation } from '../hooks/useInvestmentValuation';
 import { transferCategoryIdFor } from '../utils/transferRepoint';
 import StockWatchlist from '../components/StockWatchlist';
@@ -539,9 +540,8 @@ function InvestmentsView() {
             accountId,
             symbol: values.symbol,
             securityName: values.name,
-            // LOCAL day, not toISOString: a summer local-midnight Date is the
-            // previous day in UTC, and the event would land a day early.
-            date: localDayKey(purchase.date),
+            // The day the cash leg and the holding row are stored under.
+            date: ledgerDayOf(purchase.date),
             kind: 'buy',
             quantity: values.quantity.toString(),
             // Per-unit in the ACCOUNT's money, fees out — the register
@@ -555,7 +555,7 @@ function InvestmentsView() {
           // never overwriting a quote or a typed figure.
           await dataPort.recordTradePrices([{
             symbol: values.symbol,
-            date: localDayKey(purchase.date),
+            date: ledgerDayOf(purchase.date),
             price: values.averageCost.toString(),
             currency: values.currency
           }]);
@@ -710,7 +710,7 @@ function InvestmentsView() {
       accountId,
       symbol: holding.symbol,
       securityName: holding.name,
-      date: localDayKey(holding.purchaseDate),
+      date: ledgerDayOf(holding.purchaseDate),
       kind: 'buy',
       quantity: holding.quantity.toString(),
       price: null,
@@ -756,7 +756,7 @@ function InvestmentsView() {
       const quantity = dividend.quantity;
       if (quantity === null) throw new Error('Say how many new shares the dividend bought.');
       await ensureHistory(holding);
-      const day = localDayKey(dividend.date);
+      const day = ledgerDayOf(dividend.date);
       const price = dividend.amount.dividedBy(quantity);
       await dataPort.recordInvestmentEvent({
         accountId,
@@ -818,7 +818,7 @@ function InvestmentsView() {
    */
   const handleSplit = useCallback(
     async (holding: InvestmentHolding, split: LiveSplitDetails): Promise<string> => {
-      const day = localDayKey(split.date);
+      const day = ledgerDayOf(split.date);
       const sameSecurity = holdings.filter(
         (candidate) => candidate.symbol === holding.symbol && candidate.accountId !== null
       );
@@ -922,8 +922,7 @@ function InvestmentsView() {
       const accountId = holding.accountId;
       if (accountId === null) throw new Error('This holding names no account.');
       const amount = trade.quantity.times(trade.price).plus(trade.charges);
-      // LOCAL day — see handleAddHolding's event date.
-      const day = localDayKey(trade.date);
+      const day = ledgerDayOf(trade.date);
       // Before any money moves: see ensureHistory.
       await ensureHistory(holding);
 
@@ -1024,8 +1023,7 @@ function InvestmentsView() {
       const proceeds = trade.quantity.times(trade.price).minus(trade.fees);
       const costOut = holding.averageCost.times(trade.quantity);
       const realised = proceeds.minus(costOut);
-      // LOCAL day — see handleAddHolding's event date.
-      const day = localDayKey(trade.date);
+      const day = ledgerDayOf(trade.date);
       // Before any money moves: see ensureHistory.
       await ensureHistory(holding);
 

@@ -12,7 +12,7 @@ import {
   type FxRateSource,
 } from '../utils/fx';
 import { formatDecimal } from '../utils/decimal-format';
-import { localDayKey } from '../services/investments/tradeDateCompanions';
+import { ledgerDate, ledgerDayOf } from '../utils/dayKey';
 import { supportedCurrencies } from '../utils/currency';
 import MoneyInput from './common/MoneyInput';
 import { getCurrencySymbol } from '../utils/currency';
@@ -814,7 +814,7 @@ export default function PortfolioManager({
       charges: storedCharges,
       fundingAccountId: null,
       totalPaid: null,
-      date: new Date(`${purchaseDate}T00:00:00`),
+      date: ledgerDate(purchaseDate),
       // In the reverse entry the conversion happened whether or not any money
       // moves: the stored cost derives from typed figures through the rate,
       // and that must be accountable even on a holding recorded with no
@@ -1561,7 +1561,7 @@ export default function PortfolioManager({
                       className="text-xs text-gray-500 dark:text-gray-400 tabular-nums"
                     >
                       {offer.description} — {formatCurrency(Math.abs(offer.amount))},{' '}
-                      {localDayKey(offer.date).split('-').reverse().join('/')}
+                      {ledgerDayOf(offer.date).split('-').reverse().join('/')}
                     </li>
                   ))}
                 </ul>

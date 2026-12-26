@@ -229,8 +229,7 @@ export function spendWindow(kind: SpendWindowKind, now: Date, custom?: SpendWind
     // second time is how two screens come to disagree about a year. The end
     // is exclusive there and inclusive here, so step back one day BY PARTS —
     // parsing 'YYYY-MM-DD' through `new Date(string)` reads it as UTC
-    // midnight and shifts a summer date across the day line (the localDayKey
-    // lesson). Both years are exactly twelve months, so `monthly` stays
+    // midnight, and reading that back by local parts can cross the day line. Both years are exactly twelve months, so `monthly` stays
     // annual ÷ 12 like every other window.
     const pl = buildPlWindow(kind, now);
     const [year, month1, day] = pl.endExclusive.split('-').map(Number);
