@@ -3,6 +3,7 @@ import { useApp } from '../contexts/AppContextSupabase';
 import { logActivity } from './useActivityTracking';
 import { formatCurrency } from '../utils/currency-decimal';
 import { toDecimal } from '../utils/decimal';
+import { isActivityQuiet } from '../utils/quietActivity';
 import { buildTransactionRegisterPath } from '../utils/transactionDeepLink';
 
 /**
@@ -45,6 +46,7 @@ export function useActivityLogger() {
     for (const t of transactions) {
       if (!seenTransactionIds.current.has(t.id)) {
         seenTransactionIds.current.add(t.id);
+        if (isActivityQuiet()) continue;
         logActivity({
           type: 'transaction',
           title: 'New Transaction',
@@ -73,7 +75,7 @@ export function useActivityLogger() {
       const prevBalance = localStorage.getItem(`account_balance_${account.id}`);
       const currentBalance = account.balance.toString();
       
-      if (prevBalance && prevBalance !== currentBalance) {
+      if (prevBalance && prevBalance !== currentBalance && !isActivityQuiet()) {
         const diff = toDecimal(currentBalance).minus(toDecimal(prevBalance)).toNumber();
         if (Math.abs(diff) > 0.01) {
           logActivity({

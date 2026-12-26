@@ -27,6 +27,7 @@ vi.mock('../useActivityTracking', () => ({
 }));
 
 import { useActivityLogger } from '../useActivityLogger';
+import { keepActivityQuiet } from '../../utils/quietActivity';
 
 // Tomorrow: the exact shape that made the old date-based check fire forever.
 const futureDated = (id: string): Transaction => ({
@@ -124,5 +125,28 @@ describe('where a notification takes the user', () => {
 
     const announcement = loggedActivities().find(l => l.title.endsWith('Balance Updated'));
     expect(announcement?.actionUrl).toBe('/accounts/acc-9');
+  });
+
+  it('says nothing about rows and balances written while it is kept quiet, then or later', () => {
+    mockApp.current = { ...mockApp.current, transactions: [futureDated('t1')], accounts: [account('acc-9', 'Synthetic ISA', 100)] };
+    const hook = renderHook(() => useActivityLogger());
+    logged.items = [];
+
+    const release = keepActivityQuiet();
+    mockApp.current = {
+      ...mockApp.current,
+      transactions: [futureDated('t1'), futureDated('t2')],
+      accounts: [account('acc-9', 'Synthetic ISA', 250)],
+    };
+    hook.rerender();
+    release();
+    mockApp.current = { ...mockApp.current, transactions: [...mockApp.current.transactions], accounts: [...mockApp.current.accounts] };
+    hook.rerender();
+    expect(logged.items).toHaveLength(0);
+
+    // And it speaks again for the next one.
+    mockApp.current = { ...mockApp.current, transactions: [...mockApp.current.transactions, futureDated('t3')] };
+    hook.rerender();
+    expect(logged.items.map((item) => item.title)).toEqual(['New Transaction']);
   });
 });

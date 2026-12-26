@@ -52,6 +52,8 @@ interface InvestmentMarketViewProps {
    * the page-level menu and its account list). Absent on closed cards.
    */
   onAddHolding?: () => void;
+  /** Opens the many-at-once form for this account. Absent where that form is not offered. */
+  onAddSeveral?: () => void;
   /**
    * Whether the holdings panel is open BELOW this view.
    *
@@ -91,6 +93,7 @@ export default function InvestmentMarketView({
   fallbackCurrency,
   onUpdateQuotes,
   onAddHolding,
+  onAddSeveral,
   isUpdating,
   updateError = null,
   symbolErrors,
@@ -176,6 +179,15 @@ export default function InvestmentMarketView({
             Press Show holdings to add them and see market values.
           </p>
         )}
+        {onAddSeveral && (
+          <button
+            type="button"
+            onClick={onAddSeveral}
+            className="block mx-auto text-sm text-gray-700 dark:text-gray-300 underline underline-offset-2 hover:text-gray-900 dark:hover:text-white"
+          >
+            Add several at once, from a statement or spreadsheet
+          </button>
+        )}
       </div>
     );
   }
@@ -192,7 +204,16 @@ export default function InvestmentMarketView({
               : ' Nothing here has been priced yet.'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onAddSeveral && (
+            <button
+              type="button"
+              onClick={onAddSeveral}
+              className="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+            >
+              Add several
+            </button>
+          )}
           {onAddHolding && (
             <button
               type="button"
