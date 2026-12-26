@@ -18,3 +18,16 @@ export function keepActivityQuiet(): () => void {
 }
 
 export const isActivityQuiet = (): boolean => holders > 0;
+
+/** Long enough for the last rows and balances written to reach the screen. */
+const SETTLE_MS = 1000;
+
+/** Runs something the person has just pressed a button for, with the bell quiet. */
+export async function quietly<T>(work: () => Promise<T>): Promise<T> {
+  const release = keepActivityQuiet();
+  try {
+    return await work();
+  } finally {
+    setTimeout(release, SETTLE_MS);
+  }
+}

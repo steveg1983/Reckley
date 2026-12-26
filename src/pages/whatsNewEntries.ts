@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-26',
     area: 'Investments',
+    title: 'Fewer interruptions when you record a trade',
+    body: 'Adding a holding opens the form alone and leaves your list of holdings as it was. The bell no longer announces the rows and balances written by a purchase, sale, dividend or removal you have just made yourself. And everywhere in Reckley, the calendar closes once you have typed a full date, so it no longer covers the buttons below.',
+  },
+  {
+    date: '2026-12-26',
+    area: 'Investments',
     title: 'Holdings priced as soon as you add them',
     body: 'Adding a holding or buying more of one now looks up its live price straight away, so its gain is right without pressing Update quotes. For a share priced in another currency, the form offers the published exchange rate for the day you bought it, not today’s. Removing a holding also names any rows its trades wrote that were later given another date, so nothing is left in the balance without you knowing.',
   },

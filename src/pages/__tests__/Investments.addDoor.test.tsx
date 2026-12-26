@@ -87,15 +87,21 @@ describe('Investments — the add-a-holding door', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add a holding' }));
     fireEvent.click(screen.getByRole('button', { name: 'Pension SIPP' }));
 
-    // The door walks the whole way: the tab, the account's manager, the form.
+    // The door walks the whole way: the tab, the form.
     await waitFor(() => {
       expect(screen.getByRole('dialog', { name: /Add a holding/ })).toBeInTheDocument();
     });
-    // And it is the chosen sleeve's panel that opened, not the other one.
-    // The control says what it does — it is a disclosure, so it closes with
-    // "Hide holdings" rather than "Done", which was the vocabulary of an
-    // action (Design, 27 Aug §3).
-    expect(screen.getByRole('button', { name: 'Hide holdings' })).toBeInTheDocument();
+    // Only the form. The list used to unfold behind it and stay open, which the
+    // button inside the list did not do (26 Dec 2026).
+    expect(screen.queryByRole('button', { name: 'Hide holdings' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getAllByRole('button', { name: 'Show holdings' })).toHaveLength(2);
+
+    // And it opens again after being closed.
+    fireEvent.click(screen.getByRole('button', { name: 'Add a holding' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pension SIPP' }));
+    expect(await screen.findByRole('dialog', { name: /Add a holding/ })).toBeInTheDocument();
   });
 
   it('goes straight through when there is only one sleeve — one account is not a question', async () => {

@@ -16,6 +16,7 @@ import { priceAfterSplit } from '../services/investments/shareSplit';
 import { inOwnCurrency, tradeMoney } from '../services/investments/foreignTrade';
 import { refoldPosition } from '../services/investments/refoldPosition';
 import type { InvestmentEvent } from '../services/investments/events';
+import { quietly } from '../utils/quietActivity';
 import { holdingRedatedRows, holdingTraceRows, openingPositionRowsFor } from '../services/investments/tradeDateCompanions';
 import { ledgerDayOf } from '../utils/dayKey';
 import { todayIsoDay } from '../utils/futureDate';
@@ -260,16 +261,19 @@ function InvestmentsView() {
   }, [setSearchParams]);
   const [managingAccountId, setManagingAccountId] = useState<string | null>(null);
 
+  /** The account whose add form is open. Its list unfolds only if asked to. */
+  const [addFormAccountId, setAddFormAccountId] = useState<string | null>(null);
+
   /**
-   * Open the add-a-holding form for one account: show the Portfolio tab, expand
-   * that account's manager, and signal it. Three steps because the form lives
-   * inside the manager, which lives inside the tab — the door has to walk the
-   * whole way rather than leave the person somewhere near it.
+   * Open the add-a-holding form for one account: show the Portfolio tab, mount
+   * that account's manager, and signal it. Every "add" button on the page comes
+   * here, so they all do the same thing. The list of holdings is left as it
+   * was: it used to unfold behind the form and stay there.
    */
   const openAddHoldingFor = useCallback((accountId: string): void => {
     setAddHoldingMenuOpen(false);
     setActiveTab('portfolio');
-    setManagingAccountId(accountId);
+    setAddFormAccountId(accountId);
     setAddSignal(previous => ({ accountId, nonce: (previous?.nonce ?? 0) + 1 }));
   }, [setActiveTab]);
 
@@ -3185,9 +3189,11 @@ function InvestmentsView() {
                   updateError={quotedAccountId === account.id ? quoteError : null}
                   symbolErrors={quotedAccountId === account.id ? symbolErrors : undefined}
                 />
-                {managingAccountId === account.id && (
-                  <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+                {(managingAccountId === account.id || addFormAccountId === account.id) && (
+                  <div className={managingAccountId === account.id ? 'mt-4 pt-4 border-t border-gray-200 dark:border-gray-700' : ''}>
                     <PortfolioManager
+                      formOnly={managingAccountId !== account.id}
+                      onFormClosed={() => setAddFormAccountId(null)}
                       holdings={accountHoldings}
                       currency={account.currency}
                       // The page's "Add a holding" door, arriving at the form
@@ -3213,9 +3219,9 @@ function InvestmentsView() {
                       // the row's digits, and a converted transfer needs its
                       // confirmed figure.
                       fundingAccounts={fundingAccountsOf(account)}
-                      onAdd={(values, purchase) => handleAddHolding(account.id, values, purchase)}
+                      onAdd={(values, purchase) => quietly(() => handleAddHolding(account.id, values, purchase))}
                       onEdit={handleEditHolding}
-                      onDelete={handleDeleteHolding}
+                      onDelete={(id, traceRowIds) => quietly(() => handleDeleteHolding(id, traceRowIds))}
                       traceRowsFor={traceRowsForHolding}
                     />
                   </div>
@@ -3344,10 +3350,10 @@ function InvestmentsView() {
                 a.currency === (portfolioAccount?.currency ?? live.currency))
               .sort((a, b) => compareText(a.name, b.name))
               .map(a => ({ id: a.id, name: a.name }))}
-            onBuyMore={(trade: LiveBuyDetails) => handleBuyMore(live, trade)}
-            onSell={(trade: LiveSellDetails) => handleSell(live, trade)}
-            onDividend={(dividend: LiveDividendDetails) => handleDividend(live, dividend)}
-            onSplit={(split: LiveSplitDetails) => handleSplit(live, split)}
+            onBuyMore={(trade: LiveBuyDetails) => quietly(() => handleBuyMore(live, trade))}
+            onSell={(trade: LiveSellDetails) => quietly(() => handleSell(live, trade))}
+            onDividend={(dividend: LiveDividendDetails) => quietly(() => handleDividend(live, dividend))}
+            onSplit={(split: LiveSplitDetails) => quietly(() => handleSplit(live, split))}
             portfolioAccount={portfolioAccount === undefined
               ? undefined
               : { id: portfolioAccount.id, name: portfolioAccount.name }}

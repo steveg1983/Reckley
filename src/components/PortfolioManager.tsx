@@ -199,6 +199,13 @@ interface PortfolioManagerProps {
    */
   openAddSignal?: number;
   /**
+   * Draw the form and nothing else: the page asked to add a holding, not to
+   * unfold the list. The market table above already shows what is held.
+   */
+  formOnly?: boolean;
+  /** The add or edit form has closed, saved or not. */
+  onFormClosed?: () => void;
+  /**
    * Fired once the signal above has been acted on, so the page can drop it.
    *
    * Without this the signal outlives its press: expanding the same account
@@ -264,6 +271,8 @@ export default function PortfolioManager({
   onDelete,
   traceRowsFor,
   openAddSignal,
+  formOnly = false,
+  onFormClosed,
   onAddSignalHandled
 }: PortfolioManagerProps): React.JSX.Element {
   const { formatCurrency, convert, convertAndSum, displayCurrency } = useCurrencyDecimal();
@@ -389,6 +398,7 @@ export default function PortfolioManager({
     setIsAddOpen(false);
     setEditing(null);
     resetForm();
+    onFormClosed?.();
   };
 
   const startAdd = (): void => {
@@ -904,125 +914,113 @@ export default function PortfolioManager({
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-          Holdings ({holdings.length})
-        </h3>
-        {/* ONE PRIMARY PER SECTION, and while the list is empty the empty
-            state owns it. This button and the empty panel's button were the
-            same button, in the same treatment, 150px apart, doing the same
-            thing — the reader had to work out how they differed, and they did
-            not. The empty state's is the one in their path and carries the
-            better label, so this one waits until there is a list to add to.
-            Populated, the empty panel is gone and the two never coexist.
-            (Design, 27 Aug §1.) */}
-        {holdings.length > 0 && (
-          <button
-            type="button"
-            onClick={startAdd}
-            className="flex items-center gap-2 px-4 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-secondary transition-colors"
-          >
-            <PlusIcon size={20} aria-hidden="true" />
-            Add holding
-          </button>
-        )}
-      </div>
-
-      {listError && (
-        <div role="alert" className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
-          <p className="text-sm text-red-600 dark:text-red-400">{listError}</p>
-        </div>
-      )}
-
-      {holdings.length === 0 ? (
-        /* No band. The sentence and its button sat on a tinted strip, with its
-           own inset, inside a card, below a divider — three levels of
-           container for one sentence and one control. Weight before boxes:
-           space separates them just as well. (Design, 27 Aug §6.) */
-        <div className="text-center py-12">
-          <p className="text-gray-500 dark:text-gray-400 mb-4">
-            No holdings yet. Add the shares, funds or ETFs this account holds.
-          </p>
-          <button
-            type="button"
-            onClick={startAdd}
-            className="inline-flex items-center gap-2 px-6 py-3 bg-[#1a2332] text-white rounded-lg hover:bg-secondary transition-colors"
-          >
-            <PlusIcon size={20} aria-hidden="true" />
-            Add your first holding
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {holdings.map((holding) => (
-            <div
-              key={holding.id}
-              className="flex items-center justify-between p-4 bg-white dark:bg-gray-800 rounded-lg shadow-sm hover:shadow-md transition-shadow"
-            >
-              <div className="flex-1 min-w-0">
-                <h4 className="font-semibold text-gray-900 dark:text-white">
-                  {holding.symbol}
-                  <span className="ml-2 text-xs font-normal text-gray-500 dark:text-gray-400">
-                    {ASSET_TYPE_LABELS[holding.assetType]}
-                  </span>
-                </h4>
-                <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
-                  {formatDecimal(holding.quantity, 4)} units @{' '}
-                  {formatUnitPrice(holding.averageCost, holding.currency || currency)}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-6">
-                <div className="text-right">
-                  <p className="text-sm text-gray-500 dark:text-gray-400">Cost basis</p>
-                  <p className="font-semibold text-gray-900 dark:text-white tabular-nums">
-                    {formatCurrency(holding.costBasis, holding.currency || currency)}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => startEdit(holding)}
-                    className="p-2 text-gray-600 dark:text-gray-400 hover:text-primary dark:hover:text-primary rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                    aria-label={`Edit ${holding.symbol}`}
-                  >
-                    <EditIcon size={18} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete(holding)}
-                    disabled={deletingId === holding.id}
-                    className="p-2 text-gray-600 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
-                    aria-label={`Remove ${holding.symbol}`}
-                  >
-                    <DeleteIcon size={18} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-
-          <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
-            <div className="flex justify-between items-center">
-              <span className="font-semibold text-gray-900 dark:text-white">
-                Total cost basis
-                {/* Named only when it did WORK: with a dollar holding in the
-                    list, an unlabelled total silently added currencies. */}
-                {mixedCurrencies && (
-                  <span className="ml-2 text-xs font-normal text-gray-500 dark:text-gray-400">
-                    in {displayCurrency}, at today's rate
-                  </span>
-                )}
-              </span>
-              <span className="text-xl font-bold text-gray-900 dark:text-white tabular-nums">
-                {totalCostBasisInBase !== null
-                  ? `${mixedCurrencies ? '\u2248 ' : ''}${formatCurrency(totalCostBasisInBase, displayCurrency)}`
-                  : '—'}
-              </span>
-            </div>
+      {!formOnly && (
+        <>
+          <div className="flex justify-between items-center">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+              Holdings ({holdings.length})
+            </h3>
+            {/* No button here. "Add holding" is in the market table's own row of
+                buttons just above, and a second one opened the same form. */}
           </div>
-        </div>
+
+          {listError && (
+            <div role="alert" className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+              <p className="text-sm text-red-600 dark:text-red-400">{listError}</p>
+            </div>
+          )}
+
+          {holdings.length === 0 ? (
+            /* No band. The sentence and its button sat on a tinted strip, with its
+               own inset, inside a card, below a divider — three levels of
+               container for one sentence and one control. Weight before boxes:
+               space separates them just as well. (Design, 27 Aug §6.) */
+            <div className="text-center py-12">
+              <p className="text-gray-500 dark:text-gray-400 mb-4">
+                No holdings yet. Add the shares, funds or ETFs this account holds.
+              </p>
+              <button
+                type="button"
+                onClick={startAdd}
+                className="inline-flex items-center gap-2 px-6 py-3 bg-[#1a2332] text-white rounded-lg hover:bg-secondary transition-colors"
+              >
+                <PlusIcon size={20} aria-hidden="true" />
+                Add your first holding
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {holdings.map((holding) => (
+                <div
+                  key={holding.id}
+                  className="flex items-center justify-between p-4 bg-white dark:bg-gray-800 rounded-lg shadow-sm hover:shadow-md transition-shadow"
+                >
+                  <div className="flex-1 min-w-0">
+                    <h4 className="font-semibold text-gray-900 dark:text-white">
+                      {holding.symbol}
+                      <span className="ml-2 text-xs font-normal text-gray-500 dark:text-gray-400">
+                        {ASSET_TYPE_LABELS[holding.assetType]}
+                      </span>
+                    </h4>
+                    <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
+                      {formatDecimal(holding.quantity, 4)} units @{' '}
+                      {formatUnitPrice(holding.averageCost, holding.currency || currency)}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-6">
+                    <div className="text-right">
+                      <p className="text-sm text-gray-500 dark:text-gray-400">Cost basis</p>
+                      <p className="font-semibold text-gray-900 dark:text-white tabular-nums">
+                        {formatCurrency(holding.costBasis, holding.currency || currency)}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(holding)}
+                        className="p-2 text-gray-600 dark:text-gray-400 hover:text-primary dark:hover:text-primary rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                        aria-label={`Edit ${holding.symbol}`}
+                      >
+                        <EditIcon size={18} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(holding)}
+                        disabled={deletingId === holding.id}
+                        className="p-2 text-gray-600 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+                        aria-label={`Remove ${holding.symbol}`}
+                      >
+                        <DeleteIcon size={18} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+              <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+                <div className="flex justify-between items-center">
+                  <span className="font-semibold text-gray-900 dark:text-white">
+                    Total cost basis
+                    {/* Named only when it did WORK: with a dollar holding in the
+                        list, an unlabelled total silently added currencies. */}
+                    {mixedCurrencies && (
+                      <span className="ml-2 text-xs font-normal text-gray-500 dark:text-gray-400">
+                        in {displayCurrency}, at today's rate
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-xl font-bold text-gray-900 dark:text-white tabular-nums">
+                    {totalCostBasisInBase !== null
+                      ? `${mixedCurrencies ? '\u2248 ' : ''}${formatCurrency(totalCostBasisInBase, displayCurrency)}`
+                      : '—'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       <Modal
