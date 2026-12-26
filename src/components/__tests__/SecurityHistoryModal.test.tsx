@@ -57,6 +57,9 @@ describe('SecurityHistoryModal', () => {
     expect(screen.getByText('Revaluation — imported')).toBeInTheDocument();
     expect(screen.getByText('Sell')).toBeInTheDocument();
     expect(screen.getByText('Realised £300.00')).toBeInTheDocument();
+    // The person's date format (UK here), never the stored YYYY-MM-DD.
+    expect(screen.getByText('10/01/2013')).toBeInTheDocument();
+    expect(screen.queryByText('2013-01-10')).not.toBeInTheDocument();
     expect(screen.getByText(/Bought £1,000\.00 · Sold £1,300\.00 · Realised £300\.00/)).toBeInTheDocument();
   });
 

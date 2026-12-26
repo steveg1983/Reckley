@@ -146,6 +146,11 @@ describe('per-symbol failure surfacing', () => {
     expect(result).toEqual({ symbol: 'NOTREAL', error: 'NOTREAL was not found' });
   });
 
+  it('says in words that the price service is busy, not a status code', async () => {
+    const result = await fetchQuote('ASML.AS', stubFetch({ 'ASML.AS': { status: 429, body: {} } }));
+    expect(result).toEqual({ symbol: 'ASML.AS', error: "Couldn't fetch ASML.AS: the price service is busy" });
+  });
+
   it('returns one entry per requested symbol, good and bad alike', async () => {
     const results = await fetchQuotes(
       ['SHEL.L', 'NOTREAL', 'AAPL'],

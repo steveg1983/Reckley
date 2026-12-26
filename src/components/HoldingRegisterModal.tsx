@@ -41,11 +41,13 @@ import DatePicker from './common/DatePicker';
 import { buildHoldingRegister, type HoldingPricePoint } from '../services/investments/holdingRegister';
 import { buildSecurityRegister } from '../services/investments/securityRegister';
 import SecurityRegisterTable from './SecurityRegisterTable';
+import { REGISTER_LAYOUT } from './registerTableLayout';
 import type { InvestmentEvent } from '../services/investments/events';
 import type { InvestmentHolding } from '../services/investments/holding';
 import { formatCurrency, formatUnitPrice } from '../utils/currency-decimal';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import { FUTURE_DATE_MESSAGE, isAfterToday, todayIsoDay } from '../utils/futureDate';
+import { formatShortDate } from '../utils/dateFormatter';
 import { formatCount } from '../utils/localeFormat';
 import { ledgerDate } from '../utils/dayKey';
 import { describeRate } from '../utils/fx';
@@ -1151,7 +1153,7 @@ export default function HoldingRegisterModal({
   );
 
   return (
-    <Modal isOpen onClose={onClose} title={`${holding.symbol} — register`} size="lg">
+    <Modal isOpen onClose={onClose} title={`${holding.symbol} — register`} size="xl">
       <ModalBody>
       <div className="space-y-4">
         {loadError && (
@@ -1246,37 +1248,42 @@ export default function HoldingRegisterModal({
         {register && (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
-                    <th className="py-2 pr-3 font-medium">Date</th>
-                    <th className="py-2 px-3 font-medium">Event</th>
-                    <th className="py-2 px-3 text-right font-medium">Price</th>
-                    <th className="py-2 px-3 text-right font-medium">Amount</th>
-                    <th className="py-2 pl-3 text-right font-medium">Value</th>
+              <table className={REGISTER_LAYOUT.table}>
+                <thead className={REGISTER_LAYOUT.head}>
+                  <tr className={`${REGISTER_LAYOUT.row} text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700`}>
+                    <th className={`${REGISTER_LAYOUT.date} font-medium`}>Date</th>
+                    <th className={`${REGISTER_LAYOUT.event} font-medium`}>Event</th>
+                    <th className={`${REGISTER_LAYOUT.wideOnly} font-medium`}>Price</th>
+                    <th className={`${REGISTER_LAYOUT.amount} font-medium`}>Amount</th>
+                    <th className={`${REGISTER_LAYOUT.value} font-medium`}>Value</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className={REGISTER_LAYOUT.section}>
                   {register.lines.map((line, index) => (
                     <tr
                       key={`${line.date ?? 'undated'}-${index}`}
-                      className="border-b border-gray-100 dark:border-gray-700/50 last:border-0"
+                      className={`${REGISTER_LAYOUT.row} border-b border-gray-100 dark:border-gray-700/50 last:border-0`}
                     >
                       {/* nowrap, as in SecurityHistoryModal: dates must not
                           split across lines; the overflow container scrolls. */}
-                      <td className="py-2 pr-3 tabular-nums whitespace-nowrap text-gray-900 dark:text-white">
-                        {line.date ?? '—'}
+                      <td className={`${REGISTER_LAYOUT.date} tabular-nums whitespace-nowrap text-gray-900 dark:text-white`}>
+                        {line.date === null ? '—' : formatShortDate(`${line.date}T00:00:00`)}
                       </td>
-                      <td className="py-2 px-3 text-gray-700 dark:text-gray-300">
+                      <td className={`${REGISTER_LAYOUT.event} text-gray-700 dark:text-gray-300`}>
                         {SOURCE_WORD[line.source]}
+                        {line.price !== null && (
+                          <span className="md:hidden block text-xs tabular-nums text-gray-500 dark:text-gray-400">
+                            {formatUnitPrice(line.price, holding.currency)} each
+                          </span>
+                        )}
                       </td>
-                      <td className="py-2 px-3 text-right tabular-nums text-gray-900 dark:text-white">
+                      <td className={`${REGISTER_LAYOUT.wideOnly} tabular-nums text-gray-900 dark:text-white`}>
                         {line.price === null ? '—' : formatUnitPrice(line.price, holding.currency)}
                       </td>
-                      <td className="py-2 px-3 text-right tabular-nums text-gray-900 dark:text-white">
+                      <td className={`${REGISTER_LAYOUT.amount} tabular-nums text-gray-900 dark:text-white`}>
                         {formatCurrency(line.amount, holding.currency)}
                       </td>
-                      <td className="py-2 pl-3 text-right tabular-nums text-gray-900 dark:text-white">
+                      <td className={`${REGISTER_LAYOUT.value} tabular-nums text-gray-900 dark:text-white`}>
                         {formatCurrency(line.runningValue, holding.currency)}
                       </td>
                     </tr>

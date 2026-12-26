@@ -13,6 +13,7 @@ import {
 } from '../utils/fx';
 import { formatDecimal } from '../utils/decimal-format';
 import { ledgerDate, ledgerDayOf } from '../utils/dayKey';
+import { formatShortDate } from '../utils/dateFormatter';
 import { supportedCurrencies } from '../utils/currency';
 import MoneyInput from './common/MoneyInput';
 import { getCurrencySymbol } from '../utils/currency';
@@ -1578,7 +1579,7 @@ export default function PortfolioManager({
                       className="text-xs text-gray-500 dark:text-gray-400 tabular-nums"
                     >
                       {offer.description} — {formatCurrency(Math.abs(offer.amount))},{' '}
-                      {ledgerDayOf(offer.date).split('-').reverse().join('/')}
+                      {formatShortDate(`${ledgerDayOf(offer.date)}T00:00:00`)}
                     </li>
                   ))}
                 </ul>

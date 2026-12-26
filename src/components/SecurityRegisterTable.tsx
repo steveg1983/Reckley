@@ -10,6 +10,8 @@
 import type { SecurityRegister, SecurityRegisterLine } from '../services/investments/securityRegister';
 import type { HoldingPricePoint } from '../services/investments/holdingRegister';
 import { formatCurrency, formatUnitPrice } from '../utils/currency-decimal';
+import { formatShortDate } from '../utils/dateFormatter';
+import { REGISTER_LAYOUT } from './registerTableLayout';
 
 interface SecurityRegisterTableProps {
   register: SecurityRegister;
@@ -69,18 +71,18 @@ export default function SecurityRegisterTable({
   return (
     <>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
-              <th className="py-2 pr-3 font-medium">Date</th>
-              <th className="py-2 px-3 font-medium">Event</th>
-              <th className="py-2 px-3 text-right font-medium">Units</th>
-              <th className="py-2 px-3 text-right font-medium">Price</th>
-              <th className="py-2 px-3 text-right font-medium">Amount</th>
-              <th className="py-2 pl-3 text-right font-medium">Value</th>
+        <table className={REGISTER_LAYOUT.table}>
+          <thead className={REGISTER_LAYOUT.head}>
+            <tr className={`${REGISTER_LAYOUT.row} text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700`}>
+              <th className={`${REGISTER_LAYOUT.date} font-medium`}>Date</th>
+              <th className={`${REGISTER_LAYOUT.event} font-medium`}>Event</th>
+              <th className={`${REGISTER_LAYOUT.wideOnly} font-medium`}>Units</th>
+              <th className={`${REGISTER_LAYOUT.wideOnly} font-medium`}>Price</th>
+              <th className={`${REGISTER_LAYOUT.amount} font-medium`}>Amount</th>
+              <th className={`${REGISTER_LAYOUT.value} font-medium`}>Value</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className={REGISTER_LAYOUT.section}>
             {register.lines.map((line, index) => {
               const movableEventId = onMoveDate !== undefined ? line.eventId : undefined;
               const deleteEvent = onDeleteEvent;
@@ -88,13 +90,15 @@ export default function SecurityRegisterTable({
               return (
               <tr
                 key={`${line.date}-${index}`}
-                className="border-b border-gray-100 dark:border-gray-700/50 last:border-0"
+                className={`${REGISTER_LAYOUT.row} border-b border-gray-100 dark:border-gray-700/50 last:border-0`}
               >
                 {/* nowrap: a date split across lines ("2010-04-␍19") is what
                     the owner's first real screenshot showed. The table's
                     overflow container scrolls instead. */}
-                <td className="py-2 pr-3 tabular-nums whitespace-nowrap text-gray-900 dark:text-white">
-                  {line.date}
+                <td className={`${REGISTER_LAYOUT.date} tabular-nums whitespace-nowrap text-gray-900 dark:text-white`}>
+                  {/* The time makes it local midnight: a bare day is read as UTC,
+                      which is the day before west of Greenwich. */}
+                  {formatShortDate(`${line.date}T00:00:00`)}
                   {onMoveDate !== undefined && movableEventId !== undefined && (
                     <button
                       type="button"
@@ -116,10 +120,14 @@ export default function SecurityRegisterTable({
                     </button>
                   )}
                 </td>
-                <td className="py-2 px-3 text-gray-700 dark:text-gray-300">
+                <td className={`${REGISTER_LAYOUT.event} text-gray-700 dark:text-gray-300`}>
                   {line.kind === 'revaluation'
                     ? `Revaluation — ${SOURCE_WORD[line.source as HoldingPricePoint['source']] ?? 'recorded'}`
                     : EVENT_WORD[line.kind]}
+                  <span className="md:hidden block text-xs tabular-nums text-gray-500 dark:text-gray-400">
+                    {line.quantityAfter.toString()} units
+                    {line.price === null ? '' : `, ${formatUnitPrice(line.price, currency)} each`}
+                  </span>
                   {line.ratio !== undefined && (
                     <span className="block text-xs text-gray-500 dark:text-gray-400">
                       {line.ratio.to.toString()} for {line.ratio.from.toString()}
@@ -131,18 +139,18 @@ export default function SecurityRegisterTable({
                     </span>
                   )}
                 </td>
-                <td className="py-2 px-3 text-right tabular-nums text-gray-900 dark:text-white">
+                <td className={`${REGISTER_LAYOUT.wideOnly} tabular-nums text-gray-900 dark:text-white`}>
                   {line.quantityAfter.toString()}
                 </td>
-                <td className="py-2 px-3 text-right tabular-nums text-gray-900 dark:text-white">
+                <td className={`${REGISTER_LAYOUT.wideOnly} tabular-nums text-gray-900 dark:text-white`}>
                   {line.price === null ? '—' : formatUnitPrice(line.price, currency)}
                 </td>
-                <td className="py-2 px-3 text-right tabular-nums text-gray-900 dark:text-white">
+                <td className={`${REGISTER_LAYOUT.amount} tabular-nums text-gray-900 dark:text-white`}>
                   {line.amount.isZero() && (line.kind === 'write_off' || line.kind === 'split')
                     ? '—'
                     : formatCurrency(line.amount, currency)}
                 </td>
-                <td className="py-2 pl-3 text-right tabular-nums text-gray-900 dark:text-white">
+                <td className={`${REGISTER_LAYOUT.value} tabular-nums text-gray-900 dark:text-white`}>
                   {formatCurrency(line.runningValue, currency)}
                 </td>
               </tr>

@@ -77,6 +77,7 @@ import { buildHoldingAllocation } from '../utils/holdingAllocation';
 import { dataPort } from '@data';
 import type { InvestmentHolding } from '@data';
 import { DEMO_HAS_NO_LIVE_PRICES, fetchQuotes } from '../services/stockPriceService';
+import { hasLivePrice } from '../services/investments/livePrice';
 import { capSeriesWithRemainder, categoricalColor, categoricalRamp, useIsDarkGround, useChartTooltipStyle, useChartTooltipItemStyle } from '../components/charts/chartColors';
 import { resolvePeriod } from '../hooks/usePeriod';
 import DatePicker from '../components/common/DatePicker';
@@ -324,9 +325,12 @@ function InvestmentsView() {
    */
   const updateQuotes = useCallback(async (
     accountId: string,
-    symbols: readonly string[]
+    heldSymbols: readonly string[]
   ): Promise<void> => {
     setQuotedAccountId(accountId);
+    // A holding listed under a name rather than a ticker has no live price to
+    // ask for, so it is not asked about and never reported as a failure.
+    const symbols = [...new Set(heldSymbols.filter(hasLivePrice))];
     if (symbols.length === 0) return;
     // The demo's prices are the sample household's: ten years of them, made
     // to agree with its ledger. A live quote is asked for with a sign-in the
@@ -365,8 +369,8 @@ function InvestmentsView() {
         // reason in place, which is where the reader is looking.
         setQuoteError(
           batch.quotes.size === 0
-            ? 'No prices could be fetched. Check your connection and try again.'
-            : `${batch.errors.size} of ${symbols.length} holdings could not be priced.`
+            ? 'No new prices came back. Each holding below says why.'
+            : `${batch.errors.size} of ${symbols.length} live prices could not be updated. Each holding below says why.`
         );
       }
     } catch (error) {

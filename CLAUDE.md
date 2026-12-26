@@ -830,6 +830,21 @@ share splits, as Money offers them.
   `authenticated` role). **The owner applies the migration**:
   `npm run db:migrate` from the worktree. It is safe before the code.
 
+### Which holdings have a live price, and when it is old (2026‑12‑26)
+
+- **`src/services/investments/livePrice.ts` answers both**, for the Portfolio
+  tab and for the server. A symbol shaped like a ticker has a live price; a
+  holding listed under a name (a structured product, a fund added by hand)
+  does not. Nothing stored marks a hand-added holding, so the symbol's shape is
+  the rule, and `api/_lib/quotes` reads the same pattern before it asks.
+  `updateQuotes` never asks for the rest, and the row says "You set this price".
+- **A live price over 7 days old is a warning**, above the table and on its row.
+  A price the person sets is never called old.
+- ⚠️ `fetchQuote`'s error is a whole sentence naming its symbol: print it, never
+  put "Couldn't fetch X" in front of it.
+- **Both register tables share `components/registerTableLayout`**: six columns
+  from `md`, two by two on a phone.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 Stripe has never taken a real payment. The owner has never run a transaction,
