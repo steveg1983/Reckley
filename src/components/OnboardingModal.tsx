@@ -158,7 +158,7 @@ export default function OnboardingModal({ isOpen, onComplete }: OnboardingModalP
             >
               {supportedCurrencies.map((curr) => (
                 <option key={curr.code} value={curr.code}>
-                  {curr.symbol} {curr.name} ({curr.code})
+                  {curr.symbol === curr.code ? '' : `${curr.symbol} `}{curr.name} ({curr.code})
                 </option>
               ))}
             </select>

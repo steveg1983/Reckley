@@ -174,7 +174,7 @@ describe('Accounts page — group totals across currencies', () => {
     await waitFor(() =>
       expect(screen.getByTestId('converted-total-note')).toHaveTextContent(/This total is wrong/)
     );
-    expect(bandHeader(/Current Accounts/).textContent).toMatch(/£1,000\.00 \+ ZZZ\s?250\.00/);
+    expect(bandHeader(/Current Accounts/).textContent).toMatch(/£1,000\.00 \+ 250\.00 ZZZ/);
     expect(bandHeader(/Current Accounts/).textContent).not.toContain('≈');
     warn.mockRestore();
   });

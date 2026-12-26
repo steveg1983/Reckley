@@ -141,6 +141,16 @@ describe('the Twelve Data adapter', () => {
     expect(matches[1]).toMatchObject({ symbol: '0P0001BBBB.L', currency: 'GBP', name: 'Smith & Jones Income' });
   });
 
+  it('writes the Nordic, central European and further markets the way Yahoo does', () => {
+    const as = (symbol: string, exchange: string, micCode: string) => toYahooSymbol({ symbol, exchange, micCode });
+    expect(as('RVM.B', 'OMXC', 'XCSE')).toBe('RVM-B.CO');
+    expect(as('RVM.B', 'OMX', 'XSTO')).toBe('RVM-B.ST');
+    expect(as('RVM', 'PSE', 'XPRA')).toBe('RVM.PR');
+    expect(as('RVM', 'JSE', 'XJSE')).toBe('RVM.JO');
+    // One Korean code, two boards: not offered rather than guessed.
+    expect(as('123456', 'KRX', 'XKRX')).toBeNull();
+  });
+
   it('treats a 200 carrying an error code as a failure, not as "no results"', async () => {
     /*
      * Twelve Data answers 200 with `{ code, message }` for a bad key or an

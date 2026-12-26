@@ -1272,7 +1272,7 @@ export default function PortfolioManager({
                     name rides the title for anyone who hovers. */}
                 {supportedCurrencies.map((option) => (
                   <option key={option.code} value={option.code} title={option.name}>
-                    {option.code} {getCurrencySymbol(option.code)}
+                    {option.code}{option.symbol === option.code ? '' : ` ${option.symbol}`}
                   </option>
                 ))}
               </select>

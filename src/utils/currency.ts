@@ -2,6 +2,7 @@ import {
   formatCurrency as formatCurrencyDecimal,
   currencySymbols,
   getCurrencySymbol as getCurrencySymbolDecimal,
+  supportedCurrencies,
 } from './currency-decimal';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { parseMoneyInput } from './decimal';
@@ -20,7 +21,7 @@ let ratesCache: {
 const CACHE_DURATION = 60 * 60 * 1000; // 1 hour in milliseconds
 const currencyLogger = createScopedLogger('CurrencyUtils');
 
-export { currencySymbols };
+export { currencySymbols, supportedCurrencies };
 export const getCurrencySymbol = getCurrencySymbolDecimal;
 
 // Format amount with currency
@@ -199,17 +200,3 @@ export async function convertMultipleCurrencies(
     return amounts.reduce((sum, { amount }) => sum + amount, 0);
   }
 }
-
-// Get all supported currencies
-export const supportedCurrencies = [
-  { code: 'GBP', name: 'British Pound', symbol: '£' },
-  { code: 'USD', name: 'US Dollar', symbol: '$' },
-  { code: 'EUR', name: 'Euro', symbol: '€' },
-  { code: 'CAD', name: 'Canadian Dollar', symbol: '$' },
-  { code: 'AUD', name: 'Australian Dollar', symbol: '$' },
-  { code: 'JPY', name: 'Japanese Yen', symbol: '¥' },
-  { code: 'CHF', name: 'Swiss Franc', symbol: 'CHF' },
-  { code: 'CNY', name: 'Chinese Yuan', symbol: '¥' },
-  { code: 'INR', name: 'Indian Rupee', symbol: '₹' },
-  { code: 'NZD', name: 'New Zealand Dollar', symbol: '$' },
-];
