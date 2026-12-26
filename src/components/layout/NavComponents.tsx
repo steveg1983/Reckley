@@ -64,6 +64,9 @@ export function SidebarLink({ to, icon: Icon, label, isCollapsed, hasSubItems, i
 
 // --- Top Navigation Item ---
 
+/** In a narrow window the words stay and their icons go: the search box needs the room. */
+const TOP_NAV_ICON = 'hidden xl:block shrink-0';
+
 export function TopNavItem({ to, icon: Icon, label }: { to: string; icon: React.ElementType; label: string }): React.JSX.Element {
   const location = useLocation();
   const isActive = location.pathname === to;
@@ -81,7 +84,7 @@ export function TopNavItem({ to, icon: Icon, label }: { to: string; icon: React.
       }`}
       aria-current={isActive ? 'page' : undefined}
     >
-      <Icon size={16} />
+      <Icon size={16} className={TOP_NAV_ICON} />
       <span>{label}</span>
     </Link>
   );
@@ -179,7 +182,7 @@ export function TopNavDropdown({
           }`}
           aria-current={isActive ? 'page' : undefined}
         >
-          <Icon size={16} />
+          <Icon size={16} className={TOP_NAV_ICON} />
           <span>{label}</span>
         </Link>
         <button

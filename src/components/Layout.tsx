@@ -369,7 +369,7 @@ export default function Layout(): React.JSX.Element {
           </Link>
 
           {/* Primary Nav — 5 core pages */}
-          <div className="flex items-center gap-0.5 flex-1 min-w-0">
+          <div className="flex items-center gap-0.5 shrink-0">
             <TopNavItem to="/dashboard" icon={HomeIcon} label="Dashboard" />
             <TopNavDropdown
               label="Accounts"
@@ -493,8 +493,10 @@ export default function Layout(): React.JSX.Element {
           </div>
 
           {/* Right side: Search + Notifications + User */}
-          <div className="flex items-center gap-3 shrink-0 ml-4">
-            <div className="w-72 [&_input]:!py-0.5 [&_input]:!text-sm [&_input]:!h-7 [&_input]:!min-h-0 [&>div>div]:!border-0 [&>div>div]:!shadow-none [&>div>div]:!bg-transparent [&>div>div]:!rounded-none">
+          {/* The search box is what gives way in a narrow window, never the menu:
+              it was a fixed width, and was drawn over Settings. */}
+          <div className="flex items-center justify-end gap-3 flex-1 min-w-0 ml-4 [&>*:not(:first-child)]:shrink-0">
+            <div className="w-72 min-w-0 [&_input]:!py-0.5 [&_input]:!text-sm [&_input]:!h-7 [&_input]:!min-h-0 [&>div>div]:!border-0 [&>div>div]:!shadow-none [&>div>div]:!bg-transparent [&>div>div]:!rounded-none">
               <div className="bg-white/10 rounded-lg border border-white/20 focus-within:bg-white/20 transition-colors overflow-hidden">
                 <GlobalSearch
                   ref={desktopSearchRef}
