@@ -69,6 +69,28 @@ describe('GBp → GBP normalisation (the 100x trap)', () => {
     expect(quote.currency).toBe('GBP');
   });
 
+  it('prices a UK fund from Yahoo even with a Twelve Data key set', async () => {
+    // Twelve Data answers this fund in pounds and labels it pence. Asked, it
+    // would turn £12.34 into 12p; so it is not asked.
+    vi.stubEnv('TWELVE_DATA_API_KEY', 'k');
+    const asked: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      asked.push(input);
+      return new Response(JSON.stringify(
+        input.includes('twelvedata')
+          ? { symbol: '0P0000AAAA', close: '12.34', currency: 'GBp', datetime: '2026-12-23' }
+          : { chart: { result: [{ meta: { symbol: '0P0000AAAA.L', currency: 'GBP', regularMarketPrice: 12.34 } }], error: null } }
+      ));
+    };
+    try {
+      const quote = expectSuccess(await fetchQuote('0P0000AAAA.L', fetchImpl));
+      expect(quote).toMatchObject({ price: '12.34', currency: 'GBP' });
+      expect(asked.some((url) => url.includes('twelvedata'))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('leaves a US ticker in USD untouched', () => {
     const quote = parseChartResponse('AAPL', APPLE_NASDAQ_USD);
     expect(quote.price).toBe('231.59');

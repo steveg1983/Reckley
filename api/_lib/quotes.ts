@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { MINOR_UNIT_CURRENCIES } from './minorUnits.js';
 import { fetchQuoteTwelveData, toTwelveDataQuoteRequest, type TwelveDataQuote } from './twelvedata.js';
 
 /**
@@ -35,22 +36,6 @@ import { fetchQuoteTwelveData, toTwelveDataQuoteRequest, type TwelveDataQuote } 
  * column. This matches how the app already reads `account_balances`, whose
  * numeric columns arrive as strings.
  */
-
-/**
- * Currency codes Yahoo uses for MINOR units, and what one of them is worth in
- * the major unit. The lookup is deliberately CASE-SENSITIVE: 'GBp' (pence) and
- * 'GBP' (pounds) are different currencies to Yahoo and differ only in case, so
- * a case-insensitive compare here would divide every UK fund by 100.
- *
- * ZAc (South African cents) and ILA (Israeli agorot) follow the same pattern on
- * the JSE and TASE; they are listed so a holding on either exchange is right
- * the first time rather than after someone notices a 100x.
- */
-const MINOR_UNIT_CURRENCIES: Readonly<Record<string, { major: string; perMajor: number }>> = {
-  GBp: { major: 'GBP', perMajor: 100 },
-  ZAc: { major: 'ZAR', perMajor: 100 },
-  ILA: { major: 'ILS', perMajor: 100 }
-};
 
 /** Upper bound on one batch. Bounds our Yahoo fan-out and the request body. */
 export const MAX_SYMBOLS_PER_REQUEST = 25;
@@ -113,6 +98,12 @@ export interface SymbolMatch {
   exchange: string;
   /** Yahoo's display type, e.g. 'Equity', 'ETF', 'Mutual Fund'. */
   type: string;
+  /**
+   * Major-unit code the listing trades in, when the provider says. What the
+   * form offers if no price comes back: without it a Toronto share whose
+   * quote failed was left in pounds.
+   */
+  currency?: string;
 }
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -326,7 +317,9 @@ export const fetchQuote = async (symbol: string, fetchImpl?: FetchLike): Promise
    * VERIFIED translation for (today: `.L` alone; the owner priced Vodafone by
    * hand and the answer was `GBp`, pence correctly labelled, so the same
    * minor-unit table converts both providers). Everything else stays on
-   * Yahoo, and Yahoo remains the fallback even for what is routed.
+   * Yahoo, and Yahoo remains the fallback even for what is routed. FUND CODES
+   * (`0P….L`) are not routed: Twelve Data labels those `GBp` and quotes
+   * pounds, so the table made them a hundred times too small.
    */
   const apiKey = (process.env.TWELVE_DATA_API_KEY ?? '').trim();
   if (apiKey !== '' && toTwelveDataQuoteRequest(symbol) !== null) {

@@ -208,9 +208,11 @@ export default function StockSymbolSearch({
               </button>
             </li>
           ))}
+          {/* INSIDE the list: under it, a short list covered the button and the
+              mouse could not reach it. */}
+          {manualOffer && <li className="sticky bottom-0 px-4 pb-2 bg-white dark:bg-gray-700">{manualOffer}</li>}
         </ul>
       )}
-      {matches.length > 0 && manualOffer}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { majorCurrencyOf } from './minorUnits.js';
 import type { SymbolMatch } from './quotes.js';
 
 /**
@@ -47,11 +48,13 @@ const EXCHANGE_SUFFIX: Readonly<Record<string, string>> = {
   XLON: '.L',
   'LONDON STOCK EXCHANGE': '.L',
   // Ireland and the near continent, which a UK holder reaches often enough.
-  EURONEXT: '.PA',
+  // By MARKET CODE only: "Euronext" is six exchanges with six suffixes, and
+  // reading the name as Paris gave an Amsterdam share a symbol nobody prices.
   XPAR: '.PA',
   XAMS: '.AS',
   XBRU: '.BR',
   XDUB: '.IR',
+  XLIS: '.LS',
   XETR: '.DE',
   XETRA: '.DE',
   FSX: '.F',
@@ -76,6 +79,7 @@ interface TwelveDataRow {
   exchange?: unknown;
   mic_code?: unknown;
   instrument_type?: unknown;
+  currency?: unknown;
   country?: unknown;
 }
 
@@ -92,24 +96,67 @@ export function toYahooSymbol(row: {
   exchange: string;
   micCode: string;
 }): string | null {
-  const base = row.symbol.trim().toUpperCase();
-  if (base === '') return null;
-  // Already carries a suffix (some feeds do) — leave it alone rather than
-  // appending a second one.
-  if (base.includes('.')) return base;
+  const listed = row.symbol.trim().toUpperCase();
+  if (listed === '') return null;
 
-  const byExchange = EXCHANGE_SUFFIX[row.exchange.trim().toUpperCase()];
-  const byMic = EXCHANGE_SUFFIX[row.micCode.trim().toUpperCase()];
-  const suffix = byExchange !== undefined ? byExchange : byMic;
-
+  // The market code first: it names one exchange, where a name can cover many.
+  const suffix = EXCHANGE_SUFFIX[row.micCode.trim().toUpperCase()]
+    ?? EXCHANGE_SUFFIX[row.exchange.trim().toUpperCase()];
   if (suffix === undefined) return null; // unmapped: cannot price it, so do not offer it
-  return `${base}${suffix}`;
+
+  // Already carries its suffix (some feeds do): leave it alone rather than
+  // appending a second one.
+  if (suffix !== '' && listed.endsWith(suffix)) return listed;
+  if (!listed.includes('.')) return `${listed}${suffix}`;
+
+  // A share class. Twelve Data writes `BRK.B` and `BT.A`; Yahoo writes `BRK-B`
+  // and `BT-A.L`. Any other dotted form (preference shares, units) has no
+  // translation anybody has checked, so it is not offered.
+  const shareClass = /^([A-Z0-9]+)\.([A-Z])$/.exec(listed);
+  return shareClass === null ? null : `${shareClass[1]}-${shareClass[2]}${suffix}`;
 }
+
+/** Yahoo's `BRK-B` as Twelve Data's `BRK.B`. Anything else, `BTC-USD` included, unchanged. */
+const toTwelveDataTicker = (ticker: string): string =>
+  ticker.replace(/^([A-Z0-9]+)-([A-Z])$/, '$1.$2');
+
+const YAHOO_SUFFIXES: ReadonlySet<string> = new Set(
+  Object.values(EXCHANGE_SUFFIX).filter((suffix) => suffix !== '')
+);
+
+/**
+ * What to ask Twelve Data for when a person types a ticker the way this app
+ * shows one. It knows Vodafone as `VOD`; asked for `VOD.L` it finds nothing.
+ */
+function toTwelveDataQuery(typed: string): string {
+  const upper = typed.toUpperCase();
+  const dot = upper.lastIndexOf('.');
+  if (dot > 0 && YAHOO_SUFFIXES.has(upper.slice(dot))) {
+    return toTwelveDataTicker(upper.slice(0, dot));
+  }
+  const ticker = toTwelveDataTicker(upper);
+  return ticker === upper ? typed : ticker;
+}
+
+/** Rows asked for, and rows shown. More are asked for than shown because the
+ *  first ten answers for a large Hong Kong company are nearly all warrants. */
+const SEARCH_ROWS_ASKED = 60;
+const SEARCH_ROWS_SHOWN = 12;
+
+/** The exact ticker typed, then everything else, then warrants. */
+const searchRank = (match: SymbolMatch, typed: string): number => {
+  if (match.symbol === typed.toUpperCase()) return 0;
+  return match.type.toLowerCase().includes('warrant') ? 2 : 1;
+};
+
+/** Names arrive escaped for HTML ("M&amp;G"), and React would show that as it is. */
+const plainName = (name: string): string =>
+  name.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&');
 
 export interface TwelveDataOptions {
   apiKey: string;
   fetchImpl?: typeof fetch;
-  limit?: number;
   signal?: AbortSignal;
 }
 
@@ -130,8 +177,8 @@ export async function searchSymbolsTwelveData(
   const doFetch = options.fetchImpl ?? fetch;
   const url =
     'https://api.twelvedata.com/symbol_search' +
-    `?symbol=${encodeURIComponent(trimmed)}` +
-    `&outputsize=${options.limit ?? 10}`;
+    `?symbol=${encodeURIComponent(toTwelveDataQuery(trimmed))}` +
+    `&outputsize=${SEARCH_ROWS_ASKED}`;
 
   // The key goes in a HEADER, never the query string: Vercel logs full URLs,
   // and a key in a log is a key that has leaked.
@@ -179,13 +226,16 @@ export async function searchSymbolsTwelveData(
 
     matches.push({
       symbol,
-      name: asString(row.instrument_name) || symbol,
+      name: plainName(asString(row.instrument_name)) || symbol,
       exchange: asString(row.exchange),
-      type: asString(row.instrument_type)
+      type: asString(row.instrument_type),
+      ...(asString(row.currency) === '' ? {} : { currency: majorCurrencyOf(asString(row.currency)) })
     });
   }
 
-  return matches;
+  return matches
+    .sort((a, b) => searchRank(a, trimmed) - searchRank(b, trimmed))
+    .slice(0, SEARCH_ROWS_SHOWN);
 }
 
 /**
@@ -254,6 +304,19 @@ const SUFFIX_TO_EXCHANGE: Readonly<Record<string, string>> = {
 };
 
 /**
+ * A fund named by its Morningstar code, `0P0000AAAA`.
+ *
+ * NEVER ROUTED. Twelve Data labels a London-listed fund `GBp` and quotes it in
+ * POUNDS, so the pence table divides a right price by a hundred. Found on 26
+ * December, when UK funds came back at a hundredth of the price Yahoo
+ * and the fund manager both gave; its own symbol list carries the same label.
+ * London shares and ETFs are labelled correctly and stay routed. Yahoo's label
+ * on these is right, and a fund it will not answer for is a price missing,
+ * which is better than a price wrong.
+ */
+const FUND_CODE = /^0P[0-9A-Z]{8}$/;
+
+/**
  * The request Twelve Data needs for a Yahoo-dialect symbol, or null when this
  * app has not verified that translation.
  *
@@ -264,13 +327,13 @@ const SUFFIX_TO_EXCHANGE: Readonly<Record<string, string>> = {
 export function toTwelveDataQuoteRequest(
   yahooSymbol: string
 ): { symbol: string; exchange?: string } | null {
-  if (isUnsuffixedSymbol(yahooSymbol)) return { symbol: yahooSymbol };
+  if (isUnsuffixedSymbol(yahooSymbol)) return { symbol: toTwelveDataTicker(yahooSymbol) };
   const dot = yahooSymbol.lastIndexOf('.');
   const exchange = SUFFIX_TO_EXCHANGE[yahooSymbol.slice(dot)];
   if (exchange === undefined) return null;
   const base = yahooSymbol.slice(0, dot);
-  if (base === '') return null;
-  return { symbol: base, exchange };
+  if (base === '' || FUND_CODE.test(base)) return null;
+  return { symbol: toTwelveDataTicker(base), exchange };
 }
 
 export async function fetchQuoteTwelveData(
@@ -330,7 +393,7 @@ export async function fetchQuoteTwelveData(
     price,
     currency,
     ...(previous === null ? {} : { previousClose: previous }),
-    ...(asString(row.name) === '' ? {} : { name: asString(row.name) }),
+    ...(asString(row.name) === '' ? {} : { name: plainName(asString(row.name)) }),
     // `datetime` is the exchange's day for an EOD quote. Kept as an ISO
     // instant, as QuoteSuccess.asOf promises.
     asOf: day === '' ? new Date().toISOString() : new Date(`${day}T00:00:00Z`).toISOString()
