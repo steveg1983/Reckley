@@ -6,6 +6,8 @@ import {
   getExchangeRatesWithProvenance,
   type RatesSource,
 } from '../utils/currency-decimal';
+import { getHistoricalRates } from '../services/historicalRatesService';
+import { todayIsoDay } from '../utils/futureDate';
 import { createScopedLogger } from '../loggers/scopedLogger';
 
 const logger = createScopedLogger('useFxQuote');
@@ -67,8 +69,12 @@ export type FxQuote =
  *
  * @param from source currency code, or `null` to ask nothing
  * @param to destination currency code, or `null` to ask nothing
+ * @param day YYYY-MM-DD the money moved. A past day is answered with that day's
+ *   published rate, never today's: a buy entered months late would otherwise be
+ *   offered a rate that had not happened yet. Absent, or today, asks for now.
  */
-export function useFxQuote(from: string | null, to: string | null): FxQuote {
+export function useFxQuote(from: string | null, to: string | null, day?: string): FxQuote {
+  const pastDay = day !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(day) && day < todayIsoDay() ? day : null;
   const [quote, setQuote] = useState<FxQuote>({ status: 'loading' });
 
   useEffect(() => {
@@ -84,11 +90,27 @@ export function useFxQuote(from: string | null, to: string | null): FxQuote {
 
     void (async () => {
       try {
-        const { rates, provenance } = await getExchangeRatesWithProvenance();
+        let fromRate: number | null | undefined;
+        let toRate: number | null | undefined;
+        let source: RatesSource;
+        let asOf: Date;
+        let provider: string;
+        if (pastDay === null) {
+          const { rates, provenance } = await getExchangeRatesWithProvenance();
+          fromRate = rates[from];
+          toRate = rates[to];
+          ({ source, asOf } = provenance);
+          provider = RATES_PROVIDER;
+        } else {
+          asOf = new Date(`${pastDay}T12:00:00`);
+          const history = await getHistoricalRates([from, to], asOf, asOf);
+          fromRate = history.rateOn(asOf, from);
+          toRate = history.rateOn(asOf, to);
+          source = 'api';
+          provider = 'the European Central Bank';
+        }
         if (!live) return;
 
-        const fromRate = rates[from];
-        const toRate = rates[to];
         // A pair the table does not carry is `unavailable`, not an error and
         // not a rate of 1. Silently treating a missing code as parity is how a
         // transfer gets written at the wrong figure with nobody told.
@@ -111,9 +133,9 @@ export function useFxQuote(from: string | null, to: string | null): FxQuote {
         setQuote({
           status: 'ready',
           rate,
-          source: provenance.source,
-          asOf: provenance.asOf,
-          provider: RATES_PROVIDER,
+          source,
+          asOf,
+          provider,
         });
       } catch (error) {
         if (!live) return;
@@ -128,7 +150,7 @@ export function useFxQuote(from: string | null, to: string | null): FxQuote {
     return () => {
       live = false;
     };
-  }, [from, to]);
+  }, [from, to, pastDay]);
 
   return quote;
 }

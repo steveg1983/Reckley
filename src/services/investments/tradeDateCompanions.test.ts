@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  holdingRedatedRows,
   holdingTraceRows,
   tradeDateCompanions,
   tradeRowDescriptions,
@@ -119,6 +120,17 @@ describe('the offer a deleted holding can make', () => {
       T('buy-inv', 'acc-invest', '2023-01-01', 'Buy 100.0000 SYNTHCO'),
     ];
     expect(holdingTraceRows([BUY], 'acc-invest', rows)).toEqual(['buy-inv']);
+  });
+
+  it('names a redated row apart, and nothing of another holding or account', () => {
+    const rows = [
+      T('on-day', 'acc-invest', '2023-01-01', 'Buy 100.0000 SYNTHCO'),
+      T('moved', 'acc-invest', '2023-02-14', 'Sell 40.0000 SYNTHCO'),
+      T('opening', 'acc-invest', '2023-02-14', 'Opening position — 100 SYNTHCO'),
+      T('far-leg', 'acc-cash', '2023-02-14', 'Sell 40.0000 SYNTHCO'),
+      T('other', 'acc-invest', '2023-02-14', 'Buy 100.0000 OTHERCO'),
+    ];
+    expect(holdingRedatedRows([BUY, SELL], 'acc-invest', rows)).toEqual(['moved']);
   });
 
   it('refuses a redated row — the owner took it over, and the offer must not guess', () => {

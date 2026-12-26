@@ -147,8 +147,9 @@ export interface PurchaseDetails {
 /**
  * A register row a deleted holding's own trades wrote — what the delete
  * dialog can offer to take along. Matched upstream by the writers' exact
- * descriptions and dates (holdingTraceRows), so a row the owner has redated
- * or reworded is never on this list.
+ * descriptions and dates (holdingTraceRows). A row whose words match and whose
+ * date does not arrives marked `redated`: it is named, and stays unless its
+ * own tick is given. A reworded row is never on this list.
  */
 export interface HoldingTraceOffer {
   id: string;
@@ -156,6 +157,7 @@ export interface HoldingTraceOffer {
   date: string | Date;
   /** App-signed, in the row's own account. */
   amount: number;
+  redated?: boolean;
 }
 
 interface PortfolioManagerProps {
@@ -281,6 +283,7 @@ export default function PortfolioManager({
   const [deleteAsking, setDeleteAsking] = useState<InvestmentHolding | null>(null);
   const [deleteOffers, setDeleteOffers] = useState<HoldingTraceOffer[] | null>(null);
   const [takeTrace, setTakeTrace] = useState(true);
+  const [takeRedated, setTakeRedated] = useState(false);
 
   // Form state
   const [symbol, setSymbol] = useState('');
@@ -464,6 +467,7 @@ export default function PortfolioManager({
     setDeleteAsking(holding);
     setDeleteOffers(null);
     setTakeTrace(true);
+    setTakeRedated(false);
     if (traceRowsFor === undefined) {
       setDeleteOffers([]);
       return;
@@ -481,7 +485,9 @@ export default function PortfolioManager({
   const confirmDelete = async (): Promise<void> => {
     if (deleteAsking === null || deleteOffers === null) return;
     const holding = deleteAsking;
-    const traceRowIds = takeTrace ? deleteOffers.map((offer) => offer.id) : [];
+    const traceRowIds = deleteOffers
+      .filter((offer) => (offer.redated ? takeRedated : takeTrace))
+      .map((offer) => offer.id);
     setDeleteAsking(null);
     setDeletingId(holding.id);
     try {
@@ -601,11 +607,14 @@ export default function PortfolioManager({
   const showRateBox = !editing && (needsConversion || enteringInAccountMoney);
   const fxQuote = useFxQuote(
     showRateBox ? holdingCurrency : null,
-    showRateBox ? moneyCurrency : null
+    showRateBox ? moneyCurrency : null,
+    purchaseDate
   );
   const rateValue = rateText === '' ? null : readPositiveRate(rateText);
   /** The currency the price and charges boxes are speaking, right now. */
   const entryCcy = enteringInAccountMoney ? currency : holdingCurrency;
+  /** Room for the symbol inside the box: DKK is wider than £. */
+  const figurePad = getCurrencySymbol(entryCcy).length > 1 ? 'pl-14' : 'pl-8';
 
   // A Decimal is a fresh object every render, so the effects below key on its
   // STRING — stable while the figure is, changed exactly when it changes.
@@ -626,8 +635,9 @@ export default function PortfolioManager({
   // quote that resolves late must never overwrite a rate already typed.
   const quotedRateKey = fxQuote.status === 'ready' ? fxQuote.rate.toString() : null;
   useEffect(() => {
-    if (rateTouched || quotedRateKey === null) return;
-    setRateText(rateToDisplayString(toDecimal(quotedRateKey)));
+    if (rateTouched) return;
+    // Emptied while there is none: another day's rate must not stay in the box.
+    setRateText(quotedRateKey === null ? '' : rateToDisplayString(toDecimal(quotedRateKey)));
   }, [rateTouched, quotedRateKey]);
 
   // The converted total, in the funding account's currency. Same rule as the
@@ -1212,7 +1222,7 @@ export default function PortfolioManager({
                   id="holding-average-cost"
                   value={costText}
                   onChange={setCostText}
-                  className={`${inputClass} pl-8`}
+                  className={`${inputClass} ${figurePad}`}
                   disabled={isSaving}
                   // Four places for a price, two for a total: a total is money
                   // and no broker bills a third of a penny for a whole
@@ -1317,7 +1327,7 @@ export default function PortfolioManager({
                       id="holding-charges"
                       value={charges}
                       onChange={setCharges}
-                      className={`${inputClass} pl-8`}
+                      className={`${inputClass} ${figurePad}`}
                       disabled={isSaving}
                     />
                   </div>
@@ -1391,7 +1401,7 @@ export default function PortfolioManager({
                   />
                   <p className={helperClass}>
                     {fxQuote.status === 'ready' && !rateTouched
-                      ? `Today's rate, from ${fxQuote.provider}. Your broker's will differ — type theirs and the figures follow.`
+                      ? `${purchaseDate < todayIsoDay() ? `The rate for ${formatShortDate(fxQuote.asOf)}` : "Today's rate"}, from ${fxQuote.provider}. Your broker's will differ — type theirs and the figures follow.`
                       : fxQuote.status === 'unavailable' && !rateTouched
                         ? 'No rate available for this pair — the one on your contract note is the one that happened.'
                         : 'Your rate for this purchase. The figures follow it.'}
@@ -1535,35 +1545,44 @@ export default function PortfolioManager({
                 if it was part of the mistake.
               </p>
             ) : (
-              <div className="mt-3">
-                <label className="flex items-start gap-2.5 text-sm text-gray-700 dark:text-gray-200">
-                  <input
-                    type="checkbox"
-                    checked={takeTrace}
-                    onChange={(event) => setTakeTrace(event.target.checked)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    Also delete the {deleteOffers.length === 1
-                      ? 'register row its trades wrote'
-                      : `${deleteOffers.length} register rows its trades wrote`}{' '}
-                    — a transfer's other side goes with it.
-                  </span>
-                </label>
-                <ul className="mt-2 ml-7 space-y-1">
-                  {deleteOffers.map((offer) => (
-                    <li
-                      key={offer.id}
-                      className="text-xs text-gray-500 dark:text-gray-400 tabular-nums"
-                    >
-                      {offer.description} — {formatCurrency(Math.abs(offer.amount))},{' '}
-                      {formatShortDate(`${ledgerDayOf(offer.date)}T00:00:00`)}
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                  A row you have redated or reworded is not listed and stays —
-                  delete it in the register if it was part of the mistake.
+              <div className="mt-3 space-y-4">
+                {([false, true] as const).map((redated) => {
+                  const rows = deleteOffers.filter((offer) => (offer.redated === true) === redated);
+                  if (rows.length === 0) return null;
+                  const one = rows.length === 1;
+                  return (
+                    <div key={String(redated)}>
+                      <label className="flex items-start gap-2.5 text-sm text-gray-700 dark:text-gray-200">
+                        <input
+                          type="checkbox"
+                          checked={redated ? takeRedated : takeTrace}
+                          onChange={(event) => (redated ? setTakeRedated : setTakeTrace)(event.target.checked)}
+                          className="mt-0.5"
+                        />
+                        <span>
+                          Also delete the {one ? 'register row' : `${rows.length} register rows`}{' '}
+                          {redated
+                            ? `worded like its trades but dated another day. Left unticked, ${one ? 'it stays and still counts' : 'they stay and still count'} in this account's balance.`
+                            : "its trades wrote. A transfer's other side goes with it."}
+                        </span>
+                      </label>
+                      <ul className="mt-2 ml-7 space-y-1">
+                        {rows.map((offer) => (
+                          <li
+                            key={offer.id}
+                            className="text-xs text-gray-500 dark:text-gray-400 tabular-nums"
+                          >
+                            {offer.description} — {formatCurrency(Math.abs(offer.amount))},{' '}
+                            {formatShortDate(`${ledgerDayOf(offer.date)}T00:00:00`)}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  A row you have reworded is not listed and stays: delete it in the register if it
+                  was part of the mistake.
                 </p>
               </div>
             )}

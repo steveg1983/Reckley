@@ -72,6 +72,8 @@ export default defineConfig({
       // in `dist` into the binary, so a "lazy" chunk is not deferred here, it is
       // simply bytes on a buyer's disk. Owner's ruling: "lose excel is fine as
       // long as they can keep csv".
+      // An SVG converter jsPDF would otherwise bring, for a method nothing calls.
+      canvg: path.join(REPO, 'src', 'lib', 'canvgNotBuilt.ts'),
       '@spreadsheet': path.join(REPO, 'src', 'desktop', 'editions', 'spreadsheet'),
       '@app-types': path.join(REPO, 'src', 'types')
     }

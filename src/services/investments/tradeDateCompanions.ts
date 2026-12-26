@@ -134,6 +134,30 @@ export function holdingTraceRows(
 }
 
 /**
+ * Rows in the holding's own account worded exactly as its trades word theirs,
+ * on a day none of those trades has: most often a trade's row redated by hand.
+ * They are the person's to judge, so the dialog names them and leaves them
+ * unticked. Without this they stayed in the balance and nothing said so.
+ */
+export function holdingRedatedRows(
+  events: readonly EventForTradeMove[],
+  accountId: string,
+  transactions: readonly TransactionForTradeMove[]
+): string[] {
+  const worded = new Set(events.flatMap(tradeRowDescriptions));
+  const onItsDay = new Set(events.flatMap((event) => tradeDateCompanions(event, transactions)));
+  return transactions
+    .filter(
+      (row) =>
+        row.accountId === accountId &&
+        worded.has(row.description) &&
+        !onItsDay.has(row.id) &&
+        !row.description.startsWith('Opening position — ')
+    )
+    .map((row) => row.id);
+}
+
+/**
  * The opening-position rows a DELETED holding leaves behind — matched by
  * shape and symbol, deliberately NOT by date or quantity: a row the owner
  * has redated (or a holding whose units were edited) is still this

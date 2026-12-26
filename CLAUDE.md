@@ -867,6 +867,24 @@ is which, check every line, save the ones that are ready.
   two notices a holding, to somebody watching the list that made them.
 - **Its own chunk, and not in the desktop edition** (`CHROME_HAS_PRICE_HISTORY`).
 
+### Small faults in adding and removing a holding (2026‑12‑26)
+
+- **`useFxQuote` takes the day the money moved.** A past day gets that day's
+  published rate; the rate box empties while there is none, so another day's
+  rate is never left in it.
+- **Adding units asks for their live price** (`priceNewUnits`): add a holding,
+  Add several and Buy more. Never in the demo.
+- **A deleted holding's redated rows are named, unticked** (`holdingRedatedRows`):
+  worded exactly as its trades word theirs, on another day. A reworded row still
+  matches nothing.
+- **A read of trades keys on `useInvestmentValuationVersion`**, as "Securities
+  traded" does, or it goes stale when a holding changes.
+
+- **`canvg` is aliased to a module that throws, in both Vite configs**
+  (`src/lib/canvgNotBuilt`): jsPDF loaded it for SVG drawing nothing here does.
+  Web JS total 1,621.0 to 1,569.4 KB; desktop 3,827.5 KiB raw / 1,181.8 gz. The
+  budgets have NOT followed it down: that is the owner's ruling, not yet made.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 Stripe has never taken a real payment. The owner has never run a transaction,

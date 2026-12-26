@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { dataPort } from '@data';
 import { buildSecurityRegister } from '../services/investments/securityRegister';
 import type { InvestmentEvent } from '../services/investments/events';
+import { useInvestmentValuationVersion } from '../hooks/useInvestmentValuation';
 import SecurityHistoryModal from './SecurityHistoryModal';
 import { formatCurrency } from '../utils/currency-decimal';
 import { compareText } from '../utils/localeFormat';
@@ -45,6 +46,10 @@ export default function PortfolioTradingHistory({
   const [events, setEvents] = useState<InvestmentEvent[] | null>(null);
   const [openSecurity, setOpenSecurity] = useState<TradedSecurity | null>(null);
 
+  // Read again after every buy, sale and removal, so this list never goes on
+  // naming a holding that has gone.
+  const version = useInvestmentValuationVersion();
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -60,7 +65,7 @@ export default function PortfolioTradingHistory({
     return () => {
       cancelled = true;
     };
-  }, [accountId]);
+  }, [accountId, version]);
 
   const securities = useMemo((): TradedSecurity[] => {
     if (events === null || events.length === 0) return [];

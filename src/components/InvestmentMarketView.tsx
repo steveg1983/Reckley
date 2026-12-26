@@ -293,9 +293,18 @@ export default function InvestmentMarketView({
               const gain =
                 holding.marketValue === null ? null : holding.marketValue.minus(holding.costBasis);
               const gainPercent =
-                gain === null || holding.costBasis.isZero()
+                // A cost of pennies (a holding recorded with no real one) makes
+                // a percentage of millions that says nothing.
+                gain === null || holding.costBasis.lessThan(1)
                   ? null
                   : gain.dividedBy(holding.costBasis).times(100);
+              // Neutral at zero: no gain is neither good news nor bad.
+              const gainTone = gain === null || gain.isZero()
+                ? 'text-gray-900 dark:text-white'
+                : gain.greaterThan(0)
+                  ? 'text-green-600 dark:text-green-400'
+                  : 'text-red-600 dark:text-red-400';
+              const gainSign = gain !== null && gain.greaterThan(0) ? '+' : '';
               const failure = symbolErrors?.get(holding.symbol);
               const daysOld = outOfDate.get(holding.id);
 
@@ -364,25 +373,13 @@ export default function InvestmentMarketView({
                       <span className="text-gray-400 dark:text-gray-500">—</span>
                     ) : (
                       <>
-                        <span
-                          className={
-                            gain.greaterThanOrEqualTo(0)
-                              ? 'block text-green-600 dark:text-green-400'
-                              : 'block text-red-600 dark:text-red-400'
-                          }
-                        >
-                          {gain.greaterThanOrEqualTo(0) ? '+' : ''}
+                        <span className={`block ${gainTone}`}>
+                          {gainSign}
                           {formatCurrency(gain, currency)}
                         </span>
                         {gainPercent && (
-                          <span
-                            className={
-                              gain.greaterThanOrEqualTo(0)
-                                ? 'block text-xs text-green-600 dark:text-green-400'
-                                : 'block text-xs text-red-600 dark:text-red-400'
-                            }
-                          >
-                            {gain.greaterThanOrEqualTo(0) ? '+' : ''}
+                          <span className={`block text-xs ${gainTone}`}>
+                            {gainSign}
                             {formatDecimal(gainPercent, 2)}%
                           </span>
                         )}

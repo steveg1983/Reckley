@@ -78,7 +78,7 @@ const renderManager = (offers: HoldingTraceOffer[] = OFFERS) => {
 
 const openDialog = async (): Promise<void> => {
   fireEvent.click(screen.getByRole('button', { name: /remove synthco/i }));
-  await screen.findByText(/register row/);
+  await screen.findAllByText(/register row/);
 };
 
 afterEach(() => vi.clearAllMocks());
@@ -91,7 +91,7 @@ describe('deleting a holding offers the rows its trades wrote', () => {
     expect(screen.getByText(/Realised gain — SYNTHCO — .*12\.50, 30\/08\/2026/)).toBeInTheDocument();
     expect(screen.getByRole('checkbox')).toBeChecked();
     // The refusal rule, named where the choice is made.
-    expect(screen.getByText(/redated or reworded is not listed and stays/)).toBeInTheDocument();
+    expect(screen.getByText(/reworded is not listed and stays/)).toBeInTheDocument();
   });
 
   it('confirming with the tick sends the offered ids along with the delete', async () => {
@@ -107,6 +107,17 @@ describe('deleting a holding offers the rows its trades wrote', () => {
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Remove holding' }));
     await waitFor(() => expect(onDelete).toHaveBeenCalledWith('hold-1', []));
+  });
+
+  it('names a redated row, unticked, and takes it only when its own tick is given', async () => {
+    renderManager([...OFFERS, { id: 'row-moved', description: 'Buy 50.0000 SYNTHCO', date: '2026-07-01', amount: 500, redated: true }]);
+    await openDialog();
+    const moved = screen.getByRole('checkbox', { name: /dated another day.*still counts/ });
+    expect(moved).not.toBeChecked();
+    expect(screen.getByText(/Buy 50\.0000 SYNTHCO/)).toBeInTheDocument();
+    fireEvent.click(moved);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove holding' }));
+    await waitFor(() => expect(onDelete).toHaveBeenCalledWith('hold-1', ['row-buy', 'row-gain', 'row-moved']));
   });
 
   it('with nothing to offer, says the transfer stays rather than showing an empty tick', async () => {
