@@ -66,7 +66,9 @@ async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const parsed = parseFeedback(req.body);
-  if (!parsed.ok) {
+  // Compared, not negated: Vercel checks api/ without strict, where `!parsed.ok`
+  // does not narrow the union.
+  if (parsed.ok === false) {
     return res.status(400).json({ error: parsed.error, code: parsed.code });
   }
 

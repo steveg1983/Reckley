@@ -62,7 +62,7 @@ const STRIPE_LIVE: Env = {
 };
 
 describe('server-env preflight: Stripe is all or nothing in production', () => {
-  it("builds today's production, where no Stripe var exists, and says Stripe is off", () => {
+  it('builds a production where no Stripe var exists, and says Stripe is off', () => {
     const { status, out } = run({ ...PRODUCTION, ...CORE, ...ORIGINS });
     expect(status).toBe(0);
     expect(out).toContain('Stripe is off here');
