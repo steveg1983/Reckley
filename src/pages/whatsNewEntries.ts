@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-26',
     area: 'Investments',
+    title: 'Overseas shares count at market value',
+    body: 'A share priced in dollars, euros or another currency, held in an account that counts in pounds, now counts at its market value in that account and in your net worth. It used to count there at what you paid for it. Each price is converted at the European Central Bank reference rate for the day of the price, so past values keep their own day’s rate.',
+  },
+  {
+    date: '2026-12-26',
+    area: 'Investments',
     title: 'UK fund prices put right, and securities easier to find',
     body: 'Some UK funds added by their fund code were given a price a hundred times too small. They are now priced in pounds, as they should be. The search also finds a share by the ticker you see in the app, such as VOD.L, offers share classes and shares on the Amsterdam, Brussels and Lisbon exchanges in a form that can be priced, and lists warrants last. When no price comes back, the currency is filled in from the listing.',
   },

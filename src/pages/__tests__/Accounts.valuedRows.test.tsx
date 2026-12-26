@@ -41,6 +41,7 @@ vi.mock('../../hooks/useInvestmentValuation', async () => {
       accountIds: new Set(['acc-isa']),
       unpricedPositions: 0,
       currencyMismatches: 0,
+      convertedPositions: 0,
     }),
   };
 });

@@ -25,6 +25,7 @@ import {
 import type { InvestmentEvent } from '../services/investments/events';
 import type { InvestmentHolding } from '../services/investments/holding';
 import { toDecimal } from '../utils/decimal';
+import { usePriceRates } from './usePriceRates';
 
 // One shared zero — a fresh Decimal per deltaAt call would churn in the walks.
 const zero = toDecimal('0');
@@ -51,11 +52,14 @@ const subscribeToValuation = (listener: () => void): (() => void) => {
 };
 const readValuationVersion = (): number => valuationVersion;
 
+const NO_PRICES: readonly SymbolPricePoint[] = [];
+
 const EMPTY: InvestmentValuation = {
   deltaAt: () => zero,
   accountIds: new Set<string>(),
   unpricedPositions: 0,
-  currencyMismatches: 0
+  currencyMismatches: 0,
+  convertedPositions: 0
 };
 
 export function useInvestmentValuation(): InvestmentValuation {
@@ -96,8 +100,14 @@ export function useInvestmentValuation(): InvestmentValuation {
     };
   }, [version]);
 
+  const positions = useMemo(
+    () => (inputs === null ? [] : [...inputs.events, ...inputs.holdings]),
+    [inputs]
+  );
+  const rates = usePriceRates(positions, inputs?.prices ?? NO_PRICES);
+
   return useMemo(() => {
     if (inputs === null) return EMPTY;
-    return buildInvestmentValuation(inputs.events, inputs.holdings, inputs.prices);
-  }, [inputs]);
+    return buildInvestmentValuation(inputs.events, inputs.holdings, inputs.prices, rates);
+  }, [inputs, rates]);
 }

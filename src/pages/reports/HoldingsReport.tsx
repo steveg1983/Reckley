@@ -31,6 +31,7 @@ import { buildTopLevelIdByAccountId } from '../../utils/accountNesting';
 import { getDateLocale } from '../../utils/dateFormatter';
 import type { ReportViewProps } from './types';
 import { compareText } from '../../utils/localeFormat';
+import { usePriceRates } from '../../hooks/usePriceRates';
 
 type SortKey = 'name' | 'value';
 
@@ -84,9 +85,11 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
       .sort((a, b) => compareText(a.name, b.name));
   }, [accounts]);
 
+  const priced = useMemo(() => [...(events ?? []), ...holdings], [events, holdings]);
+  const rates = usePriceRates(priced, prices);
   const held = useMemo(
-    () => (events === null ? null : buildHoldingsAsAt(events, holdings, prices, asAtDay)),
-    [events, holdings, prices, asAtDay]
+    () => (events === null ? null : buildHoldingsAsAt(events, holdings, prices, asAtDay, rates)),
+    [events, holdings, prices, asAtDay, rates]
   );
 
   /** A position belongs to the portfolio its account resolves up to. */
