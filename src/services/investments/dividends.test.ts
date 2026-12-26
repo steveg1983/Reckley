@@ -43,7 +43,7 @@ describe('holdingDividends', () => {
     ]);
     expect(cashLast.lastChoice).toBe('cash');
     const sharesLast = holdingDividends('ABC.L', ['portfolio'], [
-      row({ date: new Date(2026, 8, 1), description: reinvestedDividendDescription(toDecimal('2'), 'ABC.L') }),
+      row({ date: new Date('2026-09-01T00:00:00.000Z'), description: reinvestedDividendDescription(toDecimal('2'), 'ABC.L') }),
       row({ date: '2026-06-01' })
     ]);
     expect(sharesLast.lastChoice).toBe('shares');

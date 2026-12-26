@@ -306,7 +306,7 @@ describe('HoldingRegisterModal — moving a trade\u2019s date', () => {
         {
           id: 'txn-open',
           accountId: 'acct-1',
-          date: new Date('2026-08-01T00:00:00'),
+          date: new Date('2026-08-01T00:00:00.000Z'),
           description: 'Opening position \u2014 100 RR.L',
           amount: 1000,
           type: 'income',
@@ -331,7 +331,7 @@ describe('HoldingRegisterModal — moving a trade\u2019s date', () => {
       expect(mockMoveEventDate).toHaveBeenCalledWith('evt-1', '2023-01-01');
     });
     expect(mockUpdateTransaction).toHaveBeenCalledWith('txn-open', {
-      date: new Date('2023-01-01T00:00:00')
+      date: new Date('2023-01-01T00:00:00.000Z')
     });
     expect(await screen.findByText(/Moved, with 1 register row\./)).toBeInTheDocument();
   });
@@ -343,7 +343,7 @@ describe('HoldingRegisterModal — moving a trade\u2019s date', () => {
           id: 'txn-open',
           accountId: 'acct-1',
           // Already moved by hand: not on the event's old date.
-          date: new Date('2023-01-01T00:00:00'),
+          date: new Date('2023-01-01T00:00:00.000Z'),
           description: 'Opening position \u2014 100 RR.L',
           amount: 1000,
           type: 'income',
@@ -484,7 +484,7 @@ describe('HoldingRegisterModal \u2014 deleting a trade', () => {
     __setAppContextValue({
       transactions: [
         {
-          id: 'txn-open-2', accountId: 'acct-1', date: new Date('2026-08-15T00:00:00'),
+          id: 'txn-open-2', accountId: 'acct-1', date: new Date('2026-08-15T00:00:00.000Z'),
           description: 'Opening position \u2014 50 RR.L', amount: 600, type: 'income', category: 'cat-adjust'
         }
       ],
