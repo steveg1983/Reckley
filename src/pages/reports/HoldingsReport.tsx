@@ -10,10 +10,9 @@
  * window ends where the reader put it, and a past date shows what was held
  * then. buildHoldingsAsAt holds the fold and its rulings.
  *
- * MONEY IS TOTALLED PER CURRENCY, never summed across them: a dollar
- * holding and a sterling one have no common total without a rate, and the
- * rate is not part of this figure (the same stance the Investments page's
- * market view takes). One currency — the common case — shows one total.
+ * MONEY IS TOTALLED PER CURRENCY, and then once more in the reader's own when
+ * any of it is in another: marked ≈, at the rates for the as-at day and never
+ * today's over a past date. One currency, the common case, shows one total.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { dataPort } from '@data';
@@ -32,6 +31,8 @@ import { getDateLocale } from '../../utils/dateFormatter';
 import type { ReportViewProps } from './types';
 import { compareText } from '../../utils/localeFormat';
 import { usePriceRates } from '../../hooks/usePriceRates';
+import { sumInOneCurrency, useRatesTo } from '../../hooks/useRatesTo';
+import { usePreferences } from '../../contexts/PreferencesContext';
 
 type SortKey = 'name' | 'value';
 
@@ -40,6 +41,7 @@ const dayKeyOf = (d: Date): string =>
 
 export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.Element {
   const { accounts: openAccounts } = useApp();
+  const { currency: displayCurrency } = usePreferences();
   // Open AND closed: a holdings report as at 2013 is mostly closed
   // portfolios, and omitting them would answer a different question.
   const accounts = useHistoricalAccounts(openAccounts);
@@ -96,6 +98,12 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
   const rootIdOf = useMemo(() => buildTopLevelIdByAccountId(accounts), [accounts]);
   const nameById = useMemo(() => new Map(accounts.map(a => [a.id, a.name])), [accounts]);
 
+  const { loading: totalRatesLoading, rateOf, basis: ratesBasis } = useRatesTo(
+    held === null ? [] : held.positions.map(p => p.currency),
+    displayCurrency,
+    asAtDay
+  );
+
   const rows = useMemo(() => {
     if (held === null) return [];
     const filtered = chosenAccounts.size === 0
@@ -109,24 +117,42 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
         if (a.value === null && b.value === null) return compareText(a.securityName, b.securityName);
         if (a.value === null) return 1;
         if (b.value === null) return -1;
-        return b.value.comparedTo(a.value);
+        // In one currency, or 100 kroner would sit above 90 pounds. With no
+        // rate there is nothing better than the bare figures.
+        const rateA = rateOf(a.currency);
+        const rateB = rateOf(b.currency);
+        return rateA === null || rateB === null
+          ? b.value.comparedTo(a.value)
+          : b.value.times(rateB).comparedTo(a.value.times(rateA));
       });
     }
     return sorted;
-  }, [held, chosenAccounts, rootIdOf, sort]);
+  }, [held, chosenAccounts, rootIdOf, sort, rateOf]);
 
-  /** Totals per currency — never one figure across two moneys. */
+  /** Totals per currency; the one across them is `combined`, below. */
   const totals = useMemo(() => {
-    const byCurrency = new Map<string, { cost: DecimalInstance; value: DecimalInstance; unvalued: number }>();
+    const byCurrency = new Map<string, { cost: DecimalInstance; value: DecimalInstance; gain: DecimalInstance; unvalued: number }>();
     for (const row of rows) {
       const entry = byCurrency.get(row.currency)
-        ?? byCurrency.set(row.currency, { cost: toDecimal(0), value: toDecimal(0), unvalued: 0 }).get(row.currency)!;
+        ?? byCurrency.set(row.currency, { cost: toDecimal(0), value: toDecimal(0), gain: toDecimal(0), unvalued: 0 }).get(row.currency)!;
       entry.cost = entry.cost.plus(row.cost);
       if (row.value === null) entry.unvalued += 1;
       else entry.value = entry.value.plus(row.value);
+      // The rows' own gains, not value less cost: a holding with no price is in
+      // the cost and not in the value, and would count as a loss of all of it.
+      if (row.gain !== null) entry.gain = entry.gain.plus(row.gain);
     }
     return [...byCurrency.entries()].sort((a, b) => compareText(a[0], b[0]));
   }, [rows]);
+
+  /** Everything in the reader's own currency, when any of it is in another. */
+  const combined = totals.some(([currency]) => currency !== displayCurrency) && !totalRatesLoading
+    ? {
+        cost: sumInOneCurrency(totals.map(([currency, t]) => ({ currency, amount: t.cost })), rateOf),
+        value: sumInOneCurrency(totals.map(([currency, t]) => ({ currency, amount: t.value })), rateOf),
+        gain: sumInOneCurrency(totals.map(([currency, t]) => ({ currency, amount: t.gain })), rateOf)
+      }
+    : null;
 
   /**
    * What the closed control says, which is the whole reason it can be closed.
@@ -366,17 +392,39 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
                     <td className={`${cell} font-semibold text-gray-900 dark:text-white`}>
                       {formatCurrency(total.value, currency)}
                     </td>
-                    <td className={`${cell} font-semibold ${total.value.minus(total.cost).isNegative() ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}`}>
-                      {formatCurrency(total.value.minus(total.cost), currency)}
+                    <td className={`${cell} font-semibold ${total.gain.isNegative() ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}`}>
+                      {formatCurrency(total.gain, currency)}
                     </td>
                   </tr>
                 ))}
+                {combined !== null && combined.value.missing.length === 0 && (
+                  <tr className="border-t border-gray-200 dark:border-gray-600">
+                    <th scope="row" className="px-3 py-3 text-left text-body font-semibold text-gray-900 dark:text-white">
+                      Everything in {displayCurrency}
+                      <span className="block text-xs font-normal text-gray-500 dark:text-gray-400">
+                        {ratesBasis}
+                      </span>
+                    </th>
+                    <td />
+                    <td />
+                    <td />
+                    <td className={`${cell} font-semibold text-gray-900 dark:text-white`}>
+                      ≈ {formatCurrency(combined.cost.total, displayCurrency)}
+                    </td>
+                    <td className={`${cell} font-semibold text-gray-900 dark:text-white`}>
+                      ≈ {formatCurrency(combined.value.total, displayCurrency)}
+                    </td>
+                    <td className={`${cell} font-semibold ${combined.gain.total.isNegative() ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}`}>
+                      ≈ {formatCurrency(combined.gain.total, displayCurrency)}
+                    </td>
+                  </tr>
+                )}
               </tfoot>
             </table>
-            {totals.length > 1 && (
+            {combined !== null && combined.value.missing.length > 0 && (
               <p className="px-3 py-2 text-xs text-gray-500 dark:text-gray-400">
-                Totalled per currency. Combining them would need an exchange rate that is not part of
-                these figures.
+                No combined total: there is no exchange rate for {combined.value.missing.join(', ')} on
+                this date.
               </p>
             )}
           </div>

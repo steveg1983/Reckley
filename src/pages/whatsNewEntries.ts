@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-26',
     area: 'Investments',
+    title: 'One total across currencies',
+    body: 'When your holdings are in more than one currency, the Portfolio tab and the Holdings report now add them up in your own currency too, marked as approximate and saying which exchange rates were used. The report uses the rates for the date you are looking at. And a share you hold in several accounts now shows the same price, the latest one, in all of them.',
+  },
+  {
+    date: '2026-12-26',
+    area: 'Investments',
     title: 'Fewer interruptions when you record a trade',
     body: 'Adding a holding opens the form alone and leaves your list of holdings as it was. The bell no longer announces the rows and balances written by a purchase, sale, dividend or removal you have just made yourself. And everywhere in Reckley, the calendar closes once you have typed a full date, so it no longer covers the buttons below.',
   },

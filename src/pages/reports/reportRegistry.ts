@@ -122,8 +122,8 @@ export const REPORTS: ReportDefinition[] = [
     // The as-at day is the period's END, so "this month" is today and a
     // custom window shows what was held when it closed.
     usesPeriod: true,
-    // Positions are stated in their own money and totalled per currency —
-    // no rate is applied, so the hub's conversion line would be wrong here.
+    // Positions are stated in their own money, and the one converted total says
+    // its own rates, so the hub's conversion line would be wrong here.
     currency: 'self',
     component: lazyWithRecovery(() => import('./HoldingsReport')),
   },
