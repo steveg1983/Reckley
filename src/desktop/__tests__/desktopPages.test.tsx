@@ -413,6 +413,8 @@ describe('the desktop window, with a ledger open', () => {
     // Pasting a whole table of holdings is left out of this edition for its
     // weight; one at a time is here.
     expect(screen.queryByRole('button', { name: /add several/i })).toBeNull();
+    // No server to fetch prices from, so nothing offers to.
+    expect(screen.queryByRole('button', { name: /update quotes/i })).toBeNull();
 
     const [holding] = await screen.findAllByText(/A Listed Company plc/, {}, PAGE);
     if (!holding) throw new Error('the holding is not on the page');

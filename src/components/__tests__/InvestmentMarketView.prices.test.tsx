@@ -90,6 +90,22 @@ describe('InvestmentMarketView prices', () => {
     expect(screen.queryByRole('button', { name: /update quotes/i })).not.toBeInTheDocument();
   });
 
+  it('offers no Update quotes where prices cannot be fetched, and names the remedy that works', () => {
+    render(
+      <InvestmentMarketView
+        holdings={[holding({ symbol: 'OLD.AS', lastUpdated: new Date(2026, 11, 6) })]}
+        fallbackCurrency="GBP"
+        onOpenRegister={vi.fn()}
+        isUpdating={false}
+      />
+    );
+    expect(screen.queryByRole('button', { name: /update quotes/i })).not.toBeInTheDocument();
+    const warning = screen.getByText('1 price is out of date').closest('p');
+    expect(warning).toHaveTextContent(/Open the holding to set its price\.$/);
+    expect(warning).not.toHaveTextContent(/Update quotes/);
+    expect(screen.queryByText(/last fetched price/)).not.toBeInTheDocument();
+  });
+
   it('prints a failure once, and says the last price is still used', () => {
     show([holding()], new Map([['ABC.L', "Couldn't fetch ABC.L: the price service is busy"]]));
     expect(

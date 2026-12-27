@@ -39,6 +39,7 @@ import type {
   ChromeHasAttachments,
   ChromeHasHostedPages,
   ChromeHasBulkHoldings,
+  ChromeHasLivePrices,
   ChromeGlobalSearch,
   ChromeOrnament,
   ChromeQuickAddTransaction
@@ -136,6 +137,9 @@ export const CHROME_HAS_BANK_FEEDS: ChromeHasBankFeeds = true;
 
 /** Its own chunk here, downloaded only by somebody who opens it. */
 export const CHROME_HAS_BULK_HOLDINGS: ChromeHasBulkHoldings = true;
+
+/** This site's own server fetches them. */
+export const CHROME_HAS_LIVE_PRICES: ChromeHasLivePrices = true;
 
 /** What's new and the feedback form are pages of this site. */
 export const CHROME_HAS_HOSTED_PAGES: ChromeHasHostedPages = true;
