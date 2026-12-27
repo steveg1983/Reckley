@@ -76,6 +76,20 @@ describe('StripeService (deterministic)', () => {
     );
   });
 
+  it('asks for a booked change only when told to, and keeps "not known" apart from "none"', async () => {
+    const plan = { hasSubscription: true, planType: 'pro', subscriptionId: 'sub_123', status: 'active' };
+    const fetchSpy = vi.fn(async () => createJsonResponse({ success: true, data: { ...plan, scheduledChange: null } }));
+    StripeService.configure({ fetch: fetchSpy, apiBaseUrl: 'https://api.test' });
+
+    const none = await StripeService.getCurrentSubscription('token-xyz', { withScheduledChange: true });
+    expect(fetchSpy).toHaveBeenCalledWith('https://api.test/api/subscriptions/status?upcoming=true', expect.anything());
+    expect(none?.scheduledChange).toBeNull();
+
+    fetchSpy.mockResolvedValueOnce(createJsonResponse({ success: true, data: plan }));
+    const unknown = await StripeService.getCurrentSubscription('token-xyz', { withScheduledChange: true });
+    expect(unknown?.scheduledChange).toBeUndefined();
+  });
+
   it('returns plan metadata with injected price ids', () => {
     StripeService.configure({
       premiumPriceId: 'price_premium',

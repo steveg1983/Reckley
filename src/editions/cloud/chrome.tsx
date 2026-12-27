@@ -97,9 +97,10 @@ export const BackgroundWork: ChromeOrnament = () => {
 /**
  * The one strip above the header. Demo mode has it when demo mode is on (a
  * demo has no plan to end); otherwise it is where an account whose plan has
- * ended is told its ledger is read-only, or, failing that, where the owner is
- * told that feedback is waiting (components/NewFeedbackBanner). Never two:
- * the layout offsets by one banner's height.
+ * ended is told its ledger is read-only, where one whose payment failed is told
+ * the plan will end, or, failing both, where the owner is told that feedback is
+ * waiting (components/NewFeedbackBanner). Never two: the layout offsets by one
+ * banner's height.
  */
 export const DemoBanner: ChromeOrnament = () => (isDemoMode() ? <DemoModeIndicator /> : <AccountBanner />);
 

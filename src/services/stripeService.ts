@@ -325,9 +325,15 @@ export class StripeService {
   }
 
   /**
-   * Get user's current subscription
+   * Get user's current subscription.
+   *
+   * `withScheduledChange` also asks whether a plan change is booked, which the
+   * server has to ask Stripe for: only the page that shows it should.
    */
-  static async getCurrentSubscription(clerkToken?: string): Promise<UserSubscription | null> {
+  static async getCurrentSubscription(
+    clerkToken?: string,
+    { withScheduledChange = false }: { withScheduledChange?: boolean } = {}
+  ): Promise<UserSubscription | null> {
     try {
       // If no token provided, we can't make the request
       if (!clerkToken) {
@@ -336,7 +342,8 @@ export class StripeService {
       }
 
       const fetchFn = this.ensureFetch();
-      const response = await fetchFn(this.resolveUrl('/api/subscriptions/status'), {
+      const path = withScheduledChange ? '/api/subscriptions/status?upcoming=true' : '/api/subscriptions/status';
+      const response = await fetchFn(this.resolveUrl(path), {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${clerkToken}`
@@ -365,6 +372,7 @@ export class StripeService {
           currentPeriodEnd: data.data.currentPeriodEnd,
           trialEnd: data.data.trialEnd,
           cancelAtPeriodEnd: data.data.cancelAtPeriodEnd,
+          scheduledChange: data.data.scheduledChange,
           billingPeriod: 'monthly',
           createdAt: new Date(),
           updatedAt: new Date()

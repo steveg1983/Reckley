@@ -1,9 +1,10 @@
 import React, { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useTopBannerHeight } from './DemoModeIndicator';
+import PaymentFailedBanner from './PaymentFailedBanner';
 import PlanEndedBanner from './PlanEndedBanner';
 import { sidePadding } from './layout/chromeOffsets';
-import { useHoldsPlan } from '../hooks/useHoldsPro';
+import { useHoldsPlan, usePaymentFailed } from '../hooks/useHoldsPro';
 import { useNewFeedbackCount } from '../hooks/useNewFeedbackCount';
 import { formatCount } from '../utils/localeFormat';
 
@@ -51,11 +52,14 @@ export function NewFeedbackBanner(): React.JSX.Element | null {
 
 /**
  * The strip for a signed-in account: that its plan has ended when it has,
- * and otherwise, for the owner, that feedback is waiting. One or the other,
- * never both, because the layout offsets by one banner's height; and the
- * plan comes first because a read-only ledger is the thing a person must not
- * be left to discover.
+ * that its last payment failed when it did, and otherwise, for the owner, that
+ * feedback is waiting. One of them, never two, because the layout offsets by
+ * one banner's height; and the plan comes first because a read-only ledger is
+ * the thing a person must not be left to discover.
  */
 export default function AccountBanner(): React.JSX.Element {
-  return useHoldsPlan() === false ? <PlanEndedBanner /> : <NewFeedbackBanner />;
+  const planEnded = useHoldsPlan() === false;
+  const paymentFailed = usePaymentFailed();
+  if (planEnded) return <PlanEndedBanner />;
+  return paymentFailed ? <PaymentFailedBanner /> : <NewFeedbackBanner />;
 }
