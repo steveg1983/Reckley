@@ -27,7 +27,10 @@ interface TransferMatchDialogProps {
   candidates: TransferCandidate[];
   busy: boolean;
   onLink: (candidateId: string) => void;
-  onCreate: () => void;
+  /** Left out when nothing may be added to the other account: it is closed. */
+  onCreate?: () => void;
+  /** What adding a row does to the other account's balance, in figures. */
+  createNote?: string;
   onCancel: () => void;
 }
 
@@ -40,6 +43,7 @@ export default function TransferMatchDialog({
   busy,
   onLink,
   onCreate,
+  createNote,
   onCancel,
 }: TransferMatchDialogProps): React.JSX.Element | null {
   // Press AND release must both be on the backdrop — see useBackdropDismiss.
@@ -138,7 +142,7 @@ export default function TransferMatchDialog({
                         : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex w-full items-center justify-between gap-3">
                       <div className="min-w-0">
                         <p className="font-medium text-gray-900 dark:text-white truncate">{t.description}</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
@@ -160,6 +164,11 @@ export default function TransferMatchDialog({
                 );
               })}
             </div>
+            {onCreate && createNote && (
+              <p className="mb-4 text-xs text-gray-500 dark:text-gray-400">
+                Or add a new transaction there instead. {createNote}
+              </p>
+            )}
             <div className="flex flex-wrap gap-3 justify-end items-center">
               <button
                 type="button"
@@ -169,15 +178,17 @@ export default function TransferMatchDialog({
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                onClick={onCreate}
-                disabled={busy}
-                title={`Ignore the matches and create a brand-new transaction in ${targetAccountName}`}
-                className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50"
-              >
-                Create new instead
-              </button>
+              {onCreate && (
+                <button
+                  type="button"
+                  onClick={onCreate}
+                  disabled={busy}
+                  title={`Ignore the matches and create a brand-new transaction in ${targetAccountName}`}
+                  className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50"
+                >
+                  Create new instead
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => selectedId && onLink(selectedId)}
@@ -193,7 +204,7 @@ export default function TransferMatchDialog({
             <p className="text-sm text-gray-700 dark:text-gray-300 mb-4">
               No matching transaction was found in {targetAccountName} (same amount, within a few
               days). Create the other side there? This adds a new transaction and adjusts{' '}
-              {targetAccountName}&rsquo;s balance.
+              {targetAccountName}&rsquo;s balance.{createNote && ` ${createNote}`}
             </p>
             <div className="flex gap-3 justify-end">
               <button

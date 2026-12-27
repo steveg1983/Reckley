@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-27',
+    area: 'Import',
+    title: 'Finish a transfer that has only one side',
+    body: 'An imported file often carries one half of a transfer. Transfer Links, under Manage, now lists each one. It looks in the other account for the matching transaction and links the two, or adds the missing one if it is not there. Adding it changes that account\'s balance, so you are shown the balance and asked first.',
+  },
+  {
+    date: '2026-12-27',
     area: 'Investments',
     title: 'Backups carry your trades and past prices',
     body: 'A full backup used to hold what you own and leave out how you came to own it. It now includes every purchase, sale, dividend taken as shares and share split, and the price of each share on each day, and restoring it puts them all back. A backup made before today does not have them, so take a new one if you keep investments. Deleting all your data now also deletes past prices, which used to be left behind.',

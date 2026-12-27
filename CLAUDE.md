@@ -842,6 +842,17 @@ share splits, as Money offers them.
   `authenticated` role). **The owner applies the migration**:
   `npm run db:migrate` from the worktree. It is safe before the code.
 
+### A transfer with one side can be finished (2026‑12‑27)
+
+- **Transfer Links has two lists.** `utils/oneSidedTransfers` finds rows already
+  called transfers with no link; `components/OneSidedTransfers` links the match
+  or adds the missing row. The sweep (`transferSweep`) never looks at a row
+  already typed as a transfer or filed, so it cannot settle those: until 27 Dec
+  the page counted them above the sweep's button.
+- ⚠️ **Adding moves the other account's balance**, and an imported balance is
+  usually right already, so both figures are said first, one transfer at a time.
+  Nothing is added to a closed account; matches there are still linked.
+
 ### A backup carries trades and past prices (2026‑12‑27)
 
 - **`investments` is only the holding row.** A backup left out
