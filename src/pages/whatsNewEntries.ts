@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-27',
+    area: 'App',
+    title: 'See what changed, and what it was before',
+    body: 'Audit Logs, under Security in Settings, now lists changes to your transactions, accounts and categories, with what each was before and after. That includes changes made by your bank feed and by files you import. You can search it, or narrow it to what was added, changed or deleted between two dates.',
+  },
+  {
+    date: '2026-12-27',
     area: 'Investments',
     title: 'Your watchlist follows you',
     body: 'The shares on your Watchlist, and any practice holding beside them, used to stay in the one browser you added them on. They are now kept with your account, so they are the same on every device you sign in on, and a full backup includes them. Open the Watchlist once on each device where you made a list and it is added to the others.',

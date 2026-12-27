@@ -167,6 +167,7 @@ import type {
 } from '../investments/holding';
 import type { InvestmentEvent, InvestmentEventDraft, InvestmentEventKind } from '../investments/events';
 import type { ImportRun, ImportRunDraft, ImportRunRow, TrashEntry } from '../../types/undo';
+import type { LedgerHistoryPage, LedgerHistoryQuery } from '../../types/ledgerHistory';
 
 export type {
   InvestmentChanges,
@@ -1580,6 +1581,26 @@ export interface DataPortUndo {
 }
 
 /**
+ * The ledger's own record of what was changed (owner, 27 Dec 2026).
+ *
+ * READ ONLY, AND THERE IS NO OTHER HALF: an entry is written by the engine in
+ * the same unit as the change it records, never by a screen.
+ *
+ * The newest first, a page at a time; `next` leads to the entries older than
+ * the ones in hand, and no entry is given twice or missed between two pages.
+ *
+ * ── DECLARED DIFFERENCE ─────────────────────────────────────────────────
+ *
+ * The browser's store (the demo) keeps no record and answers
+ * `recorded: false`, which is not the same as nothing having changed. The
+ * cloud records transactions, accounts and categories wherever they are
+ * changed; the desktop core also records budgets, goals, holdings and reports.
+ */
+export interface DataPortHistory {
+  listLedgerHistory(query: LedgerHistoryQuery): Promise<LedgerHistoryPage>;
+}
+
+/**
  * What a finished restore looks like, whichever engine did it.
  *
  * Derived from the outcome the restore already reports rather than restated, so
@@ -1991,6 +2012,7 @@ export interface DataPort extends
   DataPortDismissalWrites,
   DataPortExpectedPlans,
   DataPortUndo,
+  DataPortHistory,
   DataPortBackupLifecycle,
   DataPortMigration,
   DataPortLifecycle,

@@ -61,6 +61,7 @@ import type {
   Transaction,
   TransactionSplit
 } from '../../../types';
+import type { LedgerHistoryEntry, LedgerHistoryQuery } from '../../../types/ledgerHistory';
 
 /**
  * Which implementation is under test. Divergences are declared against these
@@ -272,6 +273,7 @@ export const DATA_PORT_OPERATIONS: readonly (keyof DataPort)[] = [
   'listImportRuns',
   'listImportRunRows',
   'undoImportRun',
+  'listLedgerHistory',
   'setExpectedSay',
   'clearExpectedSay',
   // Backup lifecycle
@@ -329,6 +331,13 @@ export const DATA_PORT_OPERATIONS: readonly (keyof DataPort)[] = [
 // Written as tables rather than as `if (engine === …)` scattered through the
 // tests, so the whole difference between implementations can be read in one
 // place — the way the crate's own differential specs do it.
+
+/** Whether the engine writes a record of each change. The browser's store has none, and says so. */
+const KEEPS_A_RECORD: Record<DataPortEngine, boolean> = {
+  'browser-storage': false,
+  supabase: true,
+  'local-core': true
+};
 
 /**
  * D-7 — a field outside `updateTransaction`'s honoured set. Every such field
@@ -2134,6 +2143,75 @@ export function runDataPortContract(name: string, harness: DataPortContractHarne
 
         expect(await read()).toEqual(before);
         expect(await port.listTrash()).toEqual([]);
+      });
+    });
+
+    // ── The record of changes (owner, 27 Dec 2026) ──────────────────────────
+    describe('the record of changes', () => {
+      const row = (description: string, amount: number): Omit<Transaction, 'id'> => ({
+        accountId: ACCOUNT_A,
+        amount,
+        date: AT('2025-03-04'),
+        description,
+        category: 'cat-everyday',
+        type: 'expense'
+      });
+      const words = (entries: LedgerHistoryEntry[]): string[] =>
+        entries.map(({ action, subject }) => {
+          const image = subject.kind === 'transaction' ? subject.after ?? subject.before : null;
+          return `${action} ${image?.description ?? '?'}`;
+        });
+
+      rule(['listLedgerHistory', 'createTransaction', 'updateTransaction', 'deleteTransaction'], 'gives each change with the row before and after it, newest first', async () => {
+        const { port } = await harness.create({ accounts: threeAccounts() });
+        const made = await port.createTransaction(row('Kettle', -20));
+        await port.updateTransaction(made.id, { description: 'Kettle and lead' });
+        await port.deleteTransaction(made.id);
+
+        const page = await port.listLedgerHistory({ kind: 'transaction', limit: 10 });
+
+        expect(page.recorded).toBe(KEEPS_A_RECORD[engine]);
+        if (!KEEPS_A_RECORD[engine]) {
+          // Not "nothing has changed": the engine says it keeps no record.
+          expect(page).toEqual({ recorded: false, entries: [], next: null });
+          return;
+        }
+        expect(words(page.entries)).toEqual(['delete Kettle and lead', 'update Kettle and lead', 'create Kettle']);
+        expect(page.next).toBeNull();
+        const [gone, changed, added] = page.entries;
+        expect(changed.at).toBeInstanceOf(Date);
+        expect(changed.subject).toMatchObject({
+          kind: 'transaction',
+          before: { id: made.id, description: 'Kettle', amount: -20 },
+          after: { id: made.id, description: 'Kettle and lead', amount: -20 }
+        });
+        expect(added.subject).toMatchObject({ before: null });
+        expect(gone.subject).toMatchObject({ after: null });
+      });
+
+      rule(['listLedgerHistory', 'createTransaction'], 'pages without missing or repeating an entry, and narrows by what is asked', async () => {
+        const { port } = await harness.create({ accounts: threeAccounts() });
+        for (const name of ['One', 'Two', 'Three', '100% wool', '1000 wool']) await port.createTransaction(row(name, -1));
+        if (!KEEPS_A_RECORD[engine]) return;
+
+        const seen: string[] = [];
+        let after: string | undefined;
+        for (let pages = 0; pages < 5; pages += 1) {
+          const page = await port.listLedgerHistory({ kind: 'transaction', limit: 2, ...(after ? { after } : {}) });
+          seen.push(...words(page.entries));
+          if (page.next === null) break;
+          after = page.next;
+        }
+        expect(seen).toEqual(['create 1000 wool', 'create 100% wool', 'create Three', 'create Two', 'create One']);
+
+        const found = async (query: Omit<LedgerHistoryQuery, 'limit'>): Promise<string[]> =>
+          words((await port.listLedgerHistory({ ...query, limit: 10, kind: 'transaction' })).entries);
+        expect(await found({ search: 'thr' })).toEqual(['create Three']);
+        // A percent sign is a character in what was typed, never a wildcard.
+        expect(await found({ search: '100%' })).toEqual(['create 100% wool']);
+        expect(await found({ action: 'delete' })).toEqual([]);
+        expect(await found({ until: new Date('2020-01-01T00:00:00Z') })).toEqual([]);
+        expect(await found({ from: new Date('2020-01-01T00:00:00Z') })).toHaveLength(5);
       });
     });
 

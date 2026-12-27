@@ -1,402 +1,289 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { securityService } from '../../services/securityService';
-import { 
-  FileTextIcon,
-  FilterIcon,
-  CalendarIcon,
-  UserIcon,
-  DatabaseIcon,
-  SearchIcon
-} from '../../components/icons';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { dataPort } from '@data';
 import PageWrapper from '../../components/PageWrapper';
-import DatePicker from '../../components/common/DatePicker';
-import { VirtualizedTable, Column } from '../../components/VirtualizedTable';
 import EmptyState from '../../components/EmptyState';
-import FilteredEmptyState from '../../components/FilteredEmptyState';
-import type { AuditLog } from '../../services/securityService';
-import { formatShortDate, formatTime } from '../../utils/dateFormatter';
+import DatePicker from '../../components/common/DatePicker';
+import { useApp } from '../../contexts/AppContextSupabase';
+import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
+import type { LedgerHistoryAction, LedgerHistoryEntry, LedgerHistoryKind, LedgerHistoryQuery } from '../../types/ledgerHistory';
+import { buildCategoryNameLookup } from '../../utils/categoryNames';
+import { formatDate, formatTime } from '../../utils/dateFormatter';
+import { dayOf } from '../../utils/dayKey';
+import { describeHistoryEntry, type HistoryNames } from '../../utils/ledgerHistoryWords';
 
-export default function AuditLogs() {
-  const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [filteredLogs, setFilteredLogs] = useState<AuditLog[]>([]);
-  const [filters, setFilters] = useState({
-    action: '',
-    resourceType: '',
-    startDate: '',
-    endDate: '',
-    search: ''
-  });
+const PAGE = 50;
+/** How long typing must pause before the record is searched. */
+const TYPING_PAUSE_MS = 350;
 
-  const loadLogs = () => {
-    const auditLogs = securityService.getAuditLogs();
-    setLogs(auditLogs);
-  };
+const KINDS: ReadonlyArray<{ value: LedgerHistoryKind; label: string }> = [
+  { value: 'transaction', label: 'Transactions' },
+  { value: 'account', label: 'Accounts' },
+  { value: 'category', label: 'Categories' }
+];
+const ACTIONS: ReadonlyArray<{ value: LedgerHistoryAction; label: string }> = [
+  { value: 'create', label: 'Added' },
+  { value: 'update', label: 'Changed' },
+  { value: 'delete', label: 'Deleted' }
+];
 
-  const applyFilters = useCallback(() => {
-    let filtered = [...logs];
+interface Filters {
+  search: string;
+  kind: LedgerHistoryKind | '';
+  action: LedgerHistoryAction | '';
+  from: string;
+  to: string;
+}
+const NO_FILTERS: Filters = { search: '', kind: '', action: '', from: '', to: '' };
 
-    // Filter by action
-    if (filters.action) {
-      filtered = filtered.filter(log => log.action === filters.action);
-    }
+/** The start of a day where the person is; `later` days after it. */
+const startOfDay = (day: string, later = 0): Date => {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(year, month - 1, date + later);
+};
 
-    // Filter by resource type
-    if (filters.resourceType) {
-      filtered = filtered.filter(log => log.resourceType === filters.resourceType);
-    }
+const queryOf = (filters: Filters): LedgerHistoryQuery => ({
+  limit: PAGE,
+  ...(filters.kind ? { kind: filters.kind } : {}),
+  ...(filters.action ? { action: filters.action } : {}),
+  ...(filters.from ? { from: startOfDay(filters.from) } : {}),
+  ...(filters.to ? { until: startOfDay(filters.to, 1) } : {}),
+  ...(filters.search.trim() ? { search: filters.search.trim() } : {})
+});
 
-    // Filter by date range
-    if (filters.startDate) {
-      const startDate = new Date(filters.startDate);
-      filtered = filtered.filter(log => log.timestamp >= startDate);
-    }
-
-    if (filters.endDate) {
-      const endDate = new Date(filters.endDate);
-      endDate.setHours(23, 59, 59, 999);
-      filtered = filtered.filter(log => log.timestamp <= endDate);
-    }
-
-    // Search filter
-    if (filters.search) {
-      const searchLower = filters.search.toLowerCase();
-      filtered = filtered.filter(log =>
-        log.action.toLowerCase().includes(searchLower) ||
-        log.resourceType.toLowerCase().includes(searchLower) ||
-        (log.resourceId && log.resourceId.toLowerCase().includes(searchLower)) ||
-        log.userId.toLowerCase().includes(searchLower)
-      );
-    }
-
-    setFilteredLogs(filtered);
-  }, [filters, logs]);
+/**
+ * Audit Logs: the ledger's own record of what was changed, before and after.
+ *
+ * Until 27 Dec 2026 this page read a list kept in the browser, which only the
+ * security settings ever wrote to, under a heading that promised everything.
+ * The real record was kept all along, by the database inside each change
+ * (types/ledgerHistory); this page now reads that.
+ *
+ * It does not say WHO made a change, because the record cannot tell a person's
+ * deletion from the bank feed's work. It is read only, and offers no way to
+ * remove an entry.
+ */
+export default function AuditLogs(): React.JSX.Element {
+  const { accounts, categories } = useApp();
+  const allAccounts = useHistoricalAccounts(accounts);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  /** The filters the list on screen was read with: typing settles first. */
+  const [asked, setAsked] = useState<Filters>(NO_FILTERS);
+  const [entries, setEntries] = useState<LedgerHistoryEntry[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [recorded, setRecorded] = useState(true);
+  const [reading, setReading] = useState<'first' | 'older' | null>('first');
+  const [problem, setProblem] = useState<string | null>(null);
+  /** Which read is the latest. An answer to an older question is dropped. */
+  const question = useRef(0);
 
   useEffect(() => {
-    loadLogs();
+    const timer = setTimeout(() => setAsked(filters), filters.search === asked.search ? 0 : TYPING_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [filters, asked.search]);
+
+  const read = useCallback(async (from: Filters, after: string | null): Promise<void> => {
+    const mine = ++question.current;
+    setReading(after === null ? 'first' : 'older');
+    setProblem(null);
+    try {
+      const page = await dataPort.listLedgerHistory({ ...queryOf(from), ...(after === null ? {} : { after }) });
+      if (mine !== question.current) return;
+      setRecorded(page.recorded);
+      setEntries(current => (after === null ? page.entries : [...current, ...page.entries]));
+      setNext(page.next);
+    } catch (error) {
+      if (mine !== question.current) return;
+      // A list read for other filters must not stand under these ones.
+      if (after === null) {
+        setEntries([]);
+        setNext(null);
+      }
+      setProblem(error instanceof Error && error.message ? error.message : 'The record of changes could not be read.');
+    } finally {
+      if (mine === question.current) setReading(null);
+    }
   }, []);
 
   useEffect(() => {
-    applyFilters();
-  }, [logs, filters, applyFilters]);
+    void read(asked, null);
+  }, [asked, read]);
 
-  const handleFilterChange = (key: string, value: string) => {
-    setFilters(prev => ({ ...prev, [key]: value }));
-  };
-
-  const clearFilters = () => {
-    setFilters({
-      action: '',
-      resourceType: '',
-      startDate: '',
-      endDate: '',
-      search: ''
-    });
-  };
-
-  /**
-   * Every filter currently holding a log back, named the way the user set it
-   * (DESIGN_PASS §4). An audit trail that looks empty is a worse lie than a
-   * register that does: the whole point of one is that it is complete, so a
-   * filter that hides every entry has to say it is a filter doing it.
-   */
-  const activeFilterNames = useMemo<string[]>(() => {
-    const names: string[] = [];
-    if (filters.search) names.push(`Search: ${filters.search}`);
-    if (filters.action) names.push(`Action: ${filters.action}`);
-    if (filters.resourceType) names.push(`Type: ${filters.resourceType}`);
-    if (filters.startDate || filters.endDate) names.push('the date range');
-    return names;
-  }, [filters]);
-
-  const getActionIcon = (action: string) => {
-    switch (action) {
-      case 'create': return '✅';
-      case 'update': return '✏️';
-      case 'delete': return '🗑️';
-      case 'login': return '🔐';
-      case 'logout': return '🚪';
-      case 'export': return '📤';
-      case 'import': return '📥';
-      default: return '📝';
-    }
-  };
-
-  const getActionColor = (action: string) => {
-    switch (action) {
-      // A recorded creation or edit is a settled fact, not something asking to
-      // be looked at — so it takes no colour (stock-blue ruling, 28 Aug 2026).
-      // Deletions, logins and the rest keep theirs: those are the rows a reader
-      // scans an audit trail FOR.
-      case 'create': return 'text-gray-600 dark:text-gray-400';
-      case 'update': return 'text-gray-700 dark:text-gray-300';
-      case 'delete': return 'text-red-600 dark:text-red-400';
-      case 'login': return 'text-purple-600 dark:text-purple-400';
-      case 'logout': return 'text-gray-600 dark:text-gray-400';
-      case 'export': return 'text-orange-600 dark:text-orange-400';
-      case 'import': return 'text-indigo-600 dark:text-indigo-400';
-      default: return 'text-gray-600 dark:text-gray-400';
-    }
-  };
-
-  const formatChanges = (changes: Record<string, unknown> | undefined) => {
-    if (!changes) return null;
-    
-    const changeKeys = Object.keys(changes);
-    if (changeKeys.length === 0) return null;
-    
-    if (changeKeys.length === 1) {
-      return `Changed ${changeKeys[0]}`;
-    }
-    
-    return `Changed ${changeKeys.length} fields`;
-  };
-
-  // Define table columns
-  const columns: Column<AuditLog>[] = useMemo(() => [
-    {
-      key: 'timestamp',
-      header: 'Timestamp',
-      width: '180px',
-      accessor: (log) => (
-        <div className="flex items-center gap-2">
-          <CalendarIcon size={16} className="text-gray-400" />
-          <div>
-            <div className="text-sm font-medium text-gray-900 dark:text-white">
-              {formatShortDate(log.timestamp)}
-            </div>
-            <div className="text-xs text-gray-500 dark:text-gray-400">
-              {formatTime(log.timestamp)}
-            </div>
-          </div>
-        </div>
-      ),
-      sortable: true
+  // A read still on its way when the page is left has nobody to answer.
+  useEffect(
+    () => () => {
+      question.current += 1;
     },
-    {
-      key: 'action',
-      header: 'Action',
-      width: '120px',
-      accessor: (log) => (
-        <div className="flex items-center gap-2">
-          <span className="text-card">{getActionIcon(log.action)}</span>
-          <span className={`text-sm font-medium capitalize ${getActionColor(log.action)}`}>
-            {log.action}
-          </span>
-        </div>
-      ),
-      sortable: true
-    },
-    {
-      key: 'resource',
-      header: 'Resource',
-      width: '180px',
-      accessor: (log) => (
-        <div className="flex items-center gap-2">
-          <DatabaseIcon size={16} className="text-gray-400" />
-          <div>
-            <div className="text-sm font-medium text-gray-900 dark:text-white capitalize">
-              {log.resourceType}
-            </div>
-            {log.resourceId && (
-              <div className="text-xs text-gray-500 dark:text-gray-400">
-                ID: {log.resourceId}
-              </div>
-            )}
-          </div>
-        </div>
-      ),
-      sortable: true
-    },
-    {
-      key: 'user',
-      header: 'User',
-      width: '150px',
-      accessor: (log) => (
-        <div className="flex items-center gap-2">
-          <UserIcon size={16} className="text-gray-400" />
-          <span className="text-sm text-gray-900 dark:text-white">
-            {log.userId}
-          </span>
-        </div>
-      )
-    },
-    {
-      key: 'changes',
-      header: 'Changes',
-      accessor: (log) => (
-        <div>
-          <div className="text-sm text-gray-600 dark:text-gray-400">
-            {formatChanges(log.changes) || '—'}
-          </div>
-          {log.ipAddress && (
-            <div className="text-xs text-gray-500 dark:text-gray-500 mt-1">
-              IP: {log.ipAddress}
-            </div>
-          )}
-        </div>
-      )
+    []
+  );
+
+  const names = useMemo<HistoryNames>(() => {
+    const accountsById = new Map(allAccounts.map(account => [account.id, account]));
+    const known = new Set(categories.map(category => category.id));
+    const categoryName = buildCategoryNameLookup(categories);
+    return {
+      account: id => accountsById.get(id),
+      category: id => (known.has(id) ? categoryName(id) : undefined)
+    };
+  }, [allAccounts, categories]);
+
+  const days = useMemo(() => {
+    const grouped: Array<{ day: string; at: Date; entries: LedgerHistoryEntry[] }> = [];
+    for (const entry of entries) {
+      const day = dayOf(entry.at);
+      const last = grouped.at(-1);
+      if (last?.day === day) last.entries.push(entry);
+      else grouped.push({ day, at: entry.at, entries: [entry] });
     }
-  ], []);
+    return grouped;
+  }, [entries]);
+
+  const set = (change: Partial<Filters>): void => setFilters(current => ({ ...current, ...change }));
+  const filtered = Object.values(asked).some(value => value !== '');
+
+  const field =
+    'w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white';
+  const label = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
+  const quiet =
+    'px-3 py-2 text-sm font-medium rounded-lg text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 disabled:opacity-50';
+
+  if (!recorded) {
+    return (
+      <PageWrapper title="Audit Logs">
+        <EmptyState
+          title="No record of changes is kept here"
+          description="Reckley records each change to a transaction, an account or a category in your account. This ledger is held in the browser, which keeps no such record, so there is nothing to show."
+        />
+      </PageWrapper>
+    );
+  }
 
   return (
     <PageWrapper title="Audit Logs">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="bg-gradient-to-r from-gray-600 to-gray-800 dark:from-gray-800 dark:to-gray-900 rounded-2xl p-6 mb-6 text-white shadow-lg">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-page font-bold mb-2 text-gray-900 dark:text-white">Audit Logs</h1>
-              <p className="text-gray-100">
-                Complete history of all system activities and changes
-              </p>
-            </div>
-            <FileTextIcon size={48} className="text-white/80" />
+      <div className="space-y-4">
+        <p className="text-sm text-gray-700 dark:text-gray-300 max-w-2xl">
+          Changes to your transactions, accounts and categories, newest first, with what each was before and after. That
+          includes changes made by your bank feed and by files you import. Nothing here can be edited.
+        </p>
+
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
+          <div className="col-span-2 lg:col-span-1">
+            <label htmlFor="history-search" className={label}>Search</label>
+            <input
+              id="history-search"
+              type="search"
+              value={filters.search}
+              onChange={event => set({ search: event.target.value })}
+              placeholder="Any words"
+              spellCheck={false}
+              autoCapitalize="none"
+              className={field}
+            />
           </div>
-        </div>
-
-        {/* Filters */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6 mb-6">
-          <div className="flex items-center gap-2 mb-4">
-            <FilterIcon size={20} className="text-gray-600 dark:text-gray-400" />
-            <h3 className="font-semibold text-gray-900 dark:text-white">Filters</h3>
-          </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-            {/* Search */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Search
-              </label>
-              <div className="relative">
-                <SearchIcon size={16} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                <input
-                  type="text"
-                  value={filters.search}
-                  onChange={(e) => handleFilterChange('search', e.target.value)}
-                  placeholder="Search logs..."
-                  spellCheck={false}
-                  autoCapitalize="none"
-                  className="w-full pl-9 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                />
-              </div>
-            </div>
-
-            {/* Action */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Action
-              </label>
-              <select
-                value={filters.action}
-                onChange={(e) => handleFilterChange('action', e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-              >
-                <option value="">All Actions</option>
-                <option value="create">Create</option>
-                <option value="update">Update</option>
-                <option value="delete">Delete</option>
-                <option value="login">Login</option>
-                <option value="logout">Logout</option>
-                <option value="export">Export</option>
-                <option value="import">Import</option>
-              </select>
-            </div>
-
-            {/* Resource Type */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Resource Type
-              </label>
-              <select
-                value={filters.resourceType}
-                onChange={(e) => handleFilterChange('resourceType', e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-              >
-                <option value="">All Types</option>
-                <option value="transaction">Transaction</option>
-                <option value="account">Account</option>
-                <option value="budget">Budget</option>
-                <option value="goal">Goal</option>
-                <option value="investment">Investment</option>
-                <option value="settings">Settings</option>
-              </select>
-            </div>
-
-            {/* Start Date */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Start Date
-              </label>
-              {/* dd/mm/yyyy everywhere — a native date input renders in the
-                  browser's locale, not the app's. */}
-              <DatePicker
-                value={filters.startDate}
-                onChange={(val) => handleFilterChange('startDate', val)}
-                className="border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                aria-label="Audit log start date"
-              />
-            </div>
-
-            {/* End Date */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                End Date
-              </label>
-              <DatePicker
-                value={filters.endDate}
-                onChange={(val) => handleFilterChange('endDate', val)}
-                className="border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                aria-label="Audit log end date"
-              />
-            </div>
-          </div>
-
-          <div className="flex gap-2 mt-4">
-            <button
-              onClick={clearFilters}
-              className="px-4 py-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white"
+          <div>
+            <label htmlFor="history-kind" className={label}>What</label>
+            <select
+              id="history-kind"
+              value={filters.kind}
+              onChange={event => set({ kind: KINDS.find(kind => kind.value === event.target.value)?.value ?? '' })}
+              className={field}
             >
-              Clear Filters
-            </button>
-            <span className="text-sm text-gray-500 dark:text-gray-400 flex items-center">
-              Showing {filteredLogs.length} of {logs.length} logs
-            </span>
+              <option value="">Everything</option>
+              {KINDS.map(kind => <option key={kind.value} value={kind.value}>{kind.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="history-action" className={label}>What happened</label>
+            <select
+              id="history-action"
+              value={filters.action}
+              onChange={event => set({ action: ACTIONS.find(action => action.value === event.target.value)?.value ?? '' })}
+              className={field}
+            >
+              <option value="">Anything</option>
+              {ACTIONS.map(action => <option key={action.value} value={action.value}>{action.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="history-from" className={label}>From</label>
+            <DatePicker id="history-from" value={filters.from} onChange={from => set({ from })} className={field} aria-label="Changes from" />
+          </div>
+          <div>
+            <label htmlFor="history-to" className={label}>To</label>
+            <DatePicker id="history-to" value={filters.to} onChange={to => set({ to })} className={field} aria-label="Changes to" />
           </div>
         </div>
 
-        {/* Logs Table */}
-        <div style={{ height: '600px' }}>
-          <VirtualizedTable
-            items={filteredLogs}
-            columns={columns}
-            getItemKey={(log: AuditLog) => log.id}
-            rowHeight={80}
-            // Nothing logged at all, versus everything logged being behind a
-            // filter — one is a new install, the other looks like a wiped
-            // trail. They are not the same sentence (DESIGN_PASS §4).
-            emptyContent={
-              logs.length === 0 ? (
-                <EmptyState
-                  title="No activity has been logged yet"
-                  // No remedy button, deliberately: the trail is written BY the
-                  // app as you use it, and a control here would be a button
-                  // that fabricates an audit entry — the one thing an audit
-                  // trail must never offer.
-                  description="Every change to an account, a transaction or a category is recorded here as you make it. Until something is changed there is nothing to audit."
-                />
-              ) : (
-                <FilteredEmptyState
-                  title="No activity matches these filters"
-                  hiddenCount={logs.length}
-                  scope="logged activities"
-                  filters={activeFilterNames}
-                  onClear={clearFilters}
-                />
-              )
-            }
-            threshold={50}
-          />
-        </div>
+        {problem && (
+          <div role="alert" className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-red-700 dark:text-red-400">{problem}</p>
+            <button type="button" className={quiet} onClick={() => void read(asked, entries.length > 0 ? next : null)}>
+              Try again
+            </button>
+          </div>
+        )}
+
+        {reading === 'first' && <p role="status" className="text-sm text-gray-700 dark:text-gray-300">Reading the record…</p>}
+
+        {reading !== 'first' && !problem && entries.length === 0 && (
+          filtered ? (
+            <EmptyState
+              title="No changes match these filters"
+              description="Other changes may be recorded. Clear the filters to see them."
+              action={{ label: 'Clear filters', onClick: () => setFilters(NO_FILTERS) }}
+            />
+          ) : (
+            <EmptyState
+              title="No changes have been recorded yet"
+              description="Each one is written here as it is made. There is nothing to set up."
+            />
+          )
+        )}
+
+        {reading !== 'first' && days.map(group => (
+          <section key={group.day} aria-label={formatDate(group.at)}>
+            <h2 className="text-sm font-semibold text-gray-900 dark:text-white mb-2">{formatDate(group.at)}</h2>
+            <ul className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl divide-y divide-gray-200 dark:divide-gray-700">
+              {group.entries.map(entry => {
+                const said = describeHistoryEntry(entry, names);
+                return (
+                  <li key={entry.id} className="p-3 sm:flex sm:gap-4">
+                    <p className="text-xs text-gray-600 dark:text-gray-400 sm:w-40 shrink-0 sm:pt-0.5">
+                      <span className="tabular-nums">{formatTime(entry.at)}</span> · {said.what}
+                    </p>
+                    <div className="min-w-0 flex-1 text-sm">
+                      {said.title && <p className="font-medium text-gray-900 dark:text-white break-words">{said.title}</p>}
+                      {said.facts.length > 0 && (
+                        <p className="text-xs text-gray-600 dark:text-gray-400 break-words">{said.facts.join(' · ')}</p>
+                      )}
+                      {said.changes.length > 0 && (
+                        <dl className="mt-1 space-y-0.5">
+                          {said.changes.map(change => (
+                            <div key={change.label} className="sm:flex sm:gap-2">
+                              <dt className="text-gray-600 dark:text-gray-400 shrink-0">{change.label}</dt>
+                              <dd className="min-w-0 break-words text-gray-900 dark:text-white">
+                                <span className="text-gray-600 dark:text-gray-400">{change.before}</span>
+                                <span aria-hidden="true"> → </span>
+                                <span className="sr-only"> became </span>
+                                {change.after}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
+                      {said.note && <p className="mt-1 text-gray-600 dark:text-gray-400">{said.note}</p>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+
+        {reading !== 'first' && next !== null && (
+          <button type="button" className={quiet} disabled={reading === 'older'} onClick={() => void read(asked, next)}>
+            {reading === 'older' ? 'Reading…' : 'Show older changes'}
+          </button>
+        )}
       </div>
     </PageWrapper>
   );

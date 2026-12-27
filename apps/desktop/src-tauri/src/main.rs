@@ -172,6 +172,8 @@ const READ_VERBS: &[&str] = &[
     "list_trash",
     "list_import_runs",
     "list_import_run_rows",
+    // The record of changes (27 Dec 2026). Nothing in the app writes to it.
+    "list_ledger_history",
     // The composite — seven of the above at once, in one snapshot.
     "load_boot",
     // The three that answer without listing anything.

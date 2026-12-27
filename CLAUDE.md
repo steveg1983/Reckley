@@ -31,8 +31,8 @@ Every one of them refuses to run without what it needs rather than skipping.
 
 | Check | Command | Status | Notes |
 | --- | --- | --- | --- |
-| Ledger core | `cargo test --manifest-path crates/Cargo.toml --all-features` | ✅ | 597 tests, 28 suites. The money lints (`unwrap_used`, `panic`, `float_arithmetic`, …) are `deny` in `Cargo.toml`; clippy is what enforces them |
-| Contract | `npm run test:local-contract` | ✅ | 170 checks, 5 files — the real crate against real SQLite files through `DataPort` |
+| Ledger core | `cargo test --manifest-path crates/Cargo.toml --all-features` | ✅ | 600 tests, 29 suites. The money lints (`unwrap_used`, `panic`, `float_arithmetic`, …) are `deny` in `Cargo.toml`; clippy is what enforces them |
+| Contract | `npm run test:local-contract` | ✅ | 172 checks, 5 files — the real crate against real SQLite files through `DataPort` |
 | Admission | `npm run test:local-admission` | ✅ | 117 specs: the shipping TypeScript against the Rust port of it |
 | Constraint parity | `npm run test:local-sqlite` | ✅ | 74 specs, 16 declared divergences. **Needs `bash scripts/local-db/up.sh`** |
 | Verb parity | `npm run test:local-verbs` | ✅ | 553 specs, 32 declared divergences, 26 single-engine. Same cluster |
@@ -67,7 +67,7 @@ Latest Vercel preview: `wealthtracker-l514dsq11` (2025‑10‑29 21:33 UTC). B
 
 ### Quality Gates
 1. **Lint** → **Strict TS** → **Smoke** → **Realtime Suite** → **Coverage** → **Coverage Threshold** → **Bundle Check** → **Build** (see `.github/workflows/handoff-snapshot.yml`, job `quality-gates`).
-   Two more jobs run beside it on every PR: **`desktop-renderer`** (build, cloud greps, size ratchet) and **`local-core`** (clippy, 597 Rust tests, contract, admission). The environment-heavy lanes are nightly in `.github/workflows/local-edition-nightly.yml`.
+   Two more jobs run beside it on every PR: **`desktop-renderer`** (build, cloud greps, size ratchet) and **`local-core`** (clippy, 600 Rust tests, contract, admission). The environment-heavy lanes are nightly in `.github/workflows/local-edition-nightly.yml`.
 2. `scripts/realtime-tests.json` enumerates every deterministic/timer-heavy service test. `npm run test:realtime` calls `scripts/run-realtime-suite.mjs` so adding coverage is a manifest edit.
 3. Coverage enforcement runs through `scripts/verify-coverage-threshold.mjs` (loads `coverage/coverage-final.json`, merges shards automatically).
 4. ⚠️ **The web bundle check measures what Vercel ships only because CI builds with a placeholder database address** (`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` on the "Run build:check" step). Without one the Supabase client is dead code and the bundler drops it: until 3 Dec 2026 the gate read 44 KB under the live site, and the largest chunk was over its budget unseen. Budgets since the reset: largest chunk 330 KB, JS total 1620 KB (gzipped; the total raised from 1604 the same afternoon on the owner's word, measured 1,601.4; LOWERED to 1590 on 26 Dec, measured 1,570.8). A local `npm run build` with `.env.local` reads the same as CI now; `scripts/bundle-size-check.mjs` has the history.
@@ -1000,6 +1000,21 @@ is which, check every line, save the ones that are ready.
   tag's value ends at the next tag, not only at the end of the line.
 - **A bill paid in one go says when it was last paid** while it is unpaid
   (`EvaluatedBudget.lastPaidOn`). A refund is not a payment.
+
+### Audit Logs reads the real record (2026‑12‑27)
+
+- **`listLedgerHistory` on the port**, read only: `financial_audit_log` in the
+  cloud (`services/history/cloudHistory`), the ledger file's own table on a
+  desktop (`verbs/ledger_history.rs`). The page used to read a browser list that
+  only the security settings wrote to; that list is gone from `securityService`.
+- ⚠️ **It never says who.** `actor_clerk_id` is null for the bank feed and also
+  for a deletion pressed by a person, because both go through the server.
+- **The browser's store keeps no record** and answers `recorded: false`. A screen
+  must not turn that into "nothing has changed".
+- Pages are cut by (moment, id), or `seq` on a desktop: a bulk edit writes
+  hundreds of entries at one moment. Nothing is dropped for being unreadable.
+- Every difference is worded in `utils/ledgerHistoryWords`; a new field a person
+  can see needs a line there, or its changes read as "a detail of its own".
 
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 

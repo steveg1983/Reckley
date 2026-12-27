@@ -648,6 +648,7 @@ mod finalize_reconciliation;
 mod finalize_user_restore;
 mod import_bank_transactions;
 mod import_runs;
+mod ledger_history;
 mod investment_history;
 mod import_transactions;
 mod link_bank_account_snap;
@@ -825,6 +826,10 @@ pub use delete_transaction::{
 pub use import_runs::{
     list_import_run_rows, list_import_runs, undo_import_run, ImportRunDraft, ImportRunListed,
     ImportRunRead, ImportRunRow, ImportRunRows, ImportRuns, UndoImportRun, UndoneAnswer,
+};
+// The record of changes, read a page at a time (owner, 27 Dec 2026).
+pub use ledger_history::{
+    list_ledger_history, LedgerHistory, LedgerHistoryEntry, LedgerHistoryRead,
 };
 pub use trash::{
     empty_trash, list_trash, purge_expired_trash, restore_deleted_transaction, EmptyTrash,
