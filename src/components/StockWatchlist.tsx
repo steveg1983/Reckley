@@ -511,7 +511,7 @@ export default function StockWatchlist(): React.JSX.Element {
                       The card's own heading already says WHICH symbol, so the
                       prefix was saying that a third time. */}
                   <p className="text-sm text-red-700 dark:text-red-300">
-                    {failure}. Try Refresh.
+                    {failure.replace(/\.$/, '')}. Try Refresh.
                   </p>
                 </div>
               ) : (

@@ -726,7 +726,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
               <div className="flex-1">
                 <p className="font-medium text-gray-900 dark:text-white">{file?.name}</p>
                 <p className="text-sm text-gray-600 dark:text-gray-400">
-                  {parseResult.statementRows.length} transactions found
+                  {parseResult.statementRows.length} {parseResult.statementRows.length === 1 ? 'transaction' : 'transactions'} found
                 </p>
                 {/* A row the file describes and this import will not record.
                     Left unsaid, the register simply would not reconcile and

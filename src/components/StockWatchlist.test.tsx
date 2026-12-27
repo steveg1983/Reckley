@@ -80,6 +80,12 @@ describe('a symbol that could not be fetched', () => {
     expect(screen.getByText('SHEL.L')).toBeInTheDocument();
   });
 
+  it('does not double the full stop of a reason that has its own', async () => {
+    fetchQuotesMock.mockResolvedValue(batch([], [['NOTREAL', 'Live prices come with an account.']]));
+    render(<StockWatchlist />);
+    expect(await screen.findByText('Live prices come with an account. Try Refresh.')).toBeInTheDocument();
+  });
+
   it('keeps the failed card out of the loading state', async () => {
     fetchQuotesMock.mockResolvedValue(
       batch([quote('SHEL.L', '32.775', '32.6')], [['NOTREAL', 'NOTREAL was not found']])

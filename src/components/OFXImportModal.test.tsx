@@ -469,7 +469,7 @@ describe('OFXImportModal', () => {
       fireEvent.change(fileInput, { target: { files: [file] } });
 
       await waitFor(() => {
-        expect(screen.getByText('1 transactions found')).toBeInTheDocument();
+        expect(screen.getByText('1 transaction found')).toBeInTheDocument();
       });
       expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
     });
@@ -1957,7 +1957,7 @@ describe('OFXImportModal', () => {
         expect(ofxImportService.importTransactions).toHaveBeenCalled();
       });
       expect(screen.getByText('january.ofx')).toBeInTheDocument();
-      expect(screen.getByText('1 transactions found')).toBeInTheDocument();
+      expect(screen.getByText('1 transaction found')).toBeInTheDocument();
     });
 
     it('still offers the destination account and the duplicate check', async () => {
