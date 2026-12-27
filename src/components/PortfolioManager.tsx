@@ -207,6 +207,12 @@ interface PortfolioManagerProps {
   /** The add or edit form has closed, saved or not. */
   onFormClosed?: () => void;
   /**
+   * Whether shares can be looked up. Where they cannot (the desktop edition
+   * has no server to ask), the form takes the ticker and name as typed instead
+   * of offering a search that can only fail.
+   */
+  canLookUpShares?: boolean;
+  /**
    * Fired once the signal above has been acted on, so the page can drop it.
    *
    * Without this the signal outlives its press: expanding the same account
@@ -274,6 +280,7 @@ export default function PortfolioManager({
   openAddSignal,
   formOnly = false,
   onFormClosed,
+  canLookUpShares = true,
   onAddSignalHandled
 }: PortfolioManagerProps): React.JSX.Element {
   const { formatCurrency, convert, convertAndSum, displayCurrency } = useCurrencyDecimal();
@@ -713,8 +720,10 @@ export default function PortfolioManager({
   const handleSave = async (): Promise<void> => {
     setFormError('');
 
-    if (!symbol) {
-      setFormError('Choose a share, fund or ETF first');
+    if (symbol.trim() === '') {
+      setFormError(canLookUpShares
+        ? 'Choose a share, fund or ETF first'
+        : 'Enter the ticker or a short name first');
       return;
     }
 
@@ -816,8 +825,8 @@ export default function PortfolioManager({
     }
 
     const values: HoldingFormValues = {
-      symbol,
-      name: name.trim() || symbol,
+      symbol: symbol.trim(),
+      name: name.trim() || symbol.trim(),
       quantity: quantityDecimal,
       averageCost: storedCost,
       currency: holdingCurrency,
@@ -1041,10 +1050,49 @@ export default function PortfolioManager({
         <ModalBody>
         <div className="space-y-4">
           <div>
-            <label className={labelClass}>
-              Share, fund or ETF
-            </label>
-            {pickingSymbol ? (
+            {(canLookUpShares || !pickingSymbol) && (
+              <label className={labelClass}>
+                Share, fund or ETF
+              </label>
+            )}
+            {pickingSymbol && !canLookUpShares ? (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="holding-typed-symbol" className={labelClass}>
+                      Ticker or short name
+                    </label>
+                    <input
+                      id="holding-typed-symbol"
+                      type="text"
+                      value={symbol}
+                      onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                      spellCheck={false}
+                      autoCapitalize="none"
+                      autoFocus
+                      disabled={isSaving}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="holding-typed-name" className={labelClass}>
+                      Full name (optional)
+                    </label>
+                    <input
+                      id="holding-typed-name"
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      disabled={isSaving}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <p className={helperClass}>
+                  Record its prices yourself from the holding&rsquo;s register (Revalue).
+                </p>
+              </>
+            ) : pickingSymbol ? (
               <StockSymbolSearch
                 onSelect={(picked, match) => {
                   setSymbol(picked);
