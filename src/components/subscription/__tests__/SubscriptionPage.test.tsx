@@ -42,6 +42,7 @@ const bought: UserSubscription = {
   currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
   currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
   cancelAtPeriodEnd: false,
+  scheduledChange: null,
   createdAt: new Date(),
   updatedAt: new Date()
 };

@@ -42,3 +42,15 @@ export function useHoldsPlan(): boolean | null {
   const tier = usePlanTier();
   return tier === null ? null : tier !== 'none';
 }
+
+/**
+ * Whether the last payment failed and the plan is still held while the card is
+ * tried again. True only when the server has said so: anything not known is
+ * false, because a paying customer must never be told otherwise by a slow
+ * request.
+ */
+export function usePaymentFailed(): boolean {
+  const subscription = useOptionalSubscription();
+  const tier = usePlanTier();
+  return tier !== null && tier !== 'none' && subscription?.subscription?.status === 'past_due';
+}

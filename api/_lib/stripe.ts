@@ -38,16 +38,19 @@ const PRICE_ENV: Record<PaidTier, Record<BillingInterval, string>> = {
 export const getPriceIdForTier = (tier: PaidTier, interval: BillingInterval = 'month'): string =>
   getRequiredEnv(PRICE_ENV[tier][interval]);
 
-/** Reverse mapping: price ID → tier, for webhook processing. */
-export const getTierForPriceId = (priceId: string): PaidTier | null => {
+/** Reverse mapping: price ID → the plan and how often it is billed. */
+export const getPlanForPriceId = (priceId: string): { tier: PaidTier; interval: BillingInterval } | null => {
   for (const tier of ['premium', 'pro'] as const) {
     for (const interval of ['month', 'year'] as const) {
       const configured = getOptionalEnv(PRICE_ENV[tier][interval]);
-      if (configured && configured === priceId) return tier;
+      if (configured && configured === priceId) return { tier, interval };
     }
   }
   return null;
 };
+
+/** Reverse mapping: price ID → tier, for webhook processing. */
+export const getTierForPriceId = (priceId: string): PaidTier | null => getPlanForPriceId(priceId)?.tier ?? null;
 
 /**
  * Stripe's answer for an id it does not hold. The one place this matters is a

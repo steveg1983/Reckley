@@ -76,7 +76,7 @@ export default function SubscriptionPage({
         return;
       }
       
-      const subscription = await StripeService.getCurrentSubscription(token);
+      const subscription = await StripeService.getCurrentSubscription(token, { withScheduledChange: true });
       setCurrentSubscription(subscription);
       
       // A bought plan opens on its billing. The sign-up trial has no billing
@@ -125,7 +125,9 @@ export default function SubscriptionPage({
       if (stopped) return;
       try {
         const token = await session.getToken();
-        const subscription = token ? await StripeService.getCurrentSubscription(token) : null;
+        const subscription = token
+          ? await StripeService.getCurrentSubscription(token, { withScheduledChange: true })
+          : null;
         if (stopped) return;
         if (boughtPlan(subscription)) {
           setCurrentSubscription(subscription);

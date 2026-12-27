@@ -934,7 +934,17 @@ deliveries both `processed`, the plan on screen. Then the subscription was
 cancelled at once with the payment refunded in full, and
 `customer.subscription.deleted` put the account back to free. The sandbox had
 proven the same loop on 15 Dec, with an upgrade and a cancel at period end.
-**Never tried, anywhere: a failed payment, and a downgrade.**
+The sandbox proved the other two on 27 Dec: a
+downgrade (Pro kept to the period's end, then Premium) and a failed payment
+(`past_due` with the plan kept, active again once paid, free and read-only once
+the subscription is cancelled). **Not waited for: Stripe's own retry schedule**;
+that cancel was made by hand.
+
+- **A booked change is asked of Stripe, not stored** (`api/_lib/scheduled-change`):
+  only the Subscription page sends `?upcoming=true`. Null is "none booked";
+  absent is "not known", and then the page never says "Renews".
+- **A failed payment is said on every screen** (`PaymentFailedBanner`), in the
+  strip the plan-ended banner uses. Ended first, then failed, then feedback.
 
 Six things worth knowing before touching it:
 

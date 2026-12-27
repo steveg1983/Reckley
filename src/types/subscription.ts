@@ -7,6 +7,14 @@ export type BillingPeriod = 'monthly' | 'yearly';
 export type PaymentStatus = 'pending' | 'succeeded' | 'failed' | 'canceled';
 export type SubscriptionStatus = 'active' | 'inactive' | 'cancelled' | 'past_due' | 'trialing';
 
+/** A plan change booked for the end of the period already paid for. */
+export interface ScheduledPlanChange {
+  tier: SubscriptionPlan;
+  interval: 'month' | 'year';
+  /** When it happens, ISO 8601. */
+  at: string;
+}
+
 export interface Subscription {
   id: string;
   userId: string;
@@ -25,6 +33,11 @@ export interface Subscription {
   trialStart?: Date;
   trialEnd?: Date;
   cancelledAt?: Date;
+  /**
+   * Null when none is booked. Absent when it was not asked for or could not be
+   * read, which is not the same: nothing may then say the plan renews as it is.
+   */
+  scheduledChange?: ScheduledPlanChange | null;
 }
 
 // Alias for compatibility

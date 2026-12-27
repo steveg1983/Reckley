@@ -122,6 +122,31 @@ export default function BillingDashboard({
       );
     }
 
+    // A change booked in billing happens at the end of the paid period, and
+    // the plan does not simply renew: until 27 Dec 2026 this page said it did.
+    const change = subscription.scheduledChange;
+    if (change) {
+      const day = formatDate(change.at, LONG_DATE);
+      const billed = change.interval === 'year' ? 'billed yearly' : 'billed monthly';
+      const nextName = StripeService.getPlanByTier(change.tier)?.name ?? 'another plan';
+      return (
+        <p className="text-gray-700 dark:text-gray-300">
+          {change.tier === (subscription.tier ?? subscription.plan)
+            ? `Stays on ${planName}, ${billed} from ${day}.`
+            : `Changes to ${nextName}, ${billed}, on ${day}. You keep ${planName} until then.`}
+        </p>
+      );
+    }
+
+    if (change === undefined) {
+      return (
+        <p className="text-gray-700 dark:text-gray-300">
+          {periodEnd ? `Paid until ${periodEnd}. ` : ''}
+          What happens next could not be checked just now.{sold ? ' Billing shows it.' : ''}
+        </p>
+      );
+    }
+
     return (
       <p className="text-gray-700 dark:text-gray-300">
         {periodEnd ? `Renews on ${periodEnd}.` : 'Renews automatically.'}

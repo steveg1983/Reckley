@@ -4,6 +4,8 @@ import { setCorsHeaders } from '../_lib/cors.js';
 import { getServiceRoleSupabase } from '../_lib/supabase.js';
 import { applyRateLimit } from '../_lib/rate-limit.js';
 import { withSentry } from '../_lib/sentry.js';
+import { readScheduledChange } from '../_lib/scheduled-change.js';
+import { getStripe } from '../_lib/stripe.js';
 import { isAppTrial, isLiveSubscription } from '../../src/utils/subscriptionLive.js';
 
 interface SubscriptionRow {
@@ -68,6 +70,16 @@ async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    // Asked for by the Subscription page alone: every other reader of this
+    // endpoint is the app starting up, which must not wait on Stripe. A plan
+    // that is unpaid or already cancelled has something else to say.
+    const scheduledChange = req.query.upcoming === 'true'
+      && row.stripe_subscription_id
+      && row.status !== 'past_due'
+      && !row.cancel_at_period_end
+      ? await readScheduledChange(getStripe(), row.stripe_subscription_id, new Date())
+      : undefined;
+
     return res.status(200).json({
       success: true,
       data: {
@@ -82,7 +94,9 @@ async function handler(req: VercelRequest, res: VercelResponse) {
         // The thirty days given at sign-up: a plan held with nothing paid and
         // no card on file, so there is no billing to manage yet.
         isAppTrial: isAppTrial(facts),
-        cancelAtPeriodEnd: row.cancel_at_period_end ?? false
+        cancelAtPeriodEnd: row.cancel_at_period_end ?? false,
+        // Null is "none is booked". Left out altogether is "not known".
+        scheduledChange
       }
     });
   } catch (error) {

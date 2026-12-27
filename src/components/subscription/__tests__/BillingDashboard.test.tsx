@@ -28,6 +28,7 @@ const base: UserSubscription = {
   currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
   currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
   cancelAtPeriodEnd: false,
+  scheduledChange: null,
   createdAt: new Date(),
   updatedAt: new Date()
 };
@@ -92,6 +93,48 @@ describe('BillingDashboard', () => {
       />
     );
     expect(screen.getByText(/last payment did not go through/)).toBeInTheDocument();
+  });
+
+  it('a booked change of plan is said, and that the plan now held lasts until then', () => {
+    render(
+      <BillingDashboard
+        subscription={{
+          ...base,
+          stripeSubscriptionId: 'sub_123',
+          scheduledChange: { tier: 'premium', interval: 'month', at: '2026-12-01T12:00:00Z' }
+        }}
+        onSeePlans={vi.fn()}
+      />
+    );
+    expect(
+      screen.getByText('Changes to Premium, billed monthly, on 1 December 2026. You keep Pro until then.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Renews/)).not.toBeInTheDocument();
+  });
+
+  it('a booked change of billing alone keeps the plan', () => {
+    render(
+      <BillingDashboard
+        subscription={{
+          ...base,
+          stripeSubscriptionId: 'sub_123',
+          scheduledChange: { tier: 'pro', interval: 'year', at: '2026-12-01T12:00:00Z' }
+        }}
+        onSeePlans={vi.fn()}
+      />
+    );
+    expect(screen.getByText('Stays on Pro, billed yearly from 1 December 2026.')).toBeInTheDocument();
+  });
+
+  it('never says a plan renews when that could not be checked', () => {
+    render(
+      <BillingDashboard
+        subscription={{ ...base, stripeSubscriptionId: 'sub_123', scheduledChange: undefined }}
+        onSeePlans={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/Paid until 1 December 2026\. What happens next could not be checked/)).toBeInTheDocument();
+    expect(screen.queryByText(/Renews/)).not.toBeInTheDocument();
   });
 
   it('a cancelled plan says how long it lasts and that nothing is deleted', () => {
