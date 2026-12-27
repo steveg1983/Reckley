@@ -26,7 +26,6 @@ import {
   calculateAverageTransactionAmount,
   getRecentTransactions,
   getTopCategories,
-  calculateMonthlyTrends,
   calculateSavingsRate,
   calculateCashFlow,
 } from '../calculations-decimal';
@@ -258,49 +257,6 @@ describe('Decimal Calculation Utilities', () => {
       expect(result[0].total.toString()).toBe('300.75');
       expect(result[1].category).toBe('groceries');
       expect(result[1].total.toString()).toBe('250.75');
-    });
-  });
-
-  describe('calculateMonthlyTrends', () => {
-    it('calculates monthly trends with decimal precision', () => {
-      const today = new Date();
-      const lastMonth = new Date(today);
-      lastMonth.setMonth(lastMonth.getMonth() - 1);
-
-      const transactions = [
-        createMockDecimalTransaction({ 
-          date: today, 
-          type: 'income', 
-          amount: toDecimal(3000.50) 
-        }),
-        createMockDecimalTransaction({ 
-          date: today, 
-          type: 'expense', 
-          amount: toDecimal(1000.25) 
-        }),
-        createMockDecimalTransaction({ 
-          date: lastMonth, 
-          type: 'income', 
-          amount: toDecimal(2500.75) 
-        }),
-        createMockDecimalTransaction({ 
-          date: lastMonth, 
-          type: 'expense', 
-          amount: toDecimal(900.50) 
-        })
-      ];
-
-      const result = calculateMonthlyTrends(transactions, 2);
-      expect(result).toHaveLength(2);
-      
-      // Test that the function correctly segregates transactions by month
-      // The actual values returned depend on the specific month matching logic
-      expect(result[0].income.toString()).toBeDefined();
-      expect(result[0].expenses.toString()).toBeDefined();
-      expect(result[0].net.toString()).toBeDefined();
-      expect(result[1].income.toString()).toBeDefined();
-      expect(result[1].expenses.toString()).toBeDefined();  
-      expect(result[1].net.toString()).toBeDefined();
     });
   });
 

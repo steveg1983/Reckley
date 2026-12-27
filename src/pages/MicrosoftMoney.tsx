@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { ReckleyLockup } from '../components/brand/ReckleyLockup';
 import { SAFE_AREA_TOP, SIDE_INSET_LEFT, SIDE_INSET_RIGHT } from '../components/layout/chromeOffsets';
 import StripeService from '../services/stripeService';
+import { plansAreSoldHere } from '../utils/plansOnSale';
 import { TRIAL_DAYS } from '../utils/subscriptionLive';
 import { CARRY_ROWS, type Carried, type CarryRow } from './microsoftMoneyRows';
 
@@ -362,27 +363,30 @@ export default function MicrosoftMoney(): React.JSX.Element {
         </div>
       </section>
 
-      {/* 05 What it costs — dark band. */}
-      <section className={`${DARK_GROUND} px-6 sm:px-12 py-[84px] border-t border-[#1e2838]`}>
-        <div className="max-w-[760px] mx-auto flex flex-col gap-4">
-          <Eyebrow tone="dark">05 · What it costs</Eyebrow>
-          <h2 className="m-0 text-[32px] leading-[38px] font-semibold tracking-[-0.028em]">
-            Two plans, and {TRIAL_DAYS} days to find out
-          </h2>
-          {premium && pro && (
+      {/* 05 What it costs — dark band. Not in the iPhone app, which sells
+          nothing and names no price (utils/plansOnSale). */}
+      {plansAreSoldHere() && (
+        <section className={`${DARK_GROUND} px-6 sm:px-12 py-[84px] border-t border-[#1e2838]`}>
+          <div className="max-w-[760px] mx-auto flex flex-col gap-4">
+            <Eyebrow tone="dark">05 · What it costs</Eyebrow>
+            <h2 className="m-0 text-[32px] leading-[38px] font-semibold tracking-[-0.028em]">
+              Two plans, and {TRIAL_DAYS} days to find out
+            </h2>
+            {premium && pro && (
+              <p className="m-0 text-[15.5px] leading-6 text-[#a9b6c9] text-pretty">
+                {premium.name} is £{premium.price} a month or £{premium.yearlyPrice} a year, and it is
+                the whole ledger: every account, the Money import, reconciling, budgets, reports and
+                investments. {pro.name} is £{pro.price} a month or £{pro.yearlyPrice} a year and adds
+                bank feeds and the Claude connection.
+              </p>
+            )}
             <p className="m-0 text-[15.5px] leading-6 text-[#a9b6c9] text-pretty">
-              {premium.name} is £{premium.price} a month or £{premium.yearlyPrice} a year, and it is
-              the whole ledger: every account, the Money import, reconciling, budgets, reports and
-              investments. {pro.name} is £{pro.price} a month or £{pro.yearlyPrice} a year and adds
-              bank feeds and the Claude connection.
+              Every new account starts with {TRIAL_DAYS} days of everything in Pro, with no card. If
+              you stop paying, nothing is deleted: your ledger stays readable and exportable.
             </p>
-          )}
-          <p className="m-0 text-[15.5px] leading-6 text-[#a9b6c9] text-pretty">
-            Every new account starts with {TRIAL_DAYS} days of everything in Pro, with no card. If
-            you stop paying, nothing is deleted: your ledger stays readable and exportable.
-          </p>
-        </div>
-      </section>
+          </div>
+        </section>
+      )}
 
       {/* Final CTA */}
       <section className="bg-white text-[#1a2332] px-6 sm:px-12 py-[84px] text-center">

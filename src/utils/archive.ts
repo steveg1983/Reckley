@@ -12,6 +12,8 @@ import type { Transaction } from '../types';
 import { toDecimal } from './decimal';
 import { isReconciled } from './transactionReconciliation';
 import { formatDate } from './dateFormatter';
+import { ledgerDate } from './dayKey';
+import { todayIsoDay } from './futureDate';
 import { formatCount } from './localeFormat';
 
 export type ArchivePreset = '6m' | '12m' | '24m' | 'all' | 'custom';
@@ -29,6 +31,9 @@ const PRESET_MONTHS: Record<string, number> = { '6m': 6, '12m': 12, '24m': 24 };
 /**
  * Resolve a preset (or custom date) to a cutoff: transactions on/before it are
  * eligible to archive. 'all' means "keep everything" → null (no cutoff).
+ *
+ * A ledger day, never a moment: the cutoff is sent by its UTC day, and a moment
+ * just after midnight in British Summer Time still belongs to the day before.
  */
 export function resolveCutoff(
   preset: ArchivePreset,
@@ -40,7 +45,7 @@ export function resolveCutoff(
   const months = PRESET_MONTHS[preset] ?? 0;
   const d = new Date(now);
   d.setMonth(d.getMonth() - months);
-  return d;
+  return ledgerDate(todayIsoDay(d));
 }
 
 /**
