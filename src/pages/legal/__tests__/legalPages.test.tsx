@@ -16,6 +16,12 @@ import { getConsent, setConsent } from '../../../utils/consent';
 
 vi.mock('../../../lib/sentry', () => ({ enableAnalyticsConsent: vi.fn() }));
 
+const shell = vi.hoisted(() => ({ native: false }));
+vi.mock('../../../services/push/nativeShell', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../services/push/nativeShell')>()),
+  isNativeShell: () => shell.native
+}));
+
 const renderAt = (element: React.ReactElement) => render(<MemoryRouter>{element}</MemoryRouter>);
 
 describe('the privacy policy', () => {
@@ -61,6 +67,21 @@ describe('the privacy policy', () => {
 });
 
 describe('the terms of service', () => {
+  beforeEach(() => {
+    shell.native = false;
+  });
+
+  it('name no price in the iPhone app, where nothing is sold, and still say the rest', () => {
+    shell.native = true;
+    renderAt(<TermsOfService />);
+    const text = document.body.textContent ?? '';
+    // The liability section's own cap is the only sum of money left.
+    expect(text).not.toMatch(/£\d+ a (month|year)/);
+    expect(text).toContain('There are two plans, Premium and Pro.');
+    expect(text).toContain('before you subscribe. Each is billed in advance');
+    expect(text).toContain('fourteen days');
+  });
+
   it('carry the catalogue’s prices, the read-only bank connection, the connector, and the liability floor the law requires', () => {
     renderAt(<TermsOfService />);
     const text = document.body.textContent ?? '';
