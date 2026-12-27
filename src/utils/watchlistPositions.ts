@@ -6,7 +6,8 @@
  * A watched symbol may carry a hypothetical position — how many shares, and
  * the price they were notionally taken at. Nothing here touches the ledger:
  * no account, no transactions, no effect on any total. It is the "what if I
- * had bought" view, and it lives where the watchlist lives, in the browser.
+ * had bought" view, and it lives where the watchlist lives: in the account's
+ * settings (hooks/useWatchlist).
  *
  * Pure functions in a leaf module, because two things here can go quietly
  * wrong and both deserve tests: the MIGRATION (the stored shape used to be a
@@ -16,6 +17,9 @@
  */
 import { toDecimal } from './decimal';
 import type { DecimalInstance } from './decimal';
+
+/** The account setting the list is kept under. */
+export const WATCHLIST_KEY = 'watchlist.items.v1';
 
 export interface WatchedItem {
   symbol: string;
@@ -72,6 +76,27 @@ export function normaliseWatchlist(raw: unknown): WatchedItem[] {
     out.push(item);
   }
   return out;
+}
+
+/** The stored text → a clean list. Text that will not parse is an empty list. */
+export function parseWatchlist(raw: string | null): WatchedItem[] {
+  if (raw === null) return [];
+  try {
+    return normaliseWatchlist(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+/** Both lists, the first in its own order and then whatever only the second has. A symbol in both keeps the first's position, or takes the second's when the first has none. */
+export function mergeWatchlists(first: WatchedItem[], second: WatchedItem[]): WatchedItem[] {
+  const others = new Map(second.map((item) => [item.symbol, item]));
+  const merged = first.map((item) => {
+    const other = others.get(item.symbol);
+    others.delete(item.symbol);
+    return item.shares === undefined && other !== undefined ? other : item;
+  });
+  return [...merged, ...others.values()];
 }
 
 export interface PositionMetrics {

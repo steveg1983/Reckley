@@ -23,7 +23,7 @@ import EmptyState from '../components/EmptyState';
 import { foreignCurrencyAccountIds } from '../utils/budgetSpending';
 import { evaluateBudgets } from '../utils/budgetEvaluation';
 import type { BudgetPeriodName } from '../utils/budgetPeriods';
-import { budgetPace, describeBudgetMeasure, describeBudgetWindow, paceDifference } from '../utils/budgetPace';
+import { budgetPace, describeBudgetMeasure, describeBudgetWindow, describeLastPaid, paceDifference } from '../utils/budgetPace';
 import { measureBudget } from '../utils/budgetView';
 import BudgetViewChoice from '../components/budget/BudgetViewChoice';
 import ReportDrillModal, { type ReportDrillTarget } from '../components/reports/ReportDrillModal';
@@ -147,7 +147,7 @@ function BudgetView() {
       budgets.filter((budget): budget is Budget => budget !== null && budget !== undefined),
       { transactions, transactionSplits, categories, foreignAccountIds, now: evaluatedAt }
     ).map(evaluated => {
-      const { budget, effectiveAmount, carriedIn, carriedFrom, receivedIn, receivedFrom, rolloverTo, spent, percentage, remaining, window, excludedForeignCount } = evaluated;
+      const { budget, effectiveAmount, carriedIn, carriedFrom, receivedIn, receivedFrom, rolloverTo, spent, percentage, remaining, window, excludedForeignCount, lastPaidOn } = evaluated;
       // What the CARD draws: the budget under the chosen reading. The fields
       // beside it stay the whole period's — the totals at the top of the
       // page, the alerts and the carry are statements about the period.
@@ -172,6 +172,7 @@ function BudgetView() {
         pace,
         paceDifference: paceDifference(effectiveAmount, spent, pace),
         excludedForeignCount,
+        lastPaid: describeLastPaid(lastPaidOn, evaluatedAt),
         shown: {
           allowance: measure.allowance.toNumber(),
           spent: measure.spent.toNumber(),
@@ -790,7 +791,7 @@ function BudgetView() {
                     paid, and neither needs colour; the figures above say
                     whether the payment fitted the allowance. */}
                 {budget.paceShape === 'once' ? (
-                  <span data-testid="budget-lump">{budget.spent > 0 ? 'paid' : 'not yet paid'}</span>
+                  <span data-testid="budget-lump">{budget.spent > 0 ? 'paid' : `not yet paid${budget.lastPaid}`}</span>
                 ) : budget.effectiveAmount.greaterThan(0) && (
                   <span className={budget.paceDifference.greaterThan(0) ? 'text-red-600 dark:text-red-400' : ''}>
                     {budget.paceDifference.abs().lessThan(1)

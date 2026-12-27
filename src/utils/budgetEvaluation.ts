@@ -132,6 +132,12 @@ export interface EvaluatedBudget<B extends Budget = Budget> {
    * a month or less, paid in one go, not started, or finished.
    */
   months: BudgetMonthFigures | null;
+  /**
+   * For a budget paid in one go and not yet paid in this window: the day of the
+   * most recent payment before it. Null for every other budget, and when there
+   * has never been one.
+   */
+  lastPaidOn: Date | null;
 }
 
 export interface EvaluateBudgetsInput {
@@ -413,6 +419,23 @@ export function evaluateBudgetHistory(
   return { current, past: figures.past };
 }
 
+/** The day of the latest payment out of these categories before an instant. Refunds are not payments. */
+function lastPaymentBefore(
+  before: Date,
+  budget: { categoryId: string },
+  prepared: DatedDecimalTransaction[],
+  filter: BudgetSpendingFilter
+): Date | null {
+  const { counted } = calculateBudgetSpendingBreakdown(budget, prepared, new Date(0), new Date(before.getTime() - 1), filter);
+  let latest: Date | null = null;
+  for (const row of counted) {
+    if (!row.amount.isNegative()) continue;
+    const day = new Date(row.date);
+    if (latest === null || day > latest) latest = day;
+  }
+  return latest;
+}
+
 /**
  * Evaluate every budget given, in the order given, as at one instant.
  *
@@ -445,7 +468,8 @@ export function evaluateBudgets<B extends Budget>(
 
     // The shorter readings (utils/budgetView), summed from the rows already
     // counted for the window, so they can never count a row the whole did not.
-    const steps = normalisePaceShape(budget.paceShape) === 'once' ? null : budgetMonthSteps(window, ledger.now);
+    const paidInOneGo = normalisePaceShape(budget.paceShape) === 'once';
+    const steps = paidInOneGo ? null : budgetMonthSteps(window, ledger.now);
     const spendBetween = (from: Date, to: Date) =>
       calculateBudgetSpendingBreakdown({ categoryId }, counted, from, to, {
         categoryIds: categoryIds.size > 1 ? categoryIds : undefined,
@@ -480,6 +504,12 @@ export function evaluateBudgets<B extends Budget>(
       countedRowIds: new Set(counted.map(row => row.id)),
       excludedForeignCount,
       months,
+      lastPaidOn: paidInOneGo && spent.isZero()
+        ? lastPaymentBefore(window.start, { categoryId }, ledger.prepared, {
+            categoryIds: categoryIds.size > 1 ? categoryIds : undefined,
+            excludeAccountIds: input.foreignAccountIds,
+          })
+        : null,
     };
   });
 }

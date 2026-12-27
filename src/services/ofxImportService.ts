@@ -412,21 +412,30 @@ export class OFXImportService {
     };
   }
   
-  /**
-   * Extract value between tags or until newline
-   */
-  private extractValue(content: string, startTag: string, endTag: string): string | null {
+  /** The value of a tag that is closed, or null when it is absent or unclosed. */
+  private readClosedTag(content: string, tagName: string): string | null {
+    const startTag = `<${tagName}>`;
     const startIndex = content.indexOf(startTag);
     if (startIndex === -1) return null;
 
     const valueStart = startIndex + startTag.length;
-    const valueEnd = endTag === '\n'
-      ? content.indexOf('\n', valueStart)
-      : content.indexOf(endTag, valueStart);
+    const valueEnd = content.indexOf(`</${tagName}>`, valueStart);
+    return valueEnd === -1 ? null : content.substring(valueStart, valueEnd).trim();
+  }
 
-    if (valueEnd === -1) return null;
+  /**
+   * The value of a tag that is never closed: up to the end of its line, or to
+   * the next tag when the file puts several on one line. Quicken's .qfx files
+   * are often one long line. A bare "<" in a payee's name is not a tag.
+   */
+  private readUnclosedTag(content: string, tagName: string): string | null {
+    const startTag = `<${tagName}>`;
+    const startIndex = content.indexOf(startTag);
+    if (startIndex === -1) return null;
 
-    return content.substring(valueStart, valueEnd).trim();
+    const rest = content.substring(startIndex + startTag.length);
+    const end = rest.search(/\r?\n|<\/?[A-Z][A-Z0-9.]*>/);
+    return (end === -1 ? rest : rest.substring(0, end)).trim();
   }
 
   /**
@@ -446,13 +455,13 @@ export class OFXImportService {
    * would have become the string "</TRNAMT>".
    *
    * So: try the closed form first and RETURN it if the tag was there at all,
-   * empty or not. Only fall back to the line-terminated read when the tag is
+   * empty or not. Only fall back to the unclosed read when the tag is
    * genuinely unclosed — the SGML style OFX 1.x also permits.
    */
   private readTag(content: string, tagName: string): string | null {
-    const closed = this.extractValue(content, `<${tagName}>`, `</${tagName}>`);
+    const closed = this.readClosedTag(content, tagName);
     if (closed !== null) return closed;
-    return this.extractValue(content, `<${tagName}>`, '\n');
+    return this.readUnclosedTag(content, tagName);
   }
   
   /**

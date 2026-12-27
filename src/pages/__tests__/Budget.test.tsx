@@ -790,6 +790,27 @@ describe('Budget page — a budget paid in one go', () => {
     expect(household.getByText('£480.00 of £500.00')).toBeInTheDocument();
     expect(household.queryByText(/over the pace/)).not.toBeInTheDocument();
   });
+
+  it('says when an unpaid one was last paid, and leaves a refund out of it', () => {
+    const lastPaid = new Date(now.getFullYear(), now.getMonth() - 2, 10);
+    const refunded = new Date(now.getFullYear(), now.getMonth() - 1, 10);
+    __setAppContextValue({
+      accounts: ACCOUNTS,
+      categories: CATEGORIES,
+      transactions: [
+        txn({ id: 'older', amount: -450, date: new Date(now.getFullYear() - 2, 0, 10) }),
+        txn({ id: 'premium', amount: -480, date: lastPaid }),
+        txn({ id: 'refund', amount: 20, type: 'income', date: refunded }),
+      ],
+      transactionSplits: [],
+      budgets: [
+        budget({ id: 'bud-groceries', categoryId: 'det-groceries', amount: 600, period: 'yearly', paceShape: 'once', startDate: iso(new Date(now.getFullYear(), now.getMonth(), 1)), createdAt: now, updatedAt: now }),
+      ],
+    });
+    renderBudget();
+    const month = lastPaid.toLocaleDateString('en-GB', { month: 'long' });
+    expect(within(card('Groceries')).getByTestId('budget-lump')).toHaveTextContent(new RegExp(`^not yet paid, last time in ${month}$`));
+  });
 });
 
 /**

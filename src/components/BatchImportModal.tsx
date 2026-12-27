@@ -62,6 +62,8 @@ interface BatchImportModalProps {
 function detectKind(filename: string): ImportableKind | null {
   const extension = filename.toLowerCase().split('.').pop();
   if (extension === 'csv' || extension === 'ofx' || extension === 'qif') return extension;
+  // Quicken's name for the same format (Web Connect).
+  if (extension === 'qfx') return 'ofx';
   return null;
 }
 
@@ -187,7 +189,7 @@ export default function BatchImportModal({ isOpen, onClose }: BatchImportModalPr
                   <input
                     type="file"
                     multiple
-                    accept=".csv,.ofx,.qif"
+                    accept=".csv,.ofx,.qfx,.qif"
                     onChange={handleSelect}
                     className="sr-only"
                   />

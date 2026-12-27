@@ -989,6 +989,18 @@ is which, check every line, save the ones that are ready.
   shrink, and Category, Tags and Notes give way. Headings are clipped to their
   column, so a resize cannot draw one over the next.
 
+### The watchlist travels, .qfx opens, and "last time in March" (2026‑12‑27)
+
+- **The watchlist is an account setting** (`watchlist.items.v1`, `hooks/useWatchlist`).
+  ⚠️ `stock-watchlist` is the list a browser held before: it is ADDED to the
+  account's, never replaced by it, and deleted only once `preferences.flush()`
+  has answered that the save landed. Until the settings have been read
+  (`preferences.hasLoaded()`), a change is written to the browser's copy.
+- **A `.qfx` is OFX** (`utils/ofxFileName`), and may be one long line: an unclosed
+  tag's value ends at the next tag, not only at the end of the line.
+- **A bill paid in one go says when it was last paid** while it is unpaid
+  (`EvaluatedBudget.lastPaidOn`). A refund is not a payment.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 **LIVE since 26 Dec 2026, and proven with real money.** That night the owner

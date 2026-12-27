@@ -261,6 +261,12 @@ export const PORTABLE_PREFERENCE_KEYS: readonly string[] = [
   // ── Formatting ───────────────────────────────────────────────────────────
   'preferredLocale',
 
+  // ── Watchlist ────────────────────────────────────────────────────────────
+  // The shares a person follows, with any dummy position beside each. Theirs,
+  // not this browser's (27 Dec 2026). The list a browser held before that has
+  // another name and is added to this one: see hooks/useWatchlist.
+  'watchlist.items.v1',
+
   // ── Calendar ─────────────────────────────────────────────────────────────
   // Whether "Due next" shows expected transfers between the person's own
   // accounts (owner, 2 Dec 2026: a personal preference). How they read their
@@ -377,7 +383,7 @@ export class PreferencesService implements PreferenceStorage {
   private userId: string | null = null;
   private pendingWrite: ReturnType<typeof setTimeout> | undefined;
   /** Resolves when nothing is queued — the whole reason tests need not sleep. */
-  private inFlight: Promise<void> = Promise.resolve();
+  private inFlight: Promise<boolean> = Promise.resolve(true);
   private loaded = false;
   /**
    * True when this session asked the store for the row and did not get an
@@ -569,6 +575,13 @@ export class PreferencesService implements PreferenceStorage {
   /** The identity React compares. A new object per change, stable between them. */
   getDocument = (): PreferencesDocument => this.document;
 
+  /**
+   * Whether the stored document has been read, so that what is written now is
+   * written to the account. False while it is loading, after a read that
+   * failed, and when nobody is signed in.
+   */
+  hasLoaded = (): boolean => this.loaded;
+
   private notify(): void {
     for (const listener of this.listeners) listener();
   }
@@ -695,20 +708,23 @@ export class PreferencesService implements PreferenceStorage {
     }, this.debounceMs);
   }
 
-  private async write(): Promise<void> {
+  /** Whether the document is now where it belongs. */
+  private async write(): Promise<boolean> {
     const userId = this.userId;
     const transport = this.resolveTransport();
-    if (userId === null || !transport) return;
+    if (userId === null || !transport) return true;
 
     // Snapshot before awaiting: a change made while the request is in flight
     // must schedule its own write rather than silently ride on this one.
     const document = this.document;
     try {
       await transport.write(userId, document);
+      return true;
     } catch (error) {
       // Offline, or the row was refused. The browser mirror already holds it,
       // so the setting survives this session and the next write retries.
       preferencesLogger.warn('Preferences could not be saved to your account', error);
+      return false;
     }
   }
 
@@ -718,13 +734,15 @@ export class PreferencesService implements PreferenceStorage {
    * Exists for two callers with the same problem: a test that must not sleep,
    * and an export that would otherwise read a row the user's last click has not
    * reached yet.
+   *
+   * Answers whether the last write landed.
    */
-  async flush(): Promise<void> {
+  async flush(): Promise<boolean> {
     if (this.pendingWrite !== undefined) {
       this.cancelPendingWrite();
       this.inFlight = this.write();
     }
-    await this.inFlight;
+    return this.inFlight;
   }
 
   /** Replace the whole document — the restore path, and nothing else. */

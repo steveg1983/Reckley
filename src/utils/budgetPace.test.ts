@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { getBudgetPeriodWindow } from './budgetPeriods';
-import { budgetPace, describeBudgetWindow, paceDifference } from './budgetPace';
+import { budgetPace, describeBudgetWindow, describeLastPaid, paceDifference } from './budgetPace';
 import { toDecimal } from './decimal';
 
 const at = (year: number, month: number, day: number): Date => new Date(year, month, day, 12, 0, 0, 0);
@@ -57,5 +57,19 @@ describe('paceDifference — spending against the pace', () => {
 
   it('paces nothing against a budget of nothing', () => {
     expect(paceDifference(toDecimal(0), toDecimal(40), { fraction: 0.5, text: '' }).isZero()).toBe(true);
+  });
+});
+
+describe('describeLastPaid', () => {
+  const now = new Date(2026, 11, 27);
+
+  it('says the month, and the year once the month alone could mean two', () => {
+    expect(describeLastPaid(new Date(2026, 2, 4), now)).toBe(', last time in March');
+    expect(describeLastPaid(new Date(2026, 0, 31), now)).toBe(', last time in January');
+    expect(describeLastPaid(new Date(2025, 11, 1), now)).toBe(', last time in December 2025');
+  });
+
+  it('says nothing when it has never been paid', () => {
+    expect(describeLastPaid(null, now)).toBe('');
   });
 });
