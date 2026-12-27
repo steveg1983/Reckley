@@ -108,6 +108,7 @@ pub mod expected_plan;
 pub mod forecast_adjustment;
 pub mod goal;
 pub mod investment;
+pub mod investment_history;
 pub mod recurring;
 pub mod split;
 

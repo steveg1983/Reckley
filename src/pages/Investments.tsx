@@ -39,7 +39,7 @@ import { lineMarkers, seriesWash, seriesWashFill } from '../components/charts/ri
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { toDecimal } from '../utils/decimal';
 import { useLocalStorage } from '../hooks/useLocalStorage';
-import { CHROME_HAS_PRICE_HISTORY } from '@chrome';
+import { CHROME_HAS_BULK_HOLDINGS } from '@chrome';
 import HoldingRegisterModal, {
   type LiveBuyDetails,
   type LiveDividendDetails,
@@ -94,7 +94,7 @@ import { compareNames, compareText, formatCount } from '../utils/localeFormat';
 
 // Its own chunk: most visits to this page add nothing.
 // Asked for only where it is offered, so the desktop edition does not carry it.
-const AddHoldingsModal = CHROME_HAS_PRICE_HISTORY
+const AddHoldingsModal = CHROME_HAS_BULK_HOLDINGS
   ? lazy(() => import('../components/AddHoldingsModal'))
   : null;
 
@@ -3290,9 +3290,9 @@ function InvestmentsView() {
                 <InvestmentMarketView
                   holdings={accountHoldings}
                   holdingsPanelOpen={managingAccountId === account.id}
-                  onOpenRegister={CHROME_HAS_PRICE_HISTORY ? setRegisterHolding : undefined}
+                  onOpenRegister={setRegisterHolding}
                   onAddHolding={() => openAddHoldingFor(account.id)}
-                  onAddSeveral={CHROME_HAS_PRICE_HISTORY ? () => setBulkAccountId(account.id) : undefined}
+                  onAddSeveral={CHROME_HAS_BULK_HOLDINGS ? () => setBulkAccountId(account.id) : undefined}
                   fallbackCurrency={account.currency}
                   onUpdateQuotes={() =>
                     void updateQuotes(
@@ -3345,9 +3345,7 @@ function InvestmentsView() {
                     renders nothing otherwise, so the everyday card is
                     untouched. (An open portfolio gets history when the owner
                     ticks an open position through the import's confirm.) */}
-                {CHROME_HAS_PRICE_HISTORY && (
-                  <PortfolioTradingHistory accountId={account.id} hasHoldings />
-                )}
+                <PortfolioTradingHistory accountId={account.id} hasHoldings />
               </div>
             );
           })}
@@ -3391,7 +3389,7 @@ function InvestmentsView() {
                 {accountHoldings.length > 0 && (
                   <InvestmentMarketView
                     holdings={accountHoldings}
-                    onOpenRegister={CHROME_HAS_PRICE_HISTORY ? setRegisterHolding : undefined}
+                    onOpenRegister={setRegisterHolding}
                     fallbackCurrency={account.currency}
                     onUpdateQuotes={() =>
                       void updateQuotes(
@@ -3406,21 +3404,11 @@ function InvestmentsView() {
                 )}
                 {/* The traded-securities list — and, with it, the empty
                     sentence, because only it knows whether imported history
-                    exists. The device edition has no history lane, so it
-                    keeps the plain sentence instead of an always-empty door. */}
-                {CHROME_HAS_PRICE_HISTORY ? (
-                  <PortfolioTradingHistory
-                    accountId={account.id}
-                    hasHoldings={accountHoldings.length > 0}
-                  />
-                ) : (
-                  accountHoldings.length === 0 && (
-                    <p className="text-body text-gray-500 dark:text-gray-400">
-                      No holdings were recorded for this portfolio. Its transactions are still in its
-                      register, reachable from Closed Accounts on the Accounts page.
-                    </p>
-                  )
-                )}
+                    exists. */}
+                <PortfolioTradingHistory
+                  accountId={account.id}
+                  hasHoldings={accountHoldings.length > 0}
+                />
               </div>
             );
           })}

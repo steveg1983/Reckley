@@ -38,7 +38,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DesktopApp } from '../DesktopApp';
 import { AWAITING_THE_MOUNT, DESKTOP_ROUTES, NEVER_ON_A_DESKTOP } from '../routes';
@@ -130,6 +130,32 @@ const INVESTMENTS = [
     last_updated: '2026-08-11T16:35:00.000Z',
     notes: null
   }
+];
+
+/** What the holding was made of, and what it has been worth: version 9 of the file. */
+const TRADES = [
+  {
+    id: 'trade-1',
+    account_id: DEALING,
+    symbol: 'AAAA.L',
+    security_name: 'A Listed Company plc',
+    event_date: '2024-06-01',
+    kind: 'buy',
+    quantity: '100.00000000',
+    price: '32.77500000',
+    fees: null,
+    amount: '3277.50',
+    currency: 'GBP',
+    source: 'manual',
+    source_ref: null,
+    split_from: null,
+    fx_rate: null
+  }
+];
+
+const PAST_PRICES = [
+  { symbol: 'AAAA.L', price_date: '2024-06-01', price: '32.77500000', currency: 'GBP', source: 'trade' },
+  { symbol: 'AAAA.L', price_date: '2025-03-03', price: '36.50000000', currency: 'GBP', source: 'manual' }
 ];
 
 const CATEGORIES = [
@@ -237,6 +263,10 @@ const ledgerShell = (): { invoke: Invoke; verbs: string[] } => {
         return answer({ transaction_splits: [] });
       case 'list_investments':
         return answer({ investments: INVESTMENTS });
+      case 'list_investment_events':
+        return answer({ investment_events: TRADES });
+      case 'list_investment_prices':
+        return answer({ investment_prices: PAST_PRICES });
       case 'user_financial_data_is_empty':
         return answer({ empty: false });
       case 'account_balances':
@@ -375,6 +405,24 @@ describe('the desktop window, with a ledger open', () => {
     // whose quantity had gone through a `number` on the way here would not
     // arrive at this figure by accident.
     expect(screen.getAllByText('£4,000.00').length).toBeGreaterThan(0);
+  });
+
+  it('opens a holding on the trades and past prices in the file', async () => {
+    await openTheLedger('#/investments');
+    await userEvent.click(await screen.findByRole('button', { name: /portfolio/i }, PAGE));
+    // Pasting a whole table of holdings is left out of this edition for its
+    // weight; one at a time is here.
+    expect(screen.queryByRole('button', { name: /add several/i })).toBeNull();
+
+    const [holding] = await screen.findAllByText(/A Listed Company plc/, {}, PAGE);
+    if (!holding) throw new Error('the holding is not on the page');
+    await userEvent.click(holding);
+
+    const register = await screen.findByRole('dialog', {}, PAGE);
+    // The buy, and the price somebody typed the year after it: neither is on
+    // the holding row, so both came from the file's own history.
+    expect(await within(register).findAllByText(/3,277\.50/, {}, PAGE)).not.toHaveLength(0);
+    expect(within(register).getAllByText(/36\.50/)).not.toHaveLength(0);
   });
 
   it('renders ENHANCED IMPORT, whose restore dialog no longer describes a browser', async () => {

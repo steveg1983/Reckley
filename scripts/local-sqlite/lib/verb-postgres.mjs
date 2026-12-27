@@ -441,6 +441,49 @@ const SPLIT_JSON = `jsonb_build_object(
   'updated_at', ${stamp('s.updated_at')}
 )`;
 
+// ── The trades and past prices behind a holding ─────────────────────────────
+//
+// `services/api/investmentService.ts` writes both tables over PostgREST, so the
+// oracles for these verbs are its calls written out in their own order.
+const EVENT_JSON = `jsonb_build_object(
+  'id', e.id,
+  'user_id', e.user_id,
+  'account_id', e.account_id,
+  'symbol', e.symbol,
+  'security_name', e.security_name,
+  'event_date', e.event_date::text,
+  'kind', e.kind,
+  'quantity', ${scaled('e.quantity')},
+  'price', ${scaled('e.price')},
+  'fees', ${money('e.fees')},
+  'amount', ${money('e.amount')},
+  'currency', e.currency,
+  'source', e.source,
+  'source_ref', e.source_ref,
+  'split_from', ${scaled('e.split_from')},
+  'fx_rate', ${scaled('e.fx_rate')}
+)`;
+
+const PRICE_JSON = `jsonb_build_object(
+  'symbol', p.symbol,
+  'price_date', p.price_date::text,
+  'price', ${scaled('p.price')},
+  'currency', p.currency,
+  'source', p.source
+)`;
+
+const EVENT_COLUMNS = 'id, user_id, account_id, symbol, security_name, event_date, kind, quantity, '
+  + 'price, fees, amount, currency, source, source_ref, split_from, fx_rate';
+
+/** One payload row (`e`, a jsonb expression) as the client's insert object. */
+const eventValues = (e, userId, source) => `COALESCE((${e}->>'id')::uuid, uuid_generate_v4()), ${userId},
+  (${e}->>'account_id')::uuid, ${e}->>'symbol', ${e}->>'security_name', (${e}->>'event_date')::date,
+  ${e}->>'kind', (${e}->>'quantity')::numeric, (${e}->>'price')::numeric, (${e}->>'fees')::numeric,
+  (${e}->>'amount')::numeric, ${e}->>'currency', '${source}', ${e}->>'source_ref',
+  (${e}->>'split_from')::numeric, (${e}->>'fx_rate')::numeric`;
+
+const TRADE_GONE = `RAISE EXCEPTION 'investment_event_not_found';`;
+
 /** The owner every read is scoped to, as the payload spells it. */
 const ownerOf = (payloadLiteral) => `(${payloadLiteral}::jsonb->>'user_id')::uuid`;
 
@@ -508,6 +551,23 @@ const READS = {
     json: INVESTMENT_JSON,
     from: (p) => `public.investments i WHERE i.user_id = ${ownerOf(p)}`,
     order: 'i.symbol, i.id',
+  },
+
+  // InvestmentService.listEvents / listAllEvents: `.eq('user_id')`, `.eq(
+  // 'account_id')` for one portfolio, `.order('event_date').order('created_at')`.
+  investment_events: {
+    json: EVENT_JSON,
+    from: (p) => `public.investment_events e WHERE e.user_id = ${ownerOf(p)}
+       AND (${p}::jsonb->>'account_id' IS NULL OR e.account_id = (${p}::jsonb->>'account_id')::uuid)`,
+    order: 'e.event_date, e.created_at',
+  },
+
+  // InvestmentService.listPrices / listAllPrices, by day.
+  investment_prices: {
+    json: PRICE_JSON,
+    from: (p) => `public.investment_prices p WHERE p.user_id = ${ownerOf(p)}
+       AND (${p}::jsonb->>'symbol' IS NULL OR p.symbol = ${p}::jsonb->>'symbol')`,
+    order: 'p.price_date',
   },
 
   // planningService.getBudgets:
@@ -1185,6 +1245,92 @@ const VERBS = {
   list_custom_reports: (payloadLiteral) => listed('custom_reports', payloadLiteral),
 
   list_investments: (payloadLiteral) => listed('investments', payloadLiteral),
+
+  list_investment_events: (payloadLiteral) => listed('investment_events', payloadLiteral),
+
+  list_investment_prices: (payloadLiteral) => listed('investment_prices', payloadLiteral),
+
+  // InvestmentService.recordEvent: a plain insert, source 'manual'.
+  record_investment_event: (p) => `INSERT INTO public.investment_events (${EVENT_COLUMNS})
+     SELECT ${eventValues(`(${p}::jsonb->'event')`, ownerOf(p), 'manual')};
+     SELECT ${EVENT_JSON} INTO v_row FROM public.investment_events e
+      WHERE e.id = (${p}::jsonb->'event'->>'id')::uuid;`,
+
+  // InvestmentService.importEvents: upsert, ignoreDuplicates, onConflict
+  // 'user_id,source_ref', counting the rows that came back.
+  import_investment_events: (p) => `WITH written AS (
+       INSERT INTO public.investment_events (${EVENT_COLUMNS})
+       SELECT ${eventValues('r', ownerOf(p), 'import')} FROM jsonb_array_elements(${p}::jsonb->'events') r
+       ON CONFLICT (user_id, source_ref) DO NOTHING RETURNING id)
+     SELECT jsonb_build_object('inserted', COUNT(*)) INTO v_row FROM written;`,
+
+  // InvestmentService.moveEventDate: read the row, move it, then carry the
+  // price it asserted: read, delete, upsert with ignoreDuplicates.
+  move_investment_event_date: (p) => `SELECT jsonb_build_object('previous_date', e.event_date::text, 'symbol', e.symbol)
+       INTO v_row FROM public.investment_events e
+      WHERE e.user_id = ${ownerOf(p)} AND e.id = (${p}::jsonb->>'id')::uuid;
+     IF v_row IS NULL THEN ${TRADE_GONE} END IF;
+     UPDATE public.investment_events SET event_date = (${p}::jsonb->>'event_date')::date, updated_at = now()
+      WHERE user_id = ${ownerOf(p)} AND id = (${p}::jsonb->>'id')::uuid;
+     IF v_row->>'previous_date' <> ${p}::jsonb->>'event_date' THEN
+       WITH gone AS (DELETE FROM public.investment_prices
+              WHERE user_id = ${ownerOf(p)} AND symbol = v_row->>'symbol'
+                AND price_date = (v_row->>'previous_date')::date AND source = 'trade'
+              RETURNING symbol, price, currency)
+       INSERT INTO public.investment_prices (user_id, symbol, price_date, price, currency, source)
+       SELECT ${ownerOf(p)}, symbol, (${p}::jsonb->>'event_date')::date, price, currency, 'trade' FROM gone
+       ON CONFLICT (user_id, symbol, price_date) DO NOTHING;
+     END IF;
+     v_row := v_row - 'symbol';`,
+
+  // InvestmentService.deleteEvent: read, delete, and take the 'trade' price
+  // with it unless another event of that security on that day remains.
+  delete_investment_event: (p) => `SELECT ${EVENT_JSON} INTO v_row FROM public.investment_events e
+      WHERE e.user_id = ${ownerOf(p)} AND e.id = (${p}::jsonb->>'id')::uuid;
+     IF v_row IS NULL THEN ${TRADE_GONE} END IF;
+     DELETE FROM public.investment_events WHERE user_id = ${ownerOf(p)} AND id = (${p}::jsonb->>'id')::uuid;
+     DELETE FROM public.investment_prices ip
+      WHERE ip.user_id = ${ownerOf(p)} AND ip.symbol = v_row->>'symbol'
+        AND ip.price_date = (v_row->>'event_date')::date AND ip.source = 'trade'
+        AND NOT EXISTS (SELECT 1 FROM public.investment_events e WHERE e.user_id = ip.user_id
+                           AND e.symbol = ip.symbol AND e.event_date = ip.price_date);`,
+
+  // InvestmentService.deleteEventsFor. The client asks for no count; the local
+  // verb answers one, and it is compared.
+  delete_investment_events: (p) => `DELETE FROM public.investment_events
+      WHERE user_id = ${ownerOf(p)} AND account_id = (${p}::jsonb->>'account_id')::uuid
+        AND symbol = ${p}::jsonb->>'symbol';
+     GET DIAGNOSTICS v_count = ROW_COUNT;
+     SELECT jsonb_build_object('removed', v_count) INTO v_row;`,
+
+  // InvestmentService.recordManualPrice: upsert the day, then the snapshot,
+  // unless a later price exists.
+  record_investment_price: (p) => {
+    const price = `(${p}::jsonb->'price')`;
+    return `INSERT INTO public.investment_prices (user_id, symbol, price_date, price, currency, source)
+     VALUES (${ownerOf(p)}, ${price}->>'symbol', (${price}->>'price_date')::date,
+             (${price}->>'price')::numeric, ${price}->>'currency', 'manual')
+     ON CONFLICT (user_id, symbol, price_date) DO UPDATE
+       SET price = EXCLUDED.price, currency = EXCLUDED.currency, source = EXCLUDED.source;
+     UPDATE public.investments SET current_price = (${price}->>'price')::numeric,
+            last_updated = (${price}->>'price_date' || 'T00:00:00.000Z')::timestamptz, updated_at = now()
+      WHERE user_id = ${ownerOf(p)} AND symbol = ${price}->>'symbol'
+        AND NOT EXISTS (SELECT 1 FROM public.investment_prices later WHERE later.user_id = ${ownerOf(p)}
+                           AND later.symbol = ${price}->>'symbol'
+                           AND later.price_date > (${price}->>'price_date')::date);
+     GET DIAGNOSTICS v_count = ROW_COUNT;
+     SELECT jsonb_build_object('repriced', v_count) INTO v_row;`;
+  },
+
+  // InvestmentService.importPriceHistory and recordTradePrices: one upsert with
+  // ignoreDuplicates, and the source is the only difference.
+  import_investment_prices: (p) => `WITH written AS (
+       INSERT INTO public.investment_prices (user_id, symbol, price_date, price, currency, source)
+       SELECT ${ownerOf(p)}, r->>'symbol', (r->>'price_date')::date, (r->>'price')::numeric,
+              r->>'currency', ${p}::jsonb->>'source'
+         FROM jsonb_array_elements(${p}::jsonb->'prices') r
+       ON CONFLICT (user_id, symbol, price_date) DO NOTHING RETURNING id)
+     SELECT jsonb_build_object('inserted', COUNT(*)) INTO v_row FROM written;`,
 
   list_suggestion_dismissals: (payloadLiteral) =>
     listed('suggestion_dismissals', payloadLiteral),
@@ -2020,11 +2166,11 @@ const VERBS = {
        -- THE DERIVED FIGURE. numeric(10,2) rounds the product on the way in.
        COALESCE((${text('quantity')})::numeric, 0)
          * COALESCE((${text('purchase_price')})::numeric, 0),
-       -- A price comes from an exchange, never from a create.
-       NULL,
+       -- Born priced when the buy says what a unit was worth; else never priced.
+       (${text('current_price')})::numeric,
        NULLIF(${text('purchase_date')},'')::date,
        (${text('purchase_price')})::numeric,
-       NULL,
+       (${text('last_updated')})::timestamptz,
        ${text('notes')}
      );
      SELECT ${INVESTMENT_JSON} INTO v_row
@@ -2107,7 +2253,16 @@ const VERBS = {
          FROM quotes q
         WHERE i.user_id = (${payloadLiteral}::jsonb->>'user_id')::uuid
           AND i.symbol  = q.q->>'symbol'
-       RETURNING i.id)
+       RETURNING i.id, i.symbol, i.currency),
+          -- Each refresh also files the day's price, replacing that day's: only
+          -- for a symbol somebody holds, in the holding's own currency.
+          filed AS (
+       INSERT INTO public.investment_prices (user_id, symbol, price_date, price, currency, source)
+       SELECT DISTINCT ON (m.symbol) (${payloadLiteral}::jsonb->>'user_id')::uuid, m.symbol,
+              left(q.q->>'as_of', 10)::date, (q.q->>'price')::numeric, m.currency, 'quote'
+         FROM moved m JOIN quotes q ON q.q->>'symbol' = m.symbol
+       ON CONFLICT (user_id, symbol, price_date) DO UPDATE
+         SET price = EXCLUDED.price, currency = EXCLUDED.currency, source = EXCLUDED.source)
      SELECT jsonb_build_object('repriced', COUNT(*)) INTO v_row FROM moved;`;
   },
   // ── The dismissal pair ─────────────────────────────────────────────────────

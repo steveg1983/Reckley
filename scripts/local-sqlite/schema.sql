@@ -1964,6 +1964,64 @@ CREATE INDEX idx_inv_txn_investment ON investment_transactions(investment_id, da
 -- tax_minor is NEW: investmentData.stampDuty was a float in the metadata blob
 -- (src/types/index.ts:200) with nowhere typed to live.
 
+-- What a holding was made of: each buy, dividend taken as shares, sale,
+-- write-off and split (version 9). Twin of public.investment_events
+-- (20260827200000, 20261204150000, 20261226120000). Money in the ACCOUNT's
+-- currency and a positive magnitude; `kind` says the direction. It belongs to
+-- an account and a symbol and not to a holding row, because a position sold
+-- whole has a history and no row.
+CREATE TABLE investment_events (
+  id             TEXT PRIMARY KEY,
+  user_id        TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  account_id     TEXT NOT NULL,
+  symbol         TEXT CHECK (symbol IS NULL OR trim(symbol) <> ''),
+  security_name  TEXT NOT NULL CHECK (trim(security_name) <> ''),
+  event_date     TEXT NOT NULL CHECK (event_date LIKE '____-__-__'),
+  kind           TEXT NOT NULL CONSTRAINT investment_events_kind_check
+                   CHECK (kind IN ('buy','reinvest','sell','write_off','split')),
+  quantity_e8    INTEGER NOT NULL CHECK (quantity_e8 > 0 AND quantity_e8 <= 9000000000000000000),
+  price_e8       INTEGER CHECK (price_e8 IS NULL OR (price_e8 >= 0 AND price_e8 <= 9000000000000000000)),
+  fees_minor     INTEGER CHECK (fees_minor IS NULL OR (fees_minor >= 0 AND fees_minor <= 99999999999999)),
+  amount_minor   INTEGER NOT NULL CHECK (amount_minor >= 0 AND amount_minor <= 99999999999999),
+  currency       TEXT NOT NULL DEFAULT 'GBP',
+  source         TEXT NOT NULL CHECK (source IN ('import','manual')),
+  source_ref     TEXT CHECK (source_ref IS NULL OR trim(source_ref) <> ''),
+  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  -- A split only: `quantity` new units for every `split_from` held.
+  split_from_e8  INTEGER,
+  -- Account money for one unit of the security's own currency, when they differ.
+  fx_rate_e10    INTEGER,
+
+  CONSTRAINT investment_events_split_shape CHECK (
+    (kind = 'split' AND split_from_e8 IS NOT NULL AND split_from_e8 > 0 AND amount_minor = 0 AND price_e8 IS NULL)
+    OR (kind <> 'split' AND split_from_e8 IS NULL)),
+  CONSTRAINT investment_events_fx_rate_shape CHECK (
+    fx_rate_e10 IS NULL OR (fx_rate_e10 > 0 AND kind <> 'split')),
+  -- NULLs are distinct, so trades entered by hand repeat freely.
+  CONSTRAINT investment_events_source_ref_once UNIQUE (user_id, source_ref),
+  FOREIGN KEY (account_id, user_id) REFERENCES accounts(id, user_id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX idx_investment_events_account ON investment_events(user_id, account_id, event_date);
+CREATE INDEX idx_investment_events_symbol ON investment_events(user_id, symbol, event_date);
+
+-- What one unit was worth on a day, in the SECURITY's currency (version 9).
+-- Twin of public.investment_prices (20260827120000). One row per symbol per
+-- day, belonging to no account, so the wipe names it.
+CREATE TABLE investment_prices (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  symbol      TEXT NOT NULL CHECK (trim(symbol) <> ''),
+  price_date  TEXT NOT NULL CHECK (price_date LIKE '____-__-__'),
+  price_e8    INTEGER NOT NULL CHECK (price_e8 >= 0 AND price_e8 <= 9000000000000000000),
+  currency    TEXT NOT NULL DEFAULT 'GBP',
+  source      TEXT NOT NULL CHECK (source IN ('quote','manual','trade','import')),
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CONSTRAINT investment_prices_one_per_day UNIQUE (user_id, symbol, price_date)
+) STRICT;
+CREATE INDEX idx_investment_prices_day ON investment_prices(user_id, price_date);
+
 
 -- ============================================================================
 -- 10. RECURRING TEMPLATES
@@ -2493,7 +2551,9 @@ CREATE VIEW v_integrity_ok AS
 --      undoing an import). A new version rather than a share of 7, which has
 --      not shipped either: every feature since 4 has taken its own, so a file
 --      a development build made at 7 is still brought forward.
+--   9  investment_events and investment_prices, two new tables (27 Dec 2026:
+--      the trades and past prices behind a holding)
 --
 -- Raise it in the SAME commit as the change it names, with the upgrade step
 -- beside it in the crate.
-PRAGMA user_version = 8;
+PRAGMA user_version = 9;

@@ -154,6 +154,9 @@ const READ_VERBS: &[&str] = &[
     "list_goals",
     "list_custom_reports",
     "list_investments",
+    // The trades and past prices behind a holding (27 Dec 2026).
+    "list_investment_events",
+    "list_investment_prices",
     "list_suggestion_dismissals",
     "list_forecast_adjustments",
     // What is expected, as stored (2 Dec 2026): items made by hand, and says.

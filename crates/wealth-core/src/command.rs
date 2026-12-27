@@ -83,6 +83,7 @@ use crate::verbs::{
     clear_expected_say, clear_forecast_adjustment, clear_transfer_links, close_account,
     collect_backup, create_expected_item, delete_expected_item, list_expected_items,
     list_expected_says, set_expected_say, update_expected_item,
+    record_investment_event, import_investment_events, move_investment_event_date, delete_investment_event, delete_investment_events, record_investment_price, import_investment_prices, list_investment_events, list_investment_prices,
     confirm_transaction_categories, create_account, create_budget, create_categories,
     create_category, create_custom_report, create_goal, create_investment, create_transaction,
     create_transfer_counterpart, delete_budget,
@@ -109,6 +110,7 @@ use crate::verbs::{
     ApplyCategoryToUncategorized, ApplyInvestmentPrices, ArchiveTransactionsBefore,
     ClearForecastAdjustment, ClearTransferLinks, CloseAccount, CreateExpectedItem,
     DeleteExpectedRow, SetExpectedSay, UpdateExpectedItem,
+    RecordInvestmentEvent, ImportInvestmentEvents, MoveInvestmentEventDate, DeleteInvestmentEvent, DeleteInvestmentEvents, RecordInvestmentPrice, ImportInvestmentPrices, ListInvestmentEvents, ListInvestmentPrices,
     CollectBackup, ConfirmTransactionCategories,
     CreateAccount, CreateBudget, CreateCategories, CreateCategory, CreateCustomReport,
     CreateGoal, CreateTransaction,
@@ -329,6 +331,20 @@ pub enum Command {
     DeleteInvestment(Box<DeleteInvestment>),
     /// [`crate::verbs::apply_investment_prices`].
     ApplyInvestmentPrices(Box<ApplyInvestmentPrices>),
+    /// [`crate::verbs::record_investment_event`] — one trade.
+    RecordInvestmentEvent(Box<RecordInvestmentEvent>),
+    /// [`crate::verbs::import_investment_events`] — another program's trades.
+    ImportInvestmentEvents(Box<ImportInvestmentEvents>),
+    /// [`crate::verbs::move_investment_event_date`] — a trade to another day, its price with it.
+    MoveInvestmentEventDate(Box<MoveInvestmentEventDate>),
+    /// [`crate::verbs::delete_investment_event`] — one trade.
+    DeleteInvestmentEvent(Box<DeleteInvestmentEvent>),
+    /// [`crate::verbs::delete_investment_events`] — a deleted holding's trades.
+    DeleteInvestmentEvents(Box<DeleteInvestmentEvents>),
+    /// [`crate::verbs::record_investment_price`] — a typed price.
+    RecordInvestmentPrice(Box<RecordInvestmentPrice>),
+    /// [`crate::verbs::import_investment_prices`] — prices that only fill a gap.
+    ImportInvestmentPrices(Box<ImportInvestmentPrices>),
     // ── The dismissal pair ───────────────────────────────────────────────────
     //
     // Two more verb strings with no function behind either: `suggestion_
@@ -474,6 +490,10 @@ pub enum Command {
     ListCustomReports(Box<OwnedRead>),
     /// [`crate::verbs::list_investments`].
     ListInvestments(Box<OwnedRead>),
+    /// [`crate::verbs::list_investment_events`].
+    ListInvestmentEvents(Box<ListInvestmentEvents>),
+    /// [`crate::verbs::list_investment_prices`].
+    ListInvestmentPrices(Box<ListInvestmentPrices>),
     /// [`crate::verbs::list_suggestion_dismissals`].
     ListSuggestionDismissals(Box<OwnedRead>),
     /// [`crate::verbs::list_forecast_adjustments`].
@@ -781,6 +801,27 @@ pub fn dispatch(
         Command::ApplyInvestmentPrices(payload) => {
             apply_investment_prices(connection, *payload).and_then(as_json)
         }
+        Command::RecordInvestmentEvent(payload) => {
+            record_investment_event(connection, *payload).and_then(as_json)
+        }
+        Command::ImportInvestmentEvents(payload) => {
+            import_investment_events(connection, *payload).and_then(as_json)
+        }
+        Command::MoveInvestmentEventDate(payload) => {
+            move_investment_event_date(connection, *payload).and_then(as_json)
+        }
+        Command::DeleteInvestmentEvent(payload) => {
+            delete_investment_event(connection, *payload).and_then(as_json)
+        }
+        Command::DeleteInvestmentEvents(payload) => {
+            delete_investment_events(connection, *payload).and_then(as_json)
+        }
+        Command::RecordInvestmentPrice(payload) => {
+            record_investment_price(connection, *payload).and_then(as_json)
+        }
+        Command::ImportInvestmentPrices(payload) => {
+            import_investment_prices(connection, *payload).and_then(as_json)
+        }
         Command::DismissSuggestion(payload) => {
             dismiss_suggestion(connection, *payload).and_then(as_json)
         }
@@ -873,6 +914,12 @@ pub fn dispatch(
         }
         Command::ListInvestments(payload) => {
             list_investments(&*connection, *payload).and_then(as_json)
+        }
+        Command::ListInvestmentEvents(payload) => {
+            list_investment_events(&*connection, *payload).and_then(as_json)
+        }
+        Command::ListInvestmentPrices(payload) => {
+            list_investment_prices(&*connection, *payload).and_then(as_json)
         }
         Command::ListSuggestionDismissals(payload) => {
             list_suggestion_dismissals(&*connection, *payload).and_then(as_json)

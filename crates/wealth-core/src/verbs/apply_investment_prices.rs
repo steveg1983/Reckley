@@ -31,6 +31,8 @@
 //! price, and a stored copy of a derived number is a copy that goes stale."*
 //!
 //! `updated_at` moves as well, in both engines, because the row did change.
+//! And the price is filed under its own day in `investment_prices` (27 Dec
+//! 2026), as the cloud files it: the snapshot is overwritten every time.
 //!
 //! # THE COUNT IS WHAT WAS REPRICED
 //!
@@ -157,6 +159,24 @@ pub fn apply_investment_prices(
                 now,
             ],
         )?;
+
+        // The day's price as well as the latest one: a refresh used to leave
+        // no trace of what it replaced. The holding says what currency it is
+        // in, and a second refresh in a day replaces the first.
+        if let (Some(first), Some(day)) = (before.first(), quote.as_of.get(..10)) {
+            super::investment_history::replace_price(
+                &write,
+                &command.user_id,
+                &super::investment_history::PriceDraft {
+                    symbol: quote.symbol.clone(),
+                    price_date: day.to_owned(),
+                    price: quote.price,
+                    currency: first.currency.clone(),
+                },
+                "quote",
+                &now,
+            )?;
+        }
 
         for row in &before {
             let after = super::create_investment::read_back(&write, &row.id, &command.user_id)?;

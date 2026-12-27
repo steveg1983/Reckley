@@ -232,7 +232,8 @@ describe('the edition seams', () => {
     // turned out to be keeping writes for a server that does not exist and
     // no write path ever fed it; the pair retired with it on 1 Sep 2026.)
     // `RealtimeDot` is certainly one of them. Plus two FACTS —
-    // CHROME_HAS_BANK_FEEDS (26 Aug) and CHROME_HAS_PRICE_HISTORY (27 Aug) —
+    // CHROME_HAS_BANK_FEEDS (26 Aug) and CHROME_HAS_BULK_HOLDINGS (27 Aug,
+    // as CHROME_HAS_PRICE_HISTORY until both editions kept trades) —
     // not furniture but booleans the callers ask before drawing their own
     // controls, after the first desktop install offered a nav item that
     // could only apologise. And (14 Nov 2026) `AskButton`, the in-app
@@ -248,7 +249,7 @@ describe('the edition seams', () => {
     expect(chrome).toContain('AskButton');
     expect(chrome).toContain('RealtimeDot');
     expect(chrome).toContain('CHROME_HAS_BANK_FEEDS');
-    expect(chrome).toContain('CHROME_HAS_PRICE_HISTORY');
+    expect(chrome).toContain('CHROME_HAS_BULK_HOLDINGS');
     expect(typeExportsOf('src/editions/cloud/chrome.tsx')).toContain('GlobalSearchHandle');
     expect(valueExportsOf('src/desktop/editions/telemetry.ts')).toEqual([
       'captureException',

@@ -189,13 +189,13 @@ import type {
   InvestmentChanges,
   InvestmentDraft,
   InvestmentEvent,
+  InvestmentEventDraft,
   InvestmentEventKind,
   InvestmentHolding,
   MoneyNumber,
   MsMoneyImportResult,
   QuoteWriteback,
-  ReconciliationOutcome,
-  UnstorableEntity
+  ReconciliationOutcome
 } from '../port/dataPort';
 // The FILE FORMAT's own types, imported for the reason `dataPort.ts` imports
 // them: `import type` is erased at build, and these describe a file on somebody's
@@ -238,6 +238,14 @@ import { parsePreferencesDocument, type PreferencesDocument } from '../preferenc
 // and a second interpretation of one table is the thing `columns.ts` exists to
 // prevent.
 import { toHolding, toHoldings } from '../investments/holding';
+import { toInvestmentEvent } from '../investments/events';
+import {
+  plainFigures,
+  toEventRow,
+  toInvestmentPrice,
+  toPriceRow,
+  type InvestmentPrice
+} from './mappers/investmentHistory';
 import type { CoreTransport } from './coreTransport';
 // The ONE encoder, for the two arguments this port sends that are not part of a
 // column table's payload: a finalize's ending balance and the two cutoff days.
@@ -499,20 +507,6 @@ export interface LocalDocument {
 /** `users.id` must be a lowercase 36-character uuid — `schema.sql`'s CHECK. */
 const OWNER_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** The backup's tables a ledger file has nowhere for, each with its reason. */
-const LEDGER_FILE_CANNOT_KEEP: readonly UnstorableEntity[] = [
-  {
-    entity: 'investment_events',
-    label: 'Trades and splits',
-    absence: 'this edition keeps what you hold, and not the buys, sales and splits behind it'
-  },
-  {
-    entity: 'investment_prices',
-    label: 'Past prices',
-    absence: 'this edition keeps the latest price of a holding, and not what it was worth on each day'
-  }
-];
-
 /**
  * What a file on a device can do. Answered from constants, because every one of
  * these is a property of the engine rather than of the data in it, and the seam
@@ -540,10 +534,8 @@ const DEVICE_CAPABILITIES: DataPortCapabilities = {
   // somebody before they close the window, and the two backup screens say it
   // from here.
   backupTarget: 'device',
-  // TWO TABLES, and every other one a backup carries is in `schema.sql`. This
-  // edition keeps holdings and has no event lane: `listInvestmentEvents` answers
-  // an empty history and the writes are refused. So a login's file restored here
-  // leaves its trades and past prices behind, and that is said beforehand.
+  // NOTHING: every table a backup carries is in `schema.sql`. The trades and
+  // past prices were the last two (version 9, 27 Dec 2026).
   //
   // This field exists because a screen used to answer that question by reading
   // `LOCAL_BACKUP_BINDINGS`, the browser's own table, chosen by `backupTarget
@@ -552,9 +544,10 @@ const DEVICE_CAPABILITIES: DataPortCapabilities = {
   // by a file that keeps them. Reading it from the ENGINE is what makes the
   // answer come from the thing being asked about.
   //
-  // `restoreBackup` below reports `notStoredLocally` from this same list, and
-  // the contract suite asserts the two agree.
-  cannotKeep: LEDGER_FILE_CANNOT_KEEP
+  // `restoreBackup` below reports `notStoredLocally`, and the contract suite
+  // asserts the two agree. A table added to the format with no home in the file
+  // must be named in both.
+  cannotKeep: []
 };
 
 /** The two words this port's boot stats are allowed to use. See the header. */
@@ -1880,84 +1873,114 @@ export class LocalDataPort implements DataPort {
     return countOf(field(answer, 'answer'), 'apply_investment_prices', 'repriced');
   }
 
-  async listInvestmentPrices(): Promise<Array<{ date: string; price: string; source: 'quote' | 'manual' | 'trade' | 'import' }>> {
-    // No price table in the ledger file yet (see importInvestmentPriceHistory
-    // below). An empty series is the honest READ answer — the register then
-    // shows the buy line alone, which is true of what this file knows.
-    return [];
-  }
+  // ── The trades and past prices behind a holding ───────────────────────────
+  //
+  // `services/api/investmentService.ts`'s rules, kept by the crate
+  // (`verbs/investment_history.rs`): a typed price and a quote replace a day,
+  // an import and a trade only fill one, and a trade's price moves and goes
+  // with the trade. The rows come back under the cloud's column names and
+  // through the cloud's reader, `toInvestmentEvent`.
 
-  async recordInvestmentPrice(): Promise<void> {
-    throw new Error(
-      'This ledger file cannot hold price history yet. Revalue in the cloud edition for now.'
-    );
-  }
-
-  async importInvestmentPriceHistory(): Promise<number> {
-    // The ledger file has no price-history table yet — that is a schema and a
-    // verb in the core, its own gated lane. The UI never offers this door on
-    // the device edition (CHROME_HAS_PRICE_HISTORY is false), so this
-    // refusal is the belt under that brace, with a sentence rather than a
-    // crash for whoever reaches it anyway.
-    throw new Error(
-      'This ledger file cannot hold price history yet. Import it in the cloud edition for now.'
-    );
-  }
-
-  async listInvestmentEvents(): Promise<InvestmentEvent[]> {
-    // No events table in the ledger file yet — same lane as price history.
-    // An empty history is the honest READ answer: this file records no
-    // trades, and the UI never offers the doors that would show them
-    // (CHROME_HAS_PRICE_HISTORY is false).
-    return [];
-  }
-
-  async importInvestmentEvents(): Promise<number> {
-    throw new Error(
-      'This ledger file cannot hold trading history yet. Import it in the cloud edition for now.'
-    );
-  }
-
-  async listAllInvestmentEvents(): Promise<InvestmentEvent[]> {
-    // Same honest empty as the per-account read: this file records no trades,
-    // so the device's net worth stays pure ledger — unchanged and true.
-    return [];
-  }
-
-  async recordInvestmentEvent(): Promise<void> {
-    throw new Error(
-      'This ledger file cannot hold trading history yet. Record the trade in the cloud edition for now.'
-    );
-  }
-
-  async recordTradePrices(): Promise<number> {
-    throw new Error(
-      'This ledger file cannot hold price history yet. Record it in the cloud edition for now.'
-    );
-  }
-
-  async deleteInvestmentEvents(): Promise<void> {
-    // An empty history has nothing to erase; deleting a holding proceeds.
-  }
-
-  async moveInvestmentEventDate(): Promise<{ previousDate: string }> {
-    throw new Error(
-      'This ledger file cannot hold trading history yet. Move the trade in the cloud edition for now.'
-    );
-  }
-
-  async deleteInvestmentEvent(): Promise<{
-    date: string; kind: InvestmentEventKind; quantity: string; amount: string; symbol: string | null;
-  }> {
-    throw new Error(
-      'This ledger file cannot hold trading history yet. Delete the trade in the cloud edition for now.'
-    );
+  async listInvestmentPrices(symbol: string): Promise<
+    Array<{ date: string; price: string; source: 'quote' | 'manual' | 'trade' | 'import'; currency: string }>
+  > {
+    return (await this.#prices(symbol)).map(({ date, price, source, currency }) => ({ date, price, source, currency }));
   }
 
   async listAllInvestmentPrices(): Promise<
     Array<{ symbol: string; date: string; price: string; currency: string }>
   > {
-    return [];
+    return (await this.#prices()).map(({ symbol, date, price, currency }) => ({ symbol, date, price, currency }));
+  }
+
+  async #prices(symbol?: string): Promise<InvestmentPrice[]> {
+    const answer = await this.#ask('list_investment_prices', symbol === undefined ? {} : { symbol });
+    return rowsOf(answer, 'list_investment_prices', 'investment_prices').map(toInvestmentPrice);
+  }
+
+  async recordInvestmentPrice(
+    entry: { symbol: string; date: string; price: string; currency: string }
+  ): Promise<void> {
+    await this.#ask('record_investment_price', { price: toPriceRow(entry) });
+  }
+
+  async importInvestmentPriceHistory(
+    rows: readonly { symbol: string; date: string; price: string; currency: string }[]
+  ): Promise<number> {
+    return this.#fillPrices(rows, 'import');
+  }
+
+  async recordTradePrices(
+    rows: readonly { symbol: string; date: string; price: string; currency: string }[]
+  ): Promise<number> {
+    return this.#fillPrices(rows, 'trade');
+  }
+
+  async #fillPrices(
+    rows: readonly { symbol: string; date: string; price: string; currency: string }[],
+    source: 'import' | 'trade'
+  ): Promise<number> {
+    if (rows.length === 0) return 0;
+    const answer = await this.#ask('import_investment_prices', { source, prices: rows.map(toPriceRow) });
+    return countOf(field(answer, 'answer'), 'import_investment_prices', 'inserted');
+  }
+
+  async listInvestmentEvents(accountId: string): Promise<InvestmentEvent[]> {
+    return this.#events({ account_id: accountId });
+  }
+
+  async listAllInvestmentEvents(): Promise<InvestmentEvent[]> {
+    return this.#events({});
+  }
+
+  async #events(narrowed: { account_id?: string }): Promise<InvestmentEvent[]> {
+    const answer = await this.#ask('list_investment_events', narrowed);
+    return rowsOf(answer, 'list_investment_events', 'investment_events').map(row =>
+      this.#event('list_investment_events', row)
+    );
+  }
+
+  /** A row this file wrote and cannot be read back is a fault, never a trade left out of a total. */
+  #event(verb: string, row: Record<string, unknown>): InvestmentEvent {
+    const event = toInvestmentEvent(plainFigures(row));
+    if (event === null) {
+      throw new Error(`The ledger file answered ${verb} with a trade it could not describe.`);
+    }
+    return event;
+  }
+
+  async recordInvestmentEvent(draft: Omit<InvestmentEventDraft, 'sourceRef'>): Promise<void> {
+    await this.#ask('record_investment_event', { event: toEventRow(draft) });
+  }
+
+  async importInvestmentEvents(rows: readonly InvestmentEventDraft[]): Promise<number> {
+    if (rows.length === 0) return 0;
+    const answer = await this.#ask('import_investment_events', {
+      events: rows.map(row => ({ ...toEventRow(row), source_ref: row.sourceRef }))
+    });
+    return countOf(field(answer, 'answer'), 'import_investment_events', 'inserted');
+  }
+
+  async moveInvestmentEventDate(eventId: string, newDate: string): Promise<{ previousDate: string }> {
+    const answer = await this.#ask('move_investment_event_date', { id: eventId, event_date: newDate });
+    const previousDate = text(rowOf(answer, 'move_investment_event_date', 'answer').previous_date);
+    if (previousDate === undefined) {
+      throw new Error('The ledger file moved the trade and did not say which day it left.');
+    }
+    return { previousDate };
+  }
+
+  async deleteInvestmentEvents(accountId: string, symbol: string): Promise<void> {
+    await this.#ask('delete_investment_events', { account_id: accountId, symbol });
+  }
+
+  async deleteInvestmentEvent(eventId: string): Promise<{
+    date: string; kind: InvestmentEventKind; quantity: string; amount: string; symbol: string | null;
+  }> {
+    const answer = await this.#ask('delete_investment_event', { id: eventId });
+    const { date, kind, quantity, amount, symbol } =
+      this.#event('delete_investment_event', rowOf(answer, 'delete_investment_event', 'answer'));
+    return { date, kind, quantity, amount, symbol };
   }
 
   /**
@@ -2322,10 +2345,8 @@ export class LocalDataPort implements DataPort {
    *   both other engines already read them and the crate never learns what a
    *   step is called.
    *
-   *   `notStoredLocally` — the tables of `LEDGER_FILE_CANNOT_KEEP` the file
-   *   has rows for. Their steps are never sent, because the crate refuses a
-   *   table it does not know by name and would refuse the whole file over it.
-   *   The verb's `dropped` is NOT mapped into it — `dropped` is per
+   *   `notStoredLocally` — always empty: the file has every table the format
+   *   carries. The verb's `dropped` is NOT mapped into it — `dropped` is per
    *   COLUMN (a cloud row carrying a figure this schema has no home for), and
    *   `notStoredLocally` is per TABLE. Mapping one to the other would make
    *   B-11's claim false for a reason that has nothing to do with tables. It is
@@ -2353,9 +2374,7 @@ export class LocalDataPort implements DataPort {
   async restoreBackup(bundle: BackupBundle): Promise<BackupRestoreOutcome> {
     const { bundle: remapped, danglingRefs } = this.#format.remapIds(bundle);
 
-    const steps = this.#format.steps.filter(
-      step => !LEDGER_FILE_CANNOT_KEEP.some(absent => absent.entity === step.entity)
-    );
+    const steps = this.#format.steps;
     const answer = await this.#ask('restore_backup', {
       chunks: steps.map(step => ({
         entity: step.entity,
@@ -2434,11 +2453,8 @@ export class LocalDataPort implements DataPort {
       preferencesRestored,
       preferencesFailure,
       danglingRefs,
-      // B-11. Only what the file actually held: a warning about nothing is noise.
-      notStoredLocally: LEDGER_FILE_CANNOT_KEEP.flatMap(({ entity, label, absence }) => {
-        const rows = remapped.data[entity].length;
-        return rows > 0 ? [{ label, rows, absence }] : [];
-      })
+      // B-11: every table has a home here.
+      notStoredLocally: []
     };
   }
 

@@ -4231,3 +4231,61 @@ export function marketValuesStored(expect) {
     expect,
   };
 }
+
+// ── The trades and past prices behind a holding (version 9, 27 Dec 2026) ─────
+
+export const FIRST_TRADE = 'e0000000-0000-0000-0000-0000000000e1';
+export const SECOND_TRADE = 'e0000000-0000-0000-0000-0000000000e2';
+
+/**
+ * Two holdings, two buys of AAAA.L on one day, and the price those buys
+ * asserted. Invented figures.
+ */
+export const twoTrades = {
+  sqlite: `${twoHoldings.sqlite}
+    INSERT INTO investment_events (id, user_id, account_id, symbol, security_name, event_date, kind,
+                                   quantity_e8, price_e8, fees_minor, amount_minor, currency, source, created_at) VALUES
+      ('${FIRST_TRADE}', '${USER}', '${EVERYDAY}', 'AAAA.L', 'A Listed Company plc', '2024-06-01', 'buy',
+       6000000000, 3277500000, 595, 197245, 'GBP', 'manual', '${OPENED_FIRST}'),
+      ('${SECOND_TRADE}', '${USER}', '${EVERYDAY}', 'AAAA.L', 'A Listed Company plc', '2024-06-01', 'buy',
+       4000000000, 3277500000, NULL, 131100, 'GBP', 'manual', '${OPENED_SECOND}');
+    INSERT INTO investment_prices (id, user_id, symbol, price_date, price_e8, currency, source) VALUES
+      ('e0000000-0000-0000-0000-0000000000c1', '${USER}', 'AAAA.L', '2024-06-01', 3277500000, 'GBP', 'trade');`,
+  postgres: `${twoHoldings.postgres}
+    INSERT INTO public.investment_events (id, user_id, account_id, symbol, security_name, event_date, kind,
+                                          quantity, price, fees, amount, currency, source, created_at) VALUES
+      ('${FIRST_TRADE}', '${USER}', '${EVERYDAY}', 'AAAA.L', 'A Listed Company plc', '2024-06-01', 'buy',
+       60, 32.775, 5.95, 1972.45, 'GBP', 'manual', '${OPENED_FIRST}'),
+      ('${SECOND_TRADE}', '${USER}', '${EVERYDAY}', 'AAAA.L', 'A Listed Company plc', '2024-06-01', 'buy',
+       40, 32.775, NULL, 1311.00, 'GBP', 'manual', '${OPENED_SECOND}');
+    INSERT INTO public.investment_prices (user_id, symbol, price_date, price, currency, source) VALUES
+      ('${USER}', 'AAAA.L', '2024-06-01', 32.775, 'GBP', 'trade');`,
+};
+
+/** Every past price, by day: `symbol:day:price:source`, or NONE. */
+export function pastPrices(expect) {
+  return {
+    name: 'past_prices',
+    sqlite: `SELECT COALESCE((SELECT group_concat(line, ' ') FROM (
+               SELECT p.symbol || ':' || p.price_date || ':' || ${scaledToDecimal('p.price_e8')} || ':' || p.source AS line
+                 FROM investment_prices p ORDER BY p.price_date, p.symbol)), 'NONE')`,
+    postgres: `SELECT COALESCE((SELECT string_agg(p.symbol || ':' || p.price_date::text || ':' ||
+                      ${scaledNumericToDecimal('p.price')} || ':' || p.source, ' ' ORDER BY p.price_date, p.symbol)
+                 FROM public.investment_prices p), 'NONE')`,
+    expect,
+  };
+}
+
+/** Every trade, in order: `day:kind:amount`, or NONE. */
+export function trades(expect) {
+  return {
+    name: 'trades',
+    sqlite: `SELECT COALESCE((SELECT group_concat(line, ' ') FROM (
+               SELECT e.event_date || ':' || e.kind || ':' || ${minorToDecimal('e.amount_minor')} AS line
+                 FROM investment_events e ORDER BY e.event_date, e.created_at)), 'NONE')`,
+    postgres: `SELECT COALESCE((SELECT string_agg(e.event_date::text || ':' || e.kind || ':' ||
+                      ${numericToDecimal('e.amount')}, ' ' ORDER BY e.event_date, e.created_at)
+                 FROM public.investment_events e), 'NONE')`,
+    expect,
+  };
+}

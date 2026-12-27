@@ -52,7 +52,7 @@ import type {
   ChromeHasBankFeeds,
   ChromeHasAttachments,
   ChromeHasHostedPages,
-  ChromeHasPriceHistory,
+  ChromeHasBulkHoldings,
   ChromeGlobalSearch,
   ChromeOrnament,
   ChromeQuickAddTransaction
@@ -141,12 +141,8 @@ export const QuickAddTransaction: ChromeQuickAddTransaction = (): ReactElement |
 /** No server, no tokens, no sync — see editions/chrome.ts. */
 export const CHROME_HAS_BANK_FEEDS: ChromeHasBankFeeds = false;
 
-/**
- * The ledger file has no price-history table or verb yet — its own gated
- * lane in the Rust core, arriving with the manual-revalue flow. Until then
- * the import door is NOT PRINTED here (the bank-feeds lesson).
- */
-export const CHROME_HAS_PRICE_HISTORY: ChromeHasPriceHistory = false;
+/** Left out for its weight alone: see editions/chrome.ts. */
+export const CHROME_HAS_BULK_HOLDINGS: ChromeHasBulkHoldings = false;
 
 /**
  * "What's new" and "Send feedback" belong to the hosted site, and the second

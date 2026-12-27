@@ -867,6 +867,26 @@ then 308 while the account, category, planning and dismissal families had taken
 it to 433. 435 of the 459 actually COMPARE two engines and 24
 (`verify_integrity`, which is not a port of anything) run on one.
 
+### The trades and past prices behind a holding, 2026-12-27
+
+`investment_events` and `investment_prices` are schema version 9 here, and the
+verbs are `verbs::investment_history` with one addition to
+`apply_investment_prices` (a quote is also filed under its day). The cloud side
+is `services/api/investmentService.ts` over PostgREST, so each oracle in
+`lib/verb-postgres.mjs` is that method's calls written out in their order.
+Fourteen verb specs (`trades-*`) and four constraint specs (`specs/trades-*`):
+**553 verb specs · 553 pass · 32 declared divergences · 26 single-engine**, and
+the constraint lane **74/74, 16 declared divergences**.
+
+* **Declared, with a spec:** a trade is audited here and nowhere in the cloud
+  (divergence 10, inherited from the holdings). A dated price is not audited;
+  the holding snapshot a typed price moves is.
+* **A ninth decimal place is refused here and rounded there** (MONEY-2). The app
+  works these figures out and sends every place, so
+  `services/local/mappers/investmentHistory.ts` rounds first, half away from
+  zero and to the cloud's scales. The shared contract rule sends such figures.
+* **Each verb is one transaction** where the client makes several calls.
+
 ### The Trash and an import as one thing, 2026-12-04
 
 `20261204090000_trash_and_import_runs.sql` is schema version 8 here

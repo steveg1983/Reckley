@@ -134,6 +134,13 @@ pub struct InvestmentDraft {
     /// Free text.
     #[serde(default)]
     pub notes: Option<String>,
+    /// What one unit is worth, when the buy itself says so (the cloud's "born
+    /// priced"): a share bought at a known figure is not "Not priced".
+    #[serde(default)]
+    pub current_price: Option<Scaled8>,
+    /// When `current_price` was true. Sent with it.
+    #[serde(default)]
+    pub last_updated: Option<String>,
 }
 
 /// The command: one holding, and whose.
@@ -198,8 +205,8 @@ pub fn create_investment(
            purchase_price_e8, last_updated, notes, created_at, updated_at
          ) VALUES (
            ?1, ?2, ?3, ?4, ?5, COALESCE(?6, ?7), COALESCE(?8, 'GBP'),
-           ?9, ?10, NULL, ?11,
-           ?12, NULL, ?13, ?14, ?14
+           ?9, ?10, ?15, ?11,
+           ?12, ?16, ?13, ?14, ?14
          )",
         params![
             id,
@@ -216,6 +223,8 @@ pub fn create_investment(
             command.investment.purchase_price.map(Scaled8::raw),
             command.investment.notes,
             now,
+            command.investment.current_price.map(Scaled8::raw),
+            command.investment.last_updated,
         ],
     )?;
 

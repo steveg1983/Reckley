@@ -608,14 +608,9 @@ const BACKUP_COVERAGE: Record<
   // Every table in the format is a table in the database — the format was read
   // off it.
   supabase: { notStored: [] },
-  // Holdings, and not the history behind them: the ledger file has no event
-  // lane yet (27 Dec 2026, when both tables joined the format).
-  'local-core': {
-    notStored: [
-      { entity: 'investment_events', label: 'Trades and splits' },
-      { entity: 'investment_prices', label: 'Past prices' }
-    ]
-  }
+  // Nothing: the trades and past prices, the last two it lacked, came in
+  // version 9 of the file (27 Dec 2026).
+  'local-core': { notStored: [] }
 };
 
 /**
@@ -3254,6 +3249,104 @@ export function runDataPortContract(name: string, harness: DataPortContractHarne
             expect(holding.costBasis.toFixed(2)).toBe('50.00');
           }
           expect((await read()).investments).toHaveLength(2);
+        }
+      );
+
+      rule(
+        [
+          'recordInvestmentEvent', 'listInvestmentEvents', 'listAllInvestmentEvents', 'recordTradePrices',
+          'listInvestmentPrices', 'moveInvestmentEventDate', 'deleteInvestmentEvent', 'createInvestment'
+        ],
+        'keeps the trades behind a holding, and a trade takes the price it asserted wherever it goes',
+        async () => {
+          if (INVESTMENT_STORAGE[engine] === 'has nowhere to keep them') return;
+          const { port } = await harness.create({ accounts: threeAccounts() });
+          const holding = await port.createInvestment({
+            accountId: ACCOUNT_B,
+            symbol: 'AAAA.L',
+            name: 'A Listed Company plc',
+            quantity: toDecimal('3'),
+            averageCost: toDecimal('3.33'),
+            // The buy says what a unit was worth, so the holding is born priced.
+            currentPrice: toDecimal('3.33'),
+            currency: 'GBP',
+            purchaseDate: new Date('2026-03-02T00:00:00.000Z')
+          });
+          expect(holding.currentPrice?.toFixed()).toBe('3.33');
+
+          await port.recordInvestmentEvent({
+            accountId: ACCOUNT_B,
+            symbol: 'AAAA.L',
+            securityName: 'A Listed Company plc',
+            date: '2026-03-02',
+            kind: 'buy',
+            quantity: '3',
+            // Worked out, so it arrives with more places than either store
+            // keeps. Both keep eight, rounded the same way.
+            price: '3.3333333333333333333',
+            fees: null,
+            amount: '10.00',
+            currency: 'GBP',
+            fxRate: '0.79123456785'
+          });
+          const [event] = await port.listInvestmentEvents(ACCOUNT_B);
+          expect(event).toMatchObject({
+            symbol: 'AAAA.L', date: '2026-03-02', kind: 'buy', source: 'manual', splitFrom: null, fees: null
+          });
+          expect(event && toDecimal(event.quantity).toFixed()).toBe('3');
+          expect(event?.price && toDecimal(event.price).toFixed()).toBe('3.33333333');
+          expect(event && toDecimal(event.amount).toFixed(2)).toBe('10.00');
+          expect(event?.fxRate && toDecimal(event.fxRate).toFixed()).toBe('0.7912345679');
+          expect(await port.listInvestmentEvents(ACCOUNT_C)).toEqual([]);
+          expect(await port.listAllInvestmentEvents()).toHaveLength(1);
+
+          const asserted = [{ symbol: 'AAAA.L', date: '2026-03-02', price: '3.33', currency: 'GBP' }];
+          expect(await port.recordTradePrices(asserted)).toBe(1);
+          expect(await port.recordTradePrices(asserted)).toBe(0);
+
+          const id = event?.id ?? '';
+          expect(await port.moveInvestmentEventDate(id, '2026-03-05')).toEqual({ previousDate: '2026-03-02' });
+          expect((await port.listInvestmentPrices('AAAA.L')).map(price => [price.date, price.source]))
+            .toEqual([['2026-03-05', 'trade']]);
+
+          expect(await port.deleteInvestmentEvent(id)).toMatchObject({ date: '2026-03-05', kind: 'buy', symbol: 'AAAA.L' });
+          expect(await port.listInvestmentPrices('AAAA.L')).toEqual([]);
+          await expect(port.deleteInvestmentEvent(id)).rejects.toThrow(/no longer exists/);
+        }
+      );
+
+      rule(
+        [
+          'recordInvestmentPrice', 'importInvestmentPriceHistory', 'applyInvestmentPrices', 'listAllInvestmentPrices',
+          'importInvestmentEvents', 'deleteInvestmentEvents', 'listInvestments'
+        ],
+        'a typed price and a quote replace a day, a file only fills one, and the same file twice adds nothing',
+        async () => {
+          if (INVESTMENT_STORAGE[engine] === 'has nowhere to keep them') return;
+          const { port } = await harness.create({ accounts: threeAccounts() });
+          await port.createInvestment({
+            accountId: ACCOUNT_B, symbol: 'AAAA.L', name: 'A Listed Company plc',
+            quantity: toDecimal('1'), averageCost: toDecimal('1'), currency: 'GBP'
+          });
+          const priced = (date: string, price: string) => ({ symbol: 'AAAA.L', date, price, currency: 'GBP' });
+
+          await port.recordInvestmentPrice(priced('2026-04-10', '3'));
+          // An earlier day is recorded and does not become the latest price.
+          await port.recordInvestmentPrice(priced('2026-04-01', '9'));
+          expect((await port.listInvestments())[0]?.currentPrice?.toFixed()).toBe('3');
+          expect(await port.importInvestmentPriceHistory([priced('2026-04-10', '7'), priced('2026-04-02', '8')])).toBe(1);
+          await port.applyInvestmentPrices([{ symbol: 'AAAA.L', price: '4', asOf: '2026-04-10T16:35:00.000Z' }]);
+          expect((await port.listAllInvestmentPrices()).map(price => [price.date, toDecimal(price.price).toFixed()]))
+            .toEqual([['2026-04-01', '9'], ['2026-04-02', '8'], ['2026-04-10', '4']]);
+
+          const file = [{
+            accountId: ACCOUNT_B, symbol: 'AAAA.L', securityName: 'A Listed Company plc', date: '2026-04-01',
+            kind: 'buy' as const, quantity: '1', price: '9', fees: null, amount: '9', currency: 'GBP', sourceRef: 'guid-1'
+          }];
+          expect(await port.importInvestmentEvents(file)).toBe(1);
+          expect(await port.importInvestmentEvents(file)).toBe(0);
+          await port.deleteInvestmentEvents(ACCOUNT_B, 'AAAA.L');
+          expect(await port.listAllInvestmentEvents()).toEqual([]);
         }
       );
 

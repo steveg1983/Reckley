@@ -557,6 +557,39 @@ const EXPECTED_ITEM_SAYS: &[Column] = &[
             stamp("updated_at"),
 ];
 
+        // The trades and past prices behind a holding (`20261227120000`): figures
+        // at the cloud's own scales, the rate at ten places.
+const INVESTMENT_EVENTS: &[Column] = &[
+            text("id"),
+            text("account_id"),
+            text("symbol"),
+            text("security_name"),
+            date("event_date"),
+            text("kind"),
+            eight("quantity", "quantity_e8"),
+            eight("price", "price_e8"),
+            money("fees", "fees_minor"),
+            money("amount", "amount_minor"),
+            text("currency"),
+            text("source"),
+            text("source_ref"),
+            eight("split_from", "split_from_e8"),
+            Column { key: "fx_rate", column: "fx_rate_e10", kind: Kind::Scaled(10) },
+            stamp("created_at"),
+            stamp("updated_at"),
+];
+
+const INVESTMENT_PRICES: &[Column] = &[
+            text("id"),
+            text("symbol"),
+            date("price_date"),
+            eight("price", "price_e8"),
+            text("currency"),
+            text("source"),
+            stamp("created_at"),
+            stamp("updated_at"),
+];
+
 const CUSTOM_REPORTS: &[Column] = &[
             text("id"),
             text("name"),
@@ -639,6 +672,11 @@ pub enum Entity {
     /// The owner's say about one expected occurrence: the eighteenth, after
     /// the items it may name.
     ExpectedItemSays,
+    /// The trades and splits behind a holding (`20261227120000`): the
+    /// nineteenth, after the accounts it names.
+    InvestmentEvents,
+    /// What a share was worth on a day: the twentieth. Names no account.
+    InvestmentPrices,
 }
 
 impl Entity {
@@ -650,7 +688,7 @@ impl Entity {
     /// walks it, and so does the exhaustiveness test below. A file whose
     /// sections came out in a different order from the cloud's would be a
     /// different file for no reason a reader could see.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::Accounts,
         Self::Categories,
         Self::Transactions,
@@ -669,6 +707,8 @@ impl Entity {
         Self::ForecastAdjustments,
         Self::ExpectedItems,
         Self::ExpectedItemSays,
+        Self::InvestmentEvents,
+        Self::InvestmentPrices,
     ];
 
     /// The table this entity is stored in.
@@ -693,6 +733,8 @@ impl Entity {
             Self::ForecastAdjustments => "forecast_adjustments",
             Self::ExpectedItems => "expected_items",
             Self::ExpectedItemSays => "expected_item_says",
+            Self::InvestmentEvents => "investment_events",
+            Self::InvestmentPrices => "investment_prices",
         }
     }
 
@@ -726,6 +768,8 @@ impl Entity {
             "forecast_adjustments" => Self::ForecastAdjustments,
             "expected_items" => Self::ExpectedItems,
             "expected_item_says" => Self::ExpectedItemSays,
+            "investment_events" => Self::InvestmentEvents,
+            "investment_prices" => Self::InvestmentPrices,
             other => {
                 return Err(CoreError::refuse(
                     "restore_entity_unknown",
@@ -761,6 +805,8 @@ impl Entity {
             Self::ForecastAdjustments => FORECAST_ADJUSTMENTS,
             Self::ExpectedItems => EXPECTED_ITEMS,
             Self::ExpectedItemSays => EXPECTED_ITEM_SAYS,
+            Self::InvestmentEvents => INVESTMENT_EVENTS,
+            Self::InvestmentPrices => INVESTMENT_PRICES,
         }
     }
 
@@ -1200,6 +1246,20 @@ pub fn insert_row(
                 }
             }
         }
+    }
+
+    // The file's price wins over one already held for that share and day, as in
+    // the cloud (20261227120000): prices belong to no account, so a ledger can
+    // count as empty and still hold some.
+    if entity == Entity::InvestmentPrices {
+        connection.execute(
+            "DELETE FROM investment_prices WHERE user_id = ?1 AND symbol = ?2 AND price_date = ?3",
+            rusqlite::params![
+                owner,
+                row.get("symbol").and_then(as_text),
+                row.get("price_date").and_then(as_text).as_deref().and_then(as_day)
+            ],
+        )?;
     }
 
     let placeholders = (1..=columns.len()).map(|n| format!("?{n}")).collect::<Vec<_>>().join(", ");
@@ -1701,8 +1761,9 @@ mod tests {
         // be a table exported by nobody — the silent half of the same mistake
         // the exhaustive `columns()` match catches on the way in. SIXTEEN
         // since forecast_adjustments (20260819150000), EIGHTEEN since the
-        // expected pair (20261202180000).
-        assert_eq!(Entity::ALL.len(), 18);
+        // expected pair (20261202180000), TWENTY since the trades and past
+        // prices (20261227120000).
+        assert_eq!(Entity::ALL.len(), 20);
         let mut seen = std::collections::BTreeSet::new();
         for entity in Entity::ALL {
             assert!(seen.insert(entity.as_str()), "{} is in ALL twice", entity.as_str());

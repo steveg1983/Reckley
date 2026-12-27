@@ -38,7 +38,7 @@ import type {
   ChromeHasBankFeeds,
   ChromeHasAttachments,
   ChromeHasHostedPages,
-  ChromeHasPriceHistory,
+  ChromeHasBulkHoldings,
   ChromeGlobalSearch,
   ChromeOrnament,
   ChromeQuickAddTransaction
@@ -134,8 +134,8 @@ export const QuickAddTransaction: ChromeQuickAddTransaction = lazyWithRecovery(
 /** The cloud has the server, the tokens and the cron — see editions/chrome.ts. */
 export const CHROME_HAS_BANK_FEEDS: ChromeHasBankFeeds = true;
 
-/** The cloud stores dated prices in investment_prices (27 Aug). */
-export const CHROME_HAS_PRICE_HISTORY: ChromeHasPriceHistory = true;
+/** Its own chunk here, downloaded only by somebody who opens it. */
+export const CHROME_HAS_BULK_HOLDINGS: ChromeHasBulkHoldings = true;
 
 /** What's new and the feedback form are pages of this site. */
 export const CHROME_HAS_HOSTED_PAGES: ChromeHasHostedPages = true;
