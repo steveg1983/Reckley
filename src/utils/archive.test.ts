@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import {
   resolveCutoff, isArchivable, archiveImpactByAccount, broughtForwardBalance, hasArchived,
   isOverrideActive, resolveAccountCutoff, parseAccountArchiveOverrides,
@@ -21,6 +21,21 @@ describe('resolveCutoff', () => {
     expect(resolveCutoff('all', '', NOW)).toBeNull();
     expect(resolveCutoff('custom', '2023-01-15', NOW)?.toISOString().slice(0, 10)).toBe('2023-01-15');
     expect(resolveCutoff('custom', '', NOW)).toBeNull();
+  });
+});
+
+describe('a cutoff counted back just after midnight on a summer night in London', () => {
+  const zoneBefore = process.env.TZ;
+  beforeAll(() => { process.env.TZ = 'Europe/London'; });
+  afterAll(() => {
+    if (zoneBefore === undefined) delete process.env.TZ;
+    else process.env.TZ = zoneBefore;
+  });
+
+  it('is the day on the clock, not the day before that UTC is still in', () => {
+    // 00:30 on 21 July in London, 23:30 on the 20th in UTC.
+    const cutoff = resolveCutoff('12m', '', new Date('2026-07-20T23:30:00Z'));
+    expect(cutoff?.toISOString()).toBe('2025-07-21T00:00:00.000Z');
   });
 });
 

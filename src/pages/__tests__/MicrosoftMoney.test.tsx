@@ -223,6 +223,19 @@ describe('what it costs', () => {
     expect(costs).toHaveTextContent(`Pro is £${pro.price} a month or £${pro.yearlyPrice} a year`);
   });
 
+  it('names no price and no plan inside the iPhone app, which sells nothing', () => {
+    window.Capacitor = { isNativePlatform: () => true };
+    try {
+      renderPage();
+      expect(document.body).not.toHaveTextContent('£');
+      expect(screen.queryByText(/What it costs/)).not.toBeInTheDocument();
+      // The rest of the page is information, and stays.
+      expect(screen.getByRole('table')).toBeInTheDocument();
+    } finally {
+      delete window.Capacitor;
+    }
+  });
+
   it('states the trial as it is, and that an ended plan deletes nothing', () => {
     renderPage();
     expect(screen.getAllByText(new RegExp(`${TRIAL_DAYS} days`)).length).toBeGreaterThan(0);

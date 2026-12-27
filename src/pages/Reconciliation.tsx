@@ -21,6 +21,7 @@ import ReconciliationTransactionList from '../components/reconciliation/Reconcil
 import ReconciliationFinalizationModal from '../components/reconciliation/ReconciliationFinalizationModal';
 import EditTransactionModal from '../components/EditTransactionModal';
 import { preserveRuntimeControlParams } from '../utils/runtimeMode';
+import { ledgerDate } from '../utils/dayKey';
 import { todayIsoDay } from '../utils/futureDate';
 import { toDecimal } from '../utils/decimal';
 import type { Transaction } from '../types';
@@ -425,7 +426,7 @@ export default function Reconciliation() {
       const reconciled = await finalizeReconciliation(
         selectedAccountId,
         confirmedBalance.amount,
-        new Date()
+        ledgerDate(todayIsoDay())
       );
       setShowFinalizationModal(false);
       setConfirmedBalance(null);
