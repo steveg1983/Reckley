@@ -252,7 +252,8 @@ function InvestmentsView() {
    * Portfolio rather than nowhere.
    */
   const activeTab: 'overview' | 'watchlist' | 'portfolio' =
-    tabParam === 'watchlist' || tabParam === 'portfolio' || tabParam === 'manage'
+    // A watchlist is nothing but live prices, so without them there is no tab.
+    (tabParam === 'watchlist' && CHROME_HAS_LIVE_PRICES) || tabParam === 'portfolio' || tabParam === 'manage'
       ? (tabParam === 'manage' ? 'portfolio' : tabParam)
       : 'overview';
   const setActiveTab = useCallback((tab: 'overview' | 'watchlist' | 'portfolio'): void => {
@@ -1914,17 +1915,21 @@ function InvestmentsView() {
               the populated branch, and duplicating it here to reach one tab
               would be two tab bars to keep in step. One button switches the
               tab; the page then renders in full, real tabs and all. */}
-          <button
-            type="button"
-            onClick={() => setActiveTab('watchlist')}
-            className="mt-6 px-4 py-2 rounded-lg bg-[#1a2332] dark:bg-[#2d3a4d] text-white font-medium hover:bg-[#2d3a4d] transition-colors"
-          >
-            Open the Watchlist
-          </button>
-          <p className="mt-3 text-body text-gray-500 dark:text-gray-400">
-            It works without an investment account — it is for the things you do
-            not own yet.
-          </p>
+          {CHROME_HAS_LIVE_PRICES && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab('watchlist')}
+                className="mt-6 px-4 py-2 rounded-lg bg-[#1a2332] dark:bg-[#2d3a4d] text-white font-medium hover:bg-[#2d3a4d] transition-colors"
+              >
+                Open the Watchlist
+              </button>
+              <p className="mt-3 text-body text-gray-500 dark:text-gray-400">
+                It works without an investment account — it is for the things you do
+                not own yet.
+              </p>
+            </>
+          )}
         </div>
       </div>
     );
@@ -2039,17 +2044,19 @@ function InvestmentsView() {
           <BarChart3Icon size={16} />
           Overview
         </button>
-        <button
-          onClick={() => setActiveTab('watchlist')}
-          className={`flex-1 flex items-center justify-center gap-2 px-4 py-2 text-body font-medium rounded-md transition-colors ${
-            activeTab === 'watchlist'
-              ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm'
-              : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
-          }`}
-        >
-          <EyeIcon size={16} />
-          Watchlist
-        </button>
+        {CHROME_HAS_LIVE_PRICES && (
+          <button
+            onClick={() => setActiveTab('watchlist')}
+            className={`flex-1 flex items-center justify-center gap-2 px-4 py-2 text-body font-medium rounded-md transition-colors ${
+              activeTab === 'watchlist'
+                ? 'bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm'
+                : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+            }`}
+          >
+            <EyeIcon size={16} />
+            Watchlist
+          </button>
+        )}
         <button
           onClick={() => setActiveTab('portfolio')}
           className={`flex-1 flex items-center justify-center gap-2 px-4 py-2 text-body font-medium rounded-md transition-colors ${
@@ -3249,7 +3256,7 @@ function InvestmentsView() {
       )}
 
       {/* Watchlist Tab */}
-      {activeTab === 'watchlist' && (
+      {CHROME_HAS_LIVE_PRICES && activeTab === 'watchlist' && (
         <StockWatchlist />
       )}
 
@@ -3309,6 +3316,7 @@ function InvestmentsView() {
                   <div className={managingAccountId === account.id ? 'mt-4 pt-4 border-t border-gray-200 dark:border-gray-700' : ''}>
                     <PortfolioManager
                       formOnly={managingAccountId !== account.id}
+                      canLookUpShares={CHROME_HAS_LIVE_PRICES}
                       onFormClosed={() => setAddFormAccountId(null)}
                       holdings={accountHoldings}
                       currency={account.currency}

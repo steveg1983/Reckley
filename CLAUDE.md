@@ -900,7 +900,9 @@ share splits, as Money offers them.
   A price the person sets is never called old.
 - **The desktop edition has no live prices to ask for** (`CHROME_HAS_LIVE_PRICES`,
   27 Dec 2026): it draws no Update quotes and asks for nothing after a buy. A
-  price there is set by hand.
+  price there is set by hand. Nor has it the Watchlist, which is nothing but live
+  prices, or the share search: its add form takes the ticker and name as typed
+  (`PortfolioManager canLookUpShares`).
 - ⚠️ `fetchQuote`'s error is a whole sentence naming its symbol: print it, never
   put "Couldn't fetch X" in front of it.
 - **Both register tables share `components/registerTableLayout`**: six columns

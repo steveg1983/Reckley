@@ -427,6 +427,22 @@ describe('the desktop window, with a ledger open', () => {
     expect(within(register).getAllByText(/36\.50/)).not.toHaveLength(0);
   });
 
+  it('offers no watchlist, and takes a new holding as it is typed', async () => {
+    // A link kept from the web app lands on Overview, not on a dead tab.
+    await openTheLedger('#/investments?tab=watchlist');
+    expect(await screen.findByRole('button', { name: /^portfolio$/i }, PAGE)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /watchlist/i })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: /^portfolio$/i }));
+    const [add] = await screen.findAllByRole('button', { name: /^add holding$/i }, PAGE);
+    if (!add) throw new Error('no way to add a holding');
+    await userEvent.click(add);
+
+    const form = await screen.findByRole('dialog', {}, PAGE);
+    expect(within(form).getByLabelText('Ticker or short name')).toBeInTheDocument();
+    expect(within(form).queryByLabelText(/search for a stock/i)).toBeNull();
+  });
+
   it('renders ENHANCED IMPORT, whose restore dialog no longer describes a browser', async () => {
     await openTheLedger('#/enhanced-import');
 
