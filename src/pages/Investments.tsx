@@ -11,7 +11,12 @@ import PortfolioManager, { type HoldingFormValues, type HoldingTraceOffer, type 
 import { HoldingPartlySavedError } from '../services/investments/bulkHoldings';
 import { allInAverageCost } from '../services/investments/purchaseMath';
 import { openingPositionRow } from '../services/investments/openingPosition';
-import { cashDividendDescription, reinvestedDividendDescription } from '../services/investments/dividends';
+import {
+  cashDividendDescription,
+  leftoverDividendDescription,
+  reinvestedDividendDescription,
+  taxedDividendLines
+} from '../services/investments/dividends';
 import { priceAfterSplit } from '../services/investments/shareSplit';
 import { inOwnCurrency, tradeMoney } from '../services/investments/foreignTrade';
 import { refoldPosition } from '../services/investments/refoldPosition';
@@ -39,7 +44,8 @@ import HoldingRegisterModal, {
   type LiveBuyDetails,
   type LiveDividendDetails,
   type LiveSellDetails,
-  type LiveSplitDetails
+  type LiveSplitDetails,
+  type SplitRecorded
 } from '../components/HoldingRegisterModal';
 import PortfolioTradingHistory from '../components/PortfolioTradingHistory';
 import { useInvestmentValuation } from '../hooks/useInvestmentValuation';
@@ -168,7 +174,7 @@ function InvestmentsView() {
     accounts, transactions, transactionSplits, categories,
     // The purchase's cash half: the out leg is an ordinary transaction and the
     // far side is minted and linked by the same machinery every transfer uses.
-    addTransaction, createTransferCounterpart, deleteTransaction,
+    addTransaction, createTransferCounterpart, deleteTransaction, setTransactionSplits,
     // For the sale's income leg: find-or-create the Realised gains category.
     addCategory,
   } = useApp();
@@ -738,6 +744,64 @@ function InvestmentsView() {
     return created.id;
   }, [categories, addCategory]);
 
+  /** Tax taken off a dividend: the tree's own category for it, made once if there is none. */
+  const dividendTaxCategoryId = useCallback(async (): Promise<string> => {
+    const existing = categories.find(
+      (c) =>
+        c.type === 'expense' && c.isActive !== false &&
+        /^((dividend )?tax withheld|(dividend )?withholding tax|dividend tax|tax on dividends)$/i.test(c.name.trim())
+    );
+    if (existing) return existing.id;
+    const anchor = categories.find((c) => c.level === 'type' && c.type === 'expense');
+    const created = await addCategory({
+      name: 'Tax withheld',
+      type: 'expense',
+      level: 'sub',
+      parentId: anchor?.id ?? null,
+      isSystem: false
+    });
+    return created.id;
+  }, [categories, addCategory]);
+
+  /**
+   * One dividend row for the money that moved. Tax taken off goes in as split
+   * lines (services/investments/dividends says why); a row whose lines could
+   * not be written would understate the dividend, so it is taken back.
+   */
+  const writeDividendRow = useCallback(
+    async (row: {
+      accountId: string;
+      net: DecimalInstance;
+      tax: DecimalInstance;
+      date: Date;
+      description: string;
+      category: string;
+    }): Promise<void> => {
+      const taxCategoryId = row.tax.isZero() ? null : await dividendTaxCategoryId();
+      const written = await addTransaction({
+        accountId: row.accountId,
+        amount: row.net.toNumber(),
+        type: 'income',
+        date: row.date,
+        description: row.description,
+        category: row.category,
+        cleared: false,
+      });
+      if (taxCategoryId === null) return;
+      try {
+        await setTransactionSplits(
+          written.id,
+          taxedDividendLines({ net: row.net, tax: row.tax, dividendCategoryId: row.category, taxCategoryId }),
+          row.net.toNumber()
+        );
+      } catch (error) {
+        await deleteTransaction(written.id, { forGood: true });
+        throw error;
+      }
+    },
+    [addTransaction, deleteTransaction, dividendTaxCategoryId, setTransactionSplits]
+  );
+
   /**
    * A HOLDING WITH NO EVENTS GETS ITS FIRST ONE before anything is added to
    * it. Holdings from before the event lane are valued from their own row:
@@ -815,14 +879,13 @@ function InvestmentsView() {
       const category = await dividendsCategoryId();
 
       if (dividend.choice === 'cash') {
-        await addTransaction({
+        await writeDividendRow({
           accountId: dividend.paidIntoAccountId ?? accountId,
-          amount: dividend.amount.toNumber(),
-          type: 'income',
+          net: dividend.amount,
+          tax: dividend.tax,
           date: dividend.date,
           description: cashDividendDescription(holding.symbol),
-          category,
-          cleared: false,
+          category
         });
         return;
       }
@@ -851,14 +914,13 @@ function InvestmentsView() {
           : rateToStorageString(dividend.amount.dividedBy(dividend.ownCost))
       });
       try {
-        await addTransaction({
+        await writeDividendRow({
           accountId,
-          amount: dividend.amount.toNumber(),
-          type: 'income',
+          net: dividend.amount,
+          tax: dividend.tax,
           date: dividend.date,
           description: reinvestedDividendDescription(quantity, holding.symbol),
-          category,
-          cleared: false,
+          category
         });
       } catch (error) {
         throw new Error(
@@ -876,8 +938,26 @@ function InvestmentsView() {
         averageCost: holding.costBasis.plus(ownCost).dividedBy(newQuantity)
       });
       await reloadHoldings();
+      if (!dividend.leftover.isZero()) {
+        try {
+          await writeDividendRow({
+            accountId: dividend.paidIntoAccountId ?? accountId,
+            net: dividend.leftover,
+            tax: toDecimal('0'),
+            date: dividend.date,
+            description: leftoverDividendDescription(quantity, holding.symbol),
+            category
+          });
+        } catch (error) {
+          throw new Error(
+            'The new shares and their income were recorded, but the cash left over was not' +
+            `${error instanceof Error ? ` (${error.message})` : ''}. ` +
+            'Do not record the dividend again: add the cash from the register, filed under Dividends.'
+          );
+        }
+      }
     },
-    [addTransaction, dividendsCategoryId, ensureHistory, portfolioCurrencyOf, reloadHoldings]
+    [dividendsCategoryId, ensureHistory, portfolioCurrencyOf, reloadHoldings, writeDividendRow]
   );
 
   /**
@@ -1197,6 +1277,41 @@ function InvestmentsView() {
       return fullySold;
     },
     [addTransaction, categories, createTransferCounterpart, ensureHistory, portfolioCurrencyOf, realisedGainsCategoryId, reloadHoldings]
+  );
+
+  /**
+   * A split, then the piece of a share it left over when that was paid out in
+   * cash (owner, 27 Dec 2026). The piece is a SALE, written by the sale's own
+   * writer: its cash moves, its gain or loss is realised, and it can be
+   * deleted like any other trade. The split has to come first, because until
+   * it is recorded there is no part share to sell.
+   */
+  const handleSplitWithCash = useCallback(
+    async (holding: InvestmentHolding, split: LiveSplitDetails): Promise<SplitRecorded> => {
+      const said = await handleSplit(holding, split);
+      const piece = split.partShare;
+      if (piece === null) return { said, fullySold: false };
+      try {
+        const after = (await dataPort.listInvestments()).find((candidate) => candidate.id === holding.id);
+        if (after === undefined) throw new Error('the holding could not be read back');
+        const fullySold = await handleSell(after, {
+          quantity: piece.quantity,
+          price: piece.cash.dividedBy(piece.quantity),
+          fees: toDecimal('0'),
+          accountTotal: null,
+          date: split.date,
+          destinationAccountId: piece.paidIntoAccountId
+        });
+        return { said: `${said} The part share was recorded as sold.`, fullySold };
+      } catch (error) {
+        throw new Error(
+          'The split was recorded, but the cash for the part share was not' +
+          `${error instanceof Error ? ` (${error.message})` : ''}. ` +
+          `Do not record the split again: check this register, then use Sell for ${piece.quantity.toString()} units.`
+        );
+      }
+    },
+    [handleSell, handleSplit]
   );
 
   const holdingsByAccount = useMemo(() => {
@@ -3353,7 +3468,7 @@ function InvestmentsView() {
             onBuyMore={(trade: LiveBuyDetails) => quietly(() => handleBuyMore(live, trade))}
             onSell={(trade: LiveSellDetails) => quietly(() => handleSell(live, trade))}
             onDividend={(dividend: LiveDividendDetails) => quietly(() => handleDividend(live, dividend))}
-            onSplit={(split: LiveSplitDetails) => quietly(() => handleSplit(live, split))}
+            onSplit={(split: LiveSplitDetails) => quietly(() => handleSplitWithCash(live, split))}
             portfolioAccount={portfolioAccount === undefined
               ? undefined
               : { id: portfolioAccount.id, name: portfolioAccount.name }}

@@ -65,6 +65,14 @@ export function splitFactor(event: {
   return to.dividedBy(from);
 }
 
+/**
+ * The units held once a split has been applied, to the eight places a unit is
+ * stored to. Without the rounding a 1 for 3 of 99 folds to 32.999…, and a part
+ * share paid out in cash (sold to eight places) could never leave whole units.
+ */
+export const unitsAfterSplit = (units: DecimalInstance, factor: DecimalInstance): DecimalInstance =>
+  units.times(factor).toDecimalPlaces(8);
+
 export interface InvestmentEvent {
   id: string;
   accountId: string;

@@ -241,12 +241,92 @@ describe('HoldingRegisterModal — live trades (slice 4)', () => {
     expect(props.onClose).toHaveBeenCalled();
   });
 
+  describe('tax on a dividend, and part shares', () => {
+    const props = () => ({
+      ...tradeProps(),
+      onDividend: vi.fn().mockResolvedValue(undefined),
+      onSplit: vi.fn().mockResolvedValue({ said: 'Split recorded.', fullySold: false })
+    });
+    const type = (label: string | RegExp, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const open = async (button: string, given: ReturnType<typeof props>) => {
+      render(<HoldingRegisterModal {...given} />);
+      await screen.findByText('Buy');
+      fireEvent.click(screen.getByRole('button', { name: button }));
+    };
+
+    it('sends the tax beside what arrived, and says the whole dividend', async () => {
+      const given = props();
+      await open('Dividend', given);
+      type(/^Amount received/, '85');
+      type(/^Tax taken off/, '15');
+      expect(screen.getByText('A dividend of £100.00: £85.00 received, £15.00 taken off as tax.')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Record dividend' }));
+      await waitFor(() => expect(given.onDividend).toHaveBeenCalledTimes(1));
+      const sent = given.onDividend.mock.calls[0][0];
+      expect([sent.amount, sent.tax, sent.leftover].map(String)).toEqual(['85', '15', '0']);
+    });
+
+    it('sends cash left over from new shares, and where it was paid', async () => {
+      const given = props();
+      await open('Dividend', given);
+      fireEvent.click(screen.getByRole('button', { name: 'New shares' }));
+      type('New shares', '3');
+      type(/^What they cost/, '30');
+      type(/^Cash left over/, '2');
+      fireEvent.click(screen.getByRole('button', { name: 'Record dividend' }));
+      await waitFor(() => expect(given.onDividend).toHaveBeenCalledTimes(1));
+      const sent = given.onDividend.mock.calls[0][0];
+      expect(sent.leftover.toString()).toBe('2');
+      expect(sent.paidIntoAccountId).toBe(given.fundingAccounts[0].id);
+    });
+
+    it('refuses tax that is not a number, and writes nothing', async () => {
+      const given = props();
+      await open('Dividend', given);
+      type(/^Amount received/, '85');
+      type(/^Tax taken off/, 'ten');
+      fireEvent.click(screen.getByRole('button', { name: 'Record dividend' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(/tax taken off must be a plain number/);
+      expect(given.onDividend).not.toHaveBeenCalled();
+    });
+
+    it('asks for the part share’s cash only when a split leaves one over', async () => {
+      const given = props();
+      await open('Split', given);
+      type('New shares', '2');
+      type('For every', '1');
+      expect(screen.queryByLabelText(/^Cash for the part share/)).not.toBeInTheDocument();
+      type('New shares', '1');
+      type('For every', '3');
+      type(/^Cash for the part share/, '3.60');
+      fireEvent.click(screen.getByRole('button', { name: 'Record split' }));
+      await waitFor(() => expect(given.onSplit).toHaveBeenCalledTimes(1));
+      const { partShare } = given.onSplit.mock.calls[0][0];
+      expect(partShare.quantity.toString()).toBe('0.33333333');
+      expect(partShare.cash.toString()).toBe('3.6');
+      expect(partShare.paidIntoAccountId).toBe(given.fundingAccounts[0].id);
+      expect(given.onClose).not.toHaveBeenCalled();
+    });
+
+    it('closes when the part share was all that was held', async () => {
+      const given = props();
+      given.onSplit.mockResolvedValue({ said: 'Split recorded.', fullySold: true });
+      await open('Split', given);
+      type('New shares', '1');
+      type('For every', '200');
+      type(/^Cash for the part share/, '5');
+      fireEvent.click(screen.getByRole('button', { name: 'Record split' }));
+      await waitFor(() => expect(given.onClose).toHaveBeenCalled());
+    });
+  });
+
   describe('a share priced abroad', () => {
     const abroad = () => ({
       ...tradeProps(),
       holding: { ...holding(), currency: 'USD' },
       onDividend: vi.fn().mockResolvedValue(undefined),
-      onSplit: vi.fn().mockResolvedValue('Split recorded.')
+      onSplit: vi.fn().mockResolvedValue({ said: 'Split recorded.', fullySold: false })
     });
     const type = (label: string | RegExp, value: string) =>
       fireEvent.change(screen.getByLabelText(label), { target: { value } });

@@ -14,6 +14,8 @@
  */
 
 import { toDecimal, type DecimalInstance } from '../../utils/decimal';
+import { unitsAfterSplit } from './events';
+import { refoldPosition, type EventForRefold } from './refoldPosition';
 
 export interface SplitRatio {
   /** New units… */
@@ -84,4 +86,37 @@ export function priceAfterSplitRemoved(
   }
   if (onTheDay === null) return null;
   return toDecimal(onTheDay).times(ratio.to).dividedBy(ratio.from).toDecimalPlaces(8).toString();
+}
+
+export interface SplitOutcome {
+  before: DecimalInstance;
+  after: DecimalInstance;
+  /**
+   * What is left over from whole shares; zero when there is nothing over, and
+   * when the holding was already in fractions, which it simply goes on being
+   * (a fund, or a broker that deals in part shares).
+   */
+  partShare: DecimalInstance;
+}
+
+/**
+ * What a split does to the units held ON ITS DAY, which is not what is held
+ * now when it is recorded late. A company rarely issues part of a share: the
+ * piece left over is usually paid out in cash, and that is a sale of it.
+ * Null when nothing was held on the day.
+ */
+export function splitOutcome(
+  events: readonly (EventForRefold & { date: string })[],
+  /** What is held, for a holding with no recorded trades. */
+  heldNow: DecimalInstance,
+  splitDay: string,
+  ratio: SplitRatio
+): SplitOutcome | null {
+  const before = events.length === 0
+    ? heldNow
+    : refoldPosition(events.filter((event) => event.date <= splitDay))?.quantity;
+  if (before === undefined || before.isZero()) return null;
+  const after = unitsAfterSplit(before, ratio.to.dividedBy(ratio.from));
+  const partShare = before.isInteger() ? after.minus(after.floor()) : toDecimal('0');
+  return { before, after, partShare };
 }

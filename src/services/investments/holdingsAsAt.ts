@@ -28,7 +28,7 @@
 
 import { toDecimal } from '../../utils/decimal';
 import type { DecimalInstance } from '../../utils/decimal';
-import { addsUnits, removesUnits, splitFactor, type InvestmentEvent } from './events';
+import { addsUnits, removesUnits, splitFactor, unitsAfterSplit, type InvestmentEvent } from './events';
 import type { InvestmentHolding } from './holding';
 import type { SymbolPricePoint } from './investmentValuation';
 import { compareText } from '../../utils/localeFormat';
@@ -149,7 +149,7 @@ export function buildHoldingsAsAt(
     } else if (event.kind === 'split') {
       const factor = splitFactor(event);
       if (factor !== null) {
-        fold.quantity = fold.quantity.times(factor);
+        fold.quantity = unitsAfterSplit(fold.quantity, factor);
         fold.splits.push({ date: event.date, factor });
       }
     } else if (removesUnits(event.kind)) {
