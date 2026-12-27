@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-27',
+    area: 'Investments',
+    title: 'Your watchlist follows you',
+    body: 'The shares on your Watchlist, and any practice holding beside them, used to stay in the one browser you added them on. They are now kept with your account, so they are the same on every device you sign in on, and a full backup includes them. Open the Watchlist once on each device where you made a list and it is added to the others.',
+  },
+  {
+    date: '2026-12-27',
     area: 'Import',
     title: 'Finish a transfer that has only one side',
     body: 'An imported file often carries one half of a transfer. Transfer Links, under Manage, now lists each one. It looks in the other account for the matching transaction and links the two, or adds the missing one if it is not there. Adding it changes that account\'s balance, so you are shown the balance and asked first.',

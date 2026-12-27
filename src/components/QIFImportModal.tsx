@@ -450,7 +450,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
               <div className="flex-1">
                 <p className="font-medium text-gray-900 dark:text-white">{file?.name}</p>
                 <p className="text-sm text-gray-600 dark:text-gray-400">
-                  {parseResult.transactions.length} transactions found
+                  {parseResult.transactions.length} {parseResult.transactions.length === 1 ? 'transaction' : 'transactions'} found
                   {parseResult.accountType && ` (Type: ${parseResult.accountType})`}
                 </p>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">

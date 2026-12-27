@@ -264,7 +264,7 @@ describe('OFXImportModal', () => {
       render(<OFXImportModal {...defaultProps} />);
       
       expect(screen.getByText('Upload OFX File')).toBeInTheDocument();
-      expect(screen.getByText('Drag and drop your .ofx file here, or click to browse')).toBeInTheDocument();
+      expect(screen.getByText('Drag and drop your .ofx or .qfx file here, or click to browse')).toBeInTheDocument();
       expect(screen.getByText('Select OFX File')).toBeInTheDocument();
       expect(screen.getByTestId('upload-icon')).toBeInTheDocument();
     });
@@ -283,7 +283,7 @@ describe('OFXImportModal', () => {
       render(<OFXImportModal {...defaultProps} />);
 
       const fileInput = document.getElementById('ofx-upload');
-      expect(fileInput).toHaveAttribute('accept', '.ofx');
+      expect(fileInput).toHaveAttribute('accept', '.ofx,.qfx');
       expect(fileInput).toHaveAttribute('type', 'file');
     });
 
@@ -337,7 +337,7 @@ describe('OFXImportModal', () => {
       
       fireEvent.change(fileInput, { target: { files: [file] } });
       
-      expect(mockAlert).toHaveBeenCalledWith('Please select an OFX file');
+      expect(mockAlert).toHaveBeenCalledWith('Please select an OFX or QFX file');
       expect(ofxImportService.importTransactions).not.toHaveBeenCalled();
     });
 
@@ -351,7 +351,7 @@ describe('OFXImportModal', () => {
       
       render(<OFXImportModal {...defaultProps} />);
       
-      const dropZone = screen.getByText('Drag and drop your .ofx file here, or click to browse').closest('div')!;
+      const dropZone = screen.getByText('Drag and drop your .ofx or .qfx file here, or click to browse').closest('div')!;
       const file = new File(['OFX content'], 'test.ofx', { type: 'application/ofx' });
       
       fireEvent.drop(dropZone, {
@@ -368,7 +368,7 @@ describe('OFXImportModal', () => {
     it('ignores drag and drop for non-OFX files', () => {
       render(<OFXImportModal {...defaultProps} />);
       
-      const dropZone = screen.getByText('Drag and drop your .ofx file here, or click to browse').closest('div')!;
+      const dropZone = screen.getByText('Drag and drop your .ofx or .qfx file here, or click to browse').closest('div')!;
       const file = new File(['CSV content'], 'test.csv', { type: 'text/csv' });
       
       fireEvent.drop(dropZone, {
@@ -383,7 +383,7 @@ describe('OFXImportModal', () => {
     it('prevents default on drag over', () => {
       render(<OFXImportModal {...defaultProps} />);
       
-      const dropZone = screen.getByText('Drag and drop your .ofx file here, or click to browse').closest('div')!;
+      const dropZone = screen.getByText('Drag and drop your .ofx or .qfx file here, or click to browse').closest('div')!;
       const preventDefaultSpy = vi.fn();
       
       fireEvent.dragOver(dropZone, {
@@ -469,7 +469,7 @@ describe('OFXImportModal', () => {
       fireEvent.change(fileInput, { target: { files: [file] } });
 
       await waitFor(() => {
-        expect(screen.getByText('1 transactions found')).toBeInTheDocument();
+        expect(screen.getByText('1 transaction found')).toBeInTheDocument();
       });
       expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
     });
@@ -1338,13 +1338,13 @@ describe('OFXImportModal', () => {
       
       fireEvent.change(fileInput, { target: { files: [file] } });
       
-      expect(mockAlert).toHaveBeenCalledWith('Please select an OFX file');
+      expect(mockAlert).toHaveBeenCalledWith('Please select an OFX or QFX file');
     });
 
     it('handles drag drop without files', () => {
       render(<OFXImportModal {...defaultProps} />);
       
-      const dropZone = screen.getByText('Drag and drop your .ofx file here, or click to browse').closest('div')!;
+      const dropZone = screen.getByText('Drag and drop your .ofx or .qfx file here, or click to browse').closest('div')!;
       
       fireEvent.drop(dropZone, {
         dataTransfer: { files: [] }
@@ -1957,7 +1957,7 @@ describe('OFXImportModal', () => {
         expect(ofxImportService.importTransactions).toHaveBeenCalled();
       });
       expect(screen.getByText('january.ofx')).toBeInTheDocument();
-      expect(screen.getByText('1 transactions found')).toBeInTheDocument();
+      expect(screen.getByText('1 transaction found')).toBeInTheDocument();
     });
 
     it('still offers the destination account and the duplicate check', async () => {

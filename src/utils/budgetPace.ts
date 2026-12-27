@@ -112,3 +112,18 @@ export function paceDifference(
   if (allowance.lessThanOrEqualTo(0)) return toDecimal(0);
   return spent.minus(allowance.times(pace.fraction)).toDecimalPlaces(2);
 }
+
+/**
+ * When a bill paid once a period was last paid, to follow "not yet paid": the
+ * month alone within the last eleven, the month and year before that, and
+ * nothing for one that has never been paid.
+ */
+export function describeLastPaid(lastPaidOn: Date | null, now: Date): string {
+  if (lastPaidOn === null) return '';
+  const monthsAgo = (now.getFullYear() - lastPaidOn.getFullYear()) * 12 + now.getMonth() - lastPaidOn.getMonth();
+  const when = lastPaidOn.toLocaleDateString(
+    getDateLocale(),
+    monthsAgo > 11 ? { month: 'long', year: 'numeric' } : { month: 'long' }
+  );
+  return `, last time in ${when}`;
+}

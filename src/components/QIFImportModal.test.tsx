@@ -1227,7 +1227,7 @@ describe('QIFImportModal', () => {
       fireEvent.change(fileInput, { target: { files: [file] } });
       
       await waitFor(() => {
-        expect(screen.getByText('1 transactions found')).toBeInTheDocument();
+        expect(screen.getByText('1 transaction found')).toBeInTheDocument();
         expect(screen.queryByText('Type:')).not.toBeInTheDocument();
       });
     });
@@ -1255,7 +1255,7 @@ describe('QIFImportModal', () => {
         expect(qifImportService.parseQIF).toHaveBeenCalled();
       });
       expect(screen.getByText('quicken.qif')).toBeInTheDocument();
-      expect(screen.getByText('1 transactions found (Type: Bank)')).toBeInTheDocument();
+      expect(screen.getByText('1 transaction found (Type: Bank)')).toBeInTheDocument();
     });
 
     it('still asks which account the file belongs to', async () => {

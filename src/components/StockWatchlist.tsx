@@ -2,11 +2,12 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { fetchQuotes, type StockQuote } from '../services/stockPriceService';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { useLocalStorage } from '../hooks/useLocalStorage';
+import { useWatchlist } from '../hooks/useWatchlist';
 import StockSymbolSearch from './StockSymbolSearch';
 import { PlusIcon, XIcon, RefreshCwIcon, AlertCircleIcon } from './icons';
 import { formatDecimal } from '../utils/decimal-format';
 import { createScopedLogger } from '../loggers/scopedLogger';
-import { normaliseWatchlist, positionMetrics, type WatchedItem } from '../utils/watchlistPositions';
+import { positionMetrics, type WatchedItem } from '../utils/watchlistPositions';
 import { formatTime } from '../utils/dateFormatter';
 import { compareText } from '../utils/localeFormat';
 
@@ -29,15 +30,9 @@ import { compareText } from '../utils/localeFormat';
 
 export default function StockWatchlist(): React.JSX.Element {
   const { formatCurrency } = useCurrencyDecimal();
-  /**
-   * SAME KEY, RICHER SHAPE. The list stored plain symbol strings until 16
-   * August; it now stores {symbol, shares?, startPrice?} so a watched share
-   * can carry a dummy position (the owner: "almost use it as a dummy
-   * portfolio"). `normaliseWatchlist` reads all three generations — old
-   * strings, new objects, hand-edited junk — so nobody's list empties on the
-   * day the shape changes. Every write goes back normalised.
-   */
-  const [storedWatchlist, setStoredWatchlist] = useLocalStorage<(string | WatchedItem)[]>('stock-watchlist', []);
+  // Symbol, and optionally a dummy position (the owner: "almost use it as a
+  // dummy portfolio"). Kept with the account: see hooks/useWatchlist.
+  const [items, saveItems] = useWatchlist();
   /**
    * Arrangement (owner, 16 August): sort by name or by position value, each
    * direction toggleable, and a list view beside the grid. Persisted like the
@@ -46,7 +41,6 @@ export default function StockWatchlist(): React.JSX.Element {
    */
   const [watchlistSort, setWatchlistSort] = useLocalStorage<'default' | 'name-asc' | 'name-desc' | 'value-desc' | 'value-asc'>('wt_watchlist_sort', 'default');
   const [watchlistView, setWatchlistView] = useLocalStorage<'grid' | 'list'>('wt_watchlist_view', 'grid');
-  const items = useMemo(() => normaliseWatchlist(storedWatchlist), [storedWatchlist]);
   const watchlist = useMemo(() => items.map(i => i.symbol), [items]);
 
   /** Which card's position form is open, if any. */
@@ -123,7 +117,7 @@ export default function StockWatchlist(): React.JSX.Element {
   const addToWatchlist = (symbol: string): void => {
     const upper = symbol.toUpperCase();
     if (!items.some((i) => i.symbol === upper)) {
-      setStoredWatchlist([...items, { symbol: upper }]);
+      saveItems([...items, { symbol: upper }]);
     }
     setShowAddStock(false);
   };
@@ -135,7 +129,7 @@ export default function StockWatchlist(): React.JSX.Element {
    * drops anything non-numeric on the way back in.
    */
   const savePosition = (symbol: string, shares: string, startPrice: string): void => {
-    setStoredWatchlist(items.map((i) => {
+    saveItems(items.map((i) => {
       if (i.symbol !== symbol) return i;
       const s = shares.trim();
       const p = startPrice.trim();
@@ -152,7 +146,7 @@ export default function StockWatchlist(): React.JSX.Element {
   };
 
   const removeFromWatchlist = (symbol: string): void => {
-    setStoredWatchlist(items.filter((i) => i.symbol !== symbol));
+    saveItems(items.filter((i) => i.symbol !== symbol));
     setQuotes((current) => {
       const next = new Map(current);
       next.delete(symbol);
@@ -517,7 +511,7 @@ export default function StockWatchlist(): React.JSX.Element {
                       The card's own heading already says WHICH symbol, so the
                       prefix was saying that a third time. */}
                   <p className="text-sm text-red-700 dark:text-red-300">
-                    {failure}. Try Refresh.
+                    {failure.replace(/\.$/, '')}. Try Refresh.
                   </p>
                 </div>
               ) : (

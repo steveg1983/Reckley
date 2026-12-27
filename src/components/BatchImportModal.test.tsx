@@ -71,6 +71,12 @@ describe('BatchImportModal (a queue over the real importers)', () => {
       expect(screen.getByText(/Opens in the QIF importer/)).toBeInTheDocument();
     });
 
+    it("opens Quicken's .qfx in the OFX importer, which is what it is", () => {
+      render(<BatchImportModal {...defaultProps} />);
+      selectFiles([makeFile('january.QFX')]);
+      expect(screen.getByText(/Opens in the OFX importer/)).toBeInTheDocument();
+    });
+
     /**
      * The old screen alerted once and then filtered these out of its own list,
      * so a statement in the wrong format looked accepted and was never mentioned

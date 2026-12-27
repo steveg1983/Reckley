@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
+import { isOfxFileName, OFX_FILE_ACCEPT } from '../utils/ofxFileName';
 import { ofxImportService } from '../services/ofxImportService';
 import { dataPort, type BulkImportResult } from '@data';
 import { summariseMissingRows, type MissingRowsSummary } from '../utils/partialImportSummary';
@@ -420,8 +421,8 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
     if (!uploadedFile) return;
 
     // Check file extension
-    if (!uploadedFile.name.toLowerCase().endsWith('.ofx')) {
-      alert('Please select an OFX file');
+    if (!isOfxFileName(uploadedFile.name)) {
+      alert('Please select an OFX or QFX file');
       return;
     }
 
@@ -433,7 +434,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
     event.preventDefault();
     const droppedFile = event.dataTransfer.files[0];
 
-    if (droppedFile && droppedFile.name.toLowerCase().endsWith('.ofx')) {
+    if (droppedFile && isOfxFileName(droppedFile.name)) {
       acceptFile(droppedFile);
     }
   }, [acceptFile]);
@@ -666,7 +667,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
                 Upload OFX File
               </h3>
               <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-                Drag and drop your .ofx file here, or click to browse
+                Drag and drop your .ofx or .qfx file here, or click to browse
               </p>
               {/* sr-only, NOT hidden: display:none takes the input out of the
                   tab order entirely, and a <label> cannot hold focus in its
@@ -678,7 +679,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
                 Select OFX File
                 <input
                   type="file"
-                  accept=".ofx"
+                  accept={OFX_FILE_ACCEPT}
                   onChange={handleFileUpload}
                   className="sr-only"
                   id="ofx-upload"
@@ -725,7 +726,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
               <div className="flex-1">
                 <p className="font-medium text-gray-900 dark:text-white">{file?.name}</p>
                 <p className="text-sm text-gray-600 dark:text-gray-400">
-                  {parseResult.statementRows.length} transactions found
+                  {parseResult.statementRows.length} {parseResult.statementRows.length === 1 ? 'transaction' : 'transactions'} found
                 </p>
                 {/* A row the file describes and this import will not record.
                     Left unsaid, the register simply would not reconcile and
