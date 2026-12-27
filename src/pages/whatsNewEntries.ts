@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-27',
     area: 'Investments',
+    title: 'Backups carry your trades and past prices',
+    body: 'A full backup used to hold what you own and leave out how you came to own it. It now includes every purchase, sale, dividend taken as shares and share split, and the price of each share on each day, and restoring it puts them all back. A backup made before today does not have them, so take a new one if you keep investments. Deleting all your data now also deletes past prices, which used to be left behind.',
+  },
+  {
+    date: '2026-12-27',
+    area: 'Investments',
     title: 'Tax on dividends, and cash for part shares',
     body: 'A dividend can now say how much tax was taken off before it was paid. It is recorded as one transaction for the money you received, split into the dividend before tax and the tax, so it still matches your statement. If new shares did not use the whole dividend, enter the cash left over and it is recorded as dividend income too. And when a share split leaves you with part of a share that was paid out in cash, enter the cash with the split and that piece is recorded as sold.',
   },

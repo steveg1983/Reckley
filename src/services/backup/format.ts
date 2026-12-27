@@ -91,9 +91,10 @@ export type AcceptedBackupFormat = typeof BACKUP_FORMAT | (typeof LEGACY_BACKUP_
  * Bumped again to 20260819150000 when `forecast_adjustments` became the
  * sixteenth table, by the same argument end to end, and to 20261202180000
  * when `expected_items` and `expected_item_says` became the seventeenth and
- * eighteenth.
+ * eighteenth, and to 20261227120000 when `investment_events` and
+ * `investment_prices` became the nineteenth and twentieth.
  */
-export const BACKUP_SCHEMA_VERSION = '20261202180000';
+export const BACKUP_SCHEMA_VERSION = '20261227120000';
 
 /** Rows travel exactly as the database returned them. No mapping, no reshaping. */
 export type BackupRow = Record<string, unknown>;
@@ -140,6 +141,12 @@ export const BACKUP_ENTITIES = [
   // through plain uuid columns; restored after what they name.
   'expected_items',
   'expected_item_says',
+  // Appended on 27 Dec 2026. `investments` is only the holding row: what is
+  // held and what it cost. Every buy, sale, reinvested dividend and split is
+  // here, and what each share was worth on each day. Until then a restore put
+  // the holdings back with no history behind them, and nothing said so.
+  'investment_events',
+  'investment_prices',
 ] as const;
 
 export type BackupEntity = (typeof BACKUP_ENTITIES)[number];
@@ -744,6 +751,13 @@ const ENTITY_REFERENCES: Readonly<Record<BackupEntity, EntityReferences>> = {
    */
   expected_items: { uuid: ['account_id', 'counterpart_account_id', 'category_id'] },
   expected_item_says: { uuid: ['account_id', 'expected_item_id'] },
+  /**
+   * `symbol` is a ticker or a name, and `source_ref` is an importer's own mark
+   * for the trade it read. Neither is a row's id.
+   */
+  investment_events: { uuid: ['account_id'] },
+  /** Filed under a symbol, not under a holding: it names no other row. */
+  investment_prices: {},
 };
 
 /**
@@ -1123,6 +1137,8 @@ export const RESTORE_STEPS: readonly RestoreStep[] = [
   { entity: 'goals', label: 'Goals' },
   { entity: 'investments', label: 'Investments' },
   { entity: 'investment_transactions', label: 'Investment transactions' },
+  { entity: 'investment_events', label: 'Trades and splits' },
+  { entity: 'investment_prices', label: 'Past prices' },
   { entity: 'transactions', label: 'Transactions' },
   { entity: 'transaction_splits', label: 'Transaction splits' },
   { entity: 'goal_contributions', label: 'Goal contributions' },

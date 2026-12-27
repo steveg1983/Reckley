@@ -35,10 +35,7 @@
  * ── COMPLETENESS IS STILL localBackupService's TO GUARANTEE ─────────────────
  *
  * There is no `Record<BackupEntity, …>` here, because this list is deliberately
- * PARTIAL — it names the eight a browser has nowhere for, not all sixteen.
- * (Seven of fourteen when first written; `custom_reports` and
- * `forecast_adjustments` joined the format, and `forecast_adjustments`
- * joined this list.)
+ * PARTIAL — it names the ones a browser has nowhere for, not every table.
  * What stops a table joining the format with no decision recorded about it is
  * unchanged and lives where it always did: `LOCAL_BACKUP_BINDINGS` is keyed by
  * `BackupEntity`, so a missing key is a compile error, and the runtime check
@@ -49,7 +46,7 @@ import type { BackupEntity } from './format';
 import type { UnstorableEntity } from '../port/dataPort';
 
 /**
- * The eight tables a backup file can carry that browser storage has no home
+ * The tables a backup file can carry that browser storage has no home
  * for, each with the sentence a person reading a restore warning is owed.
  *
  * Every one is a decision rather than an omission: local mode has no screen, no
@@ -111,6 +108,16 @@ export const BROWSER_CANNOT_KEEP: readonly UnstorableEntity[] = [
     entity: 'forecast_adjustments',
     label: 'Forecast adjustments',
     absence: 'forecast scenario adjustments are only kept when you are signed in'
+  },
+  {
+    entity: 'investment_events',
+    label: 'Trades and splits',
+    absence: 'buys, sales, dividends taken as shares and splits are only recorded when you are signed in'
+  },
+  {
+    entity: 'investment_prices',
+    label: 'Past prices',
+    absence: 'what a share was worth on each day is only kept when you are signed in'
   }
 ];
 
@@ -118,7 +125,7 @@ export const BROWSER_CANNOT_KEEP: readonly UnstorableEntity[] = [
 export const browserAbsence = (entity: BackupEntity): UnstorableEntity => {
   const found = BROWSER_CANNOT_KEEP.find(entry => entry.entity === entity);
   if (!found) {
-    // Unreachable from `LOCAL_BACKUP_BINDINGS`, which only asks about the eight
+    // Unreachable from `LOCAL_BACKUP_BINDINGS`, which only asks about the ones
     // it declares `stored: false`. Named rather than defaulted, because a blank
     // reason is a warning that tells somebody nothing.
     throw new Error(

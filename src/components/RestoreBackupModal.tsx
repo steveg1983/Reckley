@@ -31,6 +31,7 @@ import {
   transactionDateRange,
   validateBackupBundle,
   type BackupBundle,
+  type BackupEntity,
   type RestoreProgress,
 } from '../services/backup/format';
 import { formatCount } from '../utils/localeFormat';
@@ -71,7 +72,7 @@ type Phase = 'pick' | 'locked' | 'ready' | 'wiping' | 'restoring' | 'done' | 'fa
 const CONFIRM_PHRASE = 'DELETE EVERYTHING';
 
 /** Table names become sentence-case labels for the preflight list. */
-const ENTITY_LABELS: Record<string, string> = {
+const ENTITY_LABELS: Record<BackupEntity, string> = {
   accounts: 'Accounts',
   categories: 'Categories',
   transactions: 'Transactions',
@@ -86,6 +87,12 @@ const ENTITY_LABELS: Record<string, string> = {
   dashboard_layouts: 'Dashboard layouts',
   widget_preferences: 'Widget preferences',
   suggestion_dismissals: 'Dismissed suggestions',
+  custom_reports: 'Custom reports',
+  forecast_adjustments: 'Forecast adjustments',
+  expected_items: 'Expected items',
+  expected_item_says: 'Says about expected items',
+  investment_events: 'Trades and splits',
+  investment_prices: 'Past prices',
 };
 
 const restoreLogger = createScopedLogger('RestoreBackupModal');
@@ -507,7 +514,7 @@ export default function RestoreBackupModal({ isOpen, onClose }: Props): React.JS
                 <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
                   {populated.map((entity) => (
                     <li key={entity} className="flex justify-between gap-4">
-                      <span className="text-gray-600 dark:text-gray-400">{ENTITY_LABELS[entity] ?? entity}</span>
+                      <span className="text-gray-600 dark:text-gray-400">{ENTITY_LABELS[entity]}</span>
                       <span className="text-gray-900 dark:text-white tabular-nums">{formatCount(bundle.counts[entity])}</span>
                     </li>
                   ))}

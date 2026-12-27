@@ -3686,7 +3686,7 @@ describe('DataService.capabilities (what this engine says it can do)', () => {
       realtime: false,
       maxConcurrentWrites: 1,
       backupTarget: 'device',
-      // The BROWSER's store, which cannot keep EIGHT of the sixteen. Asserted
+      // The BROWSER's store, which cannot keep TEN of the twenty. Asserted
       // by name here rather than by count: this list is what
       // `RestoreBackupModal` warns a person with before a restore, and a
       // table that quietly left it would be rows lost in silence.
@@ -3698,7 +3698,9 @@ describe('DataService.capabilities (what this engine says it can do)', () => {
         { entity: 'notifications', label: 'Notifications', absence: expect.any(String) },
         { entity: 'dashboard_layouts', label: 'Dashboard layouts', absence: expect.any(String) },
         { entity: 'widget_preferences', label: 'Widget preferences', absence: expect.any(String) },
-        { entity: 'forecast_adjustments', label: 'Forecast adjustments', absence: expect.any(String) }
+        { entity: 'forecast_adjustments', label: 'Forecast adjustments', absence: expect.any(String) },
+        { entity: 'investment_events', label: 'Trades and splits', absence: expect.any(String) },
+        { entity: 'investment_prices', label: 'Past prices', absence: expect.any(String) }
       ]
     });
   });
