@@ -326,8 +326,12 @@ pub fn wipe_user_financial_data(
     // it, as it does in the cloud. Named anyway, so a row that somehow
     // outlived its account is refused as `wipe_incomplete` rather than kept.
     // The Trash and the recorded imports (3 Dec 2026) the same: the accounts'
-    // cascade takes both, and "delete all my data" stays permanent.
+    // cascade takes both, and "delete all my data" stays permanent. Trades
+    // (27 Dec 2026) go with the accounts too; past prices belong to no
+    // account, so this line is what takes them.
     for table in [
+        "investment_events",
+        "investment_prices",
         "deleted_transactions",
         "import_runs",
         "suggestion_dismissals",

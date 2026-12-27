@@ -624,13 +624,15 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * left.
  *
  *     - canvg, unused         3831.5 KiB raw   1182.9 KiB gzip   -150.3 / -48.9
+ *     + unrecorded, 26-27 Dec 3844.2 KiB raw   1188.7 KiB gzip    +12.7 /  +5.8
+ *     + trades, past prices   3845.6 KiB raw   1188.0 KiB gzip     +1.4 /  -0.7
  *
  * A move DOWN (26 Dec 2026), the net of the month's investment work and of
  * taking out the SVG drawing library jsPDF loaded and nothing here calls. The
  * budgets followed on the owner's word: 3870 / 1195, about 1 % above measured.
  */
-const BASELINE_TOTAL_RAW_KIB = 3831.5;
-const BASELINE_TOTAL_GZIP_KIB = 1182.9;
+const BASELINE_TOTAL_RAW_KIB = 3845.6;
+const BASELINE_TOTAL_GZIP_KIB = 1188.0;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that

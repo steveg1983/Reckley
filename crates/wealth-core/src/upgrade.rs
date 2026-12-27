@@ -92,6 +92,11 @@
 //!   rather than a share of 7: 7 has not shipped either (0.1.8 is at 4), but
 //!   every feature since 4 has taken its own, so a file a development build
 //!   made at 7 is still brought forward.
+//! * **8 → 9** (27 Dec 2026): two NEW tables, `investment_events` and
+//!   `investment_prices`, the trades and past prices behind a holding, made
+//!   from `schema.sql`'s own statements as the 4 → 5 tables were. A holding
+//!   already there has no history, which is the truth: this file never kept
+//!   one, and the app writes its first event when one is next needed.
 
 use rusqlite::Connection;
 
@@ -99,7 +104,7 @@ use crate::error::{CoreError, CoreResult};
 
 /// The version `schema.sql` stamps into a file it makes, and the one this
 /// build upgrades to. Raised in the same commit as the change it names.
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 
 /// The columns whose meaning moved between versions: the new column, the old
 /// one it is read from, and the expression that reads it. Today the one such
@@ -247,6 +252,22 @@ const ADDED_TABLES: &[(&str, &[(&str, &str)])] = &[
             ("CREATE TABLE deleted_transactions (", ") STRICT;"),
             ("CREATE INDEX idx_deleted_transactions_user ON deleted_transactions(", ";"),
             ("CREATE INDEX idx_deleted_transactions_deleted_at ON deleted_transactions(", ";"),
+        ],
+    ),
+    // Version 9.
+    (
+        "investment_events",
+        &[
+            ("CREATE TABLE investment_events (", ") STRICT;"),
+            ("CREATE INDEX idx_investment_events_account ON investment_events(", ";"),
+            ("CREATE INDEX idx_investment_events_symbol ON investment_events(", ";"),
+        ],
+    ),
+    (
+        "investment_prices",
+        &[
+            ("CREATE TABLE investment_prices (", ") STRICT;"),
+            ("CREATE INDEX idx_investment_prices_day ON investment_prices(", ";"),
         ],
     ),
 ];
@@ -948,7 +969,8 @@ mod tests {
 
     /// `schema.sql` as it stood at version 7: the current text less version
     /// 8's two tables, their indexes and `transactions.import_run_id`, each cut
-    /// out by the same statement finder the upgrade lifts them with. A genuine
+    /// out by the same statement finder the upgrade lifts them with, and version
+    /// 9's trades and prices with them. A genuine
     /// version-7 shape, which a current file cannot be cut down to: SQLite will
     /// not DROP a column that is a foreign key.
     fn schema_at_seven() -> String {
@@ -959,6 +981,11 @@ mod tests {
             ("CREATE TABLE deleted_transactions (", ") STRICT;"),
             ("CREATE INDEX idx_deleted_transactions_user ON deleted_transactions(", ";"),
             ("CREATE INDEX idx_deleted_transactions_deleted_at ON deleted_transactions(", ";"),
+            ("CREATE TABLE investment_events (", ") STRICT;"),
+            ("CREATE INDEX idx_investment_events_account ON investment_events(", ";"),
+            ("CREATE INDEX idx_investment_events_symbol ON investment_events(", ";"),
+            ("CREATE TABLE investment_prices (", ") STRICT;"),
+            ("CREATE INDEX idx_investment_prices_day ON investment_prices(", ";"),
         ] {
             let statement = super::schema_statement(opening, terminator).unwrap();
             text = text.replacen(&statement, "", 1);
@@ -968,7 +995,7 @@ mod tests {
         let cut = transactions.replacen(&format!("{column},"), "", 1);
         assert_ne!(cut, transactions, "the column line was found and cut");
         text = text.replacen(&transactions, &cut, 1);
-        text.replacen("PRAGMA user_version = 8;", "PRAGMA user_version = 7;", 1)
+        text.replacen("PRAGMA user_version = 9;", "PRAGMA user_version = 7;", 1)
     }
 
     #[test]
@@ -1055,6 +1082,40 @@ mod tests {
             .unwrap();
         assert_eq!((description.as_str(), balance), ("Older row", -1000));
         assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn a_version_eight_file_gains_the_trades_and_prices_and_keeps_its_holdings() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("v8.db");
+        let connection = Connection::open(&path).unwrap();
+        crate::db::configure(&connection).unwrap();
+        crate::apply_schema(&connection).unwrap();
+        connection
+            .execute_batch(&format!(
+                "INSERT INTO users (id, email) VALUES ('{OWNER}', 'device@local');
+                 INSERT INTO accounts (id, user_id, name, type) VALUES ('a-1', '{OWNER}', 'Shares', 'investment');
+                 INSERT INTO investments (id, user_id, account_id, symbol, name, asset_type, quantity_e8, cost_basis_minor)
+                   VALUES ('i-1', '{OWNER}', 'a-1', 'AAAA.L', 'A Company', 'stock', 500000000, 5000);
+                 DROP TABLE investment_events;
+                 DROP TABLE investment_prices;
+                 PRAGMA user_version = 8;"
+            ))
+            .unwrap();
+        drop(connection);
+
+        let mut connection = crate::db::open(&path).unwrap();
+        assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
+        let held: i64 = connection.query_row("SELECT quantity_e8 FROM investments", [], |row| row.get(0)).unwrap();
+        assert_eq!(held, 500_000_000);
+        assert!(columns_of(&connection, "investment_prices").iter().any(|c| c == "price_date"));
+        // The rules are live: a split with no old side is refused.
+        let refused = connection.execute(
+            "INSERT INTO investment_events (id, user_id, account_id, security_name, event_date, kind, quantity_e8, amount_minor, source)
+             VALUES ('ev-1', ?1, 'a-1', 'A Company', '2026-01-02', 'split', 200000000, 0, 'manual')",
+            [OWNER],
+        );
+        assert!(refused.unwrap_err().to_string().contains("investment_events_split_shape"));
     }
 
     #[test]

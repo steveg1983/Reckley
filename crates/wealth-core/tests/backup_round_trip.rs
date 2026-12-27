@@ -55,7 +55,7 @@ const OLD_HISTORY: &str = "70000000-0000-0000-0000-000000000003";
 /// format's rather than the crate's: accounts first (so C-3's trigger stands
 /// down), categories level by level (so `parent_id` resolves), parents before
 /// children everywhere else.
-const STEPS: [(&str, Option<&str>); 16] = [
+const STEPS: [(&str, Option<&str>); 18] = [
     ("accounts", None),
     ("categories", Some("type")),
     ("categories", Some("sub")),
@@ -72,6 +72,8 @@ const STEPS: [(&str, Option<&str>); 16] = [
     ("dashboard_layouts", None),
     ("widget_preferences", None),
     ("suggestion_dismissals", None),
+    ("investment_events", None),
+    ("investment_prices", None),
 ];
 
 fn blank() -> Connection {
@@ -117,7 +119,16 @@ fn seeded() -> Connection {
              INSERT INTO suggestion_dismissals (id, user_id, kind, subject_key) VALUES
                ('d0000000-0000-0000-0000-000000000001', '{OWNER}', 'duplicate', 'corner-shop');
              INSERT INTO suggestion_dismissal_subjects (dismissal_id, transaction_id, role_order)
-               VALUES ('d0000000-0000-0000-0000-000000000001', '{CORNER_SHOP}', 0);"
+               VALUES ('d0000000-0000-0000-0000-000000000001', '{CORNER_SHOP}', 0);
+             INSERT INTO investment_events (id, user_id, account_id, symbol, security_name, event_date, kind,
+                                            quantity_e8, price_e8, fees_minor, amount_minor, currency, source,
+                                            source_ref, split_from_e8, fx_rate_e10) VALUES
+               ('e1000000-0000-0000-0000-000000000001', '{OWNER}', '{RAINY_DAY}', 'AAAA', 'A Company', '2019-06-01',
+                'buy', 1000000000, 123456789, 995, 2230, 'GBP', 'manual', NULL, NULL, 7912345678),
+               ('e1000000-0000-0000-0000-000000000002', '{OWNER}', '{RAINY_DAY}', 'AAAA', 'A Company', '2019-07-01',
+                'split', 200000000, NULL, NULL, 0, 'GBP', 'import', 'money-guid', 100000000, NULL);
+             INSERT INTO investment_prices (id, user_id, symbol, price_date, price_e8, currency, source) VALUES
+               ('e2000000-0000-0000-0000-000000000001', '{OWNER}', 'AAAA', '2019-06-01', 156000001, 'USD', 'trade');"
         ))
         .expect("seed");
     connection
@@ -546,14 +557,15 @@ fn a_collect_with_no_owner_is_refused_rather_than_reading_the_nearest_ledger() {
 }
 
 #[test]
-fn a_new_file_collects_to_eighteen_empty_sections_rather_than_to_nothing() {
+fn a_new_file_collects_to_twenty_empty_sections_rather_than_to_nothing() {
     // `buildBackupBundle`'s rule, kept on this side of the seam too: *"a reader
     // should not have to tell 'this user has no investments' apart from 'this
     // export forgot about investments'."*
     //
     // FIFTEEN since custom reports became rows in the file rather than a key in
     // the WebView's `localStorage`; SIXTEEN since forecast_adjustments
-    // (20260819150000); EIGHTEEN since the expected pair (20261202180000).
+    // (20260819150000); EIGHTEEN since the expected pair (20261202180000);
+    // TWENTY since the trades and past prices (20261227120000).
     // The count is asserted rather than derived precisely so
     // that adding a table without deciding what a backup does with it fails
     // here — a report the file holds and the file's own backup does not carry
@@ -561,7 +573,7 @@ fn a_new_file_collects_to_eighteen_empty_sections_rather_than_to_nothing() {
     let mut connection = blank();
     let file = collect(&mut connection);
     let sections = file.as_object().expect("an object");
-    assert_eq!(sections.len(), 18);
+    assert_eq!(sections.len(), 20);
     for (name, rows) in sections {
         assert_eq!(rows, &json!([]), "{name} should be an empty array");
     }

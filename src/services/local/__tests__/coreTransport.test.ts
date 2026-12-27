@@ -634,12 +634,8 @@ describe('the port over a transport', () => {
       maxConcurrentWrites: 1,
       // The file is the only copy, which is what the backup screens say.
       backupTarget: 'device',
-      // Holdings, and not the history behind them. Every other table a backup
-      // carries is in `schema.sql`.
-      cannotKeep: [
-        { entity: 'investment_events', label: 'Trades and splits', absence: expect.any(String) },
-        { entity: 'investment_prices', label: 'Past prices', absence: expect.any(String) }
-      ]
+      // Every table a backup carries is in `schema.sql`.
+      cannotKeep: []
     });
     // A snapshot, not a live view: a caller that mutated what it was handed
     // must not be able to change what the next caller is told.

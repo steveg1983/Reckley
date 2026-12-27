@@ -6,7 +6,6 @@ import PageWrapper from '../components/PageWrapper';
 import PageTip from '../components/PageTip';
 import { LoadingState } from '../components/loading/LoadingState';
 import { dataPort, type ImportProgress, type MsMoneyImportResult } from '@data';
-import { CHROME_HAS_PRICE_HISTORY } from '@chrome';
 import {
   UploadIcon,
   FolderIcon,
@@ -160,14 +159,10 @@ export default function EnhancedImport(): React.JSX.Element {
         </button>
 
         {/* Price history alone — the non-destructive sibling of the migration
-            above. Gated on the edition fact: the ledger file cannot hold price
-            history yet, and a door that could only apologise is not printed
-            (the bank-feeds lesson). */}
-        {CHROME_HAS_PRICE_HISTORY && (
-          <Suspense fallback={null}>
-            <MnyHistoryImportCard />
-          </Suspense>
-        )}
+            above. */}
+        <Suspense fallback={null}>
+          <MnyHistoryImportCard />
+        </Suspense>
 
         {/* ── Full restore ────────────────────────────────────────────
             Sits directly under the Money migration because it is the other

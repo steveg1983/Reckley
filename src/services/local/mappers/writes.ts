@@ -806,8 +806,8 @@ export const toDismissalKey = (
  * `cost_basis` IS NOT ONE OF THEM, and neither engine takes one: it is
  * `quantity × averageCost`, derived by whoever is writing, because *"two numbers
  * that must agree are two numbers that will not"* (`investmentService.ts`).
- * `current_price` and `last_updated` are not here either — a price comes from an
- * exchange, never from a create.
+ * `current_price` and `last_updated` are not columns a person edits; the one
+ * price a create may state is the buy's own, added by hand below.
  */
 const INVESTMENT_CREATE_KEYS: readonly string[] = [
   'id',
@@ -855,11 +855,18 @@ const INVESTMENT_PATCH_KEYS: readonly string[] = [
  */
 export function toInvestmentCreatePayload(draft: InvestmentDraft): Record<string, unknown> {
   const symbol = draft.symbol.trim().toUpperCase();
-  return payloadOf(
+  const payload = payloadOf(
     INVESTMENT_COLUMNS,
     { ...draft, symbol },
     INVESTMENT_CREATE_KEYS
   );
+  if (draft.currentPrice === undefined) return payload;
+  // Born priced, as the cloud's create is: the buy says what one unit was worth.
+  return {
+    ...payload,
+    current_price: draft.currentPrice.toFixed(),
+    ...(draft.purchaseDate ? { last_updated: draft.purchaseDate.toISOString() } : {})
+  };
 }
 
 /**

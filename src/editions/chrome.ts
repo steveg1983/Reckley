@@ -122,18 +122,15 @@ export type ChromeQuickAddTransaction = ComponentType<QuickAddTransactionProps>;
 export type ChromeHasBankFeeds = boolean;
 
 /**
- * WHETHER THIS EDITION CAN HOLD PRICE HISTORY — a fact, not furniture.
+ * WHETHER "ADD SEVERAL" HOLDINGS IS OFFERED: a fact, not furniture.
  *
- * The cloud stores dated prices in investment_prices (27 Aug); the ledger
- * file does not have the table or the verb yet — that is a schema change in
- * the Rust core, its own gated lane, and it arrives with the manual-revalue
- * flow that gives the device edition its first price writer. Until then, a
- * door offering "import your Money price history" on the desktop could only
- * apologise, and the bank-feeds lesson (owner, 26 Aug, item 4) says such a
- * door is not stubbed — it is NOT PRINTED. Callers ask this fact before
- * drawing their own controls, exactly as ChromeHasBankFeeds is asked.
+ * This was CHROME_HAS_PRICE_HISTORY until 27 Dec 2026, when the ledger file
+ * gained the trades and past prices behind a holding and both editions kept
+ * them. What was left of the question is weight: pasting a whole table of
+ * holdings is a chunk of its own, and the desktop's size limit has no room for
+ * it (measured that day). Entering holdings one at a time is in both.
  */
-export type ChromeHasPriceHistory = boolean;
+export type ChromeHasBulkHoldings = boolean;
 
 /**
  * WHETHER THIS EDITION HAS THE HOSTED SITE'S PAGES — a fact, not furniture.

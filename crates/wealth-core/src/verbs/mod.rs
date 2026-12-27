@@ -648,6 +648,7 @@ mod finalize_reconciliation;
 mod finalize_user_restore;
 mod import_bank_transactions;
 mod import_runs;
+mod investment_history;
 mod import_transactions;
 mod link_bank_account_snap;
 mod link_split_line_transfer;
@@ -779,6 +780,11 @@ pub use update_custom_report::{
 pub use apply_investment_prices::{
     apply_investment_prices, ApplyInvestmentPrices, ApplyInvestmentPricesResult, QuoteWriteback,
     RepricedAnswer,
+};
+// The trades and past prices behind a holding (27 Dec 2026): the same family's
+// history. Trades are audited as holdings are; a dated price is not.
+pub use investment_history::{
+    record_investment_event, import_investment_events, move_investment_event_date, delete_investment_event, delete_investment_events, record_investment_price, import_investment_prices, list_investment_events, list_investment_prices, RecordInvestmentEvent, ImportInvestmentEvents, MoveInvestmentEventDate, DeleteInvestmentEvent, DeleteInvestmentEvents, RecordInvestmentPrice, ImportInvestmentPrices, ListInvestmentEvents, ListInvestmentPrices, EventAnswer, EventDraft, EventsRemoved, EventsRemovedAnswer, Inserted, InsertedAnswer, InvestmentEvents, InvestmentPrices, Moved, MovedAnswer, PriceDraft, PriceRecorded, PriceRecordedAnswer,
 };
 pub use create_investment::{
     create_investment, CreateInvestment, CreateInvestmentResult, InvestmentDraft,

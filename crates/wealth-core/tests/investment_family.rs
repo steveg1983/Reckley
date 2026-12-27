@@ -77,6 +77,7 @@ fn draft(id: &str, symbol: &str, quantity: &str, unit_price: Option<&str>) -> In
         currency: Some("GBP".to_owned()),
         asset_type: Some("stock".to_owned()),
         notes: None,
+        ..InvestmentDraft::default()
     }
 }
 
