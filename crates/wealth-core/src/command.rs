@@ -131,7 +131,7 @@ use crate::verbs::{
     UserFinancialDataIsEmpty,
     VerifyIntegrity,
     WipeUserFinancialData, WritePreferences,
-    delete_transaction_for_good, empty_trash, list_import_run_rows, list_import_runs, list_trash,
+    delete_transaction_for_good, empty_trash, list_ledger_history, LedgerHistoryRead, list_import_run_rows, list_import_runs, list_trash,
     purge_expired_trash, restore_deleted_transaction, undo_import_run, EmptyTrash, ImportRunRead,
     PurgeExpiredTrash, RestoreDeletedTransaction, UndoImportRun,
 };
@@ -178,6 +178,8 @@ pub enum Command {
     ListImportRuns(Box<OwnedRead>),
     /// [`crate::verbs::list_import_run_rows`].
     ListImportRunRows(Box<ImportRunRead>),
+    /// [`crate::verbs::list_ledger_history`].
+    ListLedgerHistory(Box<LedgerHistoryRead>),
     // Named for the RPC it ports, not for the older `set_transaction_splits`
     // that is deliberately left alone in the cloud. The two are different write
     // paths with different rules, and a verb string that could mean either is a
@@ -715,6 +717,10 @@ pub fn dispatch(
         }
         Command::ListImportRunRows(payload) => {
             list_import_run_rows(&*connection, *payload).and_then(as_json)
+        }
+        // A read, by the same rule.
+        Command::ListLedgerHistory(payload) => {
+            list_ledger_history(&*connection, *payload).and_then(as_json)
         }
         Command::SetTransactionSplitsWithLegs(payload) => {
             set_transaction_splits_with_legs(connection, *payload).and_then(as_json)

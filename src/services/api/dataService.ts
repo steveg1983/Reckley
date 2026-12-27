@@ -73,6 +73,7 @@ import type {
   WipeProgress
 } from '../port/dataPort';
 import type { ImportRun, ImportRunDraft, ImportRunRow, TrashEntry } from '../../types/undo';
+import type { LedgerHistoryPage, LedgerHistoryQuery } from '../../types/ledgerHistory';
 import type { UndoKeys } from '../undo/browserUndoStore';
 // Type-only, so the bulk importers themselves stay out of the boot chunk —
 // the values are fetched on demand (see `cloudBulkImportClient`).
@@ -1294,6 +1295,13 @@ class DataServiceImpl implements DataPort {
     const owner = this.cloudUndoOwner();
     if (owner) return (await import('../undo/cloudUndoStore')).undoImportRun(owner, runId, ids);
     return (await import('../undo/browserUndoStore')).undoImportRun(this.storage, this.undoKeys(), runId, ids, new Date());
+  }
+
+  async listLedgerHistory(query: LedgerHistoryQuery): Promise<LedgerHistoryPage> {
+    const owner = this.cloudUndoOwner();
+    if (owner) return (await import('../history/cloudHistory')).listLedgerHistory(owner, query);
+    // The browser's store writes no record of a change, and says so.
+    return { recorded: false, entries: [], next: null };
   }
 
   // ── Backup, emptiness and restore ─────────────────────────────────────────
@@ -4197,6 +4205,10 @@ export class DataService {
 
   static undoImportRun(runId: string, ids: readonly string[]): Promise<number> {
     return this.service.undoImportRun(runId, ids);
+  }
+
+  static listLedgerHistory(query: LedgerHistoryQuery): Promise<LedgerHistoryPage> {
+    return this.service.listLedgerHistory(query);
   }
 
   static listExpectedItems(): Promise<ExpectedPlanItem[]> {

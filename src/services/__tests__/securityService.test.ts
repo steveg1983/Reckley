@@ -1,6 +1,7 @@
 /**
- * What is left of SecurityService after 28 August 2026: settings, the audit
- * log, session timeout and account lockout. Everything else it used to expose
+ * What is left of SecurityService: settings, session timeout and account
+ * lockout. Its own audit log went on 27 December 2026: the Audit Logs page
+ * reads the ledger's real record (types/ledgerHistory). Everything else it used to expose
  * — two-factor, biometrics, encryptData/decryptData — was removed, because
  * the August ruling recorded in `SecuritySettings.tsx` had already found it
  * dead and taken away the toggles, leaving the implementations behind.
@@ -8,7 +9,7 @@
  * The harness shrank with it. It used to inject a WebAuthn credentials
  * container, a PublicKeyCredential constructor, a location and a full
  * SubtleCrypto, because the deleted methods needed all four. What remains
- * needs storage, a clock and `getRandomValues`.
+ * needs storage and a clock.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { SecurityService, type SecurityServiceOptions } from '../securityService';
@@ -30,31 +31,17 @@ const createLogger = () => ({
   error: vi.fn()
 });
 
-const createCryptoStub = () => {
-  const getRandomValues = vi.fn((array: Uint8Array) => {
-    for (let i = 0; i < array.length; i += 1) {
-      array[i] = (i + 13) % 255;
-    }
-    return array;
-  });
-
-  return { crypto: { getRandomValues }, getRandomValues };
-};
-
 const buildService = (overrides: Partial<SecurityServiceOptions> = {}) => {
   const storage = overrides.storage ?? createStorageMock();
-  const cryptoHarness = overrides.crypto ? null : createCryptoStub();
   const logger = createLogger();
 
   const service = new SecurityService({
     storage,
-    crypto: overrides.crypto ?? cryptoHarness?.crypto ?? null,
-    navigator: overrides.navigator ?? { userAgent: 'test-agent' },
     now: overrides.now,
     logger
   });
 
-  return { service, storage, logger, cryptoHarness };
+  return { service, storage, logger };
 };
 
 describe('SecurityService', () => {
@@ -78,7 +65,7 @@ describe('SecurityService', () => {
     expect(settings).not.toHaveProperty('readOnlyMode');
   });
 
-  it('updates settings and records an audit log entry', () => {
+  it('keeps a changed setting, and writes no log of its own', () => {
     const { service, storage } = buildService();
 
     service.updateSecuritySettings({ sessionTimeout: 45 });
@@ -87,12 +74,7 @@ describe('SecurityService', () => {
       'security_settings',
       expect.stringContaining('"sessionTimeout":45')
     );
-    const logs = service.getAuditLogs();
-    expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({
-      action: 'update',
-      resourceType: 'settings'
-    });
+    expect(Object.keys(storage.dump())).toEqual(['security_settings']);
   });
 
   it('locks the account after repeated failures and unlocks after timeout', () => {
@@ -114,8 +96,6 @@ function service_settings(): Record<string, unknown> {
   const storage = createStorageMock();
   const service = new SecurityService({
     storage,
-    crypto: createCryptoStub().crypto,
-    navigator: { userAgent: 'test-agent' },
     logger: createLogger()
   });
   return service.getSecuritySettings() as unknown as Record<string, unknown>;

@@ -255,6 +255,8 @@ import type { CoreTransport } from './coreTransport';
 import { encode } from './mappers/columns';
 import { countOf, day, field, instant, isRecord, listOf, money, moneyOr, oneOf, rowOf, rowsOf, text, textOf } from './mappers/values';
 import type { ImportRun, ImportRunDraft, ImportRunKind, ImportRunRow, TrashEntry } from '../../types/undo';
+import type { LedgerHistoryPage, LedgerHistoryQuery } from '../../types/ledgerHistory';
+import { historyEntryFrom } from '../history/historyEntry';
 import {
   expectedItemColumns,
   expectedItemFromRow,
@@ -1047,6 +1049,29 @@ export class LocalDataPort implements DataPort {
   async undoImportRun(runId: string, ids: readonly string[]): Promise<number> {
     const answer = await this.#ask('undo_import_run', { run_id: runId, ids: [...ids] });
     return countOf(rowOf(answer, 'undo_import_run', 'answer'), 'undo_import_run', 'removed');
+  }
+
+  /** The file's own record of changes (`verbs/ledger_history.rs`). */
+  async listLedgerHistory(query: LedgerHistoryQuery): Promise<LedgerHistoryPage> {
+    const words = query.search?.trim() ?? '';
+    const answer = rowOf(
+      await this.#ask('list_ledger_history', {
+        ...(query.kind ? { entity: query.kind } : {}),
+        ...(query.action ? { action: query.action } : {}),
+        ...(query.from ? { from: query.from.toISOString() } : {}),
+        ...(query.until ? { until: query.until.toISOString() } : {}),
+        ...(words !== '' ? { search: words } : {}),
+        ...(query.after ? { before_seq: Number(query.after) } : {}),
+        limit: query.limit
+      }),
+      'list_ledger_history',
+      'answer'
+    );
+    return {
+      recorded: true,
+      entries: listOf(answer, 'list_ledger_history', 'entries').flatMap(entry => historyEntryFrom(entry, toTransaction) ?? []),
+      next: typeof answer.next_seq === 'number' ? String(answer.next_seq) : null
+    };
   }
 
   /**

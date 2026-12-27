@@ -262,6 +262,8 @@ vi.mock('../../services/port', () => {
     restoreFromTrash: refuse('restoreFromTrash'),
     emptyTrash: refuse('emptyTrash'),
     undoImportRun: refuse('undoImportRun'),
+    // The record of changes is its own page's read, never the boot's.
+    listLedgerHistory: answer('listLedgerHistory', { recorded: true, entries: [], next: null }),
     /**
      * The composite, answering with all six at once — which is exactly what an
      * engine is free to do, and what the local edition will do from one

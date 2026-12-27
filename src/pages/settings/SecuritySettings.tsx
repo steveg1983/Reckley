@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { securityService } from '../../services/securityService';
 import {
   ShieldIcon,
@@ -14,9 +15,12 @@ import { DangerZone } from '@service';
 import type { SecuritySettings as SecuritySettingsType } from '../../services/securityService';
 import { formatDateTime } from '../../utils/dateFormatter';
 import { isDemoMode } from '../../utils/demoMode';
+import { preserveDemoParam } from '../../utils/navigation';
 import { SESSION_ENDS_ON_LEAVE, SESSION_TIMEOUT_CHANGED_EVENT } from '../../hooks/useSessionTimeout';
 
 export default function SecuritySettings() {
+  const navigate = useNavigate();
+  const { search } = useLocation();
   const [settings, setSettings] = useState<SecuritySettingsType>(
     securityService.getSecuritySettings()
   );
@@ -135,7 +139,7 @@ export default function SecuritySettings() {
                 </div>
               )}
               <button
-                onClick={() => window.location.href = '/settings/security/audit-logs'}
+                onClick={() => navigate(preserveDemoParam('/settings/security/audit-logs', search))}
                 className="w-full justify-center px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
               >
                 View Audit Logs
