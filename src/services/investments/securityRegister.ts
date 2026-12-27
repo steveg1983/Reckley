@@ -34,7 +34,7 @@
 
 import { toDecimal } from '../../utils/decimal';
 import type { DecimalInstance } from '../../utils/decimal';
-import { addsUnits, splitFactor, type InvestmentEvent } from './events';
+import { addsUnits, splitFactor, unitsAfterSplit, type InvestmentEvent } from './events';
 import type { HoldingPricePoint } from './holdingRegister';
 import { compareText } from '../../utils/localeFormat';
 
@@ -206,7 +206,7 @@ export function buildSecurityRegister(
       // side changes nothing and still shows, so it can be deleted.
       const factor = splitFactor(event);
       if (factor !== null) {
-        poolQty = poolQty.times(factor);
+        poolQty = unitsAfterSplit(poolQty, factor);
         if (lastPrice !== null) lastPrice = lastPrice.dividedBy(factor);
       }
       lines.push({

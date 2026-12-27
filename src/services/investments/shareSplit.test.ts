@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { toDecimal } from '../../utils/decimal';
-import { priceAfterSplit, priceAfterSplitRemoved, readSplitRatio } from './shareSplit';
+import { priceAfterSplit, priceAfterSplitRemoved, readSplitRatio, splitOutcome } from './shareSplit';
+import { refoldPosition } from './refoldPosition';
+import { buildSecurityRegister } from './securityRegister';
 import { readEventKind, splitFactor, toInvestmentEvent } from './events';
 
 // Every figure invented: this repo is public.
@@ -120,5 +122,55 @@ describe('the event kinds', () => {
     expect(toInvestmentEvent({ ...base, kind: 'split', split_from: 1 })?.splitFrom).toBe('1');
     expect(toInvestmentEvent({ ...base, kind: 'buy' })?.splitFrom).toBeNull();
     expect(toInvestmentEvent({ ...base, kind: 'dividend' })).toBeNull();
+  });
+});
+
+describe('splitOutcome', () => {
+  const oneForThree = { to: toDecimal('1'), from: toDecimal('3') };
+  const buy = (date: string, quantity: string) => ({ date, kind: 'buy' as const, quantity, amount: '100' });
+
+  it('finds the part share left over', () => {
+    const out = splitOutcome([buy('2026-01-01', '100')], toDecimal('0'), '2026-03-01', oneForThree);
+    expect(out?.after.toString()).toBe('33.33333333');
+    expect(out?.partShare.toString()).toBe('0.33333333');
+  });
+
+  it('leaves none over when the ratio divides exactly, although a third does not', () => {
+    const out = splitOutcome([buy('2026-01-01', '99')], toDecimal('0'), '2026-03-01', oneForThree);
+    expect(out?.after.toString()).toBe('33');
+    expect(out?.partShare.isZero()).toBe(true);
+  });
+
+  it('asks nothing of a holding already in fractions, which stays in them', () => {
+    const out = splitOutcome([buy('2026-01-01', '10.25')], toDecimal('0'), '2026-03-01', twoForOne);
+    expect(out?.after.toString()).toBe('20.5');
+    expect(out?.partShare.isZero()).toBe(true);
+  });
+
+  it('counts what was held on the day, not what was bought since', () => {
+    const events = [buy('2026-01-01', '30'), buy('2026-04-01', '1')];
+    expect(splitOutcome(events, toDecimal('31'), '2026-03-01', oneForThree)?.before.toString()).toBe('30');
+    expect(splitOutcome(events, toDecimal('31'), '2025-12-01', oneForThree)).toBeNull();
+  });
+
+  it('uses what is held when no trades are recorded', () => {
+    expect(splitOutcome([], toDecimal('10'), '2026-03-01', oneForThree)?.after.toString()).toBe('3.33333333');
+  });
+
+  it('once the part share is sold, whole shares are what is left, in every fold', () => {
+    const base = {
+      accountId: 'a', symbol: 'ABC.L', securityName: 'Sample', price: null, fees: null,
+      currency: 'GBP', source: 'manual' as const, splitFrom: null
+    };
+    const events = [
+      { ...base, id: '1', date: '2026-01-01', kind: 'buy' as const, quantity: '100', amount: '300' },
+      { ...base, id: '2', date: '2026-03-01', kind: 'split' as const, quantity: '1', amount: '0', splitFrom: '3' },
+      { ...base, id: '3', date: '2026-03-01', kind: 'sell' as const, quantity: '0.33333333', price: '10', amount: '3.33' }
+    ];
+    expect(refoldPosition(events)?.quantity.toString()).toBe('33');
+    const register = buildSecurityRegister(events, []);
+    expect(register.endQuantity.toString()).toBe('33');
+    // The piece cost 1/100 of the 300 paid.
+    expect(register.realisedGain.toDecimalPlaces(2).toString()).toBe('0.33');
   });
 });

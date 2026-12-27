@@ -825,7 +825,19 @@ share splits, as Money offers them.
 - **Cloud and the demo. Not the desktop edition**, which has no event lane
   (`localDataPort` answers an empty history and refuses the writes), and not
   the Microsoft Money import, which still reads no reinvestments or splits.
-- Not built: tax withheld, cash in lieu of a fraction.
+- **Tax taken off a dividend is split lines on its ONE row** (27 Dec 2026): the
+  row is the money that arrived, so it matches the statement and moves or goes
+  with its trade; the lines are the dividend before tax (Dividends) and the tax
+  (the tree's own tax-withheld category, made once). "Dividends so far" is
+  before tax. If the lines cannot be written the row is taken back.
+- **Cash left over from new shares** is a second dividend income row where the
+  cash landed, worded with the units it was left over from, so deleting that
+  dividend finds it. It adds to the total and is not another payment.
+- ⚠️ **A part share after a split is a SALE recorded after the split**, by
+  `handleSell`. So same-day events are read in the order they were recorded
+  (`created_at`), and every fold rounds a split's units to the eight places
+  they are stored to (`unitsAfterSplit`): 1 for 3 of 99 is 33, not 32.999….
+  A share priced abroad is told to use Sell, which asks for both currencies.
 - Proof: `scripts/local-db/investment-events.test.sql` (20 checks, as the
   `authenticated` role). **The owner applies the migration**:
   `npm run db:migrate` from the worktree. It is safe before the code.

@@ -553,7 +553,11 @@ export class InvestmentService {
             : table.select(EVENT_COLUMNS);
       const owned = selected.eq('user_id', userId);
       const scoped = accountId === null ? owned : owned.eq('account_id', accountId);
-      const { data, error } = await scoped.order('event_date', { ascending: true });
+      // Within a day, the order they were recorded in: a part share is sold
+      // AFTER the split that left it over.
+      const { data, error } = await scoped
+        .order('event_date', { ascending: true })
+        .order('created_at', { ascending: true });
       return { rows: data ?? [], error };
     };
     let answer = await read('rate');

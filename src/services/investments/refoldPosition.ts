@@ -15,7 +15,7 @@
  */
 
 import { toDecimal, type DecimalInstance } from '../../utils/decimal';
-import { addsUnits, removesUnits, splitFactor, type InvestmentEventKind } from './events';
+import { addsUnits, removesUnits, splitFactor, unitsAfterSplit, type InvestmentEventKind } from './events';
 
 export interface EventForRefold {
   kind: InvestmentEventKind;
@@ -39,7 +39,7 @@ export function refoldPosition(
     } else if (event.kind === 'split') {
       // More units (or fewer), the same cost: only the average moves.
       const factor = splitFactor(event);
-      if (factor !== null) poolQty = poolQty.times(factor);
+      if (factor !== null) poolQty = unitsAfterSplit(poolQty, factor);
     } else if (removesUnits(event.kind)) {
       // Sells and write-offs leave at pooled cost — the registers' rule.
       const leaving = quantity.greaterThan(poolQty) ? poolQty : quantity;

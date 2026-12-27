@@ -41,7 +41,7 @@
 
 import { toDecimal } from '../../utils/decimal';
 import type { DecimalInstance } from '../../utils/decimal';
-import { addsUnits, removesUnits, splitFactor, type InvestmentEvent, type InvestmentEventKind } from './events';
+import { addsUnits, removesUnits, splitFactor, unitsAfterSplit, type InvestmentEvent, type InvestmentEventKind } from './events';
 import type { InvestmentHolding } from './holding';
 import { compareText } from '../../utils/localeFormat';
 import { priceInMoney, type DayRates } from './priceConversion';
@@ -244,7 +244,7 @@ export function buildInvestmentValuation(
           // position is worth on the day of the split what it was the day
           // before. A price dated later is already a price per new unit.
           if (move.factor !== null) {
-            poolQty = poolQty.times(move.factor);
+            poolQty = unitsAfterSplit(poolQty, move.factor);
             if (lastPrice !== null) lastPrice = lastPrice.dividedBy(move.factor);
           }
         } else if (removesUnits(move.kind)) {

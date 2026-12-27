@@ -24,7 +24,7 @@
 import { toDecimal } from '../../utils/decimal';
 import { formatDecimal } from '../../utils/decimal-format';
 import { ledgerDayOf } from '../../utils/dayKey';
-import { reinvestedDividendDescription } from './dividends';
+import { leftoverDividendDescription, reinvestedDividendDescription } from './dividends';
 import type { InvestmentEventKind } from './events';
 
 /** The slice of Transaction this decision reads. */
@@ -62,9 +62,12 @@ export function tradeRowDescriptions(event: EventForTradeMove): string[] {
     ];
   }
   if (event.kind === 'reinvest') {
-    // The income row that carries the new shares' cost. A split and a
-    // write-off move no money, so they have no row.
-    return [reinvestedDividendDescription(quantity, event.symbol)];
+    // The income row that carries the new shares' cost, and the cash that was
+    // left over. A split and a write-off move no money, so they have no row.
+    return [
+      reinvestedDividendDescription(quantity, event.symbol),
+      leftoverDividendDescription(quantity, event.symbol),
+    ];
   }
   if (event.kind === 'sell') {
     return [

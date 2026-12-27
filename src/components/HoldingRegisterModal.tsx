@@ -38,7 +38,7 @@ import { inOwnCurrency, tradeMoney } from '../services/investments/foreignTrade'
 import { priceInMoney } from '../services/investments/priceConversion';
 import { usePriceRates } from '../hooks/usePriceRates';
 import { useFxQuote } from '../hooks/useFxQuote';
-import { priceAfterSplitRemoved, readSplitRatio, type SplitRatio } from '../services/investments/shareSplit';
+import { priceAfterSplitRemoved, readSplitRatio, splitOutcome, type SplitRatio } from '../services/investments/shareSplit';
 import { Modal, ModalBody } from './common/Modal';
 import DatePicker from './common/DatePicker';
 import { buildHoldingRegister, type HoldingPricePoint } from '../services/investments/holdingRegister';
@@ -90,7 +90,11 @@ export interface LiveDividendDetails {
   /** Shares only: how many were added. */
   quantity: DecimalInstance | null;
   date: Date;
-  /** Cash only: the account it was paid into. */
+  /** Tax taken off before it was paid, on top of `amount`. Zero for none. */
+  tax: DecimalInstance;
+  /** Shares only: cash that was left over once they were bought. Zero for none. */
+  leftover: DecimalInstance;
+  /** Where any cash was paid: the dividend's own, or what was left over. */
   paidIntoAccountId: string | null;
 }
 
@@ -98,6 +102,15 @@ export interface LiveDividendDetails {
 export interface LiveSplitDetails {
   ratio: SplitRatio;
   date: Date;
+  /** The piece of a share left over, when it was paid out in cash. */
+  partShare: { quantity: DecimalInstance; cash: DecimalInstance; paidIntoAccountId: string | null } | null;
+}
+
+export interface SplitRecorded {
+  /** Which portfolios it reached. */
+  said: string;
+  /** Nothing is held any more: the part share was all there was. */
+  fullySold: boolean;
 }
 
 interface HoldingRegisterModalProps {
@@ -113,8 +126,7 @@ interface HoldingRegisterModalProps {
   /** Resolves true when the position is fully sold — the page closes this. */
   onSell?: (trade: LiveSellDetails) => Promise<boolean>;
   onDividend?: (dividend: LiveDividendDetails) => Promise<void>;
-  /** Resolves with what to say afterwards (which portfolios it reached). */
-  onSplit?: (split: LiveSplitDetails) => Promise<string>;
+  onSplit?: (split: LiveSplitDetails) => Promise<SplitRecorded>;
   /** The portfolio itself, as somewhere a cash dividend can be paid. */
   portfolioAccount?: { id: string; name: string };
   /** How many OTHER portfolios hold this security: a split reaches them too. */
@@ -166,6 +178,9 @@ export default function HoldingRegisterModal({
   const [dividendUnits, setDividendUnits] = useState('');
   /** '' = the first place offered (the portfolio's cash, else the portfolio). */
   const [dividendPaidInto, setDividendPaidInto] = useState('');
+  const [dividendTax, setDividendTax] = useState('');
+  const [dividendLeftover, setDividendLeftover] = useState('');
+  const [partShareCash, setPartShareCash] = useState('');
   const [splitTo, setSplitTo] = useState('');
   const [splitFrom, setSplitFrom] = useState('');
   const [tradeQty, setTradeQty] = useState('');
@@ -224,7 +239,7 @@ export default function HoldingRegisterModal({
    * tradeDateCompanions at the OLD date. A row the owner already redated by
    * hand matches nothing, and the outcome says so rather than guessing.
    */
-  const { transactions, updateTransaction, deleteTransaction } = useApp();
+  const { transactions, transactionSplits, updateTransaction, deleteTransaction } = useApp();
   const [movingEventId, setMovingEventId] = useState<string | null>(null);
   const [moveDate, setMoveDate] = useState('');
   const [moveNote, setMoveNote] = useState<string | null>(null);
@@ -357,6 +372,9 @@ export default function HoldingRegisterModal({
       // unless the security is held elsewhere, where the split still stands
       // and the price is still a price per new unit.
       let splitNote = 'Deleted. The units are back to what the other trades say.';
+      if (outcome.kind === 'split' && events.some((other) => other.kind === 'sell' && other.date === event.date)) {
+        splitNote += ' The sale recorded that day is still here: if it was the part share, delete it too.';
+      }
       if (outcome.kind === 'split' && event.splitFrom !== null) {
         if (alsoHeldIn > 0) {
           splitNote +=
@@ -598,9 +616,10 @@ export default function HoldingRegisterModal({
           ...(holding.accountId === null ? [] : [holding.accountId]),
           ...fundingAccounts.map((account) => account.id)
         ],
-        transactions
+        transactions,
+        transactionSplits
       ),
-    [fundingAccounts, holding.accountId, holding.symbol, transactions]
+    [fundingAccounts, holding.accountId, holding.symbol, transactions, transactionSplits]
   );
   const chosenDividend: DividendChoice = dividendChoice ?? dividends.lastChoice ?? 'cash';
 
@@ -625,7 +644,18 @@ export default function HoldingRegisterModal({
           ? pricedAbroad
             ? 'The new shares, their price and what they cost must be plain numbers above zero.'
             : 'The new shares and what they cost must be plain numbers above zero.'
-          : 'The amount paid must be a plain number above zero.'
+          : 'The amount received must be a plain number above zero.'
+      );
+      return;
+    }
+    const tax = dividendTax.trim() === '' ? toDecimal('0') : parsed(dividendTax);
+    const leftover =
+      chosenDividend === 'cash' || dividendLeftover.trim() === '' ? toDecimal('0') : parsed(dividendLeftover);
+    if (tax === null || leftover === null) {
+      setSaveError(
+        tax === null
+          ? 'The tax taken off must be a plain number, or left empty.'
+          : 'The cash left over must be a plain number, or left empty.'
       );
       return;
     }
@@ -644,8 +674,12 @@ export default function HoldingRegisterModal({
         quantity,
         ownCost: quantity === null || unitPrice === null ? null : quantity.times(unitPrice),
         date: ledgerDate(tradeDate),
-        paidIntoAccountId: chosenDividend === 'cash' ? paidInto : null
+        tax: tax.toDecimalPlaces(2),
+        leftover: leftover.toDecimalPlaces(2),
+        paidIntoAccountId: chosenDividend === 'cash' || !leftover.isZero() ? paidInto : null
       });
+      setDividendTax('');
+      setDividendLeftover('');
       setDividendAmount('');
       setDividendUnits('');
       setDividendUnitPrice('');
@@ -655,12 +689,26 @@ export default function HoldingRegisterModal({
     } finally {
       setIsSaving(false);
     }
-  }, [chosenDividend, dividendAccounts, dividendAmount, dividendPaidInto, dividendUnitPrice, dividendUnits, load, onDividend, pricedAbroad, tradeDate]);
+  }, [chosenDividend, dividendAccounts, dividendAmount, dividendLeftover, dividendPaidInto, dividendTax, dividendUnitPrice, dividendUnits, load, onDividend, pricedAbroad, tradeDate]);
 
   const typedSplit = useMemo(
     () => (splitTo.trim() === '' || splitFrom.trim() === '' ? null : readSplitRatio(splitTo, splitFrom)),
     [splitFrom, splitTo]
   );
+
+  /** What the typed split does to the units held on its day. */
+  const typedOutcome = useMemo(
+    () =>
+      typedSplit === null || typedSplit.ratio === null
+        ? null
+        : splitOutcome(events ?? [], holding.quantity, tradeDate, typedSplit.ratio),
+    [events, holding.quantity, tradeDate, typedSplit]
+  );
+  /**
+   * Cash for the piece left over can be taken here when the share is priced in
+   * the account's money. Abroad a sale needs both currencies, so Sell asks.
+   */
+  const asksPartShare = typedOutcome !== null && !typedOutcome.partShare.isZero() && onSell !== undefined;
 
   const submitSplit = useCallback(async (): Promise<void> => {
     if (onSplit === undefined) return;
@@ -673,12 +721,30 @@ export default function HoldingRegisterModal({
       setSaveError('A split cannot be dated in the future.');
       return;
     }
+    let partShare: LiveSplitDetails['partShare'] = null;
+    if (asksPartShare && !pricedAbroad && partShareCash.trim() !== '') {
+      const cash = parsed(partShareCash, { allowZero: false });
+      if (cash === null) {
+        setSaveError('The cash for the part share must be a plain number above zero, or left empty.');
+        return;
+      }
+      partShare = {
+        quantity: typedOutcome.partShare,
+        cash: cash.toDecimalPlaces(2),
+        paidIntoAccountId: tradeCashId !== '' ? tradeCashId : fundingAccounts[0]?.id ?? null
+      };
+    }
     setIsSaving(true);
     setSaveError(null);
     try {
-      const said = await onSplit({ ratio: read.ratio, date: ledgerDate(tradeDate) });
+      const { said, fullySold } = await onSplit({ ratio: read.ratio, date: ledgerDate(tradeDate), partShare });
+      if (fullySold) {
+        onClose();
+        return;
+      }
       setSplitTo('');
       setSplitFrom('');
+      setPartShareCash('');
       setMoveNote(said);
       await load();
       onPricesChanged();
@@ -687,7 +753,7 @@ export default function HoldingRegisterModal({
     } finally {
       setIsSaving(false);
     }
-  }, [load, onPricesChanged, onSplit, splitFrom, splitTo, tradeDate]);
+  }, [asksPartShare, fundingAccounts, load, onClose, onPricesChanged, onSplit, partShareCash, pricedAbroad, splitFrom, splitTo, tradeCashId, tradeDate, typedOutcome]);
 
   /** Total mode's derived per-unit price, said out loud once both are typed. */
   const derivedTradePrice = useMemo(() => {
@@ -929,6 +995,36 @@ export default function HoldingRegisterModal({
     </label>
   );
 
+  /** An optional sum in the account's money. */
+  const moneyField = (label: string, value: string, set: (value: string) => void): React.JSX.Element => (
+    <label className="block">
+      <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{label} ({accountMoney})</span>
+      <input
+        type="text"
+        inputMode="decimal"
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        placeholder="0.00"
+        className={`w-32 ${fieldClass}`}
+      />
+    </label>
+  );
+
+  /** The whole dividend, said once something was taken off it or left over. */
+  const dividendInAll = ((): string | null => {
+    const amount = parsed(dividendAmount, { allowZero: false });
+    const tax = parsed(dividendTax, { allowZero: false });
+    const leftover = chosenDividend === 'shares' ? parsed(dividendLeftover, { allowZero: false }) : null;
+    if (amount === null || (tax === null && leftover === null)) return null;
+    const parts = [
+      `${formatCurrency(amount, accountMoney)} ${chosenDividend === 'shares' ? 'in new shares' : 'received'}`,
+      ...(leftover === null ? [] : [`${formatCurrency(leftover, accountMoney)} left over in cash`]),
+      ...(tax === null ? [] : [`${formatCurrency(tax, accountMoney)} taken off as tax`])
+    ];
+    const whole = amount.plus(tax ?? 0).plus(leftover ?? 0);
+    return `A dividend of ${formatCurrency(whole, accountMoney)}: ${parts.join(', ')}.`;
+  })();
+
   const dividendForm = (
     <div className="mt-3">
       <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">It came as</span>
@@ -981,7 +1077,7 @@ export default function HoldingRegisterModal({
         )}
         <label className="block">
           <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">
-            {chosenDividend === 'shares' ? 'What they cost in total' : 'Amount paid'} ({accountMoney})
+            {chosenDividend === 'shares' ? 'What they cost in total' : 'Amount received'} ({accountMoney})
           </span>
           <input
             type="text"
@@ -992,10 +1088,14 @@ export default function HoldingRegisterModal({
             className={`w-32 ${fieldClass}`}
           />
         </label>
+        {moneyField('Tax taken off, if any', dividendTax, setDividendTax)}
+        {chosenDividend === 'shares' && moneyField('Cash left over, if any', dividendLeftover, setDividendLeftover)}
         {dateField('Dividend date')}
-        {chosenDividend === 'cash' && dividendAccounts.length > 1 && (
+        {(chosenDividend === 'cash' || dividendLeftover.trim() !== '') && dividendAccounts.length > 1 && (
           <label className="block">
-            <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Paid into</span>
+            <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">
+              {chosenDividend === 'cash' ? 'Paid into' : 'Cash paid into'}
+            </span>
             <select
               value={dividendPaidInto !== '' ? dividendPaidInto : dividendAccounts[0].id}
               onChange={(e) => setDividendPaidInto(e.target.value)}
@@ -1019,9 +1119,14 @@ export default function HoldingRegisterModal({
       {saveError && (
         <p role="alert" className="mt-2 text-body text-red-700 dark:text-red-400">{saveError}</p>
       )}
+      {dividendInAll !== null && (
+        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{dividendInAll}</p>
+      )}
       <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
         {chosenDividend === 'shares'
-          ? 'Adds the shares to this holding at what they cost, and records the same amount as dividend income. Your cash is not touched.'
+          ? dividendLeftover.trim() === ''
+            ? 'Adds the shares to this holding at what they cost, and records the same amount as dividend income. Your cash is not touched.'
+            : 'Adds the shares to this holding at what they cost, with the same amount as dividend income. The cash left over is recorded as dividend income where it was paid.'
           : dividendAccounts.length === 1
             ? `Recorded as dividend income in ${dividendAccounts[0].name}.`
             : 'Recorded as dividend income in the account you choose.'}
@@ -1055,6 +1160,21 @@ export default function HoldingRegisterModal({
           />
         </label>
         {dateField('Split date')}
+        {asksPartShare && !pricedAbroad && moneyField('Cash for the part share, if any', partShareCash, setPartShareCash)}
+        {asksPartShare && !pricedAbroad && partShareCash.trim() !== '' && fundingAccounts.length > 1 && (
+          <label className="block">
+            <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Cash paid into</span>
+            <select
+              value={tradeCashId !== '' ? tradeCashId : fundingAccounts[0].id}
+              onChange={(e) => setTradeCashId(e.target.value)}
+              className={fieldClass}
+            >
+              {fundingAccounts.map((account) => (
+                <option key={account.id} value={account.id}>{account.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <button
           type="button"
           onClick={() => void submitSplit()}
@@ -1064,11 +1184,14 @@ export default function HoldingRegisterModal({
           {isSaving ? 'Saving…' : 'Record split'}
         </button>
       </div>
-      {typedSplit !== null && typedSplit.ratio !== null && (
+      {typedOutcome !== null && (
         <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-          {holding.quantity.toString()} units become{' '}
-          {holding.quantity.times(typedSplit.ratio.to).dividedBy(typedSplit.ratio.from).toDecimalPlaces(8).toString()}.
+          {typedOutcome.before.toString()} units become {typedOutcome.after.toString()}.
           What they cost you does not change.
+          {asksPartShare &&
+            (pricedAbroad
+              ? ` If the ${typedOutcome.partShare.toString()} of a share left over was paid out in cash, record the split and then sell that many units.`
+              : ` If the ${typedOutcome.partShare.toString()} of a share left over was paid out in cash, enter what you received: it is recorded as a sale of that piece.`)}
         </p>
       )}
       {saveError && (
@@ -1178,6 +1301,8 @@ export default function HoldingRegisterModal({
           {dividends.reinvested.isZero()
             ? '.'
             : `, of which ${formatCurrency(dividends.reinvested, accountMoney)} was taken as new shares.`}
+          {!dividends.tax.isZero() &&
+            ` ${formatCurrency(dividends.tax, accountMoney)} of it was taken off as tax before it was paid.`}
         </p>
       )}
     </div>
