@@ -53,6 +53,7 @@ import type {
   ChromeHasAttachments,
   ChromeHasHostedPages,
   ChromeHasBulkHoldings,
+  ChromeHasLivePrices,
   ChromeGlobalSearch,
   ChromeOrnament,
   ChromeQuickAddTransaction
@@ -143,6 +144,9 @@ export const CHROME_HAS_BANK_FEEDS: ChromeHasBankFeeds = false;
 
 /** Left out for its weight alone: see editions/chrome.ts. */
 export const CHROME_HAS_BULK_HOLDINGS: ChromeHasBulkHoldings = false;
+
+/** No server to fetch them: see editions/chrome.ts. */
+export const CHROME_HAS_LIVE_PRICES: ChromeHasLivePrices = false;
 
 /**
  * "What's new" and "Send feedback" belong to the hosted site, and the second

@@ -47,7 +47,8 @@ interface InvestmentMarketViewProps {
   holdings: readonly InvestmentHolding[];
   /** Account currency, used when a holding does not name its own. */
   fallbackCurrency: string;
-  onUpdateQuotes: () => void;
+  /** Fetches live prices. Absent where there are none to fetch, and then no button is drawn. */
+  onUpdateQuotes?: () => void;
   /**
    * Opens the add-a-holding form for THIS account (the owner's ask, 27 Aug:
    * once an account holds something, adding the next one should not require
@@ -161,7 +162,12 @@ export default function InvestmentMarketView({
   const outOfDateSymbols = inLabelOrder(holdings).filter((h) => outOfDate.has(h.id)).map((h) => holdingLabel(h).title);
 
   /** Nothing to press for when every holding here is one the person prices. */
-  const canUpdateQuotes = holdings.some((holding) => hasLivePrice(holding.symbol));
+  const canUpdateQuotes = onUpdateQuotes !== undefined && holdings.some((holding) => hasLivePrice(holding.symbol));
+
+  /** What puts an old price right: only what this page can actually do. */
+  const remedy = onUpdateQuotes
+    ? ` Press Update quotes${onOpenRegister ? ', or open the holding and set its price yourself' : ''}.`
+    : onOpenRegister ? ' Open the holding to set its price.' : '';
 
   if (holdings.length === 0) {
     // The panel below is already saying this, and saying it better — with the
@@ -208,7 +214,7 @@ export default function InvestmentMarketView({
         <div>
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Market value</h3>
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            Units held × last fetched price.
+            {onUpdateQuotes ? 'Units held × last fetched price.' : 'Units held × last price recorded.'}
             {oldestPrice
               ? ` Oldest price on this list: ${formatShortDate(oldestPrice)}.`
               : ' Nothing here has been priced yet.'}
@@ -273,7 +279,7 @@ export default function InvestmentMarketView({
                 : `${formatCount(outOfDateSymbols.length)} prices are out of date`}
             </strong>
             : {outOfDateSymbols.join(', ')}. The values here and in your net worth may be
-            wrong. Press Update quotes{onOpenRegister ? ', or open the holding and set its price yourself' : ''}.
+            wrong.{remedy}
           </p>
         </div>
       )}

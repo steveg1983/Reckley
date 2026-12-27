@@ -39,7 +39,7 @@ import { lineMarkers, seriesWash, seriesWashFill } from '../components/charts/ri
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { toDecimal } from '../utils/decimal';
 import { useLocalStorage } from '../hooks/useLocalStorage';
-import { CHROME_HAS_BULK_HOLDINGS } from '@chrome';
+import { CHROME_HAS_BULK_HOLDINGS, CHROME_HAS_LIVE_PRICES } from '@chrome';
 import HoldingRegisterModal, {
   type LiveBuyDetails,
   type LiveDividendDetails,
@@ -406,8 +406,9 @@ function InvestmentsView() {
    * more of kept its old price, until somebody pressed Update quotes.
    */
   const priceNewUnits = useCallback((accountId: string, symbols: readonly string[]): void => {
-    // The demo has no live prices to ask for, and nobody pressed anything.
-    if (!isDemoMode()) void updateQuotes(accountId, symbols);
+    // The demo and the desktop edition have no live prices to ask for, and
+    // nobody pressed anything.
+    if (CHROME_HAS_LIVE_PRICES && !isDemoMode()) void updateQuotes(accountId, symbols);
   }, [updateQuotes]);
 
   /**
@@ -3294,12 +3295,12 @@ function InvestmentsView() {
                   onAddHolding={() => openAddHoldingFor(account.id)}
                   onAddSeveral={CHROME_HAS_BULK_HOLDINGS ? () => setBulkAccountId(account.id) : undefined}
                   fallbackCurrency={account.currency}
-                  onUpdateQuotes={() =>
-                    void updateQuotes(
-                      account.id,
-                      accountHoldings.map((holding) => holding.symbol)
-                    )
-                  }
+                  onUpdateQuotes={CHROME_HAS_LIVE_PRICES
+                    ? () => void updateQuotes(
+                        account.id,
+                        accountHoldings.map((holding) => holding.symbol)
+                      )
+                    : undefined}
                   isUpdating={isUpdatingQuotes && quotedAccountId === account.id}
                   updateError={quotedAccountId === account.id ? quoteError : null}
                   symbolErrors={quotedAccountId === account.id ? symbolErrors : undefined}
@@ -3391,12 +3392,12 @@ function InvestmentsView() {
                     holdings={accountHoldings}
                     onOpenRegister={setRegisterHolding}
                     fallbackCurrency={account.currency}
-                    onUpdateQuotes={() =>
-                      void updateQuotes(
-                        account.id,
-                        accountHoldings.map((holding) => holding.symbol)
-                      )
-                    }
+                    onUpdateQuotes={CHROME_HAS_LIVE_PRICES
+                      ? () => void updateQuotes(
+                          account.id,
+                          accountHoldings.map((holding) => holding.symbol)
+                        )
+                      : undefined}
                     isUpdating={isUpdatingQuotes && quotedAccountId === account.id}
                     updateError={quotedAccountId === account.id ? quoteError : null}
                     symbolErrors={quotedAccountId === account.id ? symbolErrors : undefined}

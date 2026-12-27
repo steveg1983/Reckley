@@ -133,6 +133,18 @@ export type ChromeHasBankFeeds = boolean;
 export type ChromeHasBulkHoldings = boolean;
 
 /**
+ * WHETHER LIVE SHARE PRICES CAN BE ASKED FOR: a fact, not furniture.
+ *
+ * Prices come from the hosted site's own server (`/api/quotes`), and a desktop
+ * window has no such server and no leave to call out. It asked anyway: adding
+ * shares there answered "Could not reach the price service", in red, for a
+ * request nobody had made and that could never succeed (found testing 0.1.9,
+ * 27 Dec 2026). So the page does not ask, and "Update quotes" is not drawn.
+ * Setting a price by hand is in both editions.
+ */
+export type ChromeHasLivePrices = boolean;
+
+/**
  * WHETHER THIS EDITION HAS THE HOSTED SITE'S PAGES — a fact, not furniture.
  *
  * "What's new" and "Send feedback" (owner, 1 Dec 2026) are pages of the hosted

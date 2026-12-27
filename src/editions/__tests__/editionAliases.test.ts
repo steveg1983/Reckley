@@ -241,15 +241,17 @@ describe('the edition seams', () => {
     // fact (1 Dec 2026), CHROME_HAS_HOSTED_PAGES: whether "What's new" and
     // "Send feedback" may be linked from the shared frame at all. And a
     // fourth (3 Dec 2026), CHROME_HAS_ATTACHMENTS: whether the frame may link
-    // to Documents, which the device edition does not mount yet.
+    // to Documents, which the device edition does not mount yet. And a fifth
+    // (27 Dec 2026), CHROME_HAS_LIVE_PRICES: whether share prices can be asked for.
     const chrome = valueExportsOf('src/editions/cloud/chrome.tsx');
-    expect(chrome.length).toBe(13);
+    expect(chrome.length).toBe(14);
     expect(chrome).toContain('CHROME_HAS_ATTACHMENTS');
     expect(chrome).toContain('CHROME_HAS_HOSTED_PAGES');
     expect(chrome).toContain('AskButton');
     expect(chrome).toContain('RealtimeDot');
     expect(chrome).toContain('CHROME_HAS_BANK_FEEDS');
     expect(chrome).toContain('CHROME_HAS_BULK_HOLDINGS');
+    expect(chrome).toContain('CHROME_HAS_LIVE_PRICES');
     expect(typeExportsOf('src/editions/cloud/chrome.tsx')).toContain('GlobalSearchHandle');
     expect(valueExportsOf('src/desktop/editions/telemetry.ts')).toEqual([
       'captureException',
