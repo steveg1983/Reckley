@@ -1,8 +1,9 @@
 /**
  * The terms of service — what Reckley and the person owe each other.
  *
- * Written to describe the service as it is: the three plans and their
- * prices come from services/stripeService's catalogue, the bank-connection
+ * Written to describe the service as it is: the two plans and their
+ * prices come from services/stripeService's catalogue (said on the website,
+ * and not in the iPhone app, which sells nothing), the bank-connection
  * terms from what TrueLayer's read-only consent allows, the connector terms
  * from docs/mcp-connector.md. The liability section is written to stand up
  * under UK consumer law (nothing excludes what cannot be excluded), and it
@@ -11,6 +12,7 @@
  */
 
 import { Link } from 'react-router-dom';
+import { plansAreSoldHere } from '../../utils/plansOnSale';
 import LegalPage, { H2, LI, P, UL } from './LegalPage';
 import { OPERATOR, operatorLine } from './legalIdentity';
 
@@ -60,9 +62,9 @@ export default function TermsOfService(): React.JSX.Element {
         <p className={P}>
           A new account starts with a thirty-day free trial that includes everything in Pro.
           No card is needed for it, and nothing is charged when it ends: you choose a plan
-          if you want to keep the paid features. There are two plans. Premium is £5 a month
-          or £50 a year; Pro is £8 a month or £80 a year and adds bank feeds and the Claude
-          connection. Each is billed in advance by Stripe, monthly or yearly as you choose,
+          if you want to keep the paid features. {plansAreSoldHere()
+            ? 'There are two plans. Premium is £5 a month or £50 a year; Pro is £8 a month or £80 a year and adds bank feeds and the Claude connection.'
+            : 'There are two plans, Premium and Pro. Pro adds bank feeds and the Claude connection. The price of each is shown before you subscribe.'} Each is billed in advance by Stripe, monthly or yearly as you choose,
           until you cancel, and each includes the updates we make to the service while you
           subscribe. Prices include VAT where it applies.
         </p>
