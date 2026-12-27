@@ -194,7 +194,8 @@ import type {
   MoneyNumber,
   MsMoneyImportResult,
   QuoteWriteback,
-  ReconciliationOutcome
+  ReconciliationOutcome,
+  UnstorableEntity
 } from '../port/dataPort';
 // The FILE FORMAT's own types, imported for the reason `dataPort.ts` imports
 // them: `import type` is erased at build, and these describe a file on somebody's
@@ -498,6 +499,20 @@ export interface LocalDocument {
 /** `users.id` must be a lowercase 36-character uuid — `schema.sql`'s CHECK. */
 const OWNER_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** The backup's tables a ledger file has nowhere for, each with its reason. */
+const LEDGER_FILE_CANNOT_KEEP: readonly UnstorableEntity[] = [
+  {
+    entity: 'investment_events',
+    label: 'Trades and splits',
+    absence: 'this edition keeps what you hold, and not the buys, sales and splits behind it'
+  },
+  {
+    entity: 'investment_prices',
+    label: 'Past prices',
+    absence: 'this edition keeps the latest price of a holding, and not what it was worth on each day'
+  }
+];
+
 /**
  * What a file on a device can do. Answered from constants, because every one of
  * these is a property of the engine rather than of the data in it, and the seam
@@ -525,10 +540,10 @@ const DEVICE_CAPABILITIES: DataPortCapabilities = {
   // somebody before they close the window, and the two backup screens say it
   // from here.
   backupTarget: 'device',
-  // EMPTY IS A STATEMENT HERE, not a stub. `schema.sql` holds all fifteen
-  // tables a backup file carries — including the three a browser has never had
-  // (`investments`, `investment_transactions`, `goal_contributions`) — so a file
-  // restored from a login loses nothing at all.
+  // TWO TABLES, and every other one a backup carries is in `schema.sql`. This
+  // edition keeps holdings and has no event lane: `listInvestmentEvents` answers
+  // an empty history and the writes are refused. So a login's file restored here
+  // leaves its trades and past prices behind, and that is said beforehand.
   //
   // This field exists because a screen used to answer that question by reading
   // `LOCAL_BACKUP_BINDINGS`, the browser's own table, chosen by `backupTarget
@@ -537,9 +552,9 @@ const DEVICE_CAPABILITIES: DataPortCapabilities = {
   // by a file that keeps them. Reading it from the ENGINE is what makes the
   // answer come from the thing being asked about.
   //
-  // `restoreBackup` below answers `notStoredLocally: []` for the same reason and
-  // from the same fact, and the contract suite asserts the two agree.
-  cannotKeep: []
+  // `restoreBackup` below reports `notStoredLocally` from this same list, and
+  // the contract suite asserts the two agree.
+  cannotKeep: LEDGER_FILE_CANNOT_KEEP
 };
 
 /** The two words this port's boot stats are allowed to use. See the header. */
@@ -2307,9 +2322,10 @@ export class LocalDataPort implements DataPort {
    *   both other engines already read them and the crate never learns what a
    *   step is called.
    *
-   *   `notStoredLocally` — EMPTY, and that is a statement rather than a stub:
-   *   B-11 gives this engine `notStored: []` and the file holds all fifteen
-   *   tables. The verb's `dropped` is NOT mapped into it — `dropped` is per
+   *   `notStoredLocally` — the tables of `LEDGER_FILE_CANNOT_KEEP` the file
+   *   has rows for. Their steps are never sent, because the crate refuses a
+   *   table it does not know by name and would refuse the whole file over it.
+   *   The verb's `dropped` is NOT mapped into it — `dropped` is per
    *   COLUMN (a cloud row carrying a figure this schema has no home for), and
    *   `notStoredLocally` is per TABLE. Mapping one to the other would make
    *   B-11's claim false for a reason that has nothing to do with tables. It is
@@ -2337,7 +2353,9 @@ export class LocalDataPort implements DataPort {
   async restoreBackup(bundle: BackupBundle): Promise<BackupRestoreOutcome> {
     const { bundle: remapped, danglingRefs } = this.#format.remapIds(bundle);
 
-    const steps = this.#format.steps;
+    const steps = this.#format.steps.filter(
+      step => !LEDGER_FILE_CANNOT_KEEP.some(absent => absent.entity === step.entity)
+    );
     const answer = await this.#ask('restore_backup', {
       chunks: steps.map(step => ({
         entity: step.entity,
@@ -2416,9 +2434,11 @@ export class LocalDataPort implements DataPort {
       preferencesRestored,
       preferencesFailure,
       danglingRefs,
-      // B-11. A statement, not a stub: a file on this device holds every table
-      // the format carries.
-      notStoredLocally: []
+      // B-11. Only what the file actually held: a warning about nothing is noise.
+      notStoredLocally: LEDGER_FILE_CANNOT_KEEP.flatMap(({ entity, label, absence }) => {
+        const rows = remapped.data[entity].length;
+        return rows > 0 ? [{ label, rows, absence }] : [];
+      })
     };
   }
 

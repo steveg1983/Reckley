@@ -600,16 +600,22 @@ const BACKUP_COVERAGE: Record<
       { entity: 'notifications', label: 'Notifications' },
       { entity: 'dashboard_layouts', label: 'Dashboard layouts' },
       { entity: 'widget_preferences', label: 'Widget preferences' },
-      { entity: 'forecast_adjustments', label: 'Forecast adjustments' }
+      { entity: 'forecast_adjustments', label: 'Forecast adjustments' },
+      { entity: 'investment_events', label: 'Trades and splits' },
+      { entity: 'investment_prices', label: 'Past prices' }
     ]
   },
   // Every table in the format is a table in the database — the format was read
   // off it.
   supabase: { notStored: [] },
-  // A claim the local edition has to meet, not a description of something that
-  // exists: it is meant to hold the whole ledger. The day it cannot hold a
-  // table, this row says which, and the restore starts saying so too.
-  'local-core': { notStored: [] }
+  // Holdings, and not the history behind them: the ledger file has no event
+  // lane yet (27 Dec 2026, when both tables joined the format).
+  'local-core': {
+    notStored: [
+      { entity: 'investment_events', label: 'Trades and splits' },
+      { entity: 'investment_prices', label: 'Past prices' }
+    ]
+  }
 };
 
 /**

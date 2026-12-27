@@ -95,6 +95,9 @@ $f$;
 GRANT EXECUTE ON FUNCTION public.zz_trash_spec_try(text) TO authenticated, service_role;
 
 GRANT USAGE ON SCHEMA public TO authenticated, service_role;
+-- The wipe deletes past prices (20261227120000), and plan-read-only.test.sql,
+-- which runs before this file, takes back the grant its migration made.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.investment_prices TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.accounts, public.transactions, public.transaction_splits,
   public.categories, public.budgets, public.goals, public.investments, public.custom_reports,
   public.suggestion_dismissals, public.forecast_adjustments, public.dashboard_layouts,

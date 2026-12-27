@@ -710,7 +710,7 @@ export type LocalEntityBinding = StoredLocally | NotStoredLocally;
 /**
  * One table this store has nowhere for, with its reason.
  *
- * The eight sentences live in `backup/browserCoverage.ts` rather than here, and
+ * The sentences live in `backup/browserCoverage.ts` rather than here, and
  * the arrow points that way rather than this way, because the SEAM needs the
  * same list SYNCHRONOUSLY in a render: `capabilities().cannotKeep` is what
  * `RestoreBackupModal` asks now, instead of reading this table directly.
@@ -795,6 +795,8 @@ export const LOCAL_BACKUP_BINDINGS: Readonly<Record<BackupEntity, LocalEntityBin
   dashboard_layouts: absent('dashboard_layouts'),
   widget_preferences: absent('widget_preferences'),
   forecast_adjustments: absent('forecast_adjustments'),
+  investment_events: absent('investment_events'),
+  investment_prices: absent('investment_prices'),
   // Stored from the day they joined the format, custom_reports' argument: the
   // browser's branch of the seam keeps them, so a signed-out person's (and the
   // demo's) expected items go into their backup and come back out of it.

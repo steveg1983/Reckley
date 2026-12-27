@@ -277,6 +277,20 @@ describe('validateBackupBundle', () => {
     expect(result.problem).toContain('account_parents');
   });
 
+  it('still reads a file made before trades and past prices were carried', () => {
+    const bundle = goodBundle();
+    for (const entity of ['investment_events', 'investment_prices']) {
+      delete (bundle.data as Record<string, unknown>)[entity];
+      delete (bundle.counts as Record<string, unknown>)[entity];
+    }
+
+    const result = validateBackupBundle(bundle);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.bundle.data.investment_events).toEqual([]);
+    expect(result.bundle.data.investment_prices).toEqual([]);
+  });
+
   it('fills in tables the file leaves out rather than refusing an older export', () => {
     const bundle = goodBundle();
     delete (bundle.data as Record<string, unknown>).widget_preferences;
@@ -311,6 +325,9 @@ describe('restore ordering', () => {
       'goals',
       'investments',
       'investment_transactions',
+      // After the accounts the trades name.
+      'investment_events',
+      'investment_prices',
       'transactions',
       'transaction_splits',
       'goal_contributions',

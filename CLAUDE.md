@@ -471,7 +471,7 @@ cannot be ticked or reconciled, and never reaches `transactions`.
   `ledger_expected_items` / `ledger_expected_item_says`, cascades applied on
   read; the demo seeds three items in memory), and the local core
   (`verbs/expected_plans`, `schema.sql` version 5, the 4 → 5 upgrade adds the
-  two tables). Backups carry eighteen tables. Proof:
+  two tables). Backups carry both. Proof:
   `scripts/local-db/expected-items.test.sql`. **The owner applies the
   migration**: `npm run db:migrate` from the worktree.
 - **The Dashboard's forecast warning** (2026‑12‑03, `utils/forecastWarning`):
@@ -841,6 +841,23 @@ share splits, as Money offers them.
 - Proof: `scripts/local-db/investment-events.test.sql` (20 checks, as the
   `authenticated` role). **The owner applies the migration**:
   `npm run db:migrate` from the worktree. It is safe before the code.
+
+### A backup carries trades and past prices (2026‑12‑27)
+
+- **`investments` is only the holding row.** A backup left out
+  `investment_events` and `investment_prices` until 27 Dec, so a restore put the
+  holdings back with no history. They are the nineteenth and twentieth tables
+  of the format. A new table is in a backup only when it is in
+  `BACKUP_ENTITIES`; nothing fails when one is forgotten.
+- **Migration `20261227120000`**: `restore_user_chunk` takes both, and the wipe
+  deletes past prices, which belong to no account and used to survive "delete
+  all my data". ⚠️ **Apply it BEFORE the code ships**: a restore from the new
+  app stops part way without it. The owner applies it: `npm run db:migrate`.
+- **The file's price wins** over one already held for that share and day: a
+  login erased before the migration still has its old prices and counts as empty.
+- **The desktop edition keeps neither** and says so before a restore
+  (`LEDGER_FILE_CANNOT_KEEP`), and so does a signed-out browser.
+- Proof: `scripts/local-db/backup-investment-history.test.sql`.
 
 ### Which holdings have a live price, and when it is old (2026‑12‑26)
 
