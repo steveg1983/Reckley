@@ -2,12 +2,10 @@ import React, { useMemo, useState } from 'react';
 import PageWrapper from '../components/PageWrapper';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
-import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
-import { toDecimal } from '../utils/decimal';
-import { buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
-import { transferCategoryAccounts } from '../utils/portfolioSummary';
+import OneSidedTransfers from '../components/OneSidedTransfers';
 import TransferSweepModal from '../components/TransferSweepModal';
 import { formatCount } from '../utils/localeFormat';
+import { findOneSidedTransfers } from '../utils/oneSidedTransfers';
 
 /**
  * Transfer Links — the audit-trail chore, as its own Manage page.
@@ -34,35 +32,22 @@ import { formatCount } from '../utils/localeFormat';
  * The heavy machinery is the existing TransferSweepModal — pair matching,
  * split-line matches, stranded findings, refusals remembered — reached from
  * here as a first-class door rather than from inside Categorisation alone.
- * The figures above the door are counted from the same classification the
- * sweep uses, so the door never promises work the sweep cannot see.
+ *
+ * TWO JOBS, KEPT APART (27 Dec 2026). The count of one-sided transfers used to
+ * sit above the sweep's button, and the sweep never looks at a row that is
+ * already a transfer: it promised work it could not do. The one-sided ones
+ * now have their own list (`OneSidedTransfers`), and the sweep says what it
+ * does look at.
  */
 export default function TransferLinks(): React.JSX.Element {
   const { transactions, categories, accounts: openAccounts } = useApp();
   const accounts = useHistoricalAccounts(openAccounts);
-  const { formatCurrency } = useCurrencyDecimal();
   const [showSweep, setShowSweep] = useState(false);
 
-  const survey = useMemo(() => {
-    const kinds = buildCategoryKindLookup(categories);
-    const hintAccounts = transferCategoryAccounts(categories);
-    const openIds = new Set(openAccounts.map(a => a.id));
-    const knownIds = new Set(accounts.map(a => a.id));
-
-    let unlinked = 0;
-    let hinted = 0;
-    let onClosed = 0;
-    let magnitude = toDecimal(0);
-    for (const row of transactions) {
-      if (row.linkedTransferId) continue;
-      if (classifyFlow(row, kinds) !== 'transfer') continue;
-      unlinked += 1;
-      magnitude = magnitude.plus(toDecimal(row.amount).abs());
-      if (row.transferAccountId || hintAccounts.has(row.category)) hinted += 1;
-      if (knownIds.has(row.accountId) && !openIds.has(row.accountId)) onClosed += 1;
-    }
-    return { unlinked, hinted, onClosed, magnitude };
-  }, [transactions, categories, openAccounts, accounts]);
+  const oneSided = useMemo(
+    () => findOneSidedTransfers(transactions, categories),
+    [transactions, categories]
+  );
 
   return (
     <PageWrapper title="Transfer Links">
@@ -84,46 +69,46 @@ export default function TransferLinks(): React.JSX.Element {
         </div>
 
         <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
-          {survey.unlinked === 0 ? (
-            <p className="text-body text-gray-700 dark:text-gray-300">
-              Every transfer in your ledger has its other side. Nothing to do here.
+          <h2 className="text-label uppercase tracking-wider font-medium text-gray-500 dark:text-gray-400">
+            Transfers with no other side
+          </h2>
+          {oneSided.length === 0 ? (
+            <p className="mt-1 text-body text-gray-700 dark:text-gray-300">
+              Every transfer in your ledger has its other side.
             </p>
           ) : (
             <>
-              <p className="text-body text-gray-900 dark:text-white">
-                <span className="font-bold tabular-nums">{formatCount(survey.unlinked)}</span>
-                {' '}transfer {survey.unlinked === 1 ? 'leg has' : 'legs have'} no linked other side
-                — {formatCurrency(survey.magnitude)} of movement resting on the
-                outside-money assumption.
+              <p className="mt-1 text-body text-gray-900 dark:text-white">
+                <span className="font-bold tabular-nums">{formatCount(oneSided.length)}</span>
+                {' '}{oneSided.length === 1 ? 'transfer has' : 'transfers have'} no linked other side.
               </p>
-              <ul className="mt-2 space-y-1 text-dense text-gray-500 dark:text-gray-400">
-                {survey.hinted > 0 && (
-                  <li>
-                    {formatCount(survey.hinted)} name the account they moved to or from —
-                    the sweep can hunt their other sides there first.
-                  </li>
-                )}
-                {survey.onClosed > 0 && (
-                  <li>
-                    {formatCount(survey.onClosed)} sit in closed accounts — read, matched
-                    and linkable like any other.
-                  </li>
-                )}
-              </ul>
-              <button
-                type="button"
-                onClick={() => setShowSweep(true)}
-                className="mt-4 px-4 py-2 bg-[#1a2332] text-white text-body font-medium rounded-lg hover:bg-[#2d3a4d] transition-colors shadow-sm"
-              >
-                Find and link the pairs
-              </button>
-              <p className="mt-2 text-dense text-gray-500 dark:text-gray-400">
-                Nothing links without your tick — the sweep proposes
-                equal-and-opposite pairs, you review, it links what you accept
-                and remembers what you refuse.
+              <p className="mt-1 text-dense text-gray-500 dark:text-gray-400">
+                Each one looks in the other account first. If the matching
+                transaction is there, you can link the two. If it is not, you can
+                add it. That changes the other account&rsquo;s balance, so you see
+                the balance and are asked first.
               </p>
+              <OneSidedTransfers transfers={oneSided} accounts={accounts} />
             </>
           )}
+        </div>
+
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+          <h2 className="text-label uppercase tracking-wider font-medium text-gray-500 dark:text-gray-400">
+            Transfers not marked as transfers
+          </h2>
+          <p className="mt-1 text-dense text-gray-500 dark:text-gray-400">
+            Looks through your uncategorised transactions, closed accounts
+            included, for equal and opposite amounts a few days apart. Nothing
+            is linked without your tick, and what you refuse is remembered.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowSweep(true)}
+            className="mt-4 px-4 py-2 bg-[#1a2332] text-white text-body font-medium rounded-lg hover:bg-[#2d3a4d] transition-colors shadow-sm"
+          >
+            Find and link the pairs
+          </button>
         </div>
 
         <TransferSweepModal isOpen={showSweep} onClose={() => setShowSweep(false)} />
