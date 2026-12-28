@@ -5,10 +5,8 @@ import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { logActivity } from '../hooks/useActivityTracking';
 import { preferences } from '../services/preferencesService';
 
-const NOTIFICATION_TYPES = ['info', 'success', 'warning', 'error'] as const;
-export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+export type NotificationType = 'info' | 'success' | 'warning' | 'error';
 
-const NOTIFICATION_CATEGORIES = ['transaction', 'account', 'budget'] as const;
 /**
  * What the alert is ABOUT, as opposed to how loud it is (`NotificationType`).
  *
@@ -17,7 +15,7 @@ const NOTIFICATION_CATEGORIES = ['transaction', 'account', 'budget'] as const;
  * acknowledgements raised by the reports pages are momentary receipts, not
  * things a user should have to dismiss from a feed tomorrow morning.
  */
-export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
+export type NotificationCategory = 'transaction' | 'account' | 'budget';
 
 /**
  * Where clicking the alert in the bell should take the user.
@@ -53,7 +51,8 @@ export interface Notification {
    * not change when the wording (or the exact percentage) does is what makes
    * repeat suppression actually work.
    *
-   * Persisted with the notification, so a reload does not re-raise it either.
+   * Remembered in the raised-key ledger below, so a reload does not re-raise it
+   * either.
    */
   dedupeKey?: string;
   /** What this alert is about. Absent for transient acknowledgements. */
@@ -66,13 +65,15 @@ export interface Notification {
 
 /** How long a dedupeKey suppresses a repeat of the same alert. */
 const DEDUPE_WINDOW_MS = 24 * 60 * 60 * 1000;
-/** Hard cap on stored notifications (spam guard). */
+/** Hard cap on notifications held (spam guard). */
 const MAX_NOTIFICATIONS = 50;
-/** How many survive a reload, and how old the oldest may be. */
-const MAX_RESTORED_NOTIFICATIONS = 20;
-const MAX_RESTORED_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-
-const STORAGE_KEY = 'money_management_notifications';
+/**
+ * Where this list used to be saved, under one name for everybody who used the
+ * browser. Nothing drew it from there: the bell keeps its own list, per person
+ * (hooks/useActivityTracking), and repeats are held off by the ledger below. So
+ * it was a second copy of names and amounts, and what is left of it is removed.
+ */
+const RETIRED_STORAGE_KEY = 'money_management_notifications';
 
 /**
  * What a user who has never opened the alert settings gets.
@@ -170,58 +171,6 @@ function readStoredNumber(key: string, fallback: number): number {
   }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
-
-const isNotificationType = (value: unknown): value is NotificationType =>
-  typeof value === 'string' && NOTIFICATION_TYPES.some((type): boolean => type === value);
-
-const isNotificationCategory = (value: unknown): value is NotificationCategory =>
-  typeof value === 'string' && NOTIFICATION_CATEGORIES.some((category): boolean => category === value);
-
-/**
- * A notification's timestamp as an instant. Declared a Date, but a restored
- * one arrives as the ISO string JSON wrote — and `string > Date` is always
- * false, which is exactly how the old 24-hour dedupe window silently matched
- * nothing. NaN for anything unreadable, so it falls outside every window.
- */
-const timestampMs = (notification: Notification): number => {
-  const raw: unknown = notification.timestamp;
-  if (raw instanceof Date) return raw.getTime();
-  if (typeof raw === 'string' || typeof raw === 'number') return new Date(raw).getTime();
-  return Number.NaN;
-};
-
-/**
- * A stored notification back into a real one, or null when the record is not
- * usable. `action.onClick` is a function and cannot survive JSON, so a
- * restored action is dropped rather than rendered as a button that throws when
- * clicked.
- */
-function reviveNotification(value: unknown): Notification | null {
-  if (!isRecord(value)) return null;
-  const { id, type, title, message, timestamp, read, dedupeKey, category } = value;
-  if (typeof id !== 'string' || id === '') return null;
-  if (!isNotificationType(type)) return null;
-  if (typeof title !== 'string') return null;
-
-  const time = typeof timestamp === 'string' || typeof timestamp === 'number'
-    ? new Date(timestamp)
-    : timestamp instanceof Date ? timestamp : null;
-  if (time === null || !Number.isFinite(time.getTime())) return null;
-
-  return {
-    id,
-    type,
-    title,
-    ...(typeof message === 'string' ? { message } : {}),
-    timestamp: time,
-    read: read === true,
-    ...(typeof dedupeKey === 'string' ? { dedupeKey } : {}),
-    ...(isNotificationCategory(category) ? { category } : {})
-  };
-}
-
 /**
  * ─ THE RAISED-KEY LEDGER ───────────────────────────────────────────────────
  *
@@ -296,7 +245,7 @@ function recordDedupeKeys(keys: readonly string[], nowMs: number): void {
  */
 function hasRecentDuplicate(existing: Notification[], dedupeKey: string, nowMs: number): boolean {
   const oldest = nowMs - DEDUPE_WINDOW_MS;
-  if (existing.some((n): boolean => n.dedupeKey === dedupeKey && timestampMs(n) >= oldest)) {
+  if (existing.some((n): boolean => n.dedupeKey === dedupeKey && n.timestamp.getTime() >= oldest)) {
     return true;
   }
   const raisedAt = readDedupeLedger()[dedupeKey];
@@ -356,30 +305,7 @@ export function NotificationProvider({ children }: { children: ReactNode }): Rea
   // the state the old bug left behind.
   migrateAlertPreferencesOnce();
 
-  const [notifications, setNotifications] = useState<Notification[]>((): Notification[] => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) return [];
-      const parsed: unknown = JSON.parse(saved);
-      if (!Array.isArray(parsed)) return [];
-
-      // Keep the 20 most recent, and nothing older than a week. Every entry is
-      // revived (not trusted): JSON gives back plain values, so `timestamp`
-      // becomes a real Date here rather than a string masquerading as one.
-      const oldestAllowed = Date.now() - MAX_RESTORED_AGE_MS;
-      const restored: Notification[] = [];
-      for (const entry of parsed) {
-        const notification = reviveNotification(entry);
-        if (notification === null) continue;
-        if (notification.timestamp.getTime() <= oldestAllowed) continue;
-        restored.push(notification);
-        if (restored.length === MAX_RESTORED_NOTIFICATIONS) break;
-      }
-      return restored;
-    } catch {
-      return [];
-    }
-  });
+  const [notifications, setNotifications] = useState<Notification[]>([]);
 
   const [budgetAlertsEnabled, setBudgetAlertsEnabled] = useState((): boolean =>
     readStoredFlag(BUDGET_ALERTS_ENABLED_KEY, DEFAULT_BUDGET_ALERTS_ENABLED)
@@ -404,8 +330,12 @@ export function NotificationProvider({ children }: { children: ReactNode }): Rea
   const unreadCount = notifications.filter((n): boolean => !n.read).length;
 
   useEffect((): void => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(notifications));
-  }, [notifications]);
+    try {
+      localStorage.removeItem(RETIRED_STORAGE_KEY);
+    } catch {
+      // Storage refused: nothing was kept there either.
+    }
+  }, []);
 
   /**
    * The bridge from the alerts computed here to the notification bell the app
@@ -425,17 +355,9 @@ export function NotificationProvider({ children }: { children: ReactNode }): Rea
    * development. Watching the committed list instead asks the only question
    * that matters — what actually landed — exactly once per alert, and covers
    * addNotification and addNotifications with one piece of code.
-   *
-   * The first run only takes a census: alerts restored from a previous session
-   * are already old news and must not re-announce themselves on every reload.
    */
-  const bridgedNotificationIds = useRef<Set<string> | null>(null);
+  const bridgedNotificationIds = useRef<Set<string>>(new Set());
   useEffect((): void => {
-    if (bridgedNotificationIds.current === null) {
-      bridgedNotificationIds.current = new Set(notifications.map((n): string => n.id));
-      return;
-    }
-
     for (const notification of notifications) {
       if (bridgedNotificationIds.current.has(notification.id)) continue;
       bridgedNotificationIds.current.add(notification.id);

@@ -104,27 +104,8 @@ describe('NotificationContext', () => {
     });
 
     it('loads values from localStorage', () => {
-      const savedNotifications = [
-        {
-          id: 'notif-1',
-          type: 'info',
-          title: 'Test Notification',
-          message: 'Test message',
-          timestamp: '2025-01-19T10:00:00.000Z',
-          read: false,
-        },
-        {
-          id: 'notif-2',
-          type: 'success',
-          title: 'Another Notification',
-          timestamp: '2025-01-19T11:00:00.000Z',
-          read: true,
-        },
-      ];
-
       mockLocalStorage.getItem.mockImplementation((key) => {
         const values: Record<string, string> = {
-          'money_management_notifications': JSON.stringify(savedNotifications),
           'money_management_budget_alerts_enabled': 'false',
           'money_management_alert_threshold': '90',
           'money_management_large_transaction_alerts_enabled': 'false',
@@ -140,11 +121,6 @@ describe('NotificationContext', () => {
 
       const { result } = renderHook(() => useNotifications(), { wrapper });
 
-      // Check notifications (dates will be parsed as strings from localStorage)
-      expect(result.current.notifications).toHaveLength(2);
-      expect(result.current.notifications[0].id).toBe('notif-1');
-      expect(result.current.notifications[1].id).toBe('notif-2');
-      expect(result.current.unreadCount).toBe(1);
       expect(result.current.budgetAlertsEnabled).toBe(false);
       expect(result.current.alertThreshold).toBe(90);
       expect(result.current.largeTransactionAlertsEnabled).toBe(false);
@@ -153,7 +129,6 @@ describe('NotificationContext', () => {
 
     it('handles invalid localStorage data gracefully', () => {
       mockLocalStorage.getItem.mockImplementation((key) => {
-        if (key === 'money_management_notifications') return 'invalid json';
         if (key === 'money_management_alert_threshold') return 'not a number';
         return null;
       });
@@ -764,34 +739,6 @@ describe('NotificationContext', () => {
         expect(result.current.notifications).toHaveLength(2);
       });
 
-      it('does not re-raise an alert restored from a previous session', () => {
-        // The key is persisted, so a reload does not start the day with a
-        // duplicate of every alert already on the board.
-        const stored = [{
-          id: 'notification-stored',
-          type: 'warning',
-          title: 'Budget Warning: Food',
-          message: "You've spent 85% of your monthly budget.",
-          timestamp: new Date('2025-01-20T09:00:00').toISOString(),
-          read: false,
-          dedupeKey: 'budget-budget-1-warning',
-        }];
-        mockLocalStorage.getItem.mockImplementation((key) => {
-          if (key === 'money_management_notifications') return JSON.stringify(stored);
-          if (key === 'money_management_budget_alerts_enabled') return 'true';
-          return null;
-        });
-
-        const { result } = renderHook(() => useNotifications(), { wrapper });
-
-        act(() => {
-          result.current.checkBudgetAlerts([alert]);
-        });
-
-        expect(result.current.notifications).toHaveLength(1);
-        expect(result.current.notifications[0].id).toBe('notification-stored');
-      });
-
       it('gives every notification a distinct id inside a single millisecond', () => {
         const result = enabled();
 
@@ -805,29 +752,6 @@ describe('NotificationContext', () => {
 
         const ids = result.current.notifications.map(n => n.id);
         expect(new Set(ids).size).toBe(3);
-      });
-
-      it('drops a restored action button rather than rendering one that throws', () => {
-        // onClick is a function: JSON.stringify silently drops it, and the old
-        // code kept the { label } behind, so clicking it crashed the page.
-        mockLocalStorage.getItem.mockImplementation((key) => {
-          if (key === 'money_management_notifications') {
-            return JSON.stringify([{
-              id: 'notification-stored',
-              type: 'warning',
-              title: 'Budget Warning: Food',
-              timestamp: new Date('2025-01-20T09:00:00').toISOString(),
-              read: false,
-              action: { label: 'View Budget' },
-            }]);
-          }
-          return null;
-        });
-
-        const { result } = renderHook(() => useNotifications(), { wrapper });
-
-        expect(result.current.notifications).toHaveLength(1);
-        expect(result.current.notifications[0].action).toBeUndefined();
       });
 
       it('says so when spending in another currency was left out', () => {
@@ -876,24 +800,6 @@ describe('NotificationContext', () => {
         expect(renderCount).toBeLessThanOrEqual(4);
       });
 
-      it('restores timestamps as real Dates, not the strings JSON wrote', () => {
-        mockLocalStorage.getItem.mockImplementation((key) => {
-          if (key === 'money_management_notifications') {
-            return JSON.stringify([{
-              id: 'notification-stored',
-              type: 'info',
-              title: 'Stored',
-              timestamp: new Date('2025-01-20T09:00:00').toISOString(),
-              read: false,
-            }]);
-          }
-          return null;
-        });
-
-        const { result } = renderHook(() => useNotifications(), { wrapper });
-
-        expect(result.current.notifications[0].timestamp).toBeInstanceOf(Date);
-      });
     });
 
     it('navigates to budget page when action is clicked', () => {
@@ -1016,20 +922,16 @@ describe('NotificationContext', () => {
   });
 
   describe('persistence', () => {
-    it('saves notifications to localStorage on changes', () => {
+    it('keeps no copy of what it says, and removes the one older builds kept', () => {
       const { result } = renderHook(() => useNotifications(), { wrapper });
+      expect(mockLocalStorage.removeItem).toHaveBeenCalledWith('money_management_notifications');
 
       act(() => {
-        result.current.addNotification({
-          type: 'info',
-          title: 'Test Notification',
-        });
+        result.current.addNotification({ type: 'info', title: 'Test Notification' });
       });
 
-      expect(mockLocalStorage.setItem).toHaveBeenCalledWith(
-        'money_management_notifications',
-        expect.stringContaining('Test Notification')
-      );
+      const written = mockLocalStorage.setItem.mock.calls.map(([, value]) => String(value)).join();
+      expect(written).not.toContain('Test Notification');
     });
 
     it('saves settings to localStorage on changes', () => {
@@ -1165,40 +1067,6 @@ describe('NotificationContext', () => {
       });
 
       expect(mockAction).toHaveBeenCalledTimes(1);
-    });
-
-    it('preserves notifications across remounts', () => {
-      const notification: Notification = {
-        id: 'persist-1',
-        type: 'info',
-        title: 'Persistent Notification',
-        timestamp: new Date(),
-        read: false,
-      };
-
-      // First mount
-      const { result: result1, unmount } = renderHook(() => useNotifications(), { wrapper });
-
-      act(() => {
-        result1.current.addNotifications([notification]);
-      });
-
-      // Unmount
-      unmount();
-
-      // Mock localStorage to return saved notification
-      mockLocalStorage.getItem.mockImplementation((key) => {
-        if (key === 'money_management_notifications') {
-          return JSON.stringify([notification]);
-        }
-        return null;
-      });
-
-      // Remount
-      const { result: result2 } = renderHook(() => useNotifications(), { wrapper });
-
-      expect(result2.current.notifications).toHaveLength(1);
-      expect(result2.current.notifications[0].title).toBe('Persistent Notification');
     });
   });
 });

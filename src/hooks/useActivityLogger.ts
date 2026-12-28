@@ -100,10 +100,15 @@ export function useActivityLogger(): void {
     largeTransactionAlertsEnabled, largeTransactionThreshold
   ]);
 
-  // Track account balance changes
+  // Track account balance changes. A balance is written to the browser only for
+  // somebody: signing out takes these away (services/personalCopies), and the
+  // signed-out app must not put them back. With nobody, it is remembered for the
+  // life of the page, which is all the demo needs.
+  const balances = useRef(new Map<string, string>());
   useEffect(() => {
     accounts.forEach(account => {
-      const prevBalance = localStorage.getItem(`account_balance_${account.id}`);
+      const key = `account_balance_${account.id}`;
+      const prevBalance = owner === null ? balances.current.get(key) : localStorage.getItem(key);
       const currentBalance = account.balance.toString();
 
       if (prevBalance && prevBalance !== currentBalance && !isActivityQuiet()) {
@@ -122,7 +127,8 @@ export function useActivityLogger(): void {
         }
       }
 
-      localStorage.setItem(`account_balance_${account.id}`, currentBalance);
+      if (owner === null) balances.current.set(key, currentBalance);
+      else localStorage.setItem(key, currentBalance);
     });
-  }, [accounts]);
+  }, [accounts, owner]);
 }
