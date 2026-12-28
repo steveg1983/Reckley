@@ -35,6 +35,7 @@ import { CSS } from '@dnd-kit/utilities';
 import PageWrapper from '../../components/PageWrapper';
 import { formatCount } from '../../utils/localeFormat';
 import { askToConfirm, tellUser } from '../../utils/askUser';
+import { importRulesService } from '../../services/importRulesService';
 
 interface Category {
   id: string;
@@ -240,7 +241,8 @@ export default function CategoriesSettings() {
     mergeCategories,
     getSubCategories,
     getDetailCategories,
-    importCategoryTree
+    importCategoryTree,
+    customReports
   } = useApp();
   const { showSuccess, showError } = useToast();
   const [isImporting, setIsImporting] = useState(false);
@@ -658,6 +660,19 @@ export default function CategoriesSettings() {
     budgets: budgets.filter(b => b.categoryId === categoryId).length,
   });
 
+  /** "1 import rule and 2 saved reports use", or '' when none does. Neither holds a figure, so neither is in the counts above. */
+  const rulesAndReportsUsing = async (categoryId: string): Promise<string> => {
+    await importRulesService.hydrate();
+    const rules = importRulesService.getRules()
+      .filter(rule => rule.actions.some(action => action.type === 'setCategory' && action.value === categoryId)).length;
+    const reports = customReports.filter(report => report.filters.categories?.includes(categoryId)).length;
+    const parts = [
+      rules > 0 ? `${formatCount(rules)} import rule${rules === 1 ? '' : 's'}` : '',
+      reports > 0 ? `${formatCount(reports)} saved report${reports === 1 ? '' : 's'}` : ''
+    ].filter(part => part !== '');
+    return parts.length === 0 ? '' : `${parts.join(' and ')} ${rules + reports === 1 ? 'uses' : 'use'}`;
+  };
+
   const handleDelete = async (categoryId: string): Promise<void> => {
     const category = categories.find(c => c.id === categoryId);
     if (!category) return;
@@ -685,9 +700,12 @@ export default function CategoriesSettings() {
       setDeletingCategoryId(categoryId);
       setReassignCategoryId('');
     } else {
+      const users = await rulesAndReportsUsing(categoryId);
       const confirmed = await askToConfirm({
         title: 'Delete category',
-        body: `Delete “${category.name}”? Nothing is filed under it.`,
+        body: users
+          ? `Nothing is filed under “${category.name}”, but ${users} it, and would be left without a category. To carry that across, cancel and merge it into another category instead.`
+          : `Delete “${category.name}”? Nothing is filed under it.`,
         confirmLabel: 'Delete',
         destructive: true
       });

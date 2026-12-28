@@ -1,8 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { notificationService, type BudgetAlertContext } from '../services/notificationService';
-import type { Budget, Transaction, Category } from '../types';
+import { notificationService } from '../services/notificationService';
+import type { Transaction } from '../types';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { logActivity } from '../hooks/useActivityTracking';
 import { preferences } from '../services/preferencesService';
@@ -337,6 +337,8 @@ export interface BudgetAlert {
   spent: number;
   budget: number;
   period: string;
+  /** Spending in another currency was left out, so the true figure is higher. */
+  excludesForeign?: boolean;
   type: 'warning' | 'danger';
 }
 
@@ -359,17 +361,6 @@ interface NotificationContextType {
   clearAll: () => void;
   checkBudgetAlerts: (budgetAlerts: BudgetAlert[]) => void;
   checkLargeTransaction: (amount: number, description: string) => void;
-  /**
-   * `context` carries the same facts the Budget page uses to draw its cards —
-   * split lines and the accounts held in another currency — so an alert can
-   * never quote a different figure from the card it is about.
-   */
-  checkEnhancedBudgetAlerts: (
-    budgets: Budget[],
-    transactions: Transaction[],
-    categories: Category[],
-    context?: BudgetAlertContext
-  ) => void;
   checkEnhancedTransactionAlerts: (transaction: Transaction, allTransactions: Transaction[]) => void;
 }
 
@@ -496,6 +487,11 @@ export function NotificationProvider({ children }: { children: ReactNode }): Rea
     preferences.setItem('money_management_large_transaction_threshold', largeTransactionThreshold.toString());
   }, [largeTransactionThreshold]);
 
+  // What is on the board now, for deciding whether a notice is a repeat. Kept
+  // up to date by hand between renders, so two in one tick see each other.
+  const board = useRef(notifications);
+  board.current = notifications;
+
   const addNotification = useCallback((notification: Omit<Notification, 'id' | 'timestamp' | 'read'>): void => {
     const newNotification: Notification = {
       ...notification,
@@ -504,53 +500,49 @@ export function NotificationProvider({ children }: { children: ReactNode }): Rea
       read: false
     };
 
-    setNotifications((prev): Notification[] => {
-      // A keyed notification that is already on the board is DROPPED, and the
-      // previous array is returned by identity: React bails out of a state
-      // update that changes nothing, so a caller firing this from a render
-      // effect cannot grow state — and therefore cannot re-trigger itself.
-      if (
-        newNotification.dedupeKey !== undefined &&
-        hasRecentDuplicate(prev, newNotification.dedupeKey, newNotification.timestamp.getTime())
-      ) {
-        return prev;
-      }
-      // Stamped on ACCEPT, so the suppression outlives both the notification
-      // and any clear that removes it.
-      if (newNotification.dedupeKey !== undefined) {
-        recordDedupeKeys([newNotification.dedupeKey], newNotification.timestamp.getTime());
-      }
-      return [newNotification, ...prev].slice(0, MAX_NOTIFICATIONS);
-    });
+    // Decided and stamped HERE, not inside the state updater: React may run an
+    // updater twice, and the second run used to find the first one's stamp and
+    // drop the notice. A repeat sets no state at all, so a caller firing this
+    // from a render effect cannot re-trigger itself.
+    if (
+      newNotification.dedupeKey !== undefined &&
+      hasRecentDuplicate(board.current, newNotification.dedupeKey, newNotification.timestamp.getTime())
+    ) {
+      return;
+    }
+    // Stamped on ACCEPT, so the suppression outlives both the notification
+    // and any clear that removes it.
+    if (newNotification.dedupeKey !== undefined) {
+      recordDedupeKeys([newNotification.dedupeKey], newNotification.timestamp.getTime());
+    }
+    board.current = [newNotification, ...board.current];
+    setNotifications((prev): Notification[] => [newNotification, ...prev].slice(0, MAX_NOTIFICATIONS));
   }, []);
 
   const addNotifications = useCallback((newNotifications: Notification[]): void => {
-    if (newNotifications.length === 0) return;
+    const nowMs = Date.now();
+    const knownIds = new Set(board.current.map((n): string => n.id));
+    const accepted: Notification[] = [];
 
-    setNotifications((prev): Notification[] => {
-      const nowMs = Date.now();
-      const knownIds = new Set(prev.map((n): string => n.id));
-      const accepted: Notification[] = [];
+    for (const notification of newNotifications) {
+      if (knownIds.has(notification.id)) continue;
+      if (notification.dedupeKey !== undefined && (
+        hasRecentDuplicate(board.current, notification.dedupeKey, nowMs) ||
+        accepted.some((n): boolean => n.dedupeKey === notification.dedupeKey)
+      )) continue;
+      knownIds.add(notification.id);
+      accepted.push(notification);
+    }
 
-      for (const notification of newNotifications) {
-        if (knownIds.has(notification.id)) continue;
-        if (notification.dedupeKey !== undefined && (
-          hasRecentDuplicate(prev, notification.dedupeKey, nowMs) ||
-          accepted.some((n): boolean => n.dedupeKey === notification.dedupeKey)
-        )) continue;
-        knownIds.add(notification.id);
-        accepted.push(notification);
-      }
-
-      if (accepted.length === 0) return prev;
-      recordDedupeKeys(
-        accepted
-          .map((n): string | undefined => n.dedupeKey)
-          .filter((key): key is string => key !== undefined),
-        nowMs
-      );
-      return [...accepted, ...prev].slice(0, MAX_NOTIFICATIONS);
-    });
+    if (accepted.length === 0) return;
+    recordDedupeKeys(
+      accepted
+        .map((n): string | undefined => n.dedupeKey)
+        .filter((key): key is string => key !== undefined),
+      nowMs
+    );
+    board.current = [...accepted, ...board.current];
+    setNotifications((prev): Notification[] => [...accepted, ...prev].slice(0, MAX_NOTIFICATIONS));
   }, []);
 
   const markAsRead = useCallback((id: string): void => {
@@ -613,11 +605,15 @@ export function NotificationProvider({ children }: { children: ReactNode }): Rea
       const message = alert.type === 'danger'
         ? `You've spent ${alert.percentage}% of your ${alert.period} budget (${formatCurrency(alert.spent)} of ${formatCurrency(alert.budget)})`
         : `You've spent ${alert.percentage}% of your ${alert.period} budget. Consider slowing down spending in this category.`;
+      // An exclusion the reader is not told about is one they cannot allow for.
+      const leftOut = alert.excludesForeign
+        ? ' Spending on accounts in another currency is left out, so you have spent more than this.'
+        : '';
 
       addNotification({
         type,
         title,
-        message,
+        message: `${message}${leftOut}`,
         category: 'budget',
         // The budget and the BAND it has crossed — deliberately not the exact
         // percentage, which moves with every new transaction and would raise a
@@ -655,20 +651,6 @@ export function NotificationProvider({ children }: { children: ReactNode }): Rea
     }
   }, [largeTransactionAlertsEnabled, largeTransactionThreshold, addNotification, formatCurrency]);
 
-  const checkEnhancedBudgetAlerts = useCallback((
-    budgets: Budget[],
-    transactions: Transaction[],
-    categories: Category[],
-    context: BudgetAlertContext = {}
-  ): void => {
-    if (!budgetAlertsEnabled) return;
-
-    const newNotifications = notificationService.checkBudgetAlerts(budgets, transactions, categories, context);
-    if (newNotifications.length > 0) {
-      addNotifications(withCategory(newNotifications, 'budget'));
-    }
-  }, [budgetAlertsEnabled, addNotifications]);
-
   const checkEnhancedTransactionAlerts = useCallback((transaction: Transaction, allTransactions: Transaction[]): void => {
     if (!largeTransactionAlertsEnabled) return;
     
@@ -698,7 +680,6 @@ export function NotificationProvider({ children }: { children: ReactNode }): Rea
       clearAll,
       checkBudgetAlerts,
       checkLargeTransaction,
-      checkEnhancedBudgetAlerts,
       checkEnhancedTransactionAlerts,
     }}>
       {children}

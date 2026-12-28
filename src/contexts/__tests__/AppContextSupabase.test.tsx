@@ -136,6 +136,7 @@ vi.mock('../../services/autoSyncService', () => ({
 
 import { AppProvider, useApp } from '../AppContextSupabase';
 import { DataService } from '../../services/api/dataService';
+import { importRulesService } from '../../services/importRulesService';
 import type { AccountBalanceSnapshot } from '../../services/port';
 
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -836,6 +837,42 @@ describe('AppContextSupabase live provider', () => {
       // rather than about money.
       expect(readFxRecord(result.current.transactions.find(t => t.id === out.id)?.metadata)).toBeNull();
     });
+  });
+});
+
+describe('merging a category', () => {
+  beforeEach(() => {
+    memoryStore.clear();
+    vi.spyOn(DataService, 'getAccountBalances').mockResolvedValue(new Map<string, AccountBalanceSnapshot>());
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('takes saved reports and the account’s own import rules with it', async () => {
+    const { result } = await renderApp();
+    const [from, to] = result.current.categories.filter(c => c.level === 'detail' && c.type === 'expense' && !c.isTransferCategory);
+    const now = new Date();
+    await act(async () => {
+      await result.current.saveCustomReport({
+        id: '', name: 'Food', description: '', components: [],
+        filters: { dateRange: 'month', categories: [from.id, to.id] }, createdAt: now, updatedAt: now
+      });
+    });
+
+    const calls: string[] = [];
+    vi.spyOn(importRulesService, 'hydrate').mockImplementation(async () => { calls.push('load'); });
+    vi.spyOn(importRulesService, 'remapCategory').mockImplementation((a, b) => { calls.push(`${a}>${b}`); return 0; });
+    vi.spyOn(DataService, 'mergeCategories').mockResolvedValue({
+      sourceId: from.id, targetId: to.id, transactions: 0, splitLines: 0, splitTransactions: 0, budgets: 0, recurring: 0
+    });
+    await act(async () => {
+      await result.current.mergeCategories(from.id, to.id);
+    });
+
+    // Loaded before re-pointing: the other order left the account's rules behind.
+    expect(calls).toEqual(['load', `${from.id}>${to.id}`]);
+    expect(result.current.customReports[0].filters.categories).toEqual([to.id]);
   });
 });
 

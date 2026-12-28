@@ -1037,6 +1037,18 @@ is which, check every line, save the ones that are ready.
   definition moves only when all of them have. Import rules and saved reports follow
   a rename. "Delete all my data" takes the definitions, though other settings stay.
 
+### One rule for budget warnings (2026‑12‑28)
+
+- **`utils/budgetAlerts`**: the band a budget is in, and the muted ones
+  (`mutedBudgetAlerts`, an account setting). The bell, the panel at the foot of the
+  Budget page and the phone all read it, with the one threshold from Settings.
+- ⚠️ **The panel is handed the cards' figures** and works out none. Its own sum set
+  a calendar month's spending against a weekly allowance. `notificationService` had
+  a second set of budget rules, so the bell said everything twice; they are gone.
+- **A merged category takes import rules and saved reports with it.** The rules must
+  be `hydrate()`d first, or only this browser's copy moves. Deleting an empty
+  category says which rules and reports still use it.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 **LIVE since 26 Dec 2026, and proven with real money.** That night the owner

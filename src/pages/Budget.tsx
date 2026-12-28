@@ -4,7 +4,7 @@ import { preserveDemoParam } from '../utils/navigation';
 import { OPEN_PARAM, OPEN_BUDGET_WIZARD } from '../utils/pageOpenLink';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
-import { useNotifications } from '../contexts/NotificationContext';
+import { useNotifications, type BudgetAlert } from '../contexts/NotificationContext';
 import { useToast } from '../contexts/ToastContext';
 import { BellIcon, ChevronDownIcon, ChevronRightIcon } from '../components/icons';
 import TrendArrow from '../components/TrendArrow';
@@ -29,6 +29,8 @@ import BudgetViewChoice from '../components/budget/BudgetViewChoice';
 import ReportDrillModal, { type ReportDrillTarget } from '../components/reports/ReportDrillModal';
 import { expandSplitTransactions } from '../utils/transactionSplits';
 import { useBudgetView } from '../hooks/useBudgetView';
+import { useMutedBudgets } from '../hooks/useMutedBudgets';
+import { bandOf } from '../utils/budgetAlerts';
 import { toDecimal } from '../utils/decimal';
 import type { DecimalInstance } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
@@ -119,7 +121,8 @@ function BudgetView() {
 
   // Get data from context
   const { budgets, updateBudget, deleteBudget, transactions, transactionSplits, categories, accounts } = useApp();
-  const { checkEnhancedBudgetAlerts, checkBudgetAlerts, alertThreshold } = useNotifications();
+  const { checkBudgetAlerts, alertThreshold } = useNotifications();
+  const [mutedBudgets] = useMutedBudgets();
   const { showError } = useToast();
 
   // One evaluation instant for the whole page: every card, caption and total
@@ -312,48 +315,40 @@ function BudgetView() {
     }
   }, [budgets, transactions, categories]);
 
-  // Check for budget alerts. A budget that has finished, or has not begun, is
-  // not something to be warned about: its figure is history or nothing.
-  useEffect(() => {
-    const alerts = budgetsWithSpent
+  // What can be warned about. A budget that has finished, or has not begun, is
+  // not: its figure is history or nothing. The figures are the cards' own,
+  // under the chosen reading (owner, 11 Nov 2026: the alerts follow it too).
+  const warnable = useMemo(
+    () => budgetsWithSpent
       .filter(budget => budget.isActive && !budget.window.ended && !budget.window.notStarted)
-      .map(budget => {
-        const categoryLabel = getBudgetCategoryLabel(budget);
-        // Under the chosen reading (owner, 11 Nov 2026: the alerts follow it
-        // too): a year read "so far" warns when the months begun are spent,
-        // not eleven months later when the year is.
-        if (budget.shown.percentage >= 100) {
-          return {
-            budgetId: budget.id,
-            categoryName: categoryLabel || 'Unknown',
-            percentage: Math.round(budget.shown.percentage),
-            spent: budget.shown.spent,
-            // The figure the card shows — the allowance under the reading,
-            // carry counted — so an alert can never quote a limit the page
-            // does not display.
-            budget: budget.shown.allowance,
-            period: budget.period,
-            type: 'danger' as const
-          };
-        } else if (budget.shown.percentage >= alertThreshold) {
-          return {
-            budgetId: budget.id,
-            categoryName: categoryLabel || 'Unknown',
-            percentage: Math.round(budget.shown.percentage),
-            spent: budget.shown.spent,
-            budget: budget.shown.allowance,
-            period: budget.period,
-            type: 'warning' as const
-          };
-        }
-        return null;
-      })
-      .filter(alert => alert !== null);
+      .map(budget => ({
+        id: budget.id,
+        label: getBudgetCategoryLabel(budget) || 'Unknown',
+        period: budget.period,
+        excludesForeign: budget.excludedForeignCount > 0,
+        ...budget.shown
+      })),
+    [budgetsWithSpent, getBudgetCategoryLabel]
+  );
 
-    if (alerts.length > 0) {
-      checkBudgetAlerts(alerts);
+  useEffect(() => {
+    const alerts: BudgetAlert[] = [];
+    for (const budget of warnable) {
+      const band = mutedBudgets.has(budget.id) ? null : bandOf(budget.percentage, alertThreshold);
+      if (band === null) continue;
+      alerts.push({
+        budgetId: budget.id,
+        categoryName: budget.label,
+        percentage: Math.round(budget.percentage),
+        spent: budget.spent,
+        budget: budget.allowance,
+        period: budget.period,
+        excludesForeign: budget.excludesForeign,
+        type: band === 'over' ? 'danger' : 'warning'
+      });
     }
-  }, [budgetsWithSpent, categoryNameById, alertThreshold, checkBudgetAlerts, getBudgetCategoryLabel]);
+    if (alerts.length > 0) checkBudgetAlerts(alerts);
+  }, [warnable, mutedBudgets, alertThreshold, checkBudgetAlerts]);
 
   const handleEdit = (budget: Budget) => {
     setEditingBudget(budget);
@@ -479,19 +474,6 @@ function BudgetView() {
   // The arrows beside Spent and Remaining answer to the whole page's sign.
   const totalSpentValue = rhythmTotals.reduce((sum, t) => sum.plus(t.spent), toDecimal(0)).toNumber();
   const totalRemainingValue = rhythmTotals.reduce((sum, t) => sum.plus(t.remaining), toDecimal(0)).toNumber();
-
-  // Check for enhanced budget alerts whenever budgets change
-  useEffect(() => {
-    if (budgets.length > 0 && transactions.length > 0) {
-      // Same inputs the cards use: split lines count, and rows in another
-      // currency do not — an alert that disagrees with the card behind it is
-      // worse than no alert.
-      checkEnhancedBudgetAlerts(budgets, transactions, categories, {
-        transactionSplits,
-        foreignAccountIds
-      });
-    }
-  }, [budgets, transactions, categories, transactionSplits, foreignAccountIds, checkEnhancedBudgetAlerts]);
 
   // The feature folds are furniture for content that doesn't exist until a
   // budget does (Claude Design 22 Aug §7) — the summary trio stands down
@@ -892,7 +874,7 @@ function BudgetView() {
               settings in localStorage; it is now a mode on each budget, in
               the editor, and the carry is derived (utils/budgetEvaluation). */}
           {([
-            ['alerts', BellIcon, 'Spending alerts', 'Warnings as a budget fills, before it overflows.'],
+            ['alerts', BellIcon, 'Spending alerts', 'Budgets close to their limit or past it, and which ones to stay quiet about.'],
           ] as const).map(([key, Icon, title, blurb]) => (
             <div key={key} className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-700">
               <button
@@ -912,7 +894,7 @@ function BudgetView() {
               </button>
               {openFeatures.has(key) && (
                 <div className="px-5 pb-5">
-                  <SpendingAlerts />
+                  <SpendingAlerts budgets={warnable} />
                 </div>
               )}
             </div>

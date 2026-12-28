@@ -18,7 +18,8 @@ import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import CategoriesSettings from './Categories';
 import { __setAppContextValue, __resetAppContextValue } from '../../test/mocks/AppContextSupabase';
-import type { Budget, Category, Transaction, TransactionSplit } from '../../types';
+import * as askUser from '../../utils/askUser';
+import type { Budget, Category, CustomReport, Transaction, TransactionSplit } from '../../types';
 
 const toast = vi.hoisted(() => ({
   showSuccess: vi.fn(),
@@ -336,5 +337,21 @@ describe('Categories settings — delete & reassign runs through the same merge'
       '1 budget is filed under “Food Shopping”, so it needs somewhere to go'
     );
     expect(deleteCategory).not.toHaveBeenCalled();
+  });
+
+  it('says when a saved report uses an otherwise empty category', async () => {
+    const report: CustomReport = {
+      id: 'r1', name: 'Food', description: '', components: [],
+      filters: { dateRange: 'month', categories: [SOURCE] }, createdAt: new Date(), updatedAt: new Date()
+    };
+    const ask = vi.spyOn(askUser, 'askToConfirm').mockResolvedValue(false);
+    setup({ transactions: [], transactionSplits: [], budgets: [], customReports: [report] });
+    enterDeleteMode();
+    fireEvent.click(screen.getByText('Food Shopping'));
+
+    await waitFor(() => expect(ask).toHaveBeenCalled());
+    expect(ask.mock.calls[0][0].body).toContain('1 saved report uses it');
+    expect(deleteCategory).not.toHaveBeenCalled();
+    ask.mockRestore();
   });
 });

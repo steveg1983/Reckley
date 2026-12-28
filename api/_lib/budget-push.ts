@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { measureBudget, parseBudgetView, BUDGET_VIEW_KEY, type BudgetView } from '../../src/utils/budgetView.js';
+import { bandOf, MUTED_BUDGETS_KEY, parseMutedBudgets, type BudgetBand } from '../../src/utils/budgetAlerts.js';
 import { DEVICE_TIME_ZONE_KEY, parsePhoneNotificationPrefs, PHONE_NOTIFICATION_PREFS_KEY } from '../../src/services/push/prefs.js';
 import { budgetLabel, evaluateRunningBudgets, localDay, type RunningBudgets } from './budget-status.js';
 import { createSupabasePort } from './mcp/port.js';
@@ -35,8 +36,6 @@ export const ALERT_THRESHOLD_KEY = 'money_management_alert_threshold';
 export const DEFAULT_ALERT_THRESHOLD = 80;
 const ROW_CAP = 20_000;
 
-export type BudgetBand = 'near' | 'over';
-
 export interface BudgetMark {
   band: BudgetBand;
   /** YYYY-MM-DD: the start of the period the band was announced in. */
@@ -71,16 +70,6 @@ export interface BudgetPushSummary {
 export function alertThresholdFrom(raw: string | undefined): number {
   const value = Number(raw);
   return Number.isFinite(value) && value >= 1 && value <= 100 ? value : DEFAULT_ALERT_THRESHOLD;
-}
-
-/**
- * Which band a measured budget is in, or null below the threshold. The Budget
- * page's own rule: 100% and beyond is the danger band, the threshold the warning.
- */
-export function bandOf(percentage: number, threshold: number): BudgetBand | null {
-  if (percentage >= 100) return 'over';
-  if (percentage >= threshold) return 'near';
-  return null;
 }
 
 /** The lock-screen words. A percentage, never an amount. */
@@ -120,6 +109,7 @@ export const pushBudgetAlerts = async (deps: BudgetPushDeps): Promise<BudgetPush
     const today = wallClockIn(usableTimeZone(values[DEVICE_TIME_ZONE_KEY]), instant);
     const threshold = alertThresholdFrom(values[ALERT_THRESHOLD_KEY]);
     const view: BudgetView = parseBudgetView(values[BUDGET_VIEW_KEY]);
+    const muted = new Set(parseMutedBudgets(values[MUTED_BUDGETS_KEY]));
     const [running, marks] = await Promise.all([deps.evaluate(userId, today), deps.loadMarks(userId)]);
 
     const stillFlagged = new Set<string>();
@@ -129,6 +119,8 @@ export const pushBudgetAlerts = async (deps: BudgetPushDeps): Promise<BudgetPush
       if (band === null) continue;
       const periodStart = localDay(measure.start);
       stillFlagged.add(entry.budget.id);
+      // Muted on the Budget page. Its mark stands, so unmuting repeats nothing.
+      if (muted.has(entry.budget.id)) continue;
       summary.flagged += 1;
 
       const previous = marks.get(entry.budget.id);
