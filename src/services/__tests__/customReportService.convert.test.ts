@@ -44,7 +44,7 @@ const REPORT: CustomReport = {
 const convert: FlowFactorResolver = row =>
   row.accountId === 'acc-usd' ? toDecimal(0.8) : null;
 
-const dataset = { transactions: TRANSACTIONS, accounts: ACCOUNTS, budgets: [], categories: CATEGORIES };
+const dataset = { transactions: TRANSACTIONS, accounts: ACCOUNTS, budgets: [], categories: CATEGORIES, transactionSplits: [] };
 
 describe('the custom-report flows seam', () => {
   it('aggregates convert at each row’s own factor; listed table rows stay native', async () => {

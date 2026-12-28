@@ -15,7 +15,7 @@ import {
   CalendarIcon,
   CopyIcon
 } from '../components/icons';
-import { format } from 'date-fns';
+import { formatShortDate } from '../utils/dateFormatter';
 import { askToConfirm } from '../utils/askUser';
 
 export default function CustomReports(): React.JSX.Element {
@@ -26,7 +26,7 @@ export default function CustomReports(): React.JSX.Element {
   // `useState` and re-read `localStorage` after every write, which is exactly
   // why a report saved on this machine was invisible on every other one.
   const {
-    transactions, accounts, budgets, categories,
+    transactions, transactionSplits, accounts, budgets, categories,
     customReports, saveCustomReport, deleteCustomReport
   } = useApp();
   const { addNotification } = useNotifications();
@@ -130,6 +130,7 @@ export default function CustomReports(): React.JSX.Element {
     try {
       const data = await customReportService.generateReportData(report, {
         transactions,
+        transactionSplits,
         accounts,
         budgets,
         categories
@@ -333,7 +334,7 @@ export default function CustomReports(): React.JSX.Element {
                   <div className="flex items-center gap-4 mt-2 text-xs text-gray-500 dark:text-gray-500">
                     <span className="flex items-center gap-1">
                       <CalendarIcon size={14} />
-                      Created {format(new Date(report.createdAt), 'MMM d, yyyy')}
+                      Created {formatShortDate(report.createdAt)}
                     </span>
                     <span>
                       {report.components.length} component{report.components.length !== 1 ? 's' : ''}

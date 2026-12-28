@@ -19,8 +19,10 @@ import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { capSeriesWithRemainder, categoricalColor, categoricalRamp, useIsDarkGround, useChartTooltipStyle, useChartTooltipItemStyle } from './charts/chartColors';
 import { legendText } from './charts/ChartLegendText';
 import { lineMarkers, seriesWash, seriesWashFill } from './charts/richLine';
+import { toDecimal } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
 import type { CustomReport, ReportComponent } from './CustomReportBuilder';
+import type { CategoryBreakdownRow, PeriodComparison, PeriodFigures } from '../services/customReportService';
 import { formatShortDate } from '../utils/dateFormatter';
 import { formatCount } from '../utils/localeFormat';
 
@@ -53,6 +55,17 @@ interface ChartSeries {
  * that collide collide on an identical definition (charts/richLine).
  */
 const CHART_KEY_PREFIX = 'custom-report-';
+
+const HEAD_ROW = 'text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700';
+const BODY_ROW = 'text-xs sm:text-sm border-b border-gray-50 dark:border-gray-700/50';
+// A phone has room for two columns of figures: a third is stacked under the first
+// there (PHONE_LINE), and has its own column from `sm` (WIDE_ONLY).
+const NUMBER_HEAD = 'text-right pb-2 pl-2 sm:pl-4 font-medium align-bottom';
+const NUMBER = 'py-2 pl-2 sm:pl-4 text-xs sm:text-sm text-right tabular-nums whitespace-nowrap';
+const NUMBER_CELL = `${NUMBER} text-gray-900 dark:text-white`;
+const WIDE_ONLY = 'hidden sm:table-cell';
+const PHONE_LINE = 'block sm:hidden text-gray-500 dark:text-gray-400';
+const OVER_CELL = `${NUMBER} font-medium text-red-600 dark:text-red-400`;
 
 const compactTick = (value: number): string => {
   const abs = Math.abs(value);
@@ -96,6 +109,9 @@ export default function CustomReportViewer({
   const money = (v: number | string): string =>
     formatCurrency(typeof v === 'number' ? v : Number(v));
 
+  /** A total, marked when a conversion went into it. */
+  const converted = (v: number): string => `${generated.holdsForeign ? '≈ ' : ''}${money(v)}`;
+
   const widthClass = (width: ReportComponent['width']): string =>
     width === 'full' ? 'lg:col-span-3' : width === 'half' ? 'lg:col-span-2' : 'lg:col-span-1';
 
@@ -123,7 +139,9 @@ export default function CustomReportViewer({
                     // ≈ on converted money figures — the hub's basis line
                     // states the mechanism; the mark says which figures it
                     // reached. Rates and counts are not money.
-                    : `${generated.holdsForeign && !/[Rr]ate/.test(key) ? '≈ ' : ''}${money(value)}`}
+                    : /[Rr]ate/.test(key)
+                      ? `${formatDecimal(value, 1)}%`
+                      : converted(value)}
                 </p>
               </div>
             ))}
@@ -217,7 +235,7 @@ export default function CustomReportViewer({
           pie.labels.map((name, i) => ({ name, value: pie.data[i] ?? 0 })),
           (row) => row.value,
           (row) => row.name,
-          'slices'
+          'categories'
         );
         return (
           <div className="h-64 flex items-center gap-4">
@@ -290,28 +308,100 @@ export default function CustomReportViewer({
         return <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap">{block.content}</p>;
       }
 
-      default: {
-        // category-breakdown and any future type: render its rows generically
-        // rather than silently showing nothing.
-        const rows = Array.isArray(componentData) ? componentData as Array<Record<string, unknown>> : [];
-        if (rows.length === 0) return <p className="text-sm text-gray-400">No data</p>;
+      case 'category-breakdown': {
+        const rows = componentData as CategoryBreakdownRow[];
+        if (rows.length === 0) return <p className="text-sm text-gray-400">No spending or budgets in this period</p>;
+        const budgeted = rows.some(row => row.budget !== null);
         return (
-          <ul className="space-y-1">
-            {/* not-a-charted-series: a plain list of rows, no ramp colour on
-                it, so the palette's five-slice ceiling does not apply. */}
-            {rows.slice(0, 10).map((row, i) => (
-              <li key={i} className="flex items-center justify-between text-sm">
-                <span className="text-gray-700 dark:text-gray-300 truncate">
-                  {String(row.category ?? row.name ?? row.label ?? '—')}
-                </span>
-                <span className="tabular-nums text-gray-900 dark:text-white">
-                  {typeof row.amount === 'number' ? money(row.amount)
-                    : typeof row.spent === 'number' ? money(row.spent)
-                    : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className={HEAD_ROW}>
+                  <th className="text-left pb-2 font-medium">Category</th>
+                  <th className={NUMBER_HEAD}>Spent</th>
+                  {budgeted && <th className={`${NUMBER_HEAD} ${WIDE_ONLY}`}>Budget</th>}
+                  {budgeted && <th className={NUMBER_HEAD}>Left</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, i) => (
+                  <tr key={`${row.category}-${i}`} className={BODY_ROW}>
+                    <td className="py-2 text-gray-900 dark:text-white [overflow-wrap:anywhere]">{row.category}</td>
+                    <td className={NUMBER_CELL}>
+                      {converted(row.actual)}
+                      {row.budget !== null && (
+                        <span className={PHONE_LINE}>of {money(row.budget)}</span>
+                      )}
+                    </td>
+                    {budgeted && (
+                      <td className={`${NUMBER_CELL} ${WIDE_ONLY}`}>
+                        {row.budget === null ? '' : money(row.budget)}
+                      </td>
+                    )}
+                    {budgeted && (
+                      <td className={row.left !== null && row.left < 0 ? OVER_CELL : NUMBER_CELL}>
+                        {row.left !== null && money(Math.abs(row.left))}
+                        {row.left !== null && row.left < 0 && <span className="block sm:inline"> over</span>}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {budgeted && (
+              <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                Each budget is shown as its share of this report’s period, without anything rolled over.
+              </p>
+            )}
+          </div>
+        );
+      }
+
+      case 'date-comparison': {
+        const { current, previous } = componentData as PeriodComparison;
+        const range = (period: PeriodFigures): string =>
+          `${formatShortDate(period.startDate)} – ${formatShortDate(period.endDate)}`;
+        const signed = (change: number): string => `${change > 0 ? '+' : ''}${converted(change)}`;
+        const lines = [
+          { label: 'Income', now: current.income, before: previous.income },
+          { label: 'Spending', now: current.expenses, before: previous.expenses },
+          { label: 'Income less spending', now: current.netIncome, before: previous.netIncome }
+        ];
+        return (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className={HEAD_ROW}>
+                  <th className="text-left pb-2 font-medium" />
+                  <th className={NUMBER_HEAD}>{range(current)}</th>
+                  <th className={NUMBER_HEAD}>{range(previous)}</th>
+                  <th className={`${NUMBER_HEAD} ${WIDE_ONLY}`}>Change</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map(line => {
+                  const change = signed(toDecimal(line.now).minus(line.before).toNumber());
+                  return (
+                    <tr key={line.label} className={BODY_ROW}>
+                      <td className="py-2 text-gray-900 dark:text-white">{line.label}</td>
+                      <td className={NUMBER_CELL}>
+                        {converted(line.now)}
+                        <span className={PHONE_LINE}>{change}</span>
+                      </td>
+                      <td className={`${NUMBER_CELL} align-top`}>{converted(line.before)}</td>
+                      <td className={`${NUMBER_CELL} ${WIDE_ONLY}`}>{change}</td>
+                    </tr>
+                  );
+                })}
+                <tr className={BODY_ROW}>
+                  <td className="py-2 text-gray-900 dark:text-white">Transactions</td>
+                  <td className={NUMBER_CELL}>{formatCount(current.transactionCount)}</td>
+                  <td className={NUMBER_CELL}>{formatCount(previous.transactionCount)}</td>
+                  <td className={`${NUMBER_CELL} ${WIDE_ONLY}`} />
+                </tr>
+              </tbody>
+            </table>
+          </div>
         );
       }
     }
@@ -343,7 +433,7 @@ export default function CustomReportViewer({
           {report.components.map(component => (
             <section
               key={component.id}
-              className={`bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 ${widthClass(component.width)}`}
+              className={`bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-4 sm:p-6 ${widthClass(component.width)}`}
             >
               <h3 className="text-base font-semibold text-gray-900 dark:text-white mb-4">
                 {component.title}

@@ -1069,6 +1069,17 @@ is which, check every line, save the ones that are ready.
   timed ones included. Settings stay. A new copy of a name or a figure in
   `localStorage` must be added there.
 
+### Custom reports show their figures (2026‑12‑28)
+
+- **`generateReportData` is handed the splits** and expands them itself. Until this
+  day it alone among the reports did not, "Budget vs Actual" printed no amounts, and
+  the period comparison was asked for rows already cut to the current period.
+- **`services/reports/reportPeriods`**: the period before is LIKE FOR LIKE (a year at
+  3 January is set beside 1 to 3 January), and a budget is its share of the report's
+  period, or blank where there is none (weekly budgets, ranges chosen by hand).
+- Days are compared with `dayOf`, never as moments: a chosen range lost its last day
+  in summer.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 **LIVE since 26 Dec 2026, and proven with real money.** That night the owner
