@@ -108,7 +108,7 @@
     "src/services/enhancedCsvImportService.ts": {"status":"pending","ids":["#11","#54","#57","#84","TS-I9","TS-I10"],"cited_by":["PHASE1-PLAN","TS-INVARIANTS"],"note":"PARTIAL. Its cleared policy (TS-I9, enhancedCsvImportService.ts:417) is ported as ClearedPolicy::NoClearedColumn and proved by admission-specs/cleared-*csv* against THIS service, driven end to end with a one-row CSV. The slash-date question and the default-to-today behaviour (PHASE1-PLAN §4.4, an owner decision) are not ported."},
     "src/services/errorHandlingService.ts": {"status":"pending","discovery":"manual","note":"Kept visible by hand: discovery reached it only as an import of stockPriceService, which stopped importing it when the quote path moved server-side (/api/quotes). The module itself is unchanged and still classifies and retries financial operations."},
     "src/services/exportService.ts": {"status":"pending"},
-    "src/services/financialSummaryService.ts": {"status":"pending"},
+    "src/services/financialSummaryService.ts": {"status":"out-of-scope","reason":"deleted: 28 Dec 2026, with the Financial Summaries page, which nothing linked to and whose figures disagreed with the reports. /summaries goes to /reports."},
     "src/services/goalAchievementService.ts": {"status":"out-of-scope","reason":"deleted: #290 (8250898f) — Goals is gone: the page, the sharing tab and the context API"},
     "src/services/historicalRatesService.ts": {"status":"pending"},
     "src/services/householdService.ts": {"status":"pending"},

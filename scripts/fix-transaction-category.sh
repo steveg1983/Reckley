@@ -16,7 +16,6 @@ files=(
   "src/utils/calculations-decimal.ts"
   "src/hooks/useActivityLogger.ts"
   "src/services/budgetRecommendationService.ts"
-  "src/services/financialSummaryService.ts"
 )
 
 for file in "${files[@]}"; do

@@ -1079,6 +1079,9 @@ is which, check every line, save the ones that are ready.
   period, or blank where there is none (weekly budgets, ranges chosen by hand).
 - Days are compared with `dayOf`, never as moments: a chosen range lost its last day
   in summer.
+- **The Financial Summaries page is gone** (owner, the same day): nothing linked to it,
+  its history crashed, and it counted income by direction, not by category. `/summaries`
+  goes to `/reports`. `personalCopies` still clears what it left in browsers.
 
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 

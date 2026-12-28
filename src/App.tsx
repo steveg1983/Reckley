@@ -70,7 +70,6 @@ const PayeeCleanup = lazyWithPreload(() => import(/* webpackChunkName: "payee-cl
 const SecuritySettings = lazyWithPreload(() => import(/* webpackChunkName: "security-settings" */ './pages/settings/SecuritySettings'));
 const AuditLogs = lazyWithPreload(() => import(/* webpackChunkName: "audit-logs" */ './pages/settings/AuditLogs'));
 const AccountTransactions = lazyWithPreload(() => import(/* webpackChunkName: "account-transactions" */ './pages/AccountTransactions'));
-const FinancialSummaries = lazyWithPreload(() => import(/* webpackChunkName: "financial-summaries" */ './pages/FinancialSummaries'));
 const ExportManager = lazyWithPreload(() => import(/* webpackChunkName: "export-manager" */ './pages/ExportManager'));
 const EnhancedImport = lazyWithPreload(() => import(/* webpackChunkName: "enhanced-import" */ './pages/EnhancedImport'));
 const Documents = lazyWithPreload(() => import(/* webpackChunkName: "documents" */ './pages/Documents'));
@@ -337,12 +336,8 @@ function App(): React.JSX.Element {
                               <CustomReports />
                             </ProtectedSuspense>
                           } />
-                          <Route path="summaries" element={
-                            <ProtectedSuspense>
-                              <FinancialSummaries />
-                            </ProtectedSuspense>
-                          } />
                           {/* Redirects for consolidated/removed pages */}
+                          <Route path="summaries" element={<RedirectWithSearch to="/reports" />} />
                           <Route path="ai-analytics" element={<RedirectWithSearch to="/reports" />} />
                           <Route path="ai-features" element={<RedirectWithSearch to="/reports" />} />
                           <Route path="tax-planning" element={<RedirectWithSearch to="/reports" />} />
