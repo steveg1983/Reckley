@@ -91,10 +91,8 @@ describe('the delete every screen uses', () => {
     // transactions list used one until this stream; nothing that deletes a
     // transaction may again.
     //
-    // Deliberately narrow: three pages outside this rule still ask with a
-    // native confirm (Accounts, settings/Categories, settings/Tags). They
-    // delete accounts, categories and tags, not transactions, and widening the
-    // rule to them here would be claiming a sweep that has not happened.
+    // Every other question the app asks goes through `utils/askUser`; the lint
+    // rule `no-alert` holds that.
     const offenders = productionFiles(SRC)
       .filter(file => {
         const source = readFileSync(file, 'utf8');

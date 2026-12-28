@@ -22,6 +22,7 @@ import AccountSelector from './common/AccountSelector';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { formatCount } from '../utils/localeFormat';
+import { tellUser } from '../utils/askUser';
 
 interface QIFImportModalProps {
   isOpen: boolean;
@@ -113,7 +114,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
       }
     } catch (error) {
       logger.error('Error parsing QIF file', error as Error);
-      alert('Error parsing QIF file. Please check the file format.');
+      tellUser('That file could not be read', 'It may not be a QIF file, or it may be damaged. Nothing has been imported.');
     } finally {
       setIsProcessing(false);
     }
@@ -152,7 +153,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
 
     // Check file extension
     if (!uploadedFile.name.toLowerCase().endsWith('.qif')) {
-      alert('Please select a QIF file');
+      tellUser('That is not a QIF file', 'Choose a file whose name ends in .qif.');
       return;
     }
 

@@ -18,6 +18,8 @@
 import React, { ReactNode } from 'react';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import { preferences } from '../../services/preferencesService';
+import { TAGS_KEY } from '../../utils/tagDefinitions';
 import type { Account, Transaction } from '../../types';
 import { toDecimal } from '../../utils/decimal';
 import { signTransactionAmount } from '../../utils/transactionAmount';
@@ -834,6 +836,46 @@ describe('AppContextSupabase live provider', () => {
       // rather than about money.
       expect(readFxRecord(result.current.transactions.find(t => t.id === out.id)?.metadata)).toBeNull();
     });
+  });
+});
+
+describe('tags', () => {
+  beforeEach(() => {
+    memoryStore.clear();
+    vi.spyOn(DataService, 'getAccountBalances').mockResolvedValue(new Map<string, AccountBalanceSnapshot>());
+  });
+
+  afterEach(() => {
+    preferences.removeItem(TAGS_KEY);
+    vi.restoreAllMocks();
+  });
+
+  it('a tag is still there, colour and all, when the app is next opened', async () => {
+    const first = await renderApp();
+    act(() => first.result.current.addTag({ name: 'Holiday', color: '#EF4444', description: 'Trips' }));
+    first.unmount();
+
+    const second = await renderApp();
+    expect(second.result.current.tags).toEqual([
+      expect.objectContaining({ name: 'Holiday', color: '#EF4444', description: 'Trips' })
+    ]);
+  });
+
+  it('a tag typed on a transaction is on the list without a visit to the Tags page', async () => {
+    const { result } = await renderApp();
+    const account = await act(async () => result.current.addAccount(createAccountInput()));
+    await act(async () => { await result.current.addTransaction(createTransactionInput(account.id, { tags: ['Bills'] })); });
+    expect(result.current.tags.map(tag => tag.name)).toEqual(['Bills']);
+    act(() => result.current.updateTag('Bills', { color: '#10B981' }));
+    expect(result.current.tags).toEqual([expect.objectContaining({ name: 'Bills', color: '#10B981' })]);
+  });
+
+  it('forgetting what is loaded forgets the tags too', async () => {
+    const { result } = await renderApp();
+    act(() => result.current.addTag({ name: 'Holiday' }));
+    await act(async () => { await result.current.resetLoadedData(); });
+    expect(result.current.tags).toEqual([]);
+    expect(preferences.getItem(TAGS_KEY)).toBeNull();
   });
 });
 

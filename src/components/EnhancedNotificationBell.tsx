@@ -6,6 +6,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { carryDemoFlag } from '../utils/navigation';
+import { askToConfirm } from '../utils/askUser';
 
 interface ActivityGroup {
   date: string;
@@ -183,10 +184,14 @@ export default function EnhancedNotificationBell(): React.JSX.Element {
     }
   };
 
-  const handleClearAll = () => {
-    if (confirm('Are you sure you want to clear all notifications?')) {
-      clearActivities();
-    }
+  const handleClearAll = async (): Promise<void> => {
+    const confirmed = await askToConfirm({
+      title: 'Clear notifications',
+      body: 'Clear every notification from this list? Nothing in your accounts changes.',
+      confirmLabel: 'Clear all',
+      destructive: true
+    });
+    if (confirmed) clearActivities();
   };
 
   const filterTabs: Array<{ value: FilterValue; label: string; count: number }> = [

@@ -34,6 +34,7 @@ import type { DecimalInstance } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
 import { SkeletonCard, SkeletonText } from '../components/loading/Skeleton';
 import { compareText } from '../utils/localeFormat';
+import { askToConfirm } from '../utils/askUser';
 
 /**
  * The bulk setup flow, off the main chunk.
@@ -382,9 +383,16 @@ function BudgetView() {
     }
   };
 
-  const handleDelete = async (budgetId: string): Promise<void> => {
+  const handleDelete = async (budget: Budget): Promise<void> => {
+    const confirmed = await askToConfirm({
+      title: 'Delete budget',
+      body: `Delete the budget for ${getBudgetCategoryLabel(budget)}? Its transactions stay as they are.`,
+      confirmLabel: 'Delete',
+      destructive: true
+    });
+    if (!confirmed) return;
     try {
-      await deleteBudget(budgetId);
+      await deleteBudget(budget.id);
     } catch (error) {
       showError(error);
     }
@@ -668,11 +676,7 @@ function BudgetView() {
                   title="Edit Budget"
                 />
                 <IconButton
-                  onClick={() => {
-                    if (confirm('Delete this budget?')) {
-                      void handleDelete(budget.id);
-                    }
-                  }}
+                  onClick={() => void handleDelete(budget)}
                   icon={<DeleteIcon size={20} />}
                   variant="ghost"
                   size="md"

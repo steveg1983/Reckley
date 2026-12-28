@@ -549,8 +549,8 @@ export default function CustomReportBuilder({
               className="px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm min-w-[160px] max-w-full"
             >
               {tags.map(tag => (
-                <option key={String(tag)} value={String(tag)}>
-                  {String(tag)}
+                <option key={tag.id} value={tag.name}>
+                  {tag.name}
                 </option>
               ))}
             </select>

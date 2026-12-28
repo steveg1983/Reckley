@@ -195,8 +195,8 @@ vi.mock('../services/port', () => ({
 }));
 
 // Mock window methods
-const mockAlert = vi.fn();
-global.alert = mockAlert;
+const mockTell = vi.fn();
+vi.mock('../utils/askUser', () => ({ tellUser: (...said: string[]) => mockTell(...said) }));
 
 // Mock File.prototype.text method
 const mockText = vi.fn().mockResolvedValue('OFX content');
@@ -337,7 +337,7 @@ describe('OFXImportModal', () => {
       
       fireEvent.change(fileInput, { target: { files: [file] } });
       
-      expect(mockAlert).toHaveBeenCalledWith('Please select an OFX or QFX file');
+      expect(mockTell).toHaveBeenCalledWith('That is not an OFX file', expect.any(String));
       expect(ofxImportService.importTransactions).not.toHaveBeenCalled();
     });
 
@@ -638,7 +638,7 @@ describe('OFXImportModal', () => {
       fireEvent.change(fileInput, { target: { files: [file] } });
       
       await waitFor(() => {
-        expect(mockAlert).toHaveBeenCalledWith('Error parsing OFX file. Please check the file format.');
+        expect(mockTell).toHaveBeenCalledWith('That file could not be read', expect.any(String));
       });
     });
   });
@@ -1338,7 +1338,7 @@ describe('OFXImportModal', () => {
       
       fireEvent.change(fileInput, { target: { files: [file] } });
       
-      expect(mockAlert).toHaveBeenCalledWith('Please select an OFX or QFX file');
+      expect(mockTell).toHaveBeenCalledWith('That is not an OFX file', expect.any(String));
     });
 
     it('handles drag drop without files', () => {

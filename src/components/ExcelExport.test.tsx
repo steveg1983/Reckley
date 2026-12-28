@@ -139,8 +139,8 @@ vi.mock('../contexts/AppContextSupabase', () => ({
   })
 }));
 
-// Mock alert
-global.alert = vi.fn();
+const mockTell = vi.fn();
+vi.mock('../utils/askUser', () => ({ tellUser: (...said: string[]) => mockTell(...said) }));
 
 describe('ExcelExport', () => {
   let ExcelExport: typeof import('./ExcelExport').default;
@@ -473,7 +473,7 @@ describe('ExcelExport', () => {
       fireEvent.click(exportButton);
       
       await waitFor(() => {
-        expect(global.alert).toHaveBeenCalledWith('Failed to export Excel file. Please try again.');
+        expect(mockTell).toHaveBeenCalledWith('The spreadsheet was not made', expect.any(String));
       });
     });
   });

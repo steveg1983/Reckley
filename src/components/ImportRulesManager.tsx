@@ -19,6 +19,7 @@ import type { ImportRule, ImportRuleCondition, ImportRuleAction } from '../types
 import { isFeedSafeAction, hasActionAFeedIgnores } from '../services/banking/feedRules';
 import type { Category, Account } from '../types';
 import { isTransferFiling } from '../utils/transferCoherence';
+import { askToConfirm } from '../utils/askUser';
 
 const CONDITION_FIELDS: ReadonlyArray<ImportRuleCondition['field']> = ['description', 'amount', 'accountId', 'date'];
 const AMOUNT_OPERATORS: ReadonlyArray<ImportRuleCondition['operator']> = ['equals', 'greaterThan', 'lessThan', 'between'];
@@ -96,11 +97,16 @@ export default function ImportRulesManager() {
     setShowAddRule(false);
   };
 
-  const handleDeleteRule = (id: string) => {
-    if (confirm('Are you sure you want to delete this rule?')) {
-      importRulesService.deleteRule(id);
-      loadRules();
-    }
+  const handleDeleteRule = async (id: string): Promise<void> => {
+    const confirmed = await askToConfirm({
+      title: 'Delete rule',
+      body: `Delete the rule “${rules.find(rule => rule.id === id)?.name ?? ''}”? Transactions it has already changed stay as they are.`,
+      confirmLabel: 'Delete',
+      destructive: true
+    });
+    if (!confirmed) return;
+    importRulesService.deleteRule(id);
+    loadRules();
   };
 
   const handleToggleRule = (id: string, enabled: boolean) => {

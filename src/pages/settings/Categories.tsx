@@ -34,6 +34,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import PageWrapper from '../../components/PageWrapper';
 import { formatCount } from '../../utils/localeFormat';
+import { askToConfirm, tellUser } from '../../utils/askUser';
 
 interface Category {
   id: string;
@@ -657,7 +658,7 @@ export default function CategoriesSettings() {
     budgets: budgets.filter(b => b.categoryId === categoryId).length,
   });
 
-  const handleDelete = (categoryId: string) => {
+  const handleDelete = async (categoryId: string): Promise<void> => {
     const category = categories.find(c => c.id === categoryId);
     if (!category) return;
 
@@ -679,13 +680,22 @@ export default function CategoriesSettings() {
     const childCategories = categories.filter(c => c.parentId === categoryId);
 
     if (childCategories.length > 0) {
-      alert('Cannot delete category with subcategories. Delete subcategories first.');
+      tellUser('This category has others inside it', `Delete or move what is inside “${category.name}” first.`);
     } else if (referenceCount > 0) {
       setDeletingCategoryId(categoryId);
       setReassignCategoryId('');
     } else {
-      if (confirm(`Are you sure you want to delete "${category.name}"?`)) {
-        deleteCategory(categoryId);
+      const confirmed = await askToConfirm({
+        title: 'Delete category',
+        body: `Delete “${category.name}”? Nothing is filed under it.`,
+        confirmLabel: 'Delete',
+        destructive: true
+      });
+      if (!confirmed) return;
+      try {
+        await deleteCategory(categoryId);
+      } catch (error) {
+        showError(error);
       }
     }
   };

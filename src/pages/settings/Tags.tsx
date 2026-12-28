@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useApp } from '../../contexts/AppContextSupabase';
 import { HashIcon, AlertCircleIcon } from '../../components/icons';
 import { EditIcon, DeleteIcon, XIcon, CheckIcon } from '../../components/icons';
@@ -8,6 +8,11 @@ import PageWrapper from '../../components/PageWrapper';
 import ReportDrillModal, { type ReportDrillTarget } from '../../components/reports/ReportDrillModal';
 import { expandSplitTransactions } from '../../utils/transactionSplits';
 import { toDecimal } from '../../utils/decimal';
+import { replaceTag } from '../../utils/tagDefinitions';
+import { askToConfirm, tellUser } from '../../utils/askUser';
+import { formatCount } from '../../utils/localeFormat';
+import { importRulesService } from '../../services/importRulesService';
+import { useToast } from '../../contexts/ToastContext';
 
 interface TagFormData {
   name: string;
@@ -39,7 +44,11 @@ const PREDEFINED_COLOURS = [
 ];
 
 export default function Tags() {
-  const { tags, addTag, updateTag, deleteTag, getTagUsageCount, getAllUsedTags, transactions, transactionSplits, categories } = useApp();
+  const {
+    tags, addTag, updateTag, deleteTag, getTagUsageCount, transactions, transactionSplits, categories,
+    updateTransaction, customReports, saveCustomReport
+  } = useApp();
+  const { showError } = useToast();
 
   /*
    * A TAG OPENS ITS TRANSACTIONS (owner, 15 Nov 2026: "if I click in the box
@@ -67,24 +76,64 @@ export default function Tags() {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // Get all tags used in transactions that aren't in the centralized list
-  const usedTags = getAllUsedTags();
-  const unregisteredTags = usedTags.filter((tagName: string) => 
-    !tags.some(tag => tag.name === tagName)
-  );
+  /** How far a rename or a delete has got through the transactions carrying the tag. */
+  const [changing, setChanging] = useState<{ done: number; total: number } | null>(null);
 
-  // Auto-create tags from transactions on component mount
-  useEffect(() => {
-    unregisteredTags.forEach((tagName: string) => {
-      addTag({
-        name: tagName,
-        color: '#6B7280',
-        description: 'Auto-created from transaction'
+  /**
+   * Rename a tag on every transaction carrying it, or take it off them when
+   * `to` is null. Answers how many could not be changed.
+   */
+  const changeOnTransactions = async (from: string, to: string | null): Promise<number> => {
+    const tagged = transactions.filter(transaction => transaction.tags?.includes(from) ?? false);
+    let failed = 0;
+    setChanging({ done: 0, total: tagged.length });
+    for (const [index, transaction] of tagged.entries()) {
+      try {
+        await updateTransaction(transaction.id, { tags: replaceTag(transaction.tags ?? [], from, to) });
+      } catch {
+        failed += 1;
+      }
+      setChanging({ done: index + 1, total: tagged.length });
+    }
+    setChanging(null);
+    return failed;
+  };
+
+  /** Import rules and saved reports hold the name too, and would go on using the old one. */
+  const renameEverywhereElse = async (from: string, to: string): Promise<void> => {
+    await importRulesService.hydrate();
+    for (const rule of importRulesService.getRules()) {
+      if (!rule.actions.some(action => action.type === 'addTag' && action.value === from)) continue;
+      importRulesService.updateRule(rule.id, {
+        actions: rule.actions.map(action =>
+          action.type === 'addTag' && action.value === from ? { ...action, value: to } : action)
       });
-    });
-  }, [addTag, unregisteredTags]);
+    }
+    for (const report of customReports) {
+      if (!report.filters.tags?.includes(from)) continue;
+      await saveCustomReport({
+        ...report,
+        filters: { ...report.filters, tags: replaceTag(report.filters.tags, from, to) }
+      });
+    }
+  };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const renameTag = async (from: string, details: TagFormData): Promise<void> => {
+    const failed = await changeOnTransactions(from, details.name);
+    if (failed > 0) {
+      // Both names are in use now, so both stay on the list.
+      addTag(details);
+      tellUser(
+        'Some transactions still have the old tag',
+        `${formatCount(failed)} could not be changed and still carry “${from}”. Rename it again to try those.`
+      );
+      return;
+    }
+    updateTag(from, details);
+    await renameEverywhereElse(from, details.name);
+  };
+
+  const handleSubmit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
     
     // Reset errors
@@ -95,7 +144,7 @@ export default function Tags() {
     
     if (!formData.name.trim()) {
       newErrors.name = 'Tag name is required';
-    } else if (tags.some(tag => tag.name.toLowerCase() === formData.name.toLowerCase() && tag.id !== editingTag)) {
+    } else if (tags.some(tag => tag.name.toLowerCase() === formData.name.trim().toLowerCase() && tag.id !== editingTag)) {
       newErrors.name = 'Tag name already exists';
     }
     
@@ -104,29 +153,21 @@ export default function Tags() {
       return;
     }
     
-    if (editingTag) {
-      // Update existing tag
-      updateTag(editingTag, {
-        name: formData.name.trim(),
-        color: formData.color,
-        description: formData.description.trim()
-      });
-    } else {
-      // Add new tag
-      addTag({
-        name: formData.name.trim(),
-        color: formData.color,
-        description: formData.description.trim()
-      });
+    const details: TagFormData = {
+      name: formData.name.trim(),
+      color: formData.color,
+      description: formData.description.trim()
+    };
+    const editing = editingTag;
+    handleCancel();
+
+    try {
+      if (editing === null) addTag(details);
+      else if (editing === details.name) updateTag(editing, details);
+      else await renameTag(editing, details);
+    } catch (error) {
+      showError(error);
     }
-    
-    // Reset form
-    setFormData({
-      name: '',
-      color: DEFAULT_TAG_COLOUR,
-      description: ''
-    });
-    setEditingTag(null);
   };
 
   const handleEdit = (tag: Tag) => {
@@ -138,18 +179,28 @@ export default function Tags() {
     setEditingTag(tag.id);
   };
 
-  const handleDelete = (tagId: string) => {
-    const tag = tags.find(t => t.id === tagId);
-    if (!tag) return;
-    
+  const handleDelete = async (tag: Tag): Promise<void> => {
     const usageCount = getTagUsageCount(tag.name);
-    if (usageCount > 0) {
-      if (!window.confirm(`This tag is used in ${usageCount} transaction(s). Are you sure you want to delete it?`)) {
-        return;
-      }
+    const confirmed = await askToConfirm({
+      title: 'Delete tag',
+      body: usageCount === 0
+        ? `Delete “${tag.name}”? No transaction has it.`
+        : `Delete “${tag.name}” and take it off ${formatCount(usageCount)} transaction${usageCount === 1 ? '' : 's'}? The transactions themselves stay.`,
+      confirmLabel: 'Delete',
+      destructive: true
+    });
+    if (!confirmed) return;
+
+    const failed = await changeOnTransactions(tag.name, null);
+    if (failed > 0) {
+      tellUser(
+        'The tag is still on some transactions',
+        `${formatCount(failed)} could not be changed, so “${tag.name}” has been kept. Delete it again to try those.`
+      );
+      return;
     }
-    
-    deleteTag(tagId);
+    deleteTag(tag.id);
+    if (editingTag === tag.id) handleCancel();
   };
 
   const handleCancel = () => {
@@ -199,7 +250,7 @@ export default function Tags() {
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                Color
+                Colour
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -240,6 +291,7 @@ export default function Tags() {
             <div className="flex gap-3">
               <button
                 type="submit"
+                disabled={changing !== null}
                 className="flex items-center gap-2 px-4 py-2 bg-[#1a2332] text-white rounded-2xl hover:bg-[#2d3a4d] transition-colors"
               >
                 <CheckIcon size={16} color="white" />
@@ -265,6 +317,10 @@ export default function Tags() {
             All Tags ({tags.length})
           </h2>
         </div>
+
+        <p role="status" className={changing ? 'px-6 py-3 text-sm text-gray-600 dark:text-gray-300' : 'sr-only'}>
+          {changing ? `Changing transactions: ${formatCount(changing.done)} of ${formatCount(changing.total)}` : ''}
+        </p>
 
         {tags.length === 0 ? (
           <div className="p-8 text-center">
@@ -321,13 +377,17 @@ export default function Tags() {
                       <div className="flex items-center gap-2">
                         <IconButton
                           onClick={() => handleEdit(tag)}
+                          disabled={changing !== null}
+                          title={`Edit ${tag.name}`}
                           icon={<EditIcon size={16} />}
                           variant="ghost"
                           size="sm"
                           className="text-gray-500 hover:text-gray-700"
                         />
                         <IconButton
-                          onClick={() => handleDelete(tag.id)}
+                          onClick={() => void handleDelete(tag)}
+                          disabled={changing !== null}
+                          title={`Delete ${tag.name}`}
                           icon={<DeleteIcon size={16} />}
                           variant="ghost"
                           size="sm"

@@ -10,6 +10,7 @@ import { createScopedLogger } from '../../loggers/scopedLogger';
 import type { Account, Category } from '../../types';
 import type { IncomeExpenseBreakdown } from '../../utils/incomeExpense';
 import type { SplitExpandedTransaction } from '../../utils/transactionSplits';
+import { tellUser } from '../../utils/askUser';
 
 const exportLogger = createScopedLogger('ReportExport');
 
@@ -48,7 +49,7 @@ export default function ReportExportBar({
       downloadCSV(csv, `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().split('T')[0]}.csv`);
     } catch (error) {
       exportLogger.error('Error exporting CSV', error);
-      alert('Failed to export CSV. Please try again.');
+      tellUser('The CSV was not made', 'Nothing was downloaded. Please try again.');
     }
   };
 
@@ -103,7 +104,7 @@ export default function ReportExportBar({
       );
     } catch (error) {
       exportLogger.error('Error generating PDF', error);
-      alert('Failed to generate PDF report. Please try again.');
+      tellUser('The PDF was not made', 'Nothing was downloaded. Please try again.');
     } finally {
       setIsGenerating(false);
     }

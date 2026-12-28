@@ -24,6 +24,7 @@ interface SwipeableTransactionRowProps {
   categoryName?: string;
   formatCurrency: (amount: number) => string;
   onEdit: (transaction: Transaction) => void;
+  /** Asked to, not done: the list's owner asks the person first. */
   onDelete: (id: string) => void;
   onView: (transaction: Transaction) => void;
   onReconcile?: (transaction: Transaction) => void;
@@ -183,10 +184,7 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
           <button
             onClick={async () => {
               await triggerHaptic(HapticPattern.WARNING);
-              if (confirm('Delete this transaction?')) {
-                await triggerHaptic(HapticPattern.ERROR);
-                onDelete(transaction.id);
-              }
+              onDelete(transaction.id);
               setOffset(0);
               setIsRevealed(null);
             }}
@@ -296,9 +294,7 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                if (confirm('Delete this transaction?')) {
-                  onDelete(transaction.id);
-                }
+                onDelete(transaction.id);
               }}
               className="p-1.5 text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
               aria-label="Delete transaction"

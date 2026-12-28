@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, within, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import AskUserHost from '../../components/common/AskUserHost';
 import { MemoryRouter } from 'react-router-dom';
 import { PreferencesProvider } from '../../contexts/PreferencesContext';
 import { ToastProvider } from '../../contexts/ToastContext';
@@ -88,11 +89,18 @@ const renderBudget = (entry: string = '/budget'): void => {
               exactly as it does inside the real provider stack. */}
           <NotificationProvider>
             <Budget />
+            <AskUserHost />
           </NotificationProvider>
         </ToastProvider>
       </PreferencesProvider>
     </MemoryRouter>
   );
+};
+
+/** Answer the question the page has just asked. */
+const answerWith = async (label: string): Promise<void> => {
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: label }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
 };
 
 /** The card for a category, found by its heading. */
@@ -468,11 +476,11 @@ describe('Budget page — a write the server refuses', () => {
   });
 
   it('says so when the delete is refused, and the budget is still there', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     seed({ deleteBudget: vi.fn().mockRejectedValue(new Error(REFUSAL)) });
     renderBudget();
 
     fireEvent.click(within(card('Groceries')).getByRole('button', { name: 'Delete Budget' }));
+    await answerWith('Delete');
 
     const shown = await screen.findByText(REFUSAL);
     expect(shown.textContent).toBe(REFUSAL);
@@ -480,24 +488,24 @@ describe('Budget page — a write the server refuses', () => {
   });
 
   it('says nothing when the delete goes through', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const deleteBudget = vi.fn().mockResolvedValue(undefined);
     seed({ deleteBudget });
     renderBudget();
 
     fireEvent.click(within(card('Groceries')).getByRole('button', { name: 'Delete Budget' }));
+    await answerWith('Delete');
 
     await waitFor(() => expect(deleteBudget).toHaveBeenCalledWith('bud-groceries'));
     expect(screen.queryByText(REFUSAL)).not.toBeInTheDocument();
   });
 
-  it('does not delete at all when the confirmation is declined', () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
+  it('does not delete at all when the confirmation is declined', async () => {
     const deleteBudget = vi.fn().mockResolvedValue(undefined);
     seed({ deleteBudget });
     renderBudget();
 
     fireEvent.click(within(card('Groceries')).getByRole('button', { name: 'Delete Budget' }));
+    await answerWith('Cancel');
 
     expect(deleteBudget).not.toHaveBeenCalled();
   });
