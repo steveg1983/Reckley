@@ -32,6 +32,7 @@ vi.mock('../../contexts/NotificationContext', () => ({ useNotifications: () => a
 vi.mock('../useCurrencyDecimal', () => ({ useCurrencyDecimal: () => ({ displayCurrency: 'GBP' }) }));
 const identity = vi.hoisted(() => ({ current: null as string | null }));
 vi.mock('@identity', () => ({ useIdentityKey: () => identity.current }));
+afterEach(() => { identity.current = null; });
 
 import { useActivityLogger } from '../useActivityLogger';
 import { keepActivityQuiet } from '../../utils/quietActivity';
@@ -124,6 +125,7 @@ describe('where a notification takes the user', () => {
   });
 
   it('sends a balance alert to THAT account’s register, not the list of them', () => {
+    identity.current = 'user_a';
     // A balance this browser has seen before, so the change is a change.
     localStorage.setItem('account_balance_acc-9', '100');
     mockApp.current.accounts = [account('acc-9', 'Synthetic Current', 250)];
@@ -205,9 +207,25 @@ describe('a large payment that came in while the app was shut', () => {
 });
 
 it('shows a balance change in the account’s own currency', () => {
+  identity.current = 'user_a';
   localStorage.setItem('account_balance_acc-e', '100');
   logged.items = [];
   mockApp.current = { transactions: [], accounts: [{ ...account('acc-e', 'Synthetic Euro', 150), currency: 'EUR' }], budgets: [], goals: [] };
   renderHook(() => useActivityLogger());
   expect(logged.items[0]).toMatchObject({ description: 'Balance changed by €50.00', currency: 'EUR' });
+});
+
+it('writes no balance to the browser when nobody is signed in, and still says it changed', () => {
+  localStorage.clear();
+  logged.items = [];
+  const withBalance = (balance: number): typeof mockApp.current =>
+    ({ transactions: [], accounts: [account('acc-1', 'Synthetic Current', balance)], budgets: [], goals: [] });
+
+  mockApp.current = withBalance(100);
+  const hook = renderHook(() => useActivityLogger());
+  mockApp.current = withBalance(150);
+  hook.rerender();
+
+  expect(localStorage.length).toBe(0);
+  expect(logged.items.map((item) => item.title)).toEqual(['Synthetic Current Balance Updated']);
 });
