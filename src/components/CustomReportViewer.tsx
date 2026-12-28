@@ -19,6 +19,7 @@ import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { capSeriesWithRemainder, categoricalColor, categoricalRamp, useIsDarkGround, useChartTooltipStyle, useChartTooltipItemStyle } from './charts/chartColors';
 import { legendText } from './charts/ChartLegendText';
 import { lineMarkers, seriesWash, seriesWashFill } from './charts/richLine';
+import { SUMMARY_FIGURES, showsShares } from '../services/reports/componentSettings';
 import { toDecimal } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
 import type { CustomReport, ReportComponent } from './CustomReportBuilder';
@@ -131,7 +132,7 @@ export default function CustomReportViewer({
             {entries.map(([key, value]) => (
               <div key={key}>
                 <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                  {key.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()).trim()}
+                  {SUMMARY_FIGURES.find(figure => figure.key === key)?.label ?? key}
                 </p>
                 <p className="text-lg font-semibold text-gray-900 dark:text-white tabular-nums">
                   {/count|Count/.test(key)
@@ -237,9 +238,12 @@ export default function CustomReportViewer({
           (row) => row.name,
           'categories'
         );
+        const whole = rows.reduce((sum, row) => sum.plus(row.value), toDecimal(0));
+        const share = (value: number): string =>
+          `${formatDecimal(whole.isZero() ? 0 : toDecimal(value).div(whole).times(100).toNumber(), 0)}%`;
         return (
-          <div className="h-64 flex items-center gap-4">
-            <div className="h-full flex-1 basis-0 min-w-[140px]">
+          <div className="flex flex-col sm:flex-row sm:h-64 items-center gap-4">
+            <div className="h-48 w-full sm:h-full sm:w-auto sm:flex-1 sm:basis-0 min-w-[140px]">
               <ResponsiveContainer width="100%" height="100%">
                 <RechartsPieChart>
                   <Pie data={rows} dataKey="value" nameKey="name" innerRadius="55%" outerRadius="88%" strokeWidth={0} isAnimationActive={false}>
@@ -251,7 +255,7 @@ export default function CustomReportViewer({
                 </RechartsPieChart>
               </ResponsiveContainer>
             </div>
-            <ul className="w-44 space-y-1">
+            <ul className="w-full sm:w-1/2 sm:max-w-[18rem] space-y-1">
               {rows.map((row, i) => (
                 <li key={row.name} className="flex items-center gap-2 text-xs">
                   {/* 16px swatch (Design §11): neighbouring ramp slates read
@@ -259,6 +263,9 @@ export default function CustomReportViewer({
                   <span className="w-4 h-4 rounded-sm flex-shrink-0" style={{ backgroundColor: categoricalColor(ramp, i) }} />
                   <span className="flex-1 min-w-0 truncate text-gray-600 dark:text-gray-300">{row.name}</span>
                   <span className="tabular-nums text-gray-900 dark:text-white">{money(row.value)}</span>
+                  {showsShares(component.config) && (
+                    <span className="w-8 text-right tabular-nums text-gray-500 dark:text-gray-400">{share(row.value)}</span>
+                  )}
                 </li>
               ))}
             </ul>

@@ -229,7 +229,7 @@ export default function CustomReports(): React.JSX.Element {
                     id: 'categories',
                     type: 'pie-chart',
                     title: 'Spending by Category',
-                    config: { dataType: 'expenses-by-category' },
+                    config: { showPercentages: true },
                     width: 'half'
                   }
                 ],
@@ -257,7 +257,7 @@ export default function CustomReports(): React.JSX.Element {
                     id: 'budget',
                     type: 'category-breakdown',
                     title: 'Budget Performance',
-                    config: { showSubcategories: true, comparisonType: 'budget' },
+                    config: { comparisonType: 'budget' },
                     width: 'full'
                   }
                 ],
@@ -285,7 +285,7 @@ export default function CustomReports(): React.JSX.Element {
                     id: 'comparison',
                     type: 'date-comparison',
                     title: 'Year Comparison',
-                    config: { periods: ['current', 'previous'], metric: 'all' },
+                    config: {},
                     width: 'full'
                   }
                 ],
