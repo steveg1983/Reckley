@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-28',
+    area: 'App',
+    title: 'Large payment warnings, wherever the payment came from',
+    body: 'Choose an amount in Settings, and the bell now tells you about any payment out of that size or more, whether you typed it, imported it or your bank sent it, including one that arrived while Reckley was closed. When a lot of transactions arrive together, the bell says so in one line instead of one for each.',
+  },
+  {
+    date: '2026-12-28',
     area: 'Budgets',
     title: 'Mute the warnings on one budget',
     body: 'Spending alerts, at the foot of the Budget page, lists every budget that has reached your warning point, with the same figures as its card. Mute one there and it stays quiet in the bell and on your phone too, on every device, until you unmute it.',

@@ -34,11 +34,10 @@ vi.mock('react-router-dom', async () => {
 vi.mock('../hooks/useActivityTracking', () => ({
   useActivityTracking: () => ({
     activities: mocks.activities,
-    counts: { total: mocks.activities.length, unread: 0, transactions: 0, accounts: 0, budgets: 0, goals: 0, system: 0 },
+    counts: { total: mocks.activities.length, unread: 0, transactions: 0, accounts: 0, budgets: 0 },
     markAsRead: mocks.markAsRead,
     markAllAsRead: vi.fn(),
     clearActivities: vi.fn(),
-    getNewSinceLastCheck: () => [],
   }),
 }));
 

@@ -9,7 +9,11 @@ import { render, renderHook, screen, act } from '@testing-library/react';
 import { formatCurrency as formatCurrencyDecimal } from '../utils/currency-decimal';
 import { NotificationProvider, useNotifications } from './NotificationContext';
 import type { Notification, BudgetAlert } from './NotificationContext';
-import type { Transaction } from '../types';
+
+const bell = vi.hoisted(() => ({ say: (_entry: Record<string, unknown>): void => undefined }));
+vi.mock('../hooks/useActivityTracking', () => ({
+  logActivity: (entry: Record<string, unknown>): void => bell.say(entry),
+}));
 
 vi.mock('../hooks/useCurrencyDecimal', () => ({
   useCurrencyDecimal: () => ({
@@ -56,15 +60,6 @@ Object.defineProperty(window, 'localStorage', {
 delete (window as any).location;
 window.location = { href: '' } as any;
 
-// Mock notificationService
-vi.mock('../services/notificationService', () => ({
-  notificationService: {
-    checkTransactionAlerts: vi.fn().mockReturnValue([]),
-    checkGoalProgress: vi.fn().mockReturnValue([]),
-  },
-}));
-
-import { notificationService } from '../services/notificationService';
 import { preferences } from '../services/preferencesService';
 
 describe('NotificationContext', () => {
@@ -934,145 +929,14 @@ describe('NotificationContext', () => {
     });
   });
 
-  describe('large transaction alerts', () => {
-    it('creates alert for large transactions when enabled', () => {
-      const { result } = renderHook(() => useNotifications(), { wrapper });
-
-      // Enable large transaction alerts first
-      act(() => {
-        result.current.setLargeTransactionAlertsEnabled(true);
-      });
-
-      act(() => {
-        result.current.checkLargeTransaction(750, 'New TV');
-      });
-
-      expect(result.current.notifications).toHaveLength(1);
-      expect(result.current.notifications[0]).toMatchObject({
-        type: 'warning',
-        title: 'Large Transaction Detected',
-        message: expect.stringContaining('£750.00'),
-      });
-    });
-
-    it('does not create alert for transactions below threshold', () => {
-      const { result } = renderHook(() => useNotifications(), { wrapper });
-
-      act(() => {
-        result.current.checkLargeTransaction(250, 'Groceries');
-      });
-
-      expect(result.current.notifications).toHaveLength(0);
-    });
-
-    it('does not create alert when disabled', () => {
-      const { result } = renderHook(() => useNotifications(), { wrapper });
-
-      act(() => {
-        result.current.setLargeTransactionAlertsEnabled(false);
-      });
-
-      act(() => {
-        result.current.checkLargeTransaction(750, 'New TV');
-      });
-
-      expect(result.current.notifications).toHaveLength(0);
-    });
-
-    it('respects custom threshold', () => {
-      const { result } = renderHook(() => useNotifications(), { wrapper });
-
-      // Enable large transaction alerts first
-      act(() => {
-        result.current.setLargeTransactionAlertsEnabled(true);
-        result.current.setLargeTransactionThreshold(1000);
-      });
-
-      act(() => {
-        result.current.checkLargeTransaction(750, 'Not large enough');
-      });
-
-      expect(result.current.notifications).toHaveLength(0);
-
-      act(() => {
-        result.current.checkLargeTransaction(1500, 'This is large');
-      });
-
-      expect(result.current.notifications).toHaveLength(1);
-    });
-
-    it('navigates to the accounts page when action is clicked', () => {
-      const { result } = renderHook(() => useNotifications(), { wrapper });
-
-      // Enable large transaction alerts first
-      act(() => {
-        result.current.setLargeTransactionAlertsEnabled(true);
-      });
-
-      act(() => {
-        result.current.checkLargeTransaction(750, 'New TV');
-      });
-
-      act(() => {
-        result.current.notifications[0].action?.onClick();
-      });
-
-      // The alert is raised from an amount and a description, with no id to
-      // point at, so it offers the accounts — where the registers are. There
-      // is no global list of transactions to open any more.
-      expect(window.location.href).toBe('/accounts');
-    });
-  });
-
-  describe('enhanced notifications', () => {
-    it('uses notificationService for enhanced transaction alerts', () => {
-      const { result } = renderHook(() => useNotifications(), { wrapper });
-
-      // Enable large transaction alerts first
-      act(() => {
-        result.current.setLargeTransactionAlertsEnabled(true);
-      });
-
-      const mockTransaction: Transaction = {} as Transaction;
-      const mockAllTransactions: Transaction[] = [];
-      
-      const mockNotifications: Notification[] = [
-        {
-          id: 'service-2',
-          type: 'info',
-          title: 'Service Transaction Alert',
-          timestamp: new Date(),
-          read: false,
-        },
-      ];
-
-      (notificationService.checkTransactionAlerts as any).mockReturnValue(mockNotifications);
-
-      act(() => {
-        result.current.checkEnhancedTransactionAlerts(mockTransaction, mockAllTransactions);
-      });
-
-      expect(notificationService.checkTransactionAlerts).toHaveBeenCalledWith(
-        mockTransaction,
-        mockAllTransactions
-      );
-      expect(result.current.notifications).toHaveLength(1);
-      expect(result.current.notifications[0]).toMatchObject(mockNotifications[0]);
-    });
-
-  });
-
   // The alerts computed here are rendered by the notification bell in the
   // header, which reads the activity feed rather than this context. These
   // tests cover the announcement that joins the two.
   describe('activity feed bridge', () => {
     const captureFeed = (): { entries: Array<Record<string, unknown>>; stop: () => void } => {
       const entries: Array<Record<string, unknown>> = [];
-      const listener = (event: Event): void => {
-        entries.push((event as CustomEvent<Record<string, unknown>>).detail);
-      };
-      window.addEventListener('activity-logged', listener);
-      return { entries, stop: (): void => window.removeEventListener('activity-logged', listener) };
+      bell.say = (entry): void => { entries.push(entry); };
+      return { entries, stop: (): void => { bell.say = (): void => undefined; } };
     };
 
     it('announces an accepted budget alert to the bell', () => {

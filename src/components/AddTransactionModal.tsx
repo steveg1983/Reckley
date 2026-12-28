@@ -9,7 +9,6 @@ import MoneyInput from './common/MoneyInput';
 import AccountSelector from './common/AccountSelector';
 import DatePicker from './common/DatePicker';
 import { useModalForm } from '../hooks/useModalForm';
-import { useTransactionNotifications } from '../hooks/useTransactionNotifications';
 import { parseMoneyInput } from '../utils/decimal';
 import { transferCategoryIdFor } from '../utils/transferRepoint';
 import { isTransferFiling } from '../utils/transferCoherence';
@@ -120,12 +119,8 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
     // "The date decides" (owner, 2 Dec 2026): a date after today saves one of
     // these instead of a transaction.
     createExpectedItem,
+    addTransaction,
   } = useApp();
-  // Adds through the same path the edit modal uses, so the user's Large
-  // Transaction Warnings actually fire. This is the main way a transaction
-  // gets entered; adding via useApp directly skipped the alert entirely, which
-  // is why the setting looked broken.
-  const { addTransaction } = useTransactionNotifications();
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [pendingConversion, setPendingConversion] = useState<PendingConversion | null>(null);

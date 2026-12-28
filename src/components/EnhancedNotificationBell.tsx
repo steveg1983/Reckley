@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BellIcon, TrendingUpIcon, CreditCardIcon, TargetIcon, PiggyBankIcon, CheckCircleIcon, InfoIcon, XIcon } from './icons';
+import { BellIcon, CreditCardIcon, TargetIcon, PiggyBankIcon, XIcon } from './icons';
 import { useActivityTracking, ActivityItem } from '../hooks/useActivityTracking';
 import { formatDistanceToNow } from 'date-fns';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -93,10 +93,8 @@ export default function EnhancedNotificationBell(): React.JSX.Element {
   // hook still exports it for anything that wants "new since you last looked".
 
   const getFilteredActivities = (): ActivityItem[] => {
-    // Filter out sync and system notifications - only show app-data notifications
-    const appActivities = activities.filter(a => a.type !== 'sync' && a.type !== 'system');
-    if (filter === 'all') return appActivities;
-    return appActivities.filter(a => a.type === filter);
+    if (filter === 'all') return [...activities];
+    return activities.filter(a => a.type === filter);
   };
 
   const groupActivitiesByDate = (): ActivityGroup[] => {
@@ -135,21 +133,15 @@ export default function EnhancedNotificationBell(): React.JSX.Element {
 
   const getActivityIcon = (activity: ActivityItem): React.JSX.Element => {
     switch (activity.type) {
-      // Transaction, account and sync all wore the same stock blue, so the hue
-      // told them apart from nothing — the glyph does that (stock-blue ruling,
-      // 28 Aug 2026). Budget's purple and goal's orange are the family's hues.
+      // Transaction and account wore the same stock blue, so the hue told them
+      // apart from nothing — the glyph does that (stock-blue ruling, 28 Aug
+      // 2026). Budget's purple is the family's hue.
       case 'transaction':
         return <CreditCardIcon size={16} className="text-gray-500 dark:text-gray-400" />;
       case 'account':
         return <PiggyBankIcon size={16} className="text-gray-500 dark:text-gray-400" />;
       case 'budget':
         return <TargetIcon size={16} className="text-purple-500" />;
-      case 'goal':
-        return <TrendingUpIcon size={16} className="text-orange-500" />;
-      case 'sync':
-        return <CheckCircleIcon size={16} className="text-gray-500 dark:text-gray-400" />;
-      case 'system':
-        return <InfoIcon size={16} className="text-gray-500" />;
       default:
         return <BellIcon size={16} className="text-gray-500" />;
     }
@@ -198,8 +190,7 @@ export default function EnhancedNotificationBell(): React.JSX.Element {
     { value: 'all', label: 'All', count: counts.total },
     { value: 'transaction', label: 'Transactions', count: counts.transactions },
     { value: 'account', label: 'Accounts', count: counts.accounts },
-    { value: 'budget', label: 'Budgets', count: counts.budgets },
-    { value: 'system', label: 'System', count: counts.system }
+    { value: 'budget', label: 'Budgets', count: counts.budgets }
   ];
 
   return (
@@ -329,9 +320,9 @@ export default function EnhancedNotificationBell(): React.JSX.Element {
 
               {/* Filter Tabs — WRAP, never a hidden horizontal scroll.
 
-                  Measured at 375px: the row needed 354px and had 350, so
-                  "System" was cut off with no scrollbar to say so, and the
-                  five pills read as one squashed string. A horizontal scroll
+                  Measured at 375px: the row needed 354px and had 350, so the
+                  last was cut off with no scrollbar to say so, and the pills
+                  read as one squashed string. A horizontal scroll
                   nobody can see is a filter nobody can reach; two legible
                   lines cost one row of height and hide nothing. */}
               <div className="flex flex-wrap gap-1.5 mt-3">
@@ -397,7 +388,7 @@ export default function EnhancedNotificationBell(): React.JSX.Element {
                                   <p className={`text-sm font-medium mt-1 ${
                                     activity.amount > 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
                                   }`}>
-                                    {formatCurrency(activity.amount)}
+                                    {formatCurrency(activity.amount, activity.currency)}
                                   </p>
                                 )}
                                 <p className="text-xs text-gray-500 dark:text-gray-500 mt-1">

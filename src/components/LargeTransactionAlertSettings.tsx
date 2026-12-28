@@ -19,22 +19,22 @@ export default function LargeTransactionAlertSettings() {
     <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-700 p-6">
       <div className="flex items-center gap-3 mb-6">
         <AlertCircleIcon size={24} className="text-yellow-600" />
-        <h2 className="text-xl font-semibold text-theme-heading dark:text-white">Large Transaction Warnings</h2>
+        <h2 className="text-xl font-semibold text-theme-heading dark:text-white">Large Payment Warnings</h2>
       </div>
 
       <div className="space-y-6">
         {/* Enable/Disable Alerts */}
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="font-medium text-gray-900 dark:text-white">Enable Large Transaction Warnings</h3>
+            <h3 className="font-medium text-gray-900 dark:text-white">Enable Large Payment Warnings</h3>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-              Get notified when adding transactions above a certain amount
+              Get notified when a large payment leaves one of your accounts, however it was added
             </p>
           </div>
           <ToggleSwitch
             checked={largeTransactionAlertsEnabled}
             onChange={setLargeTransactionAlertsEnabled}
-            aria-label="Large transaction alerts"
+            aria-label="Large payment warnings"
           />
         </div>
 
@@ -42,7 +42,7 @@ export default function LargeTransactionAlertSettings() {
         <div className={`transition-opacity ${largeTransactionAlertsEnabled ? 'opacity-100' : 'opacity-50'}`}>
           <h3 className="font-medium text-gray-900 dark:text-white mb-3">Warning Threshold</h3>
           <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-            Show a warning for transactions equal to or greater than this amount
+            Show a warning for payments out equal to or greater than this amount
           </p>
           
           <div className="space-y-4">
@@ -52,7 +52,7 @@ export default function LargeTransactionAlertSettings() {
                 symbols. The icon said nothing the formatted value doesn't. */}
             <div className="flex items-center gap-4">
               <MoneyInput
-                aria-label="Large transaction alert threshold"
+                aria-label="Large payment warning threshold"
                 value={largeTransactionThreshold}
                 // An emptied field falls back to the default threshold, as before.
                 onChange={(value) => setLargeTransactionThreshold(parseMoneyInput(value) || 500)}
@@ -106,7 +106,7 @@ export default function LargeTransactionAlertSettings() {
               <div>
                 <p className="font-medium text-yellow-800 dark:text-yellow-200">Warning Notification</p>
                 <p className="text-sm text-yellow-700 dark:text-yellow-300">
-                  When you add a transaction of {formatCurrency(largeTransactionThreshold)} or more, you'll receive a notification
+                  When a payment of {formatCurrency(largeTransactionThreshold)} or more goes out, the bell tells you
                 </p>
               </div>
             </div>
@@ -116,7 +116,7 @@ export default function LargeTransactionAlertSettings() {
         {/* Use Cases */}
         <div className="mt-6 p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            <span className="font-medium">Useful for:</span> Monitoring large purchases, detecting potential fraud, 
+            <span className="font-medium">Useful for:</span> Keeping an eye on large purchases, spotting a payment you do not recognise, 
             keeping track of significant expenses, and maintaining awareness of major financial decisions.
           </p>
         </div>

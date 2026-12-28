@@ -19,7 +19,6 @@
   "src/services/__tests__/syncService.test.ts",
   "src/services/__tests__/autoSyncService.test.ts",
   "src/services/__tests__/smartCacheService.test.ts",
-  "src/services/__tests__/notificationService.test.ts",
   "src/services/__tests__/errorHandlingService.test.ts",
   "src/services/__tests__/stripeService.test.ts",
   "src/services/__tests__/loggingService.test.ts",

@@ -1049,6 +1049,21 @@ is which, check every line, save the ones that are ready.
   be `hydrate()`d first, or only this browser's copy moves. Deleting an empty
   category says which rules and reports still use it.
 
+### The bell: one list, one rule for arrivals (2026‑12‑28)
+
+- **`utils/arrivalNotices` decides what is said about rows that arrive**, however
+  they got there. The Settings amount used to be asked only by the full add form,
+  beside a second rule fixed at £500. `notificationService` and
+  `useTransactionNotifications` are gone.
+- **A large payment that came in while the app was shut is said on the next visit**:
+  the ids (never the money) of the last 31 days' payments are kept per person, in the
+  browser. None kept means a first visit, and nothing is said.
+- More than three at once is one line. An amount is drawn in its account's currency.
+- ⚠️ **`hooks/useActivityTracking` is one list per page.** Each bell and badge held its
+  own and saved over the others', so read notices came back unread.
+- ⚠️ **The boot copy of the transactions is not encrypted** (`services/transactionCache`
+  says why) and nothing opens offline. The privacy page claimed both until this day.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 **LIVE since 26 Dec 2026, and proven with real money.** That night the owner

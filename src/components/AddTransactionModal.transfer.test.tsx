@@ -61,12 +61,6 @@ const addTransaction = vi.fn();
 const createTransferCounterpart = vi.fn();
 const deleteTransaction = vi.fn();
 
-vi.mock('../hooks/useTransactionNotifications', () => ({
-  useTransactionNotifications: () => ({
-    addTransaction: (row: unknown) => addTransaction(row),
-  }),
-}));
-
 vi.mock('../contexts/ToastContext', () => ({
   useToast: () => ({
     showToast: vi.fn(),
@@ -121,6 +115,7 @@ beforeEach(() => {
   createTransferCounterpart.mockReset().mockResolvedValue({});
   deleteTransaction.mockReset().mockResolvedValue(undefined);
   __setAppContextValue({
+    addTransaction,
     accounts: [DAILY, THRIFT, ABROAD],
     categories: CATEGORIES,
     createTransferCounterpart,

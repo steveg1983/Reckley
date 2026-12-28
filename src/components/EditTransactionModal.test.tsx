@@ -23,12 +23,6 @@ vi.mock('react-router-dom', async () => {
 // Mock all dependencies with minimal implementations.
 // AppContextSupabase (which the component actually consumes) is mocked
 // globally in src/test/setup.ts via src/test/mocks/AppContextSupabase.ts.
-vi.mock('../hooks/useTransactionNotifications', () => ({
-  useTransactionNotifications: () => ({
-    addTransaction: vi.fn(),
-  }),
-}));
-
 vi.mock('../contexts/ToastContext', () => ({
   useToast: () => ({
     showToast: vi.fn(),

@@ -34,12 +34,6 @@ const CATEGORIES: Category[] = [
 const addTransaction = vi.fn();
 const createExpectedItem = vi.fn();
 
-vi.mock('../hooks/useTransactionNotifications', () => ({
-  useTransactionNotifications: () => ({
-    addTransaction: (row: unknown) => addTransaction(row),
-  }),
-}));
-
 vi.mock('../contexts/ToastContext', () => ({
   useToast: () => ({
     showToast: vi.fn(),
@@ -81,6 +75,7 @@ beforeEach(() => {
   addTransaction.mockReset().mockResolvedValue({ id: 'txn-created' });
   createExpectedItem.mockReset().mockImplementation(async (draft: object) => ({ id: 'expected-created', ...draft }));
   __setAppContextValue({
+    addTransaction,
     createExpectedItem,
     accounts: [DAILY],
     categories: CATEGORIES,
