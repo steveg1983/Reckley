@@ -200,7 +200,7 @@ export default function AppSettings() {
       {/* Budget Alerts */}
       <BudgetAlertSettings />
 
-      {/* Large Transaction Alerts */}
+      {/* Large payment warnings */}
       <LargeTransactionAlertSettings />
 
       {/* Goal Celebrations retired 2026-08-14 with the Goals page. The toggle promised

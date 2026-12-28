@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { Transaction } from '../../types';
 
@@ -23,8 +23,15 @@ vi.mock('../../contexts/AppContextSupabase', () => ({
 
 const logged = vi.hoisted(() => ({ items: [] as Array<{ title: string; description: string }> }));
 vi.mock('../useActivityTracking', () => ({
+  openActivityFeed: () => undefined,
   logActivity: (a: { title: string; description: string }) => { logged.items.push(a); },
 }));
+
+const alerts = vi.hoisted(() => ({ current: { largeTransactionAlertsEnabled: true, largeTransactionThreshold: 500 } }));
+vi.mock('../../contexts/NotificationContext', () => ({ useNotifications: () => alerts.current }));
+vi.mock('../useCurrencyDecimal', () => ({ useCurrencyDecimal: () => ({ displayCurrency: 'GBP' }) }));
+const identity = vi.hoisted(() => ({ current: null as string | null }));
+vi.mock('@identity', () => ({ useIdentityKey: () => identity.current }));
 
 import { useActivityLogger } from '../useActivityLogger';
 import { keepActivityQuiet } from '../../utils/quietActivity';
@@ -33,7 +40,7 @@ import { keepActivityQuiet } from '../../utils/quietActivity';
 const futureDated = (id: string): Transaction => ({
   id,
   date: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-  description: 'STANDING ORDER — VANGUARD ISA',
+  description: `STANDING ORDER ${id}`,
   amount: 200,
   type: 'transfer',
   category: 'cat-1',
@@ -149,4 +156,58 @@ describe('where a notification takes the user', () => {
     hook.rerender();
     expect(logged.items.map((item) => item.title)).toEqual(['New Transaction']);
   });
+});
+
+/**
+ * The bank's rows mostly come in while the app is shut (the hourly refresh), so
+ * they are in the ledger when it opens and never "appear". A large payment
+ * among them is said on the next visit, once.
+ */
+describe('a large payment that came in while the app was shut', () => {
+  const payment = (id: string, amount: number, daysAgo = 1): Transaction => ({
+    id, amount, type: 'expense', category: 'cat-1', accountId: 'acct-1', needsReview: true,
+    date: new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000), description: `PAYMENT ${id}`,
+  });
+  const visit = (transactions: Transaction[]): string[] => {
+    logged.items = [];
+    mockApp.current = { ...mockApp.current, transactions, accounts: [account('acct-1', 'Synthetic Current', 100)] };
+    renderHook(() => useActivityLogger()).unmount();
+    return logged.items.map((item) => `${item.title}: ${item.description}`);
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    identity.current = 'user_a';
+    alerts.current = { largeTransactionAlertsEnabled: true, largeTransactionThreshold: 500 };
+  });
+  afterEach(() => { identity.current = null; });
+
+  it('is said on the next visit and not the one after, and small ones are not', () => {
+    // The first visit ever has nothing to compare with, so nothing is news.
+    expect(visit([payment('t1', -900)])).toEqual([]);
+    const next = [payment('t1', -900), payment('t2', -800), payment('t3', -5), payment('t4', -700, 60)];
+    expect(visit(next)).toEqual(['Large Payment: PAYMENT t2']);
+    expect(visit(next)).toEqual([]);
+  });
+
+  it('is not said again of payments already met when the amount is lowered', () => {
+    expect(visit([payment('t1', -300)])).toEqual([]);
+    alerts.current = { ...alerts.current, largeTransactionThreshold: 100 };
+    expect(visit([payment('t1', -300)])).toEqual([]);
+  });
+
+  it('is remembered for one person and not for the next on the same browser', () => {
+    visit([payment('t1', -5)]);
+    identity.current = 'user_b';
+    expect(visit([payment('t9', -900)])).toEqual([]);
+    expect(localStorage.getItem('recentPaymentsMet:user_a')).toBe('["t1"]');
+  });
+});
+
+it('shows a balance change in the account’s own currency', () => {
+  localStorage.setItem('account_balance_acc-e', '100');
+  logged.items = [];
+  mockApp.current = { transactions: [], accounts: [{ ...account('acc-e', 'Synthetic Euro', 150), currency: 'EUR' }], budgets: [], goals: [] };
+  renderHook(() => useActivityLogger());
+  expect(logged.items[0]).toMatchObject({ description: 'Balance changed by €50.00', currency: 'EUR' });
 });

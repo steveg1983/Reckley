@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 // WHOSE SESSION THIS IS, through a specifier that names no edition. This line
 // used to be `useUser` from Clerk, which put a sign-in provider behind the count
 // on a nav badge — the last cloud root a walk from `components/Layout` could
@@ -19,18 +19,22 @@ import { useIdentityKey } from '@identity';
  */
 const LEGACY_KEYS = ['recentActivities', 'lastActivityCheck'] as const;
 
+const ACTIVITY_TYPES = ['transaction', 'account', 'budget'] as const;
+
 export interface ActivityItem {
   id: string;
-  type: 'transaction' | 'account' | 'budget' | 'goal' | 'sync' | 'system';
+  type: (typeof ACTIVITY_TYPES)[number];
   title: string;
   description: string;
   timestamp: Date;
   read: boolean;
-  icon?: string;
   actionUrl?: string;
-  category?: string;
   amount?: number;
+  /** What `amount` is in. Absent means the currency the app is shown in. */
+  currency?: string;
 }
+
+export type NewActivity = Omit<ActivityItem, 'id' | 'timestamp' | 'read'>;
 
 interface ActivityCounts {
   total: number;
@@ -38,202 +42,133 @@ interface ActivityCounts {
   transactions: number;
   accounts: number;
   budgets: number;
-  goals: number;
-  system: number;
 }
 
-export function useActivityTracking() {
-  // Keyed by whoever this session belongs to, so alerts can never survive onto
-  // someone else's session on a shared device. No owner (public pages, demo
-  // mode, a window with no ledger open) → no persistence: the feed still works,
-  // in memory only.
-  const owner = useIdentityKey();
-  const keys = useMemo(
-    () =>
-      owner === null
-        ? null
-        : {
-            activities: `recentActivities:${owner}`,
-            lastCheck: `lastActivityCheck:${owner}`,
-          },
-    [owner]
-  );
-  const [activities, setActivities] = useState<ActivityItem[]>([]);
-  const [counts, setCounts] = useState<ActivityCounts>({
-    total: 0,
-    unread: 0,
-    transactions: 0,
-    accounts: 0,
-    budgets: 0,
-    goals: 0,
-    system: 0
-  });
-  const [lastChecked, setLastChecked] = useState<Date>(new Date());
+const MOST_KEPT = 100;
 
-  const updateCounts = useCallback((activities: ActivityItem[]) => {
-    // Filter out sync and system notifications - only count app-data notifications
-    const appActivities = activities.filter(a => a.type !== 'sync' && a.type !== 'system');
-    const counts: ActivityCounts = {
-      total: appActivities.length,
-      unread: appActivities.filter(a => !a.read).length,
-      transactions: appActivities.filter(a => a.type === 'transaction').length,
-      accounts: appActivities.filter(a => a.type === 'account').length,
-      budgets: appActivities.filter(a => a.type === 'budget').length,
-      goals: appActivities.filter(a => a.type === 'goal').length,
-      system: 0 // Always 0 since we're excluding system notifications
-    };
-    setCounts(counts);
-  }, []);
+/**
+ * ONE LIST, however many places draw it.
+ *
+ * The bell is mounted twice and each nav badge counts for itself. Each used to
+ * hold a list of its own and save it over the others', so a notice read in one
+ * came back unread with the next one that arrived (28 Dec 2026).
+ *
+ * Filed under whoever this session belongs to, so alerts can never survive onto
+ * someone else's session on a shared device. No owner (public pages, demo mode,
+ * a window with no ledger open) means nothing is saved: the list still works,
+ * in memory only.
+ */
+let owner: string | null | undefined;
+let activities: readonly ActivityItem[] = [];
+const listeners = new Set<() => void>();
 
-  const addActivity = useCallback((activity: Omit<ActivityItem, 'id' | 'timestamp' | 'read'>) => {
-    const newActivity: ActivityItem = {
-      ...activity,
-      id: `activity_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
-      timestamp: new Date(),
-      read: false
-    };
+const keyOf = (whose: string): string => `recentActivities:${whose}`;
 
-    setActivities(prev => {
-      const updated = [newActivity, ...prev].slice(0, 100); // Keep last 100 activities
-      if (keys) localStorage.setItem(keys.activities, JSON.stringify(updated));
-      updateCounts(updated);
-      return updated;
-    });
+const isActivity = (entry: unknown): entry is Omit<ActivityItem, 'timestamp'> & { timestamp: string } => {
+  if (typeof entry !== 'object' || entry === null) return false;
+  const row = entry as Partial<Record<keyof ActivityItem, unknown>>;
+  return typeof row.id === 'string'
+    && typeof row.title === 'string'
+    && typeof row.timestamp === 'string'
+    && !Number.isNaN(Date.parse(row.timestamp))
+    // Older builds saved kinds nothing ever drew, and they took up the room.
+    && ACTIVITY_TYPES.some((type) => type === row.type);
+};
 
-    // Dispatch event for notification bell update
-    window.dispatchEvent(new CustomEvent('activity-added', {
-      detail: newActivity
-    }));
-  }, [updateCounts, keys]);
+function read(whose: string): readonly ActivityItem[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(keyOf(whose)) ?? '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isActivity).map((entry) => ({ ...entry, timestamp: new Date(entry.timestamp) }));
+  } catch {
+    // An unreadable list is an empty one; it must not stop the app opening.
+    return [];
+  }
+}
 
-  const markAsRead = useCallback((activityId: string) => {
-    setActivities(prev => {
-      const updated = prev.map(a =>
-        a.id === activityId ? { ...a, read: true } : a
-      );
-      if (keys) localStorage.setItem(keys.activities, JSON.stringify(updated));
-      updateCounts(updated);
-      return updated;
-    });
-  }, [updateCounts, keys]);
+function show(next: readonly ActivityItem[]): void {
+  activities = next;
+  for (const listener of listeners) listener();
+}
 
-  const markAllAsRead = useCallback(() => {
-    setActivities(prev => {
-      const updated = prev.map(a => ({ ...a, read: true }));
-      if (keys) localStorage.setItem(keys.activities, JSON.stringify(updated));
-      updateCounts(updated);
-      return updated;
-    });
-
-    const now = new Date();
-    setLastChecked(now);
-    if (keys) localStorage.setItem(keys.lastCheck, now.toISOString());
-  }, [updateCounts, keys]);
-
-  const clearActivities = useCallback(() => {
-    setActivities([]);
-    if (keys) localStorage.removeItem(keys.activities);
-    updateCounts([]);
-  }, [updateCounts, keys]);
-
-  const checkForNewActivities = useCallback(() => {
-    // In production, this would check with the backend
-    // For now, we'll simulate by checking localStorage
-    const stored = keys ? localStorage.getItem(keys.activities) : null;
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      const activities = parsed.map((a: { timestamp: string | Date }) => ({
-        ...a,
-        timestamp: new Date(a.timestamp)
-      }));
-      setActivities(activities);
-      updateCounts(activities);
+function change(next: readonly ActivityItem[]): void {
+  if (owner) {
+    try {
+      if (next.length === 0) localStorage.removeItem(keyOf(owner));
+      else localStorage.setItem(keyOf(owner), JSON.stringify(next));
+    } catch {
+      // Storage full or refused: the list still holds for this session.
     }
-  }, [updateCounts, keys]);
+  }
+  show(next);
+}
 
-  const getRecentByType = useCallback((type: ActivityItem['type'], limit = 5) => {
-    return activities
-      .filter(a => a.type === type)
-      .slice(0, limit);
-  }, [activities]);
+/** Opens this person's list. Asking again for the same person does nothing. */
+export function openActivityFeed(whose: string | null): void {
+  if (whose === owner) return;
+  owner = whose;
+  // The unscoped entries can belong to anyone who ever used this browser.
+  for (const legacy of LEGACY_KEYS) localStorage.removeItem(legacy);
+  show(whose === null ? [] : read(whose));
+}
 
-  const getUnreadCount = useCallback((type?: ActivityItem['type']) => {
-    // Exclude sync and system notifications from counts - only count app-data notifications
-    const appActivities = activities.filter(a => a.type !== 'sync' && a.type !== 'system');
-    if (type) {
-      return appActivities.filter(a => a.type === type && !a.read).length;
-    }
-    return appActivities.filter(a => !a.read).length;
-  }, [activities]);
+/** Puts a notice on the bell, from anywhere in the app. */
+export function logActivity(activity: NewActivity): void {
+  change([
+    { ...activity, id: `activity_${crypto.randomUUID()}`, timestamp: new Date(), read: false },
+    ...activities
+  ].slice(0, MOST_KEPT));
+}
 
-  const getNewSinceLastCheck = useCallback(() => {
-    return activities.filter(a => a.timestamp > lastChecked);
-  }, [activities, lastChecked]);
+/** Another tab changed the list. */
+function followOtherTabs(event: StorageEvent): void {
+  if (owner && event.key === keyOf(owner)) show(read(owner));
+}
 
-  // Load THIS user's activities; runs again if the signed-in user changes.
-  useEffect(() => {
-    // The unscoped pre-fix entries can belong to anyone who ever used this
-    // browser — delete them wherever found.
-    for (const legacy of LEGACY_KEYS) {
-      localStorage.removeItem(legacy);
-    }
-
-    const stored = keys ? localStorage.getItem(keys.activities) : null;
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      const activities = parsed.map((a: { timestamp: string | Date }) => ({
-        ...a,
-        timestamp: new Date(a.timestamp)
-      }));
-      setActivities(activities);
-      updateCounts(activities);
-    } else {
-      // A different user (or none) is signed in now — the previous user's
-      // feed must not linger in React state either.
-      setActivities([]);
-      updateCounts([]);
-    }
-
-    // Load last checked time
-    const lastCheckedStored = keys ? localStorage.getItem(keys.lastCheck) : null;
-    if (lastCheckedStored) {
-      setLastChecked(new Date(lastCheckedStored));
-    }
-
-    // Listen for activity events
-    const handleActivity = (event: Event) => {
-      const customEvent = event as CustomEvent<ActivityItem>;
-      addActivity(customEvent.detail);
-    };
-
-    window.addEventListener('activity-logged', handleActivity);
-
-    // Check for new activities periodically
-    const interval = setInterval(checkForNewActivities, 60000); // Every minute
-
-    return () => {
-      window.removeEventListener('activity-logged', handleActivity);
-      clearInterval(interval);
-    };
-  }, [addActivity, checkForNewActivities, updateCounts, keys]);
-
-  return {
-    activities,
-    counts,
-    lastChecked,
-    addActivity,
-    markAsRead,
-    markAllAsRead,
-    clearActivities,
-    getRecentByType,
-    getUnreadCount,
-    getNewSinceLastCheck
+function subscribe(listener: () => void): () => void {
+  if (listeners.size === 0) window.addEventListener('storage', followOtherTabs);
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) window.removeEventListener('storage', followOtherTabs);
   };
 }
 
-// Helper function to log activities from anywhere in the app
-export function logActivity(activity: Omit<ActivityItem, 'id' | 'timestamp' | 'read'>) {
-  window.dispatchEvent(new CustomEvent('activity-logged', {
-    detail: activity
-  }));
+const snapshot = (): readonly ActivityItem[] => activities;
+
+const markAsRead = (id: string): void =>
+  change(activities.map((entry) => (entry.id === id ? { ...entry, read: true } : entry)));
+const markAllAsRead = (): void => change(activities.map((entry) => ({ ...entry, read: true })));
+const clearActivities = (): void => change([]);
+
+export function useActivityTracking(): {
+  activities: readonly ActivityItem[];
+  counts: ActivityCounts;
+  markAsRead: (id: string) => void;
+  markAllAsRead: () => void;
+  clearActivities: () => void;
+  getUnreadCount: (type?: ActivityItem['type']) => number;
+} {
+  const whose = useIdentityKey();
+  useEffect(() => openActivityFeed(whose), [whose]);
+  const list = useSyncExternalStore(subscribe, snapshot);
+
+  const counts = useMemo((): ActivityCounts => {
+    const of = (type: ActivityItem['type']): number => list.filter((entry) => entry.type === type).length;
+    return {
+      total: list.length,
+      unread: list.filter((entry) => !entry.read).length,
+      transactions: of('transaction'),
+      accounts: of('account'),
+      budgets: of('budget')
+    };
+  }, [list]);
+
+  const getUnreadCount = useCallback(
+    (type?: ActivityItem['type']): number =>
+      list.filter((entry) => !entry.read && (type === undefined || entry.type === type)).length,
+    [list]
+  );
+
+  return { activities: list, counts, markAsRead, markAllAsRead, clearActivities, getUnreadCount };
 }

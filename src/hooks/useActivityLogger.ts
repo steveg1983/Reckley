@@ -1,204 +1,128 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { useIdentityKey } from '@identity';
 import { useApp } from '../contexts/AppContextSupabase';
-import { logActivity } from './useActivityTracking';
+import { useNotifications } from '../contexts/NotificationContext';
+import { logActivity, openActivityFeed } from './useActivityTracking';
+import { useCurrencyDecimal } from './useCurrencyDecimal';
+import { useRatesTo } from './useRatesTo';
 import { formatCurrency } from '../utils/currency-decimal';
 import { toDecimal } from '../utils/decimal';
 import { isActivityQuiet } from '../utils/quietActivity';
-import { buildTransactionRegisterPath } from '../utils/transactionDeepLink';
+import { arrivalNotices, recentPayments } from '../utils/arrivalNotices';
+import { todayIsoDay } from '../utils/futureDate';
+
+/** The ids, and only the ids, of the recent payments this browser has met. */
+const metKey = (owner: string): string => `recentPaymentsMet:${owner}`;
+
+function readMet(owner: string | null): ReadonlySet<string> | null {
+  if (owner === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(metKey(owner)) ?? 'null');
+    return Array.isArray(parsed) ? new Set(parsed.filter((id): id is string => typeof id === 'string')) : null;
+  } catch {
+    // Unreadable is the same as never written: start again, and say nothing.
+    return null;
+  }
+}
+
+function writeMet(owner: string | null, ids: readonly string[]): void {
+  if (owner === null) return;
+  try {
+    localStorage.setItem(metKey(owner), JSON.stringify(ids));
+  } catch {
+    // Storage full or refused. The cost is a large payment said twice.
+  }
+}
 
 /**
- * Hook that automatically logs activities when app data changes
+ * Puts what changes in the ledger on the bell.
  *
  * WHERE A NOTIFICATION GOES is decided here, when it is raised, and travels as
- * the `actionUrl` the bell already stores and navigates to. That URL IS the
- * payload: a register deep link names the account and the transaction inside
- * itself (`/accounts/<id>?txn=<id>`, see utils/transactionDeepLink), so nothing
- * new has to be added to a record that is serialised into localStorage and read
- * back by builds that have not shipped yet.
+ * the `actionUrl` the bell already stores and navigates to: a register deep
+ * link names the account and the transaction inside itself
+ * (`/accounts/<id>?txn=<id>`, see utils/transactionDeepLink). A notification
+ * stored by an older build carries `/accounts` or `/transactions` and still
+ * lands somewhere sensible.
  *
- * That is also what makes the change forward-compatible for free: a
- * notification stored by an older build carries the old `/accounts` or
- * `/transactions` and still lands somewhere sensible — the latter is now a
- * redirect (components/legacyTransactionsDestination) rather than a page —
- * while new ones land on their subject. There is no field to be missing and
- * nothing to migrate.
+ * Budget alerts are NOT raised here. They belong to NotificationContext, which
+ * measures spending the way the Budget page draws its cards.
  */
-export function useActivityLogger() {
-  const { transactions, accounts, goals } = useApp();
+export function useActivityLogger(): void {
+  const { transactions, accounts } = useApp();
+  const { largeTransactionAlertsEnabled, largeTransactionThreshold } = useNotifications();
+  const { displayCurrency } = useCurrencyDecimal();
+  const owner = useIdentityKey();
+  const { loading: ratesLoading, rateOf } = useRatesTo(
+    accounts.map((account) => account.currency), displayCurrency
+  );
+  const accountsById = useMemo(() => new Map(accounts.map((account) => [account.id, account])), [accounts]);
 
-  // "New transaction" means a row that APPEARED during this session — never
-  // one that merely loaded. The previous check compared the newest row's DATE
-  // against the wall clock, but a date says when the money moved, not when
-  // the row was created: any transaction dated in the future (a standing
-  // order entered ahead of time) made `now - date` negative, which is always
-  // "within the last minute", so the same row was announced as new on every
-  // refresh, forever. Tracked by id instead: the first population is the
-  // baseline and says nothing; only ids not seen before get announced.
-  const seenTransactionIds = useRef<Set<string> | null>(null);
+  useEffect(() => openActivityFeed(owner), [owner]);
+
+  // "New" means a row that APPEARED during this session, tracked by id and
+  // never by its date: a date says when the money moved, not when the row was
+  // made. The first population is the baseline.
+  //
+  // One thing in the baseline can still be news: a large payment the bank sent
+  // while the app was shut. The ids of recent payments are remembered between
+  // visits for that alone, and a browser with none remembered says nothing.
+  const seen = useRef<{ owner: string | null; ids: Set<string> } | null>(null);
   useEffect(() => {
-    if (transactions.length === 0) return;
+    if (transactions.length === 0 || ratesLoading) return;
+    const rule = {
+      enabled: largeTransactionAlertsEnabled,
+      threshold: largeTransactionThreshold,
+      currency: displayCurrency,
+      rateOf
+    };
 
-    if (seenTransactionIds.current === null) {
-      seenTransactionIds.current = new Set(transactions.map(t => t.id));
+    if (seen.current === null || seen.current.owner !== owner) {
+      seen.current = { owner, ids: new Set(transactions.map((row) => row.id)) };
+      const recent = recentPayments(transactions, todayIsoDay());
+      const met = readMet(owner);
+      if (met !== null) {
+        const unmet = recent.filter((row) => !met.has(row.id));
+        for (const notice of arrivalNotices(unmet, transactions, accountsById, rule, true)) logActivity(notice);
+      }
+      writeMet(owner, recent.map((row) => row.id));
       return;
     }
 
-    for (const t of transactions) {
-      if (!seenTransactionIds.current.has(t.id)) {
-        seenTransactionIds.current.add(t.id);
-        if (isActivityQuiet()) continue;
-        logActivity({
-          type: 'transaction',
-          title: 'New Transaction',
-          description: t.description,
-          category: t.category,
-          amount: t.amount,
-          // Onto the row itself, in its own account's register, selected and
-          // centred by the register's own deep-link machinery. "A new
-          // transaction arrived" used to open the whole transactions list with
-          // nothing pointed at, which on fifty thousand rows is not an answer.
-          // A row with no account is the only thing that cannot be pointed at,
-          // and falls back to the list of accounts rather than to a broken URL
-          // (the global transactions list it used to name is retired).
-          actionUrl: t.accountId
-            ? buildTransactionRegisterPath(t.accountId, t.id, '')
-            : '/accounts'
-        });
-      }
-    }
-  }, [transactions]);
+    const { ids } = seen.current;
+    const arrived = transactions.filter((row) => !ids.has(row.id));
+    if (arrived.length === 0) return;
+    for (const row of arrived) ids.add(row.id);
+    writeMet(owner, recentPayments(transactions, todayIsoDay()).map((row) => row.id));
+    if (isActivityQuiet()) return;
+    for (const notice of arrivalNotices(arrived, transactions, accountsById, rule)) logActivity(notice);
+  }, [
+    transactions, accountsById, owner, ratesLoading, rateOf, displayCurrency,
+    largeTransactionAlertsEnabled, largeTransactionThreshold
+  ]);
 
   // Track account balance changes
   useEffect(() => {
     accounts.forEach(account => {
-      // Check for significant balance changes
       const prevBalance = localStorage.getItem(`account_balance_${account.id}`);
       const currentBalance = account.balance.toString();
-      
+
       if (prevBalance && prevBalance !== currentBalance && !isActivityQuiet()) {
-        const diff = toDecimal(currentBalance).minus(toDecimal(prevBalance)).toNumber();
-        if (Math.abs(diff) > 0.01) {
+        const diff = toDecimal(currentBalance).minus(toDecimal(prevBalance));
+        if (diff.abs().greaterThanOrEqualTo('0.01')) {
           logActivity({
             type: 'account',
             title: `${account.name} Balance Updated`,
-            description: `Balance changed by ${formatCurrency(Math.abs(diff))}`,
-            amount: diff,
-            // THIS account's register, not the list of all of them. The alert
-            // names one account and states a movement; the next question is
-            // always "which transaction did that?", and the answer is in the
-            // register it now opens.
+            description: `Balance changed by ${formatCurrency(diff.abs(), account.currency)}`,
+            amount: diff.toNumber(),
+            currency: account.currency,
+            // THIS account's register, not the list of all of them: the next
+            // question is always "which transaction did that?".
             actionUrl: `/accounts/${account.id}`
           });
         }
       }
-      
+
       localStorage.setItem(`account_balance_${account.id}`, currentBalance);
     });
   }, [accounts]);
-
-  // Budget alerts are NOT raised here. They belong to NotificationContext,
-  // which honours the user's own Budget Alerts toggle and their chosen
-  // threshold, and which measures spending the same way the Budget page draws
-  // its cards. The version that used to live here ignored both settings
-  // (hard-coded 90%/75%), summed only whole negative transactions in the
-  // matching category — no split lines, no refunds netted, no budget period —
-  // and titled the alert with the raw category id. Seen side by side it
-  // reported "cat-transportation budget is 917% spent" for a budget the
-  // Budget page correctly showed at 140%. Being the only budget alert the user
-  // could actually see is what hid the fact that the real one rendered
-  // nowhere.
-
-  // Track goal progress
-  useEffect(() => {
-    goals.forEach(goal => {
-      const percentage = (goal.currentAmount / goal.targetAmount) * 100;
-      const milestoneKey = `goal_milestone_${goal.id}`;
-      const lastMilestone = parseInt(localStorage.getItem(milestoneKey) || '0');
-      
-      // Check for 25%, 50%, 75%, and 100% milestones
-      const milestones = [25, 50, 75, 100];
-      for (const milestone of milestones) {
-        if (percentage >= milestone && lastMilestone < milestone) {
-          logActivity({
-            type: 'goal',
-            title: milestone === 100 ? 'Goal Achieved!' : 'Goal Milestone',
-            description: `${goal.name} is ${milestone}% complete`,
-            actionUrl: '/goals'
-          });
-          localStorage.setItem(milestoneKey, milestone.toString());
-          break;
-        }
-      }
-    });
-  }, [goals]);
-
-  // Track sync events
-  useEffect(() => {
-    const handleSyncComplete = (_event: Event) => {
-      logActivity({
-        type: 'sync',
-        title: 'Data Synchronized',
-        description: 'Your data has been synced with the cloud',
-      });
-    };
-
-    const handleSyncError = (_event: Event) => {
-      logActivity({
-        type: 'system',
-        title: 'Sync Error',
-        description: 'Failed to sync data. Will retry automatically.',
-      });
-    };
-
-    window.addEventListener('sync-complete', handleSyncComplete);
-    window.addEventListener('sync-error', handleSyncError);
-
-    return () => {
-      window.removeEventListener('sync-complete', handleSyncComplete);
-      window.removeEventListener('sync-error', handleSyncError);
-    };
-  }, []);
-
-  // Track system events
-  useEffect(() => {
-    // Log when app comes online/offline
-    const handleOnline = () => {
-      logActivity({
-        type: 'system',
-        title: 'Connection Restored',
-        description: 'You are back online',
-      });
-    };
-
-    const handleOffline = () => {
-      logActivity({
-        type: 'system',
-        title: 'Working Offline',
-        description: 'Changes will sync when reconnected',
-      });
-    };
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
-
-  // Log initial load
-  useEffect(() => {
-    const hasLoggedToday = localStorage.getItem('activity_logged_today');
-    const today = new Date().toDateString();
-    
-    if (hasLoggedToday !== today) {
-      logActivity({
-        type: 'system',
-        title: 'Welcome Back',
-        description: 'Your data is up to date',
-      });
-      localStorage.setItem('activity_logged_today', today);
-    }
-  }, []);
 }

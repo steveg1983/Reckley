@@ -1,5 +1,5 @@
 import React from 'react';
-import { useActivityTracking } from '../hooks/useActivityTracking';
+import { useActivityTracking, type ActivityItem } from '../hooks/useActivityTracking';
 
 /**
  * Activity badges — and the one decision they all share.
@@ -12,7 +12,8 @@ import { useActivityTracking } from '../hooks/useActivityTracking';
  * (DESIGN_RULINGS_2026-08-12, ruling A).
  *
  * The ruling generalises, and this file is where it generalises TO — five
- * badges, one of them live, all of them wearing a signal they had not earned:
+ * badges, all of them wearing a signal they had not earned. Four were never
+ * drawn anywhere and are gone (28 Dec 2026):
  *
  *   colour marks what needs attention. A count is not a next action.
  *
@@ -57,75 +58,6 @@ const TONE_FILL: Record<BadgeTone, string> = {
 };
 
 /**
- * A badge with no figure in it — the bare dot.
- *
- * Neutral here is the INK colour rather than the chip's fill: a dot painted
- * `#f1f3f7` on a white header would be a dot nobody can see, which is a
- * different failure from the one being fixed. It reads as a quiet mark in the
- * same grey the counts are written in.
- */
-const TONE_DOT: Record<BadgeTone, string> = {
-  neutral: 'bg-slate-600 dark:bg-gray-300',
-  warning: 'bg-danger'
-};
-
-interface ActivityBadgeProps {
-  type?: 'transaction' | 'account' | 'budget' | 'goal' | 'sync' | 'system';
-  variant?: 'dot' | 'count' | 'both';
-  className?: string;
-  showIfZero?: boolean;
-  max?: number;
-  tone?: BadgeTone;
-}
-
-export default function ActivityBadge({
-  type,
-  variant = 'count',
-  className = '',
-  showIfZero = false,
-  max = 99,
-  tone = 'neutral'
-}: ActivityBadgeProps): React.JSX.Element | null {
-  const { getUnreadCount } = useActivityTracking();
-  const count = getUnreadCount(type);
-
-  if (count === 0 && !showIfZero) {
-    return null;
-  }
-
-  if (variant === 'dot') {
-    return count > 0 ? (
-      <span className={`w-2 h-2 ${TONE_DOT[tone]} rounded-full ${className}`} />
-    ) : null;
-  }
-
-  if (variant === 'count') {
-    return (
-      <span className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-xs font-medium ${TONE_FILL[tone]} rounded-full ${className}`}>
-        {count > max ? `${max}+` : count}
-      </span>
-    );
-  }
-
-  // variant === 'both'
-  return count > 0 ? (
-    <div className={`relative inline-block ${className}`}>
-      {/* The pulse follows the tone, and only the tone. A ping is an
-          attention-demand in motion, which is the same thing red was doing
-          and costs the same thing when spent on a count — worse, actually,
-          since motion cannot be ignored the way a colour can. A neutral badge
-          sits still. */}
-      {tone === 'warning' && (
-        <span className="absolute -top-1 -right-1 w-3 h-3 bg-danger rounded-full animate-ping motion-reduce:animate-none" />
-      )}
-      <span className={`absolute -top-1 -right-1 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-xs font-medium ${TONE_FILL[tone]} rounded-full`}>
-        {count > max ? `${max}+` : count}
-      </span>
-    </div>
-  ) : null;
-}
-
-/**
  * Inline badge for navigation items — the one badge the app actually renders.
  *
  * Was `bg-blue-500`, which is the "and some of them are blue" half of the
@@ -137,7 +69,7 @@ export function NavigationBadge({
   className = '',
   tone = 'neutral'
 }: {
-  type?: ActivityBadgeProps['type'];
+  type?: ActivityItem['type'];
   className?: string;
   tone?: BadgeTone;
 }): React.JSX.Element | null {
@@ -150,107 +82,5 @@ export function NavigationBadge({
     <span className={`ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 text-xs font-medium ${TONE_FILL[tone]} rounded-full ${className}`}>
       {count > 9 ? '9+' : count}
     </span>
-  );
-}
-
-// Card badge for dashboard widgets
-export function CardBadge({
-  type,
-  position = 'top-right',
-  pulse = true,
-  tone = 'neutral'
-}: {
-  type?: ActivityBadgeProps['type'];
-  position?: 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left';
-  pulse?: boolean;
-  tone?: BadgeTone;
-}): React.JSX.Element | null {
-  const { getUnreadCount, getNewSinceLastCheck } = useActivityTracking();
-  const count = getUnreadCount(type);
-  const newActivities = getNewSinceLastCheck();
-  const hasNew = type ? newActivities.some(a => a.type === type) : newActivities.length > 0;
-
-  if (count === 0) return null;
-
-  const positionClasses = {
-    'top-right': 'top-2 right-2',
-    'top-left': 'top-2 left-2',
-    'bottom-right': 'bottom-2 right-2',
-    'bottom-left': 'bottom-2 left-2'
-  };
-
-  return (
-    <div className={`absolute ${positionClasses[position]}`}>
-      {/* `pulse` is now a permission rather than an instruction: a caller may
-          switch the motion off, but cannot switch it on for a count. Same
-          argument as ActivityBadge's 'both' variant. */}
-      {pulse && hasNew && tone === 'warning' && (
-        <span className="absolute w-full h-full bg-danger rounded-full animate-ping motion-reduce:animate-none" />
-      )}
-      {/* shadow-lg is gone with the colour: a badge is not one of the two
-          things DESIGN_PASS §2.5 leaves a shadow to (an overlay, and the
-          floating selected row). */}
-      <span className={`relative inline-flex items-center justify-center min-w-[24px] h-6 px-2 text-xs font-medium ${TONE_FILL[tone]} rounded-full`}>
-        {count > 99 ? '99+' : count}
-      </span>
-    </div>
-  );
-}
-
-/**
- * Text badge for inline use.
- *
- * Already colour-on-text rather than a filled chip, so the only change is
- * which grey — blue-700 said "this is a link" about a number that is not one.
- */
-export function InlineBadge({
-  type,
-  prefix = 'New: ',
-  className = ''
-}: {
-  type?: ActivityBadgeProps['type'];
-  prefix?: string;
-  className?: string;
-}): React.JSX.Element | null {
-  const { getUnreadCount } = useActivityTracking();
-  const count = getUnreadCount(type);
-
-  if (count === 0) return null;
-
-  return (
-    <span className={`text-xs font-medium text-slate-600 dark:text-gray-300 ${className}`}>
-      {prefix}{count}
-    </span>
-  );
-}
-
-// Icon badge overlay
-export function IconBadge({
-  children,
-  type,
-  showDot = false,
-  tone = 'neutral'
-}: {
-  children: React.ReactNode;
-  type?: ActivityBadgeProps['type'];
-  showDot?: boolean;
-  tone?: BadgeTone;
-}): React.JSX.Element {
-  const { getUnreadCount } = useActivityTracking();
-  const count = getUnreadCount(type);
-
-  return (
-    <div className="relative inline-flex">
-      {children}
-      {count > 0 && (
-        showDot ? (
-          <span className={`absolute -top-1 -right-1 w-3 h-3 ${TONE_DOT[tone]} border-2 border-white dark:border-gray-800 rounded-full`} />
-        ) : (
-          <span className={`absolute -top-2 -right-2 inline-flex items-center justify-center min-w-[16px] h-4 px-1 text-[10px] font-medium ${TONE_FILL[tone]} rounded-full`}>
-            {count > 9 ? '9+' : count}
-          </span>
-        )
-      )}
-    </div>
   );
 }

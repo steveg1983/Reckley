@@ -1,8 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { notificationService } from '../services/notificationService';
-import type { Transaction } from '../types';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { logActivity } from '../hooks/useActivityTracking';
 import { preferences } from '../services/preferencesService';
@@ -225,18 +223,6 @@ function reviveNotification(value: unknown): Notification | null {
 }
 
 /**
- * Label a batch from notificationService with what it is about.
- *
- * The service builds its alerts from generic rules and so cannot say whether
- * a given batch is budgets, transactions or goals — but the caller asking for
- * them always knows, which is why the label is applied here rather than
- * guessed from an id prefix later.
- */
-function withCategory(notifications: Notification[], category: NotificationCategory): Notification[] {
-  return notifications.map((notification): Notification => ({ ...notification, category }));
-}
-
-/**
  * ─ THE RAISED-KEY LEDGER ───────────────────────────────────────────────────
  *
  * Suppression used to BE the notification list: `hasRecentDuplicate` asked
@@ -360,8 +346,6 @@ interface NotificationContextType {
   removeNotification: (id: string) => void;
   clearAll: () => void;
   checkBudgetAlerts: (budgetAlerts: BudgetAlert[]) => void;
-  checkLargeTransaction: (amount: number, description: string) => void;
-  checkEnhancedTransactionAlerts: (transaction: Transaction, allTransactions: Transaction[]) => void;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
@@ -630,36 +614,6 @@ export function NotificationProvider({ children }: { children: ReactNode }): Rea
     });
   }, [budgetAlertsEnabled, addNotification, formatCurrency]);
 
-  const checkLargeTransaction = useCallback((amount: number, description: string): void => {
-    if (!largeTransactionAlertsEnabled) return;
-    
-    if (amount >= largeTransactionThreshold) {
-      addNotification({
-        type: 'warning',
-        title: 'Large Transaction Detected',
-        message: `A large transaction of ${formatCurrency(amount)} was added: ${description}`,
-        category: 'transaction',
-        action: {
-          // The alert is raised from an amount and a description, with no id
-          // to point at, so it offers the accounts — where the registers are.
-          label: 'View accounts',
-          onClick: (): void => {
-            window.location.href = '/accounts';
-          }
-        }
-      });
-    }
-  }, [largeTransactionAlertsEnabled, largeTransactionThreshold, addNotification, formatCurrency]);
-
-  const checkEnhancedTransactionAlerts = useCallback((transaction: Transaction, allTransactions: Transaction[]): void => {
-    if (!largeTransactionAlertsEnabled) return;
-    
-    const newNotifications = notificationService.checkTransactionAlerts(transaction, allTransactions);
-    if (newNotifications.length > 0) {
-      addNotifications(withCategory(newNotifications, 'transaction'));
-    }
-  }, [largeTransactionAlertsEnabled, addNotifications]);
-
   return (
     <NotificationContext.Provider value={{
       notifications,
@@ -679,8 +633,6 @@ export function NotificationProvider({ children }: { children: ReactNode }): Rea
       removeNotification,
       clearAll,
       checkBudgetAlerts,
-      checkLargeTransaction,
-      checkEnhancedTransactionAlerts,
     }}>
       {children}
     </NotificationContext.Provider>

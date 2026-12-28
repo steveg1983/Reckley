@@ -34,12 +34,6 @@ const CATEGORIES: Category[] = [
 
 const addTransaction = vi.fn();
 
-vi.mock('../hooks/useTransactionNotifications', () => ({
-  useTransactionNotifications: () => ({
-    addTransaction: (row: unknown) => addTransaction(row),
-  }),
-}));
-
 vi.mock('./MarkdownEditor', () => ({ default: () => <div data-testid="markdown-editor" /> }));
 vi.mock('./CategoryCreationModal', () => ({ default: () => null }));
 
@@ -52,6 +46,7 @@ beforeEach(() => {
     hint: 'Choose today or an earlier day.',
   })));
   __setAppContextValue({
+    addTransaction,
     accounts: [DAILY],
     categories: CATEGORIES,
     getSubCategories: (parentId?: string) => CATEGORIES.filter(c => c.parentId === parentId),

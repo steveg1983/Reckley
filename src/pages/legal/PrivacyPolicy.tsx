@@ -238,8 +238,10 @@ export default function PrivacyPolicy(): React.JSX.Element {
         <h2 className={H2}>Data on your own device</h2>
         <p className={P}>
           The app keeps a working copy of your records in your browser or phone so that it opens
-          quickly and works offline. That copy is encrypted at rest. If you export an encrypted
-          backup, it is sealed with a passphrase only you hold (PBKDF2 and AES-GCM); we cannot open
+          quickly. We do not encrypt that copy, so somebody who can use your unlocked device and
+          browser could read it. Signing out removes your transactions from it; your settings,
+          account names and balances, and recent notifications stay until you clear the site’s data
+          in your browser. If you export an encrypted backup, it is sealed with a passphrase only you hold (PBKDF2 and AES-GCM); we cannot open
           it, and neither can anyone who finds the file without the passphrase.
         </p>
       </section>

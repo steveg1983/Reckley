@@ -80,10 +80,6 @@ vi.mock('../contexts/AppContextSupabase', () => ({ useApp: () => mocks.app }));
 
 vi.mock('../contexts/ToastContext', () => ({ useToast: () => mocks.toast }));
 
-vi.mock('../hooks/useTransactionNotifications', () => ({
-  useTransactionNotifications: () => ({ addTransaction: vi.fn(async () => {}) }),
-}));
-
 vi.mock('../hooks/usePayeeMemory', () => ({
   usePayeeMemory: () => ({ propagateCategory: vi.fn(async () => {}) }),
 }));
