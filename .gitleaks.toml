@@ -24,6 +24,8 @@ regexes = [
   # hundredths of a bit. Narrow on purpose: this allowlists these names, not
   # the pattern of dotted strings in general.
   'balanceReminders\.(prefs|state)\.v\d+',
+  # The same, for the holdings sort (utils/viewChoices).
+  'investments\.holdingsSort\.v1',
 ]
 
 # Paths are matched relative to the repository root. The previous entries were
