@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-28',
+    area: 'App',
+    title: 'Your pages look the same on every device',
+    body: 'How you sort and group your holdings, whether closed portfolios are open, how the Watchlist is laid out, the account buttons on a phone and the daily net worth on the Calendar used to be remembered by one browser. They are now kept with your account, so choose once and every device follows.',
+  },
+  {
+    date: '2026-12-28',
     area: 'Reports',
     title: 'Custom reports, put right',
     body: 'Budget vs Actual now shows what you spent, the budget and what is left, and Year-over-Year sets this year so far beside the same days last year. Before today neither showed any figures. A split payment now counts under each of its categories, and choosing a category includes the ones beneath it.',

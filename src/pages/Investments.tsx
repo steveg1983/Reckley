@@ -38,7 +38,13 @@ import { Tooltip } from 'recharts';
 import { lineMarkers, seriesWash, seriesWashFill } from '../components/charts/richLine';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { toDecimal } from '../utils/decimal';
-import { useLocalStorage } from '../hooks/useLocalStorage';
+import { useViewChoice, useViewSwitch } from '../hooks/useViewChoice';
+import {
+  CLOSED_PORTFOLIOS_OPEN,
+  HOLDINGS_BY_INSTITUTION,
+  HOLDINGS_SORT,
+  NET_OF_SECURED_LOANS,
+} from '../utils/viewChoices';
 import { CHROME_HAS_BULK_HOLDINGS, CHROME_HAS_LIVE_PRICES } from '@chrome';
 import HoldingRegisterModal, {
   type LiveBuyDetails,
@@ -1391,10 +1397,7 @@ function InvestmentsView() {
    * default — the everyday page shows the money that exists today — and
    * remembered, like every other arrangement choice.
    */
-  const [showClosedPortfolios, setShowClosedPortfolios] = useLocalStorage<boolean>(
-    'wt_portfolio_show_closed',
-    false
-  );
+  const [showClosedPortfolios, setShowClosedPortfolios] = useViewSwitch(CLOSED_PORTFOLIOS_OPEN);
 
   // A–Z is a claim about an alphabet, so it asks the same question the dates
   // ask rather than pinning a region of its own. It was 'en-GB' hard-coded,
@@ -1484,10 +1487,7 @@ function InvestmentsView() {
    * a loan drawn against a cash sleeve is drawn against the portfolio, because
    * the sleeve's money is in the portfolio's value.
    */
-  const [showNetPosition, setShowNetPosition] = useLocalStorage<boolean>(
-    'wt_investments_net_position',
-    false
-  );
+  const [showNetPosition, setShowNetPosition] = useViewSwitch(NET_OF_SECURED_LOANS);
 
   const securedAgainstPortfolio = useMemo(() => {
     // Every account whose money counts toward an investment account.
@@ -1769,18 +1769,12 @@ function InvestmentsView() {
 
   /**
    * HOW THE HOLDINGS LIST IS ARRANGED — the Accounts page's controls, brought
-   * to the one other long list in the app (owner, 16 August). Persisted for
-   * the same reason the actions toggle is: an arrangement chosen once should
-   * survive a refresh.
+   * to the one other long list in the app (owner, 16 August). Kept with
+   * the account for the same reason the actions toggle is: an arrangement chosen
+   * once should survive a refresh, and a change of device.
    */
-  const [holdingsSort, setHoldingsSort] = useLocalStorage <'default' | 'name' | 'name-desc' | 'value' | 'value-asc'>(
-    'wt_holdings_sort',
-    'default'
-  );
-  const [groupHoldingsByInstitution, setGroupHoldingsByInstitution] = useLocalStorage<boolean>(
-    'wt_holdings_group',
-    false
-  );
+  const [holdingsSort, setHoldingsSort] = useViewChoice(HOLDINGS_SORT);
+  const [groupHoldingsByInstitution, setGroupHoldingsByInstitution] = useViewSwitch(HOLDINGS_BY_INSTITUTION);
 
   const sortedHoldingLines = useMemo(() => {
     if (holdingsSort === 'default') return portfolioLines;
