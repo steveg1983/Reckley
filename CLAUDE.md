@@ -1063,6 +1063,11 @@ is which, check every line, save the ones that are ready.
   own and saved over the others', so read notices came back unread.
 - ⚠️ **The boot copy of the transactions is not encrypted** (`services/transactionCache`
   says why) and nothing opens offline. The privacy page claimed both until this day.
+- **Signing out clears names, balances and notices** (`services/personalCopies`, called
+  by the signed-out boot in `editions/cloud/session`, so every way out reaches it).
+  ⚠️ The bell's list is kept ONLY in the browser, so a sign-out ends it, the
+  timed ones included. Settings stay. A new copy of a name or a figure in
+  `localStorage` must be added there.
 
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 

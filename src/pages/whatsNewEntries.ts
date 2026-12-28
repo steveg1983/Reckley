@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-28',
     area: 'App',
+    title: 'Signing out leaves less behind',
+    body: 'Signing out already removed your transactions from the browser. It now removes your account names, your balances and what the bell was showing as well, so the next person to use that computer or phone does not find them. Your settings stay.',
+  },
+  {
+    date: '2026-12-28',
+    area: 'App',
     title: 'Large payment warnings, wherever the payment came from',
     body: 'Choose an amount in Settings, and the bell now tells you about any payment out of that size or more, whether you typed it, imported it or your bank sent it, including one that arrived while Reckley was closed. When a lot of transactions arrive together, the bell says so in one line instead of one for each.',
   },

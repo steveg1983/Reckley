@@ -29,6 +29,7 @@ import { useUser } from '@clerk/clerk-react';
 import { dataPort } from '@data';
 import AutoSyncService from '../../services/autoSyncService';
 import { transactionCache } from '../../services/transactionCache';
+import { forgetPersonalCopies } from '../../services/personalCopies';
 import { userIdService } from '../../services/userIdService';
 import { initializeDemoData } from '../../utils/demoSeed';
 import { preferences as preferencesService } from '../../services/preferencesService';
@@ -86,6 +87,8 @@ const prepareCloudSession = async (user: ClerkUser): Promise<SessionPreamble> =>
     // the sign-out was triggered): the cached history belongs to whoever was
     // signed in and must not survive on a shared browser.
     void transactionCache.clear();
+    // And the names, balances and notices kept beside it (owner, 28 Dec 2026).
+    forgetPersonalCopies();
     // Stop writing this browser's copy up to a login that is no longer here.
     // The mirror stays: it is what the next signed-out session reads, and it
     // belongs to the browser rather than to the account.
