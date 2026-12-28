@@ -18,7 +18,8 @@ const KEYS: ReadonlySet<string> = new Set([
   'recentActivities',
   'lastActivityCheck',
   'money_management_notifications',
-  // Saved weekly and monthly summaries, which list every account's balance.
+  // Weekly and monthly summaries, saved by a page since retired. They list every
+  // account's balance, and a browser that used it still holds them.
   'financialSummaries',
   'lastSummaryGenerated',
   // Written by providers since retired, and never read back.

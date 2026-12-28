@@ -35,7 +35,6 @@ const ROUTES = [
   '/goals',
   '/analytics',
   '/custom-reports',
-  '/summaries',
   '/export-manager',
   '/enhanced-import',
   '/documents',

@@ -201,7 +201,7 @@ export const DESKTOP_ROUTES = [
   { path: 'custom-reports', at: 'custom-reports', title: 'Custom reports' },
   { path: 'investments', at: 'investments', title: 'Investments' },
   { path: 'analytics', at: 'analytics', title: 'Reports' },
-  { path: 'summaries', at: 'summaries', title: 'Summaries' },
+  { path: 'summaries', at: 'summaries', title: 'Reports' },
   { path: 'ai-analytics', at: 'ai-analytics', title: 'Reports' },
   { path: 'ai-features', at: 'ai-features', title: 'Reports' },
   { path: 'tax-planning', at: 'tax-planning', title: 'Reports' },
