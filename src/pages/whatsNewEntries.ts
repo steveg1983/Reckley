@@ -25,7 +25,7 @@
  */
 
 /** Where the change is: the web app unless it says otherwise. */
-export type WhatsNewArea = 'App' | 'Bank feeds' | 'Budgets' | 'Import' | 'Investments' | 'iPhone app' | 'Claude' | 'Reckley';
+export type WhatsNewArea = 'App' | 'Bank feeds' | 'Budgets' | 'Import' | 'Investments' | 'Reports' | 'iPhone app' | 'Claude' | 'Reckley';
 
 export interface WhatsNewEntry {
   /** The day it reached the live site, YYYY-MM-DD. */
@@ -38,6 +38,12 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  {
+    date: '2026-12-28',
+    area: 'Reports',
+    title: 'Custom reports, put right',
+    body: 'Budget vs Actual now shows what you spent, the budget and what is left, and Year-over-Year sets this year so far beside the same days last year. Before today neither showed any figures. A split payment now counts under each of its categories, and choosing a category includes the ones beneath it.',
+  },
   {
     date: '2026-12-28',
     area: 'App',

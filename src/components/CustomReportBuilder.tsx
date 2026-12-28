@@ -81,8 +81,7 @@ const COMPONENT_CATALOG: Array<{
     icon: PieChartIcon,
     defaultConfig: {
       dataType: 'expenses-by-category',
-      showPercentages: true,
-      limit: 10
+      showPercentages: true
     }
   },
   {

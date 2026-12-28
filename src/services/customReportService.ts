@@ -51,14 +51,50 @@ import type {
   Category,
   CustomReport,
   ReportComponent,
-  Transaction
+  Transaction,
+  TransactionSplit
 } from '../types';
 import Decimal from 'decimal.js';
 import { toDecimal } from '../utils/decimal';
+import { dayOf } from '../utils/dayKey';
+import { formatDate, formatShortDate } from '../utils/dateFormatter';
+import { expandSplitTransactions, type SplitExpandedTransaction } from '../utils/transactionSplits';
+import { buildCategoryChildIndex, collectBudgetCategoryIds } from '../utils/budgetSpending';
+import { budgetForRange, comparisonRanges, runsWithin, type ComparisonRanges, type ReportRangeType } from './reports/reportPeriods';
 import { buildCategoryKindLookup, classifyFlow, type FlowKind, type FlowFactorResolver } from '../utils/incomeExpense';
 import { startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, subMonths, parseISO, format } from 'date-fns';
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+
+export interface CategoryBreakdownRow {
+  category: string;
+  actual: number;
+  /** The budget's share of the report's period; null where there is none to give. */
+  budget: number | null;
+  left: number | null;
+}
+
+export interface PeriodFigures {
+  startDate: Date;
+  endDate: Date;
+  income: number;
+  expenses: number;
+  netIncome: number;
+  transactionCount: number;
+}
+
+export interface PeriodComparison {
+  current: PeriodFigures;
+  previous: PeriodFigures;
+}
+
+/** A chart's label for a YYYY-MM month, in the reader's own region. */
+const monthLabel = (month: string): string =>
+  formatDate(parseISO(`${month}-01`), { month: 'short', year: 'numeric' });
+
+/** A split payment is several rows and one transaction. */
+const countPayments = (rows: SplitExpandedTransaction[]): number =>
+  new Set(rows.map(row => row.splitParentId ?? row.id)).size;
 type Logger = Pick<Console, 'error'>;
 
 /**
@@ -458,6 +494,7 @@ export class CustomReportService {
       accounts: Account[];
       budgets: Budget[];
       categories: Category[];
+      transactionSplits: TransactionSplit[];
     },
     /**
      * The flows seam (the disclosure ruling's ladder, closed here 24 Aug —
@@ -483,46 +520,53 @@ export class CustomReportService {
       end: report.filters.customEndDate
     });
 
-    // Filter transactions
-    let filteredTransactions = data.transactions.filter(t => {
-      const transDate = new Date(t.date);
-      return transDate >= startDate && transDate <= endDate;
-    });
+    // Which rows the report is about, whatever their date: the period
+    // comparison reads the same rows from the period before.
+    const { accounts, categories: chosenCategories, tags } = report.filters;
+    const inScope = data.transactions.filter(t =>
+      (!accounts?.length || accounts.includes(t.accountId)) &&
+      (!tags?.length || (t.tags ?? []).some(tag => tags.includes(tag)))
+    );
 
-    // Apply account filters
-    if (report.filters.accounts && report.filters.accounts.length > 0) {
-      filteredTransactions = filteredTransactions.filter(t => 
-        report.filters.accounts!.includes(t.accountId)
-      );
-    }
+    // A split payment counts under each of its categories, as in every other
+    // report. Choosing a category chooses the ones beneath it.
+    const childIndex = buildCategoryChildIndex(data.categories);
+    const wanted = chosenCategories?.length
+      ? new Set(chosenCategories.flatMap(id => [...collectBudgetCategoryIds(id, childIndex)]))
+      : null;
+    const rows = expandSplitTransactions(inScope, data.transactionSplits)
+      .filter(t => wanted === null || wanted.has(t.category));
 
-    // Apply category filters
-    if (report.filters.categories && report.filters.categories.length > 0) {
-      filteredTransactions = filteredTransactions.filter(t => 
-        report.filters.categories!.includes(t.category)
-      );
-    }
-
-    // Apply tag filters
-    if (report.filters.tags && report.filters.tags.length > 0) {
-      filteredTransactions = filteredTransactions.filter(t => 
-        t.tags && t.tags.some(tag => report.filters.tags!.includes(tag))
-      );
-    }
+    // By calendar day, so the last day of a chosen range is in it.
+    const between = <T extends Transaction>(list: T[], range: { startDate: Date; endDate: Date }): T[] => {
+      const from = dayOf(range.startDate);
+      const to = dayOf(range.endDate);
+      return list.filter(t => dayOf(t.date) >= from && dayOf(t.date) <= to);
+    };
 
     // The seam: aggregating generators receive rows whose amounts are
     // already in the display currency, each at its own day's factor. The
     // table generator receives the RAW rows below — listed money stays
     // native.
     let holdsForeign = false;
-    const aggregable = convert
-      ? filteredTransactions.map(t => {
-          const factor = convert(t);
-          if (factor === null) return t;
-          holdsForeign = true;
-          return { ...t, amount: toDecimal(t.amount).times(factor).toNumber() };
-        })
-      : filteredTransactions;
+    const converted = (list: SplitExpandedTransaction[]): SplitExpandedTransaction[] =>
+      convert
+        ? list.map(t => {
+            const factor = convert(t);
+            if (factor === null) return t;
+            holdsForeign = true;
+            return { ...t, amount: toDecimal(t.amount).times(factor).toNumber() };
+          })
+        : list;
+
+    const period = { startDate, endDate };
+    const aggregable = converted(between(rows, period));
+    // A listed transaction is the whole of it, unless a category was asked for.
+    const listed = between(wanted === null ? inScope : rows, period);
+
+    const comparesPeriods = report.components.some(c => c.type === 'date-comparison');
+    const comparison = comparisonRanges(report.filters.dateRange, period, new Date());
+    const previousRows = comparesPeriods ? converted(between(rows, comparison.previous)) : [];
 
     // Generate component data
     const componentData: Record<string, unknown> = {};
@@ -531,11 +575,16 @@ export class CustomReportService {
       componentData[component.id] = await this.generateComponentData(
         component,
         {
-          transactions: component.type === 'table' ? filteredTransactions : aggregable,
+          transactions: component.type === 'table' ? listed : aggregable,
+          previousTransactions: previousRows,
+          comparison,
           accounts: data.accounts,
-          budgets: data.budgets,
+          budgets: data.budgets.filter(budget =>
+            wanted === null || [...collectBudgetCategoryIds(budget.categoryId, childIndex)].every(id => wanted.has(id))
+          ),
           categories: data.categories,
-          dateRange: { startDate, endDate }
+          rangeType: report.filters.dateRange,
+          dateRange: period
         }
       );
     }
@@ -549,7 +598,7 @@ export class CustomReportService {
   }
 
   private getDateRange(
-    rangeType: 'month' | 'quarter' | 'year' | 'custom',
+    rangeType: ReportRangeType,
     custom?: { start?: string; end?: string }
   ): { startDate: Date; endDate: Date } {
     const now = new Date();
@@ -581,10 +630,13 @@ export class CustomReportService {
   private async generateComponentData(
     component: ReportComponent,
     context: {
-      transactions: Transaction[];
+      transactions: SplitExpandedTransaction[];
+      previousTransactions: SplitExpandedTransaction[];
+      comparison: ComparisonRanges;
       accounts: Account[];
       budgets: Budget[];
       categories: Category[];
+      rangeType: ReportRangeType;
       dateRange: { startDate: Date; endDate: Date };
     }
   ): Promise<unknown> {
@@ -603,22 +655,22 @@ export class CustomReportService {
         return this.generateLineChartData(transactions, dateRange, component.config, kinds);
 
       case 'pie-chart':
-        return this.generatePieChartData(transactions, categories, component.config, kinds);
+        return this.generatePieChartData(transactions, categories, kinds);
 
       case 'bar-chart':
         return this.generateBarChartData(transactions, dateRange, component.config, kinds);
       
       case 'table':
-        return this.generateTableData(transactions, accounts, component.config);
+        return this.generateTableData(transactions, accounts, categories, component.config);
       
       case 'text-block':
         return { content: component.config.content || '' };
       
       case 'category-breakdown':
-        return this.generateCategoryBreakdown(transactions, categories, budgets, component.config, kinds);
+        return this.generateCategoryBreakdown(transactions, categories, budgets, context.rangeType, dateRange, kinds);
 
       case 'date-comparison':
-        return this.generateDateComparison(transactions, dateRange, component.config, kinds);
+        return this.generateDateComparison(transactions, context.previousTransactions, context.comparison, kinds);
       
       default:
         return null;
@@ -626,13 +678,13 @@ export class CustomReportService {
   }
 
   private generateSummaryStats(
-    transactions: Transaction[],
+    transactions: SplitExpandedTransaction[],
     config: ReportComponent['config'],
     kinds: Map<string, FlowKind | null>
   ): Record<string, number> {
     let income = new Decimal(0);
     let expenses = new Decimal(0);
-    let expenseRowCount = 0;
+    const spent = new Set<string>();
     for (const t of transactions) {
       const kind = classifyFlow(t, kinds);
       if (kind === 'income') {
@@ -641,7 +693,7 @@ export class CustomReportService {
         // Signed convention: spending is negative, so negating accumulates
         // spend and a refund credit nets it down.
         expenses = expenses.minus(t.amount);
-        expenseRowCount++;
+        spent.add(t.splitParentId ?? t.id);
       }
     }
 
@@ -653,9 +705,9 @@ export class CustomReportService {
       expenses: expenses.toNumber(),
       netIncome: netIncome.toNumber(),
       savingsRate: savingsRate.toNumber(),
-      transactionCount: transactions.length,
-      avgTransaction: expenseRowCount > 0
-        ? expenses.div(expenseRowCount).toNumber()
+      transactionCount: countPayments(transactions),
+      avgTransaction: spent.size > 0
+        ? expenses.div(spent.size).toNumber()
         : 0
     };
 
@@ -700,31 +752,30 @@ export class CustomReportService {
     });
 
     // Convert to chart format
-    const labels = Array.from(monthlyData.keys()).sort();
+    const months = Array.from(monthlyData.keys()).sort();
     const datasets = [];
 
     if (config.dataType === 'income-vs-expenses' || config.dataType === 'both') {
       datasets.push({
         label: 'Income',
-        data: labels.map(month => monthlyData.get(month)!.income.toNumber()),
+        data: months.map(month => monthlyData.get(month)!.income.toNumber()),
         borderColor: 'rgb(34, 197, 94)',
         backgroundColor: 'rgba(34, 197, 94, 0.1)'
       });
       datasets.push({
         label: 'Expenses',
-        data: labels.map(month => monthlyData.get(month)!.expenses.toNumber()),
+        data: months.map(month => monthlyData.get(month)!.expenses.toNumber()),
         borderColor: 'rgb(239, 68, 68)',
         backgroundColor: 'rgba(239, 68, 68, 0.1)'
       });
     }
 
-    return { labels, datasets };
+    return { labels: months.map(monthLabel), datasets };
   }
 
   private generatePieChartData(
     transactions: Transaction[],
     categories: Category[],
-    config: ReportComponent['config'],
     kinds: Map<string, FlowKind | null>
   ): { labels: string[]; data: number[] } {
     // Net spend per category (refunds subtract); non-positive categories are
@@ -741,21 +792,9 @@ export class CustomReportService {
       if (!total.gt(0)) categoryTotals.delete(key);
     }
 
-    // Sort by amount and apply limit
-    const sortedCategories = Array.from(categoryTotals.entries())
-      .sort((a, b) => b[1].toNumber() - a[1].toNumber())
-      .slice(0, typeof config.limit === 'number' ? config.limit : 10);
-
-    // If there are more categories, group them as "Other"
-    if (categoryTotals.size > sortedCategories.length) {
-      const otherTotal = Array.from(categoryTotals.entries())
-        .slice(sortedCategories.length)
-        .reduce((sum, [_, amount]) => sum.plus(amount), new Decimal(0));
-      
-      if (otherTotal.gt(0)) {
-        sortedCategories.push(['Other', otherTotal]);
-      }
-    }
+    // Every category: the ring folds what it cannot colour and names the fold
+    // by its count (charts/chartColors, capSeriesWithRemainder).
+    const sortedCategories = Array.from(categoryTotals.entries()).sort((a, b) => b[1].comparedTo(a[1]));
 
     const labels = sortedCategories.map(([cat]) => 
       categories.find(c => c.id === cat)?.name || cat
@@ -779,17 +818,15 @@ export class CustomReportService {
     transactions
       .filter(t => classifyFlow(t, kinds) === 'expense')
       .forEach(t => {
-        const monthKey = format(new Date(t.date), 'MMM yyyy');
+        const monthKey = format(new Date(t.date), 'yyyy-MM');
         const current = monthlyExpenses.get(monthKey) || new Decimal(0);
         monthlyExpenses.set(monthKey, current.minus(t.amount));
       });
 
-    const sortedMonths = Array.from(monthlyExpenses.keys()).sort((a, b) => 
-      new Date(a).getTime() - new Date(b).getTime()
-    );
+    const sortedMonths = Array.from(monthlyExpenses.keys()).sort();
 
     return {
-      labels: sortedMonths,
+      labels: sortedMonths.map(monthLabel),
       datasets: [{
         label: 'Monthly Expenses',
         data: sortedMonths.map(month => monthlyExpenses.get(month)!.toNumber()),
@@ -803,6 +840,7 @@ export class CustomReportService {
   private generateTableData(
     transactions: Transaction[],
     accounts: Account[],
+    categories: Category[],
     config: ReportComponent['config']
   ): Array<{
     date: string;
@@ -835,171 +873,99 @@ export class CustomReportService {
 
     // Map to table format
     return sortedTransactions.map(t => ({
-      date: format(new Date(t.date), 'MMM d, yyyy'),
+      date: formatShortDate(t.date),
       description: t.description,
-      category: t.category,
+      category: t.isSplit && !('splitParentId' in t)
+        ? 'Split'
+        : categories.find(c => c.id === t.category)?.name ?? '',
       account: accounts.find(a => a.id === t.accountId)?.name || 'Unknown',
       amount: t.amount,
       type: t.type
     }));
   }
 
+  /**
+   * Spending by category beside its budget. A budget takes in the categories
+   * beneath its own, as on the Budget page; spending no budget covers has a row
+   * of its own.
+   */
   private generateCategoryBreakdown(
     transactions: Transaction[],
     categories: Category[],
     budgets: Budget[],
-    _config: ReportComponent['config'],
+    rangeType: ReportRangeType,
+    dateRange: { startDate: Date; endDate: Date },
     kinds: Map<string, FlowKind | null>
-  ): Array<{
-    category: string;
-    actual: number;
-    budget: number;
-    variance: number;
-    count: number;
-    status: 'under' | 'over';
-  }> {
-    // Group by category with budget comparison
-    const categoryData = new Map<string, {
-      actual: typeof Decimal.prototype;
-      budget: typeof Decimal.prototype;
-      count: number;
-    }>();
+  ): CategoryBreakdownRow[] {
+    // Net signed spend, so a refund filed to the category reduces it.
+    const spentIn = new Map<string, typeof Decimal.prototype>();
+    for (const t of transactions) {
+      if (classifyFlow(t, kinds) !== 'expense') continue;
+      spentIn.set(t.category, (spentIn.get(t.category) ?? new Decimal(0)).minus(t.amount));
+    }
 
-    // Calculate actuals — net signed spend, so refunds filed to the
-    // category reduce the actual instead of inflating it.
-    transactions
-      .filter(t => classifyFlow(t, kinds) === 'expense')
-      .forEach(t => {
-        const current = categoryData.get(t.category) || {
-          actual: new Decimal(0),
-          budget: new Decimal(0),
-          count: 0
+    const nameOf = (id: string): string => categories.find(c => c.id === id)?.name ?? 'Unknown category';
+    const childIndex = buildCategoryChildIndex(categories);
+    const covered = new Set<string>();
+
+    const budgeted = budgets
+      .filter(budget => budget.isActive && runsWithin(budget, dateRange))
+      .map((budget): CategoryBreakdownRow => {
+        let actual = new Decimal(0);
+        for (const id of collectBudgetCategoryIds(budget.categoryId, childIndex)) {
+          covered.add(id);
+          actual = actual.plus(spentIn.get(id) ?? 0);
+        }
+        const allowance = budgetForRange(budget, rangeType);
+        return {
+          category: budget.name || nameOf(budget.categoryId),
+          actual: actual.toNumber(),
+          budget: allowance?.toNumber() ?? null,
+          left: allowance?.minus(actual).toNumber() ?? null
         };
-
-        current.actual = current.actual.minus(t.amount);
-        current.count++;
-        categoryData.set(t.category, current);
       });
 
-    // Add budget data
-    budgets.forEach(budget => {
-      const current = categoryData.get(budget.categoryId) || {
-        actual: new Decimal(0),
-        budget: new Decimal(0),
-        count: 0
-      };
-      current.budget = new Decimal(budget.amount);
-      categoryData.set(budget.categoryId, current);
-    });
+    const unbudgeted = [...spentIn.entries()]
+      .filter(([id]) => !covered.has(id))
+      .map(([id, actual]): CategoryBreakdownRow => ({
+        category: nameOf(id),
+        actual: actual.toNumber(),
+        budget: null,
+        left: null
+      }));
 
-    // Convert to array format
-    return Array.from(categoryData.entries()).map(([categoryId, data]) => {
-      const category = categories.find(c => c.id === categoryId);
-      const variance = data.budget.gt(0) 
-        ? data.actual.minus(data.budget).div(data.budget).times(100)
-        : new Decimal(0);
-
-      return {
-        category: category?.name || categoryId,
-        actual: data.actual.toNumber(),
-        budget: data.budget.toNumber(),
-        variance: variance.toNumber(),
-        count: data.count,
-        status: data.actual.lte(data.budget) ? 'under' : 'over'
-      };
-    });
+    return [...budgeted, ...unbudgeted].sort((a, b) => b.actual - a.actual);
   }
 
   private generateDateComparison(
-    transactions: Transaction[],
-    dateRange: { startDate: Date; endDate: Date },
-    _config: ReportComponent['config'],
+    transactions: SplitExpandedTransaction[],
+    previousTransactions: SplitExpandedTransaction[],
+    comparison: ComparisonRanges,
     kinds: Map<string, FlowKind | null>
-  ): {
-    current: {
-      income: number;
-      expenses: number;
-      netIncome: number;
-      transactionCount: number;
-    };
-    previous: {
-      income: number;
-      expenses: number;
-      netIncome: number;
-      transactionCount: number;
-    };
-    changes: {
-      income: number;
-      expenses: number;
-      netIncome: number;
-    };
-    periodLabel: { current: string; previous: string };
-  } {
-    // Calculate period length
-    const periodLength = Math.round(
-      (dateRange.endDate.getTime() - dateRange.startDate.getTime()) / (1000 * 60 * 60 * 24)
-    );
-    
-    // Get previous period
-    const previousStart = new Date(dateRange.startDate);
-    previousStart.setDate(previousStart.getDate() - periodLength);
-    const previousEnd = new Date(dateRange.startDate);
-    previousEnd.setDate(previousEnd.getDate() - 1);
-
-    // Filter transactions for both periods
-    const currentPeriod = transactions.filter(t => {
-      const tDate = new Date(t.date);
-      return tDate >= dateRange.startDate && tDate <= dateRange.endDate;
-    });
-
-    const previousPeriod = transactions.filter(t => {
-      const tDate = new Date(t.date);
-      return tDate >= previousStart && tDate <= previousEnd;
-    });
-
-    // Calculate metrics for both periods — category semantics, so refunds
-    // net expenses down in both the current and comparison windows.
-    const calculateMetrics = (trans: Transaction[]) => {
+  ): PeriodComparison {
+    const figures = (
+      rows: SplitExpandedTransaction[],
+      range: { startDate: Date; endDate: Date }
+    ): PeriodFigures => {
       let income = new Decimal(0);
       let expenses = new Decimal(0);
-      for (const t of trans) {
+      for (const t of rows) {
         const kind = classifyFlow(t, kinds);
         if (kind === 'income') income = income.plus(t.amount);
         else if (kind === 'expense') expenses = expenses.minus(t.amount);
       }
-
       return {
+        ...range,
         income: income.toNumber(),
         expenses: expenses.toNumber(),
         netIncome: income.minus(expenses).toNumber(),
-        transactionCount: trans.length
+        transactionCount: countPayments(rows)
       };
     };
 
-    const current = calculateMetrics(currentPeriod);
-    const previous = calculateMetrics(previousPeriod);
-
-    // Calculate changes
-    const changes = {
-      income: previous.income > 0 
-        ? ((current.income - previous.income) / previous.income) * 100 
-        : 0,
-      expenses: previous.expenses > 0 
-        ? ((current.expenses - previous.expenses) / previous.expenses) * 100 
-        : 0,
-      netIncome: previous.netIncome !== 0 
-        ? ((current.netIncome - previous.netIncome) / Math.abs(previous.netIncome)) * 100 
-        : 0
-    };
-
     return {
-      current,
-      previous,
-      changes,
-      periodLabel: {
-        current: `${format(dateRange.startDate, 'MMM d')} - ${format(dateRange.endDate, 'MMM d, yyyy')}`,
-        previous: `${format(previousStart, 'MMM d')} - ${format(previousEnd, 'MMM d, yyyy')}`
-      }
+      current: figures(transactions, comparison.current),
+      previous: figures(previousTransactions, comparison.previous)
     };
   }
 }
