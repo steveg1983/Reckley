@@ -278,6 +278,19 @@ export const PORTABLE_PREFERENCE_KEYS: readonly string[] = [
   // accounts (owner, 2 Dec 2026: a personal preference). How they read their
   // money, not a fact about this screen. See hooks/useCalendarShowsTransfers.
   'calendarDueNextTransfers',
+
+  // ── How a page is arranged ───────────────────────────────────────────────
+  // Sorts, groupings and folds that each browser used to keep to itself. The
+  // names they had there, and how one is brought over: utils/viewChoices and
+  // hooks/useViewChoice.
+  'investments.holdingsSort.v1',
+  'investments.holdingsByInstitution.v1',
+  'investments.netOfSecuredLoans.v1',
+  'investments.closedPortfoliosOpen.v1',
+  'watchlist.sort.v1',
+  'watchlist.view.v1',
+  'accounts.rowButtons.v1',
+  'calendar.dailyNetWorth.v1',
 ] as const;
 
 

@@ -10,11 +10,6 @@ import userEvent from '@testing-library/user-event';
 import DashboardWidget from '../DashboardWidget';
 import type { WidgetConfig } from '../DashboardWidget';
 
-// Mock dependencies
-vi.mock('../../hooks/useLocalStorage', () => ({
-  useLocalStorage: vi.fn()
-}));
-
 // Mock icons
 vi.mock('../icons', () => ({
   GripVerticalIcon: ({ className }: { className?: string }) => (

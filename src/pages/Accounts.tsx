@@ -63,7 +63,8 @@ import {
   selectTopLevelAccounts,
 } from '../utils/accountNesting';
 import { buildSecuredByTarget, normaliseSecuredIds } from '../utils/accountSecuring';
-import { useLocalStorage } from '../hooks/useLocalStorage';
+import { useViewSwitch } from '../hooks/useViewChoice';
+import { ACCOUNT_ROW_BUTTONS } from '../utils/viewChoices';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import EmptyState from '../components/EmptyState';
 import FilteredEmptyState from '../components/FilteredEmptyState';
@@ -444,10 +445,7 @@ function AccountsList() {
    * so the control that flips this renders only where it does something —
    * a switch that visibly changes nothing teaches that switches do nothing.
    */
-  const [showRowActions, setShowRowActions] = useLocalStorage<boolean>(
-    'wt_accounts_row_actions',
-    true
-  );
+  const [showRowActions, setShowRowActions] = useViewSwitch(ACCOUNT_ROW_BUTTONS);
 
   const securedByTarget = useMemo(() => buildSecuredByTarget(openAccounts), [openAccounts]);
 

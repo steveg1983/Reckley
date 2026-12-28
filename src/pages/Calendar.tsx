@@ -16,6 +16,8 @@ import { dayOf } from '../utils/plWindow';
 import { todayIsoDay } from '../utils/futureDate';
 import { aboutAmount } from '../utils/aboutAmount';
 import { useCalendarShowsTransfers } from '../hooks/useCalendarShowsTransfers';
+import { useViewSwitch } from '../hooks/useViewChoice';
+import { CALENDAR_NET_WORTH } from '../utils/viewChoices';
 import { computeIncomeExpense, buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
 import { useFlowConvert } from '../hooks/useFlowConvert';
 import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
@@ -546,19 +548,10 @@ function CalendarView() {
   /**
    * The daily net-worth line, OFF by default (owner, 18 Aug: "I dont think
    * we need to see daily net worth as a default but happy for it to be a
-   * toggle"). A display preference, so it lives where the period picker's
-   * does — localStorage — and survives the session without touching the
-   * ledger.
+   * toggle"). A display preference, so it is kept with the account's other
+   * settings and never touches the ledger.
    */
-  const [showNetWorth, setShowNetWorth] = useState<boolean>(
-    () => localStorage.getItem('calendar-show-net-worth') === 'true'
-  );
-  const toggleNetWorth = (): void => {
-    setShowNetWorth(previous => {
-      localStorage.setItem('calendar-show-net-worth', String(!previous));
-      return !previous;
-    });
-  };
+  const [showNetWorth, setShowNetWorth] = useViewSwitch(CALENDAR_NET_WORTH);
 
   const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
@@ -857,7 +850,7 @@ function CalendarView() {
               <input
                 type="checkbox"
                 checked={showNetWorth}
-                onChange={toggleNetWorth}
+                onChange={event => setShowNetWorth(event.target.checked)}
                 className="rounded border-gray-300 dark:border-gray-600"
               />
               Daily net worth

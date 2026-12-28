@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { fetchQuotes, type StockQuote } from '../services/stockPriceService';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
-import { useLocalStorage } from '../hooks/useLocalStorage';
+import { useViewChoice } from '../hooks/useViewChoice';
+import { WATCHLIST_SORT, WATCHLIST_VIEW } from '../utils/viewChoices';
 import { useWatchlist } from '../hooks/useWatchlist';
 import StockSymbolSearch from './StockSymbolSearch';
 import { PlusIcon, XIcon, RefreshCwIcon, AlertCircleIcon } from './icons';
@@ -35,12 +36,12 @@ export default function StockWatchlist(): React.JSX.Element {
   const [items, saveItems] = useWatchlist();
   /**
    * Arrangement (owner, 16 August): sort by name or by position value, each
-   * direction toggleable, and a list view beside the grid. Persisted like the
-   * Accounts and Holdings arrangements are. Sorting reads the DISPLAYED list
+   * direction toggleable, and a list view beside the grid. Kept with the account,
+   * as the Accounts and Holdings arrangements are. Sorting reads the DISPLAYED list
    * only — mutations key by symbol, so reordering cannot misdirect a save.
    */
-  const [watchlistSort, setWatchlistSort] = useLocalStorage<'default' | 'name-asc' | 'name-desc' | 'value-desc' | 'value-asc'>('wt_watchlist_sort', 'default');
-  const [watchlistView, setWatchlistView] = useLocalStorage<'grid' | 'list'>('wt_watchlist_view', 'grid');
+  const [watchlistSort, setWatchlistSort] = useViewChoice(WATCHLIST_SORT);
+  const [watchlistView, setWatchlistView] = useViewChoice(WATCHLIST_VIEW);
   const watchlist = useMemo(() => items.map(i => i.symbol), [items]);
 
   /** Which card's position form is open, if any. */

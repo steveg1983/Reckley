@@ -1083,6 +1083,18 @@ is which, check every line, save the ones that are ready.
   its history crashed, and it counted income by direction, not by category. `/summaries`
   goes to `/reports`. `personalCopies` still clears what it left in browsers.
 
+### View choices follow the account (2026‑12‑28)
+
+- **`utils/viewChoices` lists them, `hooks/useViewChoice` reads and saves them**: holdings
+  sort and grouping, net of secured loans, closed portfolios, the Watchlist's sort and
+  layout, the phone's account buttons, the Calendar's daily net worth. A new one goes
+  there and in `PORTABLE_PREFERENCE_KEYS`. `useLocalStorage` is gone.
+- The account's answer wins. A browser's old copy is given to the account once, and
+  deleted only when `flush()` says the save landed. ⚠️ A copy that says the default is
+  never given: it would count as an answer and beat a real choice from another device.
+- **Still per browser, on purpose**: column widths, dismissed page tips, whether the
+  first-run dialog was seen.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 **LIVE since 26 Dec 2026, and proven with real money.** That night the owner
