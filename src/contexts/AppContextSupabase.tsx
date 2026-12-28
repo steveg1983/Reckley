@@ -32,7 +32,7 @@
  * an edition is being mounted on top of it.
  */
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 // Who is asking, and what has to happen before a read — the mount slice's fifth
 // seam. `editions/session.ts` carries the argument for why it is ONE seam and
 // not four, and why the alternative (splitting this provider in two) is wrong
@@ -109,6 +109,8 @@ import {
   type TransferSurvivorOutcome,
 } from '../utils/transferSurvivorRelease';
 import { formatCount } from '../utils/localeFormat';
+import { preferences } from '../services/preferencesService';
+import { listTags, parseTagDefinitions, TAGS_KEY, withTag, UNCHOSEN_TAG_COLOUR } from '../utils/tagDefinitions';
 
 export interface Tag {
   id: string;
@@ -562,6 +564,9 @@ const writeDescriptions = async (
   return { written, failures };
 };
 
+const readTagDefinitions = (): string | null => preferences.getItem(TAGS_KEY);
+const saveTagDefinitions = (definitions: Tag[]): void => preferences.setItem(TAGS_KEY, JSON.stringify(definitions));
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   /**
    * Whose ledger this is, and what this edition must do before it can be read.
@@ -590,7 +595,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    */
   const [customReports, setCustomReports] = useState<CustomReport[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [tags, setTags] = useState<Tag[]>([]);
+  const tagDefinitions = useSyncExternalStore(preferences.subscribe, readTagDefinitions, readTagDefinitions);
+  const tags = useMemo(
+    () => listTags(parseTagDefinitions(tagDefinitions), transactions),
+    [tagDefinitions, transactions]
+  );
   const [recurringTransactions, setRecurringTransactions] = useState<RecurringTransaction[]>([]);
   // Every split line of the user's transactions, loaded once at boot and kept
   // in step by setTransactionSplits/deleteTransaction. Category-aggregation
@@ -2288,23 +2297,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Tag operations
   const addTag = useCallback((tag: Omit<Tag, 'id' | 'createdAt' | 'updatedAt'>) => {
-    const newTag: Tag = {
-      ...tag,
-      id: crypto.randomUUID(),
-      createdAt: new Date(),
-      updatedAt: new Date()
-    };
-    setTags(prev => [...prev, newTag]);
+    saveTagDefinitions(withTag(parseTagDefinitions(readTagDefinitions()), tag.name, tag, new Date()));
   }, []);
 
   const updateTag = useCallback((id: string, updates: Partial<Tag>) => {
-    setTags(prev => prev.map(t => 
-      t.id === id ? { ...t, ...updates, updatedAt: new Date() } : t
-    ));
+    const definitions = parseTagDefinitions(readTagDefinitions());
+    // A tag that has only ever been typed on a transaction has no definition yet.
+    const current = definitions.find(tag => tag.id === id) ?? { name: id, color: UNCHOSEN_TAG_COLOUR };
+    saveTagDefinitions(withTag(definitions, id, { ...current, ...updates }, new Date()));
   }, []);
 
   const deleteTag = useCallback((id: string) => {
-    setTags(prev => prev.filter(t => t.id !== id));
+    saveTagDefinitions(parseTagDefinitions(readTagDefinitions()).filter(tag => tag.id !== id));
   }, []);
 
   const getTagUsageCount = useCallback((tagName: string) => {
@@ -2330,7 +2334,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (data.budgets) setBudgets(data.budgets);
     if (data.goals) setGoals(data.goals);
     if (data.categories) setCategories(data.categories);
-    if (data.tags) setTags(data.tags);
+    if (data.tags) saveTagDefinitions(data.tags);
     if (data.recurringTransactions) setRecurringTransactions(data.recurringTransactions);
   }, []);
 
@@ -2396,8 +2400,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setBudgets([]);
     setGoals([]);
     setCategories(getDefaultCategories());
-    setTags([]);
     setRecurringTransactions([]);
+    // Settings outlive a wipe, but a tag's name is something the person wrote
+    // about their money. Sent now: the page is about to be loaded again.
+    preferences.removeItem(TAGS_KEY);
+    await preferences.flush();
   }, []);
 
   /**

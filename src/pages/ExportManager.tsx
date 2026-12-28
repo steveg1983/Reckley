@@ -20,6 +20,7 @@ import {
 import PageWrapper from '../components/PageWrapper';
 import PageTip from '../components/PageTip';
 import PeriodPicker from '../components/PeriodPicker';
+import SaveTemplateModal, { type TemplateName } from '../components/SaveTemplateModal';
 import { LoadingState } from '../components/loading/LoadingState';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { dataPort } from '@data';
@@ -47,6 +48,7 @@ import {
   downloadTextFile
 } from '../utils/csvExport';
 import { formatCount } from '../utils/localeFormat';
+import { askToConfirm } from '../utils/askUser';
 
 // The advanced report builder (templated PDF/Excel/CSV) and the dedicated Excel
 // exporter both used to live under Settings ▸ Data Management. They move here so
@@ -114,6 +116,7 @@ export default function ExportManager(): React.JSX.Element {
   const [templates, setTemplates] = useState<ExportTemplate[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showExcelExport, setShowExcelExport] = useState(false);
+  const [namingTemplate, setNamingTemplate] = useState(false);
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [backupProgress, setBackupProgress] = useState<ExportProgress | null>(null);
   const [backupError, setBackupError] = useState('');
@@ -305,12 +308,7 @@ export default function ExportManager(): React.JSX.Element {
     setActiveTab('export');
   };
 
-  const handleSaveAsTemplate = (): void => {
-    const name = prompt('Enter template name:');
-    if (!name) return;
-
-    const description = prompt('Enter template description (optional):') || '';
-
+  const handleSaveAsTemplate = ({ name, description }: TemplateName): void => {
     const options: ExportOptions = {
       range: picker.period,
       customStart: picker.period === 'custom' ? picker.customStart : '',
@@ -322,13 +320,19 @@ export default function ExportManager(): React.JSX.Element {
 
     exportService.createTemplate({ name, description, options, isStarter: false });
     loadTemplates();
+    setNamingTemplate(false);
   };
 
-  const handleDeleteTemplate = (id: string): void => {
-    if (confirm('Are you sure you want to delete this template?')) {
-      exportService.deleteTemplate(id);
-      loadTemplates();
-    }
+  const handleDeleteTemplate = async (template: ExportTemplate): Promise<void> => {
+    const confirmed = await askToConfirm({
+      title: 'Delete template',
+      body: `Delete the template “${template.name}”? Files you have already exported are not touched.`,
+      confirmLabel: 'Delete',
+      destructive: true
+    });
+    if (!confirmed) return;
+    exportService.deleteTemplate(template.id);
+    loadTemplates();
   };
 
   const describeTemplateRange = (options: ExportOptions): string =>
@@ -368,7 +372,7 @@ export default function ExportManager(): React.JSX.Element {
                 onClick={() => setActiveTab('export')}
                 className={`py-4 px-6 border-b-2 font-medium text-body whitespace-nowrap ${
                   activeTab === 'export'
-                    ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
+                    ? 'border-[var(--color-primary)] text-[var(--color-primary)] dark:border-white dark:text-white'
                     : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
                 }`}
               >
@@ -381,7 +385,7 @@ export default function ExportManager(): React.JSX.Element {
                 onClick={() => setActiveTab('templates')}
                 className={`py-4 px-6 border-b-2 font-medium text-body whitespace-nowrap ${
                   activeTab === 'templates'
-                    ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
+                    ? 'border-[var(--color-primary)] text-[var(--color-primary)] dark:border-white dark:text-white'
                     : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
                 }`}
               >
@@ -544,7 +548,7 @@ export default function ExportManager(): React.JSX.Element {
                 )}
 
                 <button
-                  onClick={handleSaveAsTemplate}
+                  onClick={() => setNamingTemplate(true)}
                   className="flex items-center gap-2 px-4 py-3 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700"
                 >
                   <FileTextIcon size={16} />
@@ -793,7 +797,7 @@ export default function ExportManager(): React.JSX.Element {
                             <PlayIcon size={14} />
                           </button>
                           <button
-                            onClick={() => handleDeleteTemplate(template.id)}
+                            onClick={() => void handleDeleteTemplate(template)}
                             className="p-1 text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300"
                             title={`Delete template ${template.name}`}
                             aria-label={`Delete template ${template.name}`}
@@ -827,6 +831,10 @@ export default function ExportManager(): React.JSX.Element {
           </div>
         )}
       </div>
+
+      {namingTemplate && (
+        <SaveTemplateModal onSave={handleSaveAsTemplate} onClose={() => setNamingTemplate(false)} />
+      )}
 
       {/* Dedicated Excel exporter (rich formatting, multiple entity sheets).
           Mounted only while open so its XLSX chunk stays deferred until used —

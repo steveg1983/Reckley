@@ -40,6 +40,7 @@ import ImportProgress from './common/ImportProgress';
 import AccountSelector from './common/AccountSelector';
 import type { Account } from '../types';
 import { createScopedLogger } from '../loggers/scopedLogger';
+import { tellUser } from '../utils/askUser';
 
 const logger = createScopedLogger('OFXImportModal');
 
@@ -193,7 +194,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
       }
     } catch (error) {
       logger.error('Error parsing OFX file', error);
-      alert('Error parsing OFX file. Please check the file format.');
+      tellUser('That file could not be read', 'It may not be an OFX file, or it may be damaged. Nothing has been imported.');
     } finally {
       setIsProcessing(false);
     }
@@ -422,7 +423,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
 
     // Check file extension
     if (!isOfxFileName(uploadedFile.name)) {
-      alert('Please select an OFX or QFX file');
+      tellUser('That is not an OFX file', 'Choose a file whose name ends in .ofx or .qfx.');
       return;
     }
 

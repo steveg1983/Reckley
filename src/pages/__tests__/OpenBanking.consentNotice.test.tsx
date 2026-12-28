@@ -19,7 +19,8 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, fireEvent, within } from '@testing-library/react';
+import AskUserHost from '../../components/common/AskUserHost';
 import { MemoryRouter } from 'react-router-dom';
 
 // ONE object, returned every render. A fresh one each time changes the
@@ -59,6 +60,7 @@ const connection = {
 const renderPage = () => render(
   <MemoryRouter>
     <OpenBanking />
+    <AskUserHost />
   </MemoryRouter>
 );
 
@@ -66,18 +68,15 @@ const renderPage = () => render(
 const pressDisconnect = async () => {
   const button = await screen.findByRole('button', { name: 'Disconnect' });
   fireEvent.click(button);
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }));
 };
-
-let confirmSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.clearAllMocks();
   refreshConnections.mockResolvedValue([connection]);
-  confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
 
 afterEach(() => {
-  confirmSpy.mockRestore();
   cleanup();
 });
 

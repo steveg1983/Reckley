@@ -91,6 +91,7 @@ import {
   type ProvenanceState,
 } from '../utils/navigationProvenance';
 import { compareNames } from '../utils/localeFormat';
+import { askToConfirm } from '../utils/askUser';
 
 /**
  * What an account row is shaped like, for the placeholder that waits in its
@@ -796,19 +797,21 @@ function AccountsList() {
     return sorted;
   }, [sortMode, computeValuedBalance]);
 
-  const handleClose = (accountId: string) => {
-    if (window.confirm('Close this account? It moves to the Closed Accounts section — every transaction is preserved and you can reopen it at any time. Its transfer category is hidden from transaction dropdowns while closed.')) {
-      void (async () => {
-        try {
-          await closeAccount(accountId);
-          // The DB trigger deactivated the account's transfer category —
-          // refresh categories so it leaves dropdowns without a reload.
-          await refreshCategories();
-          await loadClosedAccounts();
-        } catch (error) {
-          showError(error);
-        }
-      })();
+  const handleClose = async (accountId: string): Promise<void> => {
+    const confirmed = await askToConfirm({
+      title: 'Close account',
+      body: 'Close this account? It moves to the Closed Accounts section, with every transaction kept, and you can reopen it at any time. Its transfer category is hidden from transaction dropdowns while it is closed.',
+      confirmLabel: 'Close account'
+    });
+    if (!confirmed) return;
+    try {
+      await closeAccount(accountId);
+      // The DB trigger deactivated the account's transfer category —
+      // refresh categories so it leaves dropdowns without a reload.
+      await refreshCategories();
+      await loadClosedAccounts();
+    } catch (error) {
+      showError(error);
     }
   };
 

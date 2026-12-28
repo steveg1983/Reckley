@@ -16,6 +16,7 @@ import {
   CopyIcon
 } from '../components/icons';
 import { format } from 'date-fns';
+import { askToConfirm } from '../utils/askUser';
 
 export default function CustomReports(): React.JSX.Element {
   // The reports themselves come from the context, which holds what the boot
@@ -67,9 +68,13 @@ export default function CustomReports(): React.JSX.Element {
   };
 
   const handleDeleteReport = async (reportId: string) => {
-    if (!confirm('Are you sure you want to delete this report?')) {
-      return;
-    }
+    const confirmed = await askToConfirm({
+      title: 'Delete report',
+      body: `Delete the report “${customReports.find(report => report.id === reportId)?.name ?? ''}”? The transactions it reads stay as they are.`,
+      confirmLabel: 'Delete',
+      destructive: true
+    });
+    if (!confirmed) return;
 
     try {
       await deleteCustomReport(reportId);

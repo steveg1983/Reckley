@@ -9,6 +9,7 @@ import { formatDateTime } from '../utils/dateFormatter';
 import LinkBankAccountsModal from '../components/banking/LinkBankAccountsModal';
 import NeedsAnAccount from '../components/NeedsAnAccount';
 import { isDemoMode } from '../utils/demoMode';
+import { askToConfirm } from '../utils/askUser';
 
 type ConnectStatus = 'idle' | 'connecting' | 'error';
 
@@ -161,11 +162,13 @@ function OpenBankingPage(): React.JSX.Element {
     // A destructive control asks first, and the question states the
     // consequence — including what does NOT happen, because "disconnect"
     // reads scarier than it is: the accounts and every transaction stay.
-    if (!window.confirm(
-      `Disconnect ${institutionName}? Your accounts and their history stay exactly as they are — only the automatic feed stops. You can reconnect at any time.`
-    )) {
-      return;
-    }
+    const confirmed = await askToConfirm({
+      title: 'Disconnect bank',
+      body: `Disconnect ${institutionName}? Your accounts and their history stay exactly as they are. Only the automatic feed stops, and you can reconnect at any time.`,
+      confirmLabel: 'Disconnect',
+      destructive: true
+    });
+    if (!confirmed) return;
     setDeletingIds(prev => new Set(prev).add(connectionId));
     try {
       bankConnectionService.setAuthTokenProvider(() => getToken());

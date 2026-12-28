@@ -127,6 +127,7 @@ describe('Export Data page', () => {
   // providers have to come from the SAME graph as the page — a React context
   // from an older copy of the module is a different context object.
   let ExportManager: typeof import('../ExportManager').default;
+  let AskUserHost: typeof import('../../components/common/AskUserHost').default;
   let PreferencesProvider: typeof import('../../contexts/PreferencesContext').PreferencesProvider;
   let ToastProvider: typeof import('../../contexts/ToastContext').ToastProvider;
 
@@ -136,6 +137,7 @@ describe('Export Data page', () => {
         <PreferencesProvider>
           <ToastProvider>
             <ExportManager />
+            <AskUserHost />
           </ToastProvider>
         </PreferencesProvider>
       </MemoryRouter>
@@ -160,6 +162,7 @@ describe('Export Data page', () => {
     ({ PreferencesProvider } = await import('../../contexts/PreferencesContext'));
     ({ ToastProvider } = await import('../../contexts/ToastContext'));
     ({ default: ExportManager } = await import('../ExportManager'));
+    ({ default: AskUserHost } = await import('../../components/common/AskUserHost'));
 
     // Capture whatever would have been written to disk. jsdom's Blob cannot be
     // read back, so the text is recorded as it is handed over.
@@ -445,10 +448,10 @@ describe('Export Data page', () => {
       // Save an OFX / last-month / transactions-only export.
       fireEvent.click(screen.getByRole('button', { name: 'Last month' }));
       chooseFormat('ofx');
-      vi.spyOn(window, 'prompt')
-        .mockReturnValueOnce('Last month as OFX')
-        .mockReturnValueOnce('');
       fireEvent.click(screen.getByRole('button', { name: /Save as Template/i }));
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Last month as OFX' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
       // Move everything away from what was saved.
       fireEvent.click(screen.getByRole('button', { name: 'All time' }));
@@ -479,19 +482,21 @@ describe('Export Data page', () => {
      * anything flagged isDefault, and deleting everything else brought them
      * back because an empty store was read as a new one.
      */
-    it('deletes a starter template, and does not bring it back', () => {
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+    it('deletes a starter template, and does not bring it back', async () => {
       renderPage();
       openTemplates();
 
       const deleteButton = screen.getByRole('button', { name: 'Delete template Monthly Summary' });
       expect(deleteButton).not.toBeDisabled();
       fireEvent.click(deleteButton);
+      expect(screen.getByText('Monthly Summary')).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
 
-      expect(screen.queryByText('Monthly Summary')).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText('Monthly Summary')).not.toBeInTheDocument());
 
       fireEvent.click(screen.getByRole('button', { name: 'Delete template Transaction Report' }));
-      expect(screen.getByText('No templates')).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+      expect(await screen.findByText('No templates')).toBeInTheDocument();
     });
   });
 

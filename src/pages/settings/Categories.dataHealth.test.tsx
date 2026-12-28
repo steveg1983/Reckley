@@ -29,7 +29,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
+import AskUserHost from '../../components/common/AskUserHost';
 import { MemoryRouter } from 'react-router-dom';
 import CategoriesSettings from './Categories';
 import { __setAppContextValue, __resetAppContextValue } from '../../test/mocks/AppContextSupabase';
@@ -116,6 +117,7 @@ const setup = (
   render(
     <MemoryRouter initialEntries={[entry]}>
       <CategoriesSettings />
+      <AskUserHost />
     </MemoryRouter>
   );
 };
@@ -336,17 +338,18 @@ describe('every data-health line carries its remedy', () => {
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
-  it('deletion of a highlighted empty category is one click away, and still asks', () => {
+  it('deletion of a highlighted empty category is one click away, and still asks', async () => {
     const deleteCategory = vi.fn();
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     setup({ deleteCategory });
 
     fireEvent.click(within(healthPanel()).getByRole('button', { name: 'Show them in the tree' }));
     fireEvent.click(screen.getByText('Never Used'));
 
-    expect(confirmSpy).toHaveBeenCalledWith('Are you sure you want to delete "Never Used"?');
-    expect(deleteCategory).toHaveBeenCalledWith(EMPTY_A);
-    confirmSpy.mockRestore();
+    const question = await screen.findByRole('alertdialog', { name: 'Delete category' });
+    expect(question).toHaveTextContent('Delete “Never Used”?');
+    expect(deleteCategory).not.toHaveBeenCalled();
+    fireEvent.click(within(question).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(deleteCategory).toHaveBeenCalledWith(EMPTY_A));
   });
 
   it('leaving edit mode puts the highlight away with it', () => {

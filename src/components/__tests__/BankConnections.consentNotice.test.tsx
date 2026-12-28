@@ -15,7 +15,8 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, fireEvent, within } from '@testing-library/react';
+import AskUserHost from '../../components/common/AskUserHost';
 
 vi.mock('@clerk/clerk-react', () => ({
   useAuth: () => ({ getToken: async () => 'test-token' })
@@ -55,18 +56,15 @@ const connection = {
 const pressDisconnect = async () => {
   const button = await screen.findByTitle('Disconnect');
   fireEvent.click(button);
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }));
 };
-
-let confirmSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.clearAllMocks();
   getConnections.mockReturnValue([connection]);
-  confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
 
 afterEach(() => {
-  confirmSpy.mockRestore();
   cleanup();
 });
 
@@ -74,7 +72,7 @@ describe('when the provider did not confirm the revocation', () => {
   it('tells the user the bank may still hold the authorisation', async () => {
     disconnect.mockResolvedValue({ removed: true, revokedAtProvider: false });
 
-    render(<BankConnections />);
+    render(<><BankConnections /><AskUserHost /></>);
     await pressDisconnect();
 
     // Consequence, then remedy — and the remedy is somewhere this app cannot
@@ -88,7 +86,7 @@ describe('when there is nothing to warn about', () => {
   it('stays quiet once the provider confirmed', async () => {
     disconnect.mockResolvedValue({ removed: true, revokedAtProvider: true });
 
-    render(<BankConnections />);
+    render(<><BankConnections /><AskUserHost /></>);
     await pressDisconnect();
 
     await waitFor(() => expect(disconnect).toHaveBeenCalledWith('conn_invented_2'));
@@ -100,7 +98,7 @@ describe('when there is nothing to warn about', () => {
     // "we were not told" must not be reported as "the bank refused".
     disconnect.mockResolvedValue({ removed: true });
 
-    render(<BankConnections />);
+    render(<><BankConnections /><AskUserHost /></>);
     await pressDisconnect();
 
     await waitFor(() => expect(disconnect).toHaveBeenCalledWith('conn_invented_2'));

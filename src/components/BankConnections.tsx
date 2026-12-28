@@ -25,6 +25,7 @@ import { createScopedLogger } from '../loggers/scopedLogger';
 import { holdSignOutForBankConnection, releaseBankConnectionHold } from '../utils/bankConnectionHold';
 import { useHoldsPro } from '../hooks/useHoldsPro';
 import { plansAreSoldHere } from '../utils/plansOnSale';
+import { askToConfirm } from '../utils/askUser';
 
 // Module scope, not a useMemo: the loaders below are started from a mount
 // effect, and a logger created inside the component makes them look unstable to
@@ -390,7 +391,13 @@ function BankConnectionsPanel({
   };
 
   const handleDisconnect = async (connectionId: string) => {
-    if (confirm('Are you sure you want to disconnect this bank? This will stop automatic syncing.')) {
+    const confirmed = await askToConfirm({
+      title: 'Disconnect bank',
+      body: 'Disconnect this bank? Your accounts and their history stay exactly as they are. Only the automatic feed stops, and you can reconnect at any time.',
+      confirmLabel: 'Disconnect',
+      destructive: true
+    });
+    if (confirmed) {
       const outcome = await bankConnectionService.disconnect(connectionId);
       void loadConnections();
       // Removing the connection and revoking it at the bank are two different

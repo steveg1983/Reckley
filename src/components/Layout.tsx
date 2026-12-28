@@ -37,6 +37,7 @@ import { useKeyboardShortcutsHelp } from '../hooks/useKeyboardShortcutsHelp';
 import { useGlobalKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import KeyboardSequenceIndicator from './KeyboardSequenceIndicator';
 import MobileBottomNav from './MobileBottomNav';
+import AskUserHost from './common/AskUserHost';
 import ViewportDebugOverlay from './ViewportDebugOverlay';
 import { isDemoModeRuntimeAllowed } from '../utils/runtimeMode';
 import {
@@ -269,18 +270,6 @@ export default function Layout(): React.JSX.Element {
   }, [isMobileMenuOpen, focusSearch, openHelp, toggleMobileMenu]);
 
   // Removed auto-expand logic - users control collapsible sections manually
-
-  // Handle conflict resolution modal - disabled (state setters not implemented)
-  // useEffect(() => {
-  //   const handleOpenConflictResolver = (event: Event) => {
-  //     const conflict = (event as CustomEvent).detail;
-  //     setCurrentConflict(conflict);
-  //     setConflictModalOpen(true);
-  //   };
-  //
-  //   window.addEventListener('open-conflict-resolver', handleOpenConflictResolver);
-  //   return () => window.removeEventListener('open-conflict-resolver', handleOpenConflictResolver);
-  // }, []);
 
   return (
     // A block, not a flex row. The row layout served a sidebar that no longer
@@ -1040,6 +1029,9 @@ export default function Layout(): React.JSX.Element {
       <PWAInstallPrompt />
       
       
+      {/* Whatever the app is asking: see utils/askUser */}
+      <AskUserHost />
+
       {/* Keyboard Shortcuts Help */}
       <KeyboardShortcutsHelp isOpen={isHelpOpen} onClose={closeHelp} />
 

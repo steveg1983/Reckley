@@ -267,6 +267,10 @@ export const PORTABLE_PREFERENCE_KEYS: readonly string[] = [
   // another name and is added to this one: see hooks/useWatchlist.
   'watchlist.items.v1',
 
+  // ── Tags ─────────────────────────────────────────────────────────────────
+  // The tags a person has made, with their colours. See utils/tagDefinitions.
+  'tags.defined.v1',
+
   // ── Calendar ─────────────────────────────────────────────────────────────
   // Whether "Due next" shows expected transfers between the person's own
   // accounts (owner, 2 Dec 2026: a personal preference). How they read their

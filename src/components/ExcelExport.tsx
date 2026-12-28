@@ -23,6 +23,7 @@ import { buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
 import type { Transaction } from '../types';
 import { formatDecimal } from '../utils/decimal-format';
 import { compareText } from '../utils/localeFormat';
+import { tellUser } from '../utils/askUser';
 
 interface ExcelExportProps {
   isOpen: boolean;
@@ -447,7 +448,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
       onClose();
     } catch (error) {
       console.error('Failed to export Excel file:', error);
-      alert('Failed to export Excel file. Please try again.');
+      tellUser('The spreadsheet was not made', 'Nothing was downloaded. Please try again.');
     } finally {
       setIsExporting(false);
     }

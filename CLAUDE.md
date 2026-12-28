@@ -1016,6 +1016,27 @@ is which, check every line, save the ones that are ready.
 - Every difference is worded in `utils/ledgerHistoryWords`; a new field a person
   can see needs a line there, or its changes read as "a detail of its own".
 
+### The app asks its own questions (2026‑12‑28)
+
+- ⚠️ **Never `confirm`, `alert` or `prompt`.** The desktop shell's dialog plugin
+  replaces `window.confirm` with one that answers with a promise, which is always
+  true, and the window has no permission to draw it: in 0.1.9 and before,
+  `if (confirm(...))` deleted a budget, category, tag, report, rule or template
+  unasked. `prompt` did nothing there. Lint (`no-alert`) refuses all three.
+- **`utils/askUser`**: `askToConfirm` is true only when the button that goes ahead
+  is pressed; `tellUser` has one button. `AskUserHost`, in `Layout`, draws them. A
+  test of a page that asks must render the host too.
+
+### Tags are kept (2026‑12‑28)
+
+- **A tag's colour and description are an account setting** (`tags.defined.v1`,
+  `utils/tagDefinitions`). They were kept nowhere before, and a made tag was gone at
+  the next load. The list is those and every name a transaction carries, so a tag's
+  id is its name, and an unused one is still listed.
+- **A rename or a delete is a run over the transactions**, one by one, and the
+  definition moves only when all of them have. Import rules and saved reports follow
+  a rename. "Delete all my data" takes the definitions, though other settings stay.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 **LIVE since 26 Dec 2026, and proven with real money.** That night the owner

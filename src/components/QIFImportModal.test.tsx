@@ -134,8 +134,8 @@ vi.mock('../hooks/useCurrencyDecimal', () => ({
 }));
 
 // Mock window methods
-const mockAlert = vi.fn();
-global.alert = mockAlert;
+const mockTell = vi.fn();
+vi.mock('../utils/askUser', () => ({ tellUser: (...said: string[]) => mockTell(...said) }));
 
 // Mock File.prototype.text method
 const mockText = vi.fn().mockResolvedValue('QIF content');
@@ -278,7 +278,7 @@ describe('QIFImportModal', () => {
       
       fireEvent.change(fileInput, { target: { files: [file] } });
       
-      expect(mockAlert).toHaveBeenCalledWith('Please select a QIF file');
+      expect(mockTell).toHaveBeenCalledWith('That is not a QIF file', expect.any(String));
       expect(qifImportService.parseQIF).not.toHaveBeenCalled();
     });
 
@@ -422,7 +422,7 @@ describe('QIFImportModal', () => {
       fireEvent.change(fileInput, { target: { files: [file] } });
       
       await waitFor(() => {
-        expect(mockAlert).toHaveBeenCalledWith('Error parsing QIF file. Please check the file format.');
+        expect(mockTell).toHaveBeenCalledWith('That file could not be read', expect.any(String));
       });
     });
 
@@ -1124,7 +1124,7 @@ describe('QIFImportModal', () => {
       
       fireEvent.change(fileInput, { target: { files: [file] } });
       
-      expect(mockAlert).toHaveBeenCalledWith('Please select a QIF file');
+      expect(mockTell).toHaveBeenCalledWith('That is not a QIF file', expect.any(String));
     });
 
     it('handles drag drop without files', () => {

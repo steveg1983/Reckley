@@ -19,7 +19,7 @@ export default function TagSelector({
   allowNewTags = true,
   className = ""
 }: TagSelectorProps): React.JSX.Element {
-  const { tags, addTag, getTagUsageCount } = useApp();
+  const { tags, getTagUsageCount } = useApp();
   const [inputValue, setInputValue] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(-1);
@@ -80,12 +80,12 @@ export default function TagSelector({
         if (focusedIndex >= 0 && focusedIndex < filteredTags.length) {
           selectTag(filteredTags[focusedIndex].name);
         } else if (focusedIndex === filteredTags.length && allowNewTags && inputValue.trim() && !exactMatch) {
-          createAndSelectTag(inputValue.trim());
+          selectTag(inputValue.trim());
         } else if (inputValue.trim()) {
           if (exactMatch) {
             selectTag(exactMatch.name);
           } else if (allowNewTags) {
-            createAndSelectTag(inputValue.trim());
+            selectTag(inputValue.trim());
           }
         }
         break;
@@ -103,18 +103,6 @@ export default function TagSelector({
     setInputValue('');
     setShowDropdown(false);
     setFocusedIndex(-1);
-  };
-
-  const createAndSelectTag = (tagName: string): void => {
-    // Create the tag in the centralized system
-    addTag({
-      name: tagName,
-      color: '#6B7280',
-      description: 'Created during transaction entry'
-    });
-    
-    // Select the tag
-    selectTag(tagName);
   };
 
   const removeTag = (tagToRemove: string): void => {
@@ -210,7 +198,7 @@ export default function TagSelector({
                 className={`px-3 py-2 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-600 border-t border-gray-200 dark:border-gray-600 ${
                   focusedIndex === filteredTags.length ? 'bg-gray-100 dark:bg-gray-600' : ''
                 }`}
-                onClick={() => createAndSelectTag(inputValue.trim())}
+                onClick={() => selectTag(inputValue.trim())}
               >
                 <div className="flex items-center gap-2">
                   <PlusIcon size={14} className="text-green-600 dark:text-green-400" />
