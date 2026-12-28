@@ -1,13 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   alertThresholdFrom,
-  bandOf,
   budgetNote,
   pushBudgetAlerts,
   ALERT_THRESHOLD_KEY,
   type BudgetMark,
   type BudgetPushDeps,
 } from '../../../api/_lib/budget-push';
+import { bandOf, MUTED_BUDGETS_KEY } from '../../../src/utils/budgetAlerts';
 import { evaluateRunningBudgets } from '../../../api/_lib/budget-status';
 import { BANK_AUTO_SYNC_PREFS_KEY } from '../../../api/_lib/reminder-push';
 import { DEVICE_TIME_ZONE_KEY, PHONE_NOTIFICATION_PREFS_KEY } from '../../../src/services/push/prefs';
@@ -30,6 +30,7 @@ interface Setup {
   phone?: object;
   feedMode?: string;
   marks?: Array<[string, BudgetMark]>;
+  muted?: string[];
 }
 
 function harness(setup: Setup) {
@@ -44,6 +45,7 @@ function harness(setup: Setup) {
         [PHONE_NOTIFICATION_PREFS_KEY]: JSON.stringify(setup.phone ?? { budgets: true }),
         [BANK_AUTO_SYNC_PREFS_KEY]: JSON.stringify({ mode: setup.feedMode ?? 'cloud', dailyTime: '08:00' }),
         [DEVICE_TIME_ZONE_KEY]: 'Europe/London',
+        ...(setup.muted ? { [MUTED_BUDGETS_KEY]: JSON.stringify(setup.muted) } : {}),
         ...(setup.threshold ? { [ALERT_THRESHOLD_KEY]: setup.threshold } : {}),
       },
     ]])),
@@ -112,6 +114,17 @@ describe('pushBudgetAlerts', () => {
     const summary = await pushBudgetAlerts(deps);
     expect(marks.size).toBe(0);
     expect(summary.rearmed).toBe(1);
+  });
+
+  it('says nothing about a muted budget, and keeps its mark so unmuting repeats nothing', async () => {
+    const { deps, pushed, marks } = harness({
+      budgets: withAmount(100),
+      muted: ['b-groceries'],
+      marks: [['b-groceries', { band: 'over', periodStart: '2026-10-01' }]],
+    });
+    await pushBudgetAlerts(deps);
+    expect(pushed).toHaveLength(0);
+    expect(marks.has('b-groceries')).toBe(true);
   });
 
   it('only for people who switched it on, in cloud mode', async () => {

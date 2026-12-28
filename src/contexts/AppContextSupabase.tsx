@@ -2257,16 +2257,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ));
       setCategories(prev => prev.filter(c => c.id !== sourceId));
 
-      // Import rules are the one place a category id is stored in THIS browser
-      // rather than the database, so they cannot join the merge's transaction —
-      // they follow it immediately instead. Loaded on demand so the rules
-      // engine stays out of the boot bundle. A failure here costs a stale rule,
-      // never the merge: the history is already joined and correct.
+      // Import rules and saved reports hold the category's id too, outside the
+      // merge's own transaction, so they follow it here. The rules are LOADED
+      // first: until something has loaded them this page knows only the
+      // browser's copy, and re-pointing that left the account's own rules
+      // filing imports under a category that was gone. A failure costs a stale
+      // rule or report, never the merge: the history is already joined.
       try {
         const { importRulesService } = await import('../services/importRulesService');
+        await importRulesService.hydrate();
         importRulesService.remapCategory(sourceId, targetId);
       } catch (rulesError) {
         appLogger.error('Failed to re-point import rules after a category merge', rulesError);
+      }
+      for (const report of customReports) {
+        const chosen = report.filters.categories;
+        if (!chosen?.includes(sourceId)) continue;
+        const categories = [...new Set(chosen.map(id => id === sourceId ? targetId : id))];
+        try {
+          await saveCustomReport({ ...report, filters: { ...report.filters, categories } });
+        } catch (reportError) {
+          appLogger.error('Failed to re-point a saved report after a category merge', reportError);
+        }
       }
 
       return result;
@@ -2274,7 +2286,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       appLogger.error('Failed to merge categories', error);
       throw error;
     }
-  }, []);
+  }, [customReports, saveCustomReport]);
 
   const deleteCategory = useCallback(async (id: string) => {
     try {

@@ -3,13 +3,13 @@
  * Comprehensive tests for the notification context provider
  */
 
-import React, { useEffect, type ReactNode } from 'react';
+import React, { StrictMode, useEffect, type ReactNode } from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, renderHook, screen, act } from '@testing-library/react';
 import { formatCurrency as formatCurrencyDecimal } from '../utils/currency-decimal';
 import { NotificationProvider, useNotifications } from './NotificationContext';
 import type { Notification, BudgetAlert } from './NotificationContext';
-import type { Budget, Transaction, Category } from '../types';
+import type { Transaction } from '../types';
 
 vi.mock('../hooks/useCurrencyDecimal', () => ({
   useCurrencyDecimal: () => ({
@@ -59,7 +59,6 @@ window.location = { href: '' } as any;
 // Mock notificationService
 vi.mock('../services/notificationService', () => ({
   notificationService: {
-    checkBudgetAlerts: vi.fn().mockReturnValue([]),
     checkTransactionAlerts: vi.fn().mockReturnValue([]),
     checkGoalProgress: vi.fn().mockReturnValue([]),
   },
@@ -737,6 +736,25 @@ describe('NotificationContext', () => {
         expect(result.current.notifications).toHaveLength(2);
       });
 
+      it('loses none of them when React runs an update twice', () => {
+        const strict = ({ children }: { children: ReactNode }) => (
+          <StrictMode><NotificationProvider>{children}</NotificationProvider></StrictMode>
+        );
+        // A real ledger: the fault was a run finding its own stamp in it.
+        const kept = new Map<string, string>([['money_management_budget_alerts_enabled', 'true']]);
+        mockLocalStorage.getItem.mockImplementation((key) => kept.get(key) ?? null);
+        mockLocalStorage.setItem.mockImplementation((key, value) => { kept.set(key, value); });
+        const { result } = renderHook(() => useNotifications(), { wrapper: strict });
+        act(() => {
+          result.current.checkBudgetAlerts([
+            alert,
+            { ...alert, budgetId: 'budget-2' },
+            { ...alert, budgetId: 'budget-3' }
+          ]);
+        });
+        expect(result.current.notifications).toHaveLength(3);
+      });
+
       it('raises it again once the suppression window has passed', () => {
         const result = enabled();
 
@@ -815,6 +833,13 @@ describe('NotificationContext', () => {
 
         expect(result.current.notifications).toHaveLength(1);
         expect(result.current.notifications[0].action).toBeUndefined();
+      });
+
+      it('says so when spending in another currency was left out', () => {
+        const { result } = renderHook(() => useNotifications(), { wrapper });
+        act(() => { result.current.setBudgetAlertsEnabled(true); });
+        act(() => { result.current.checkBudgetAlerts([{ ...alert, excludesForeign: true }]); });
+        expect(result.current.notifications[0].message).toContain('another currency is left out');
       });
 
       it('settles instead of growing when an effect depends on checkBudgetAlerts (the Budget page pattern)', () => {
@@ -1000,60 +1025,6 @@ describe('NotificationContext', () => {
   });
 
   describe('enhanced notifications', () => {
-    it('uses notificationService for enhanced budget alerts', () => {
-      const { result } = renderHook(() => useNotifications(), { wrapper });
-
-      // Enable budget alerts first
-      act(() => {
-        result.current.setBudgetAlertsEnabled(true);
-      });
-
-      const mockBudgets: Budget[] = [];
-      const mockTransactions: Transaction[] = [];
-      const mockCategories: Category[] = [];
-      
-      const mockNotifications: Notification[] = [
-        {
-          id: 'service-1',
-          type: 'warning',
-          title: 'Service Budget Alert',
-          timestamp: new Date(),
-          read: false,
-        },
-      ];
-
-      (notificationService.checkBudgetAlerts as any).mockReturnValue(mockNotifications);
-
-      act(() => {
-        result.current.checkEnhancedBudgetAlerts(mockBudgets, mockTransactions, mockCategories);
-      });
-
-      // The fourth argument is the spending context (split lines, foreign
-      // accounts); a caller that supplies none gets the empty one.
-      expect(notificationService.checkBudgetAlerts).toHaveBeenCalledWith(
-        mockBudgets,
-        mockTransactions,
-        mockCategories,
-        {}
-      );
-      expect(result.current.notifications).toHaveLength(1);
-      expect(result.current.notifications[0]).toMatchObject(mockNotifications[0]);
-    });
-
-    it('does not use notificationService when budget alerts disabled', () => {
-      const { result } = renderHook(() => useNotifications(), { wrapper });
-
-      act(() => {
-        result.current.setBudgetAlertsEnabled(false);
-      });
-
-      act(() => {
-        result.current.checkEnhancedBudgetAlerts([], [], []);
-      });
-
-      expect(notificationService.checkBudgetAlerts).not.toHaveBeenCalled();
-    });
-
     it('uses notificationService for enhanced transaction alerts', () => {
       const { result } = renderHook(() => useNotifications(), { wrapper });
 

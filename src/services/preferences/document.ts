@@ -128,11 +128,12 @@ export interface PreferencesTransport {
  * to nothing. Both fail SILENTLY, which is what makes this worth spelling out.
  */
 export const PREFERENCE_KEYS_HOLDING_IDS = {
-  /** JSON arrays of row ids — accounts for the first two, budgets for the third. */
+  /** JSON arrays of row ids — accounts for the first two, budgets for the rest. */
   idArray: [
     'dashboardKeyAccounts',
     'reportsAccountFilterIds',
     'dashboardKeyBudgets',
+    'mutedBudgetAlerts',
   ] as readonly string[],
   /** JSON object whose KEYS are account ids. */
   idKeyedObject: [

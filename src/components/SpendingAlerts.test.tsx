@@ -1,220 +1,101 @@
 /**
- * SpendingAlerts Tests
- *
- * This tab used to read budgets from BudgetContext (a plaintext localStorage
- * mirror), so for a signed-in user it never raised anything. Now that it reads
- * the real budgets these tests pin the two faults that were waiting there: the
- * persisted alert shape that crashed on reload, and the category NAME being
- * compared against a category ID so every message named a raw UUID.
+ * The Budget page's warnings panel: it is handed the cards' own figures, so
+ * what is left to hold is which budgets it lists, what it says about them, and
+ * that muting one is kept with the account.
  */
-
-import React from 'react';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import '@testing-library/jest-dom';
-import SpendingAlerts from './SpendingAlerts';
-import { formatCurrency as formatCurrencyDecimal } from '../utils/currency-decimal';
-import { toDecimal } from '../utils/decimal';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import SpendingAlerts, { type WarnableBudget } from './SpendingAlerts';
 import { preferences } from '../services/preferencesService';
+import { MUTED_BUDGETS_KEY, parseMutedBudgets } from '../utils/budgetAlerts';
 
-const inCurrentMonth = (day: number): Date => {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), day, 12, 0, 0);
-};
-
-const mockBudgets = [
-  {
-    id: 'budget-1',
-    categoryId: 'cat-1',
-    amount: 200,
-    period: 'monthly' as const,
-    isActive: true,
-    spent: 0,
-    createdAt: inCurrentMonth(1),
-    updatedAt: inCurrentMonth(1)
-  }
-];
-
-vi.mock('../contexts/AppContextSupabase', () => ({
-  useApp: () => ({
-    categories: [{ id: 'cat-1', name: 'Groceries', type: 'expense', level: 'detail' }],
-    transactions: [
-      {
-        id: 'txn-1',
-        accountId: 'acc-1',
-        // Expenses are stored signed (negative): 190 of a 200 budget = 95%.
-        amount: -190,
-        type: 'expense',
-        category: 'cat-1',
-        date: inCurrentMonth(10),
-        description: 'Weekly shop'
-      }
-    ],
-    transactionSplits: [],
-    budgets: mockBudgets
-  })
-}));
-
-// Seeded per test so persisted-payload cases can be reproduced.
-const mockStorageSeed: Record<string, unknown> = {};
-
-vi.mock('../hooks/useLocalStorage', () => ({
-  useLocalStorage: vi.fn((key: string, defaultValue: unknown) => {
-    const seeded = Object.prototype.hasOwnProperty.call(mockStorageSeed, key);
-    const [value, setValue] = React.useState(seeded ? mockStorageSeed[key] : defaultValue);
-    return [value, setValue];
-  })
-}));
-
+const settings = vi.hoisted(() => ({ alertThreshold: 80, budgetAlertsEnabled: true }));
+vi.mock('../contexts/NotificationContext', () => ({ useNotifications: () => settings }));
 vi.mock('../hooks/useCurrencyDecimal', () => ({
-  useCurrencyDecimal: () => ({
-    formatCurrency: (value: number | { toNumber: () => number }) =>
-      formatCurrencyDecimal(typeof value === 'number' ? value : value.toNumber(), 'USD')
-  })
+  useCurrencyDecimal: () => ({ formatCurrency: (value: number) => `£${value.toFixed(2)}` })
 }));
 
-const singleCriticalConfig = [
-  {
-    id: 'config-1',
-    name: 'Budget Warning',
-    enabled: true,
-    thresholds: { warning: 75, critical: 90 },
-    notificationTypes: { inApp: true, email: false, push: false },
-    frequency: 'realtime',
-    categories: [],
-    sound: false,
-    vibrate: false
-  }
+const budget = (over: Partial<WarnableBudget> & { id: string; label: string }): WarnableBudget => ({
+  caption: 'Weekly · 1 – 7 Dec 2026',
+  allowance: 100,
+  spent: 50,
+  remaining: 50,
+  percentage: 50,
+  ...over
+});
+
+const BUDGETS = [
+  budget({ id: 'b-food', label: 'Groceries', spent: 85, remaining: 15, percentage: 85 }),
+  budget({ id: 'b-fuel', label: 'Fuel', spent: 120, remaining: -20, percentage: 120 }),
+  budget({ id: 'b-gym', label: 'Gym' })
 ];
+
+const show = (budgets: readonly WarnableBudget[] = BUDGETS): void => {
+  render(<MemoryRouter><SpendingAlerts budgets={budgets} /></MemoryRouter>);
+};
 
 describe('SpendingAlerts', () => {
   beforeEach(() => {
-    Object.keys(mockStorageSeed).forEach(key => delete mockStorageSeed[key]);
-    mockStorageSeed['alert-configs'] = singleCriticalConfig;
+    settings.alertThreshold = 80;
+    settings.budgetAlertsEnabled = true;
+  });
+  afterEach(() => preferences.removeItem(MUTED_BUDGETS_KEY));
+
+  it('lists the budgets at the threshold or past it, worst first, with the card’s figures', () => {
+    show();
+    const rows = screen.getAllByRole('listitem').map(row => row.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('Fuel: 120% used');
+    expect(rows[0]).toContain('£120.00 of £100.00, £20.00 over');
+    expect(rows[1]).toContain('Groceries: 85% used');
+    expect(rows[1]).toContain('£15.00 left');
   });
 
-  afterEach(() => {
-    vi.clearAllMocks();
+  it('uses the threshold from Settings', () => {
+    settings.alertThreshold = 90;
+    show();
+    expect(screen.queryByText(/Groceries/)).toBeNull();
+    expect(screen.getByText(/reaches 90%/)).toBeTruthy();
   });
 
-  it('names the category rather than its raw ID', () => {
-    render(<SpendingAlerts />);
+  it('mutes a budget with the account’s settings, and lets it speak again', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Mute Fuel' }));
+    expect(parseMutedBudgets(preferences.getItem(MUTED_BUDGETS_KEY))).toEqual(['b-fuel']);
+    expect(screen.queryByText(/£20.00 over/)).toBeNull();
 
-    expect(screen.getByText(/Critical: Groceries has reached 95% of budget!/)).toBeInTheDocument();
-    expect(screen.queryByText(/cat-1/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Unmute Fuel' }));
+    expect(parseMutedBudgets(preferences.getItem(MUTED_BUDGETS_KEY))).toEqual([]);
+    expect(screen.getByText(/£20.00 over/)).toBeTruthy();
   });
 
-  /**
-   * THE ALERTS FOLLOW THE READING (owner, 11 Nov 2026). The panel used to set
-   * one calendar month's spend against a yearly budget's WHOLE allowance, so
-   * a year could spend twelve times its month before it warned.
-   */
-  describe('a yearly budget', () => {
-    const monthly = mockBudgets[0];
-    const now = new Date();
-    const yearly = {
-      ...monthly,
-      amount: 2400,
-      period: 'yearly' as const,
-      startDate: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`,
-      // Written after the cycle model shipped: the start is its anchor.
-      createdAt: new Date(2026, 10, 7),
-    };
-
-    beforeEach(() => {
-      mockBudgets[0] = yearly as typeof monthly;
-    });
-
-    afterEach(() => {
-      mockBudgets[0] = monthly;
-      preferences.removeItem('budgetView');
-    });
-
-    it('so far, by default: 190 of the first month\u2019s 200 is critical', () => {
-      render(<SpendingAlerts />);
-      expect(screen.getByText(/Critical: Groceries has reached 95% of budget!/)).toBeInTheDocument();
-    });
-
-    it('the whole period, when that is the choice: 190 of 2,400 raises nothing', () => {
-      preferences.setItem('budgetView', 'period');
-      render(<SpendingAlerts />);
-      expect(screen.queryByText(/Groceries (has reached|is at)/)).not.toBeInTheDocument();
-    });
+  it('never says all is well while a muted budget is over', () => {
+    preferences.setItem(MUTED_BUDGETS_KEY, JSON.stringify(['b-fuel']));
+    show([BUDGETS[1], BUDGETS[2]]);
+    expect(screen.getByText('No other budget has reached 80%.')).toBeTruthy();
+    expect(screen.getByText('Fuel: 120% used')).toBeTruthy();
   });
 
-  it('resolves the most-alerted category to a name too', () => {
-    render(<SpendingAlerts />);
-
-    const summary = screen.getByText(/Most alerts in/);
-    expect(summary).toHaveTextContent('Groceries');
+  it('says when the bell is switched off', () => {
+    settings.budgetAlertsEnabled = false;
+    show();
+    expect(screen.getByText(/nothing is put in the bell/)).toBeTruthy();
   });
 
-  it('revives persisted alerts without throwing on timestamps or amounts', () => {
-    mockStorageSeed['spending-alerts'] = JSON.parse(JSON.stringify([
-      {
-        id: 'alert-1',
-        configId: 'config-1',
-        budgetId: 'budget-1',
-        categoryId: 'cat-1',
-        type: 'warning',
-        percentage: 80,
-        spent: 160,
-        budget: 200,
-        remaining: 40,
-        message: 'Warning: Groceries is at 80% of budget',
-        timestamp: inCurrentMonth(5).toISOString(),
-        isRead: false,
-        isDismissed: false
-      }
-    ]));
-
-    expect(() => render(<SpendingAlerts />)).not.toThrow();
-
-    // `.getTime()` on the revived timestamp is what the sort needs, and
-    // `.greaterThan()` on the revived remaining is what the colour needs.
-    expect(screen.getByText('Warning: Groceries is at 80% of budget')).toBeInTheDocument();
-    expect(screen.getByText(/Remaining:/)).toBeInTheDocument();
+  it('clears what the old panel left in the browser', () => {
+    localStorage.setItem('spending-alerts', '[]');
+    localStorage.setItem('alert-configs', '[]');
+    show();
+    expect(localStorage.getItem('spending-alerts')).toBeNull();
+    expect(localStorage.getItem('alert-configs')).toBeNull();
   });
+});
 
-  it('discards pre-fix alerts that stored Decimals and a category name field', () => {
-    // decimal.js serialises to a STRING through JSON, so `.greaterThan()` threw
-    // and this tab crashed the first time it was reopened. Those alerts also
-    // carry `category` instead of `categoryId` and a message naming a raw UUID,
-    // so they are dropped — the sweep below raises a correctly-worded one.
-    const legacyAlert = {
-      id: 'legacy-1',
-      configId: 'config-1',
-      budgetId: 'budget-1',
-      category: 'cat-1',
-      type: 'warning',
-      percentage: 80,
-      spent: toDecimal(160),
-      budget: toDecimal(200),
-      remaining: toDecimal(40),
-      message: 'Warning: cat-1 is at 80% of budget',
-      timestamp: inCurrentMonth(5),
-      isRead: false,
-      isDismissed: false
-    };
-    const persisted = JSON.parse(JSON.stringify([legacyAlert]));
-    expect(typeof persisted[0].spent).toBe('string');
-    mockStorageSeed['spending-alerts'] = persisted;
-
-    expect(() => render(<SpendingAlerts />)).not.toThrow();
-
-    expect(screen.queryByText('Warning: cat-1 is at 80% of budget')).not.toBeInTheDocument();
-    expect(screen.getByText(/Critical: Groceries has reached 95% of budget!/)).toBeInTheDocument();
-  });
-
-  it('mutes by category ID so the muted budget stops alerting', async () => {
-    const { default: userEvent } = await import('@testing-library/user-event');
-    render(<SpendingAlerts />);
-
-    await userEvent.click(screen.getByRole('button', { name: /Configure/i }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Groceries' }));
-    await userEvent.click(screen.getByRole('button', { name: /Save Settings/i }));
-
-    expect(screen.getByText('Muted Categories')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Unmute Groceries' })).toBeInTheDocument();
+describe('parseMutedBudgets', () => {
+  it('reads anything unreadable as none', () => {
+    expect(parseMutedBudgets('nonsense')).toEqual([]);
+    expect(parseMutedBudgets('{"a":1}')).toEqual([]);
+    expect(parseMutedBudgets('["a",2]')).toEqual(['a']);
   });
 });

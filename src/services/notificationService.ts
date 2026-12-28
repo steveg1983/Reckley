@@ -1,11 +1,8 @@
-import type { Transaction, TransactionSplit, Budget, Goal, Category } from '../types';
+import type { Transaction, Goal } from '../types';
 import type { Notification } from '../contexts/NotificationContext';
 import type { JsonValue, UnknownObject } from '../types/common';
 import { formatCurrency as formatCurrencyDecimal } from '../utils/currency-decimal';
 import { createScopedLogger, type ScopedLogger } from '../loggers/scopedLogger';
-import { evaluateBudgets } from '../utils/budgetEvaluation';
-import { BUDGET_VIEW_KEY, measureBudget, parseBudgetView } from '../utils/budgetView';
-import { preferences } from './preferencesService';
 import { buildTransactionRegisterPath } from '../utils/transactionDeepLink';
 
 export interface NotificationRule {
@@ -42,36 +39,12 @@ export interface NotificationAction {
   };
 }
 
-export interface BudgetAlertConfig {
-  warningThreshold: number; // Percentage (e.g., 80)
-  dangerThreshold: number; // Percentage (e.g., 100)
-  enableMonthlyReset: boolean;
-  enableProjectedOverspend: boolean;
-  enableCategoryComparison: boolean;
-}
-
 export interface TransactionAlertConfig {
   largeTransactionThreshold: number;
   unusualSpendingEnabled: boolean;
   duplicateDetectionEnabled: boolean;
   merchantAlertEnabled: boolean;
   foreignTransactionEnabled: boolean;
-}
-
-/**
- * What the caller knows about the spending behind a budget alert, beyond the
- * transactions themselves.
- *
- * WHY: alerts used to sum raw expense rows, which meant a split shop counted
- * for nothing, a refund counted for nothing, and euro rows joined a sterling
- * total. Passing the same two facts the Budget page holds keeps the alert and
- * the card describing one figure.
- */
-export interface BudgetAlertContext {
-  /** Split lines, so a split parent spends against ITS lines' categories. */
-  transactionSplits?: TransactionSplit[];
-  /** Accounts in another currency — their rows are left out of the spend. */
-  foreignAccountIds?: ReadonlySet<string>;
 }
 
 export interface GoalCelebrationConfig {
@@ -94,13 +67,6 @@ export interface NotificationServiceOptions {
 
 export class NotificationService {
   private rules: NotificationRule[] = [];
-  private budgetAlertConfig: BudgetAlertConfig = {
-    warningThreshold: 80,
-    dangerThreshold: 100,
-    enableMonthlyReset: true,
-    enableProjectedOverspend: true,
-    enableCategoryComparison: true
-  };
   private transactionAlertConfig: TransactionAlertConfig = {
     largeTransactionThreshold: 500,
     unusualSpendingEnabled: true,
@@ -133,16 +99,6 @@ export class NotificationService {
   }
 
   private loadConfig() {
-    // Load budget alert configuration
-    this.budgetAlertConfig = {
-      warningThreshold: 80,
-      dangerThreshold: 100,
-      enableMonthlyReset: true,
-      enableProjectedOverspend: true,
-      enableCategoryComparison: true,
-      ...this.readConfig<BudgetAlertConfig>('notificationService_budgetConfig')
-    };
-
     // Load transaction alert configuration
     this.transactionAlertConfig = {
       largeTransactionThreshold: 500,
@@ -209,66 +165,6 @@ export class NotificationService {
   private getDefaultRules(): NotificationRule[] {
     const timestamp = this.getCurrentDate();
     return [
-      {
-        id: 'budget-warning',
-        name: 'Budget Warning Alert',
-        type: 'budget',
-        enabled: true,
-        conditions: [
-          {
-            field: 'percentage_spent',
-            operator: 'greater_than',
-            value: this.budgetAlertConfig.warningThreshold,
-            description: `Spent more than ${this.budgetAlertConfig.warningThreshold}% of budget`
-          }
-        ],
-        actions: [
-          {
-            type: 'show_notification',
-            config: {
-              title: 'Budget Warning',
-              message: 'You\'re approaching your budget limit',
-              actionButton: {
-                label: 'View Budget',
-                action: '/budget'
-              }
-            }
-          }
-        ],
-        priority: 'medium',
-        cooldown: 60, // 1 hour
-        created: timestamp
-      },
-      {
-        id: 'budget-exceeded',
-        name: 'Budget Exceeded Alert',
-        type: 'budget',
-        enabled: true,
-        conditions: [
-          {
-            field: 'percentage_spent',
-            operator: 'greater_than',
-            value: this.budgetAlertConfig.dangerThreshold,
-            description: `Exceeded budget limit`
-          }
-        ],
-        actions: [
-          {
-            type: 'show_notification',
-            config: {
-              title: 'Budget Exceeded!',
-              message: 'You\'ve exceeded your budget for this category',
-              actionButton: {
-                label: 'Review Spending',
-                action: '/budget'
-              }
-            }
-          }
-        ],
-        priority: 'high',
-        cooldown: 30, // 30 minutes
-        created: timestamp
-      },
       {
         id: 'large-transaction',
         name: 'Large Transaction Alert',
@@ -362,99 +258,6 @@ export class NotificationService {
         created: timestamp
       }
     ];
-  }
-
-  // Budget Alert Methods
-  checkBudgetAlerts(
-    budgets: Budget[],
-    transactions: Transaction[],
-    categories: Category[],
-    context: BudgetAlertContext = {}
-  ): Notification[] {
-    const notifications: Notification[] = [];
-    const now = this.getCurrentDate();
-
-    // Budgets key on a category ID; matching on the NAME never hit, so every
-    // budget notification named a raw UUID. Keyed both ways so budgets written
-    // before the categoryId column still resolve.
-    const categoryByKey = new Map<string, Category>();
-    categories.forEach(category => {
-      if (category?.id) categoryByKey.set(category.id, category);
-      if (category?.name && !categoryByKey.has(category.name)) categoryByKey.set(category.name, category);
-    });
-
-    // The Budget page's evaluation, not a second one: the budget's OWN period
-    // window, a group's children rolled up, the carry its mode allows counted
-    // into the allowance, split lines expanded, refunds netted, Decimal
-    // throughout (utils/budgetEvaluation).
-    const evaluated = evaluateBudgets(budgets, {
-      transactions,
-      transactionSplits: context.transactionSplits,
-      categories,
-      foreignAccountIds: context.foreignAccountIds,
-      now
-    });
-
-    // Measured under the person's reading of a long budget (owner, 11 Nov
-    // 2026): the figure a notification quotes is the one the Budget card and
-    // the Dashboard show — a year read "so far" against the months begun.
-    const view = parseBudgetView(preferences.getItem(BUDGET_VIEW_KEY));
-
-    evaluated.forEach(entry => {
-      const { budget, excludedForeignCount, window } = entry;
-      const measure = measureBudget(entry, view);
-      const amount = measure.allowance;
-      const spentDecimal = measure.spent;
-      const percentage = measure.percentage;
-      // A budget past its end date, or not yet started, is nothing to be
-      // warned about: the finished one's figure is history and the future
-      // one's is nothing. The Budget page's own alert pass makes the same cut.
-      if (window.ended || window.notStarted) return;
-      const spent = spentDecimal.toNumber();
-
-      // Check budget rules
-      const applicableRules = this.rules.filter(rule => 
-        rule.type === 'budget' && 
-        rule.enabled &&
-        this.shouldTriggerRule(rule, now)
-      );
-
-      applicableRules.forEach(rule => {
-        if (this.evaluateConditions(rule.conditions, {
-          percentage_spent: percentage,
-          amount_spent: spent,
-          budget_amount: amount.toNumber(),
-          category: budget.categoryId,
-          period: budget.period
-        })) {
-          const category = categoryByKey.get(budget.categoryId);
-          const notification = this.createNotificationFromRule(rule, {
-            categoryName: category?.name ?? budget.categoryId,
-            categoryColor: category?.color || '#6B7280',
-            percentage: Math.round(percentage),
-            spent,
-            // The limit the Budget card shows: the plan plus any carry.
-            budget: amount.toNumber(),
-            period: budget.period
-          });
-
-          if (notification) {
-            // A silent exclusion fails like a silent conversion (the
-            // disclosure ruling, 22 Aug §4): the exclusion was already
-            // correct — the Budget card's own rule — but an alert built on
-            // it could not say so, and the reader could not audit what they
-            // weren't told. The card's sentence, on the alert it qualifies.
-            if (excludedForeignCount > 0) {
-              notification.message = `${notification.message} Spending on accounts in another currency is left out, so you have spent more than this.`;
-            }
-            notifications.push(notification);
-            this.updateRuleLastTriggered(rule.id, now);
-          }
-        }
-      });
-    });
-
-    return notifications;
   }
 
   // Transaction Alert Methods
@@ -709,11 +512,6 @@ export class NotificationService {
   }
 
   // Configuration Methods
-  updateBudgetConfig(config: Partial<BudgetAlertConfig>) {
-    this.budgetAlertConfig = { ...this.budgetAlertConfig, ...config };
-    this.saveToStorage('notificationService_budgetConfig', JSON.parse(JSON.stringify(this.budgetAlertConfig)));
-  }
-
   updateTransactionConfig(config: Partial<TransactionAlertConfig>) {
     this.transactionAlertConfig = { ...this.transactionAlertConfig, ...config };
     this.saveToStorage('notificationService_transactionConfig', JSON.parse(JSON.stringify(this.transactionAlertConfig)));
@@ -764,10 +562,6 @@ export class NotificationService {
   }
 
   // Getters for configurations
-  getBudgetConfig(): BudgetAlertConfig {
-    return { ...this.budgetAlertConfig };
-  }
-
   getTransactionConfig(): TransactionAlertConfig {
     return { ...this.transactionAlertConfig };
   }

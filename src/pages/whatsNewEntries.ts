@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-28',
+    area: 'Budgets',
+    title: 'Mute the warnings on one budget',
+    body: 'Spending alerts, at the foot of the Budget page, lists every budget that has reached your warning point, with the same figures as its card. Mute one there and it stays quiet in the bell and on your phone too, on every device, until you unmute it.',
+  },
+  {
+    date: '2026-12-28',
     area: 'App',
     title: 'Tags you can rename and delete',
     body: 'Give a tag a colour and a description and they stay with your account, on every device. Rename a tag and every transaction, import rule and saved report that uses it follows. Delete one and it comes off every transaction that had it.',
