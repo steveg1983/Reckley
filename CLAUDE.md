@@ -1016,6 +1016,18 @@ is which, check every line, save the ones that are ready.
 - Every difference is worded in `utils/ledgerHistoryWords`; a new field a person
   can see needs a line there, or its changes read as "a detail of its own".
 
+### The overnight prices, and two smaller things (2026‑12‑29)
+
+- **`api/cron/quotes` files each price in `investment_prices`**, as "Update quotes" does. It
+  wrote only the holding row before, so a price nobody pressed for never reached the history.
+- ⚠️ **Yahoo refuses by address, and ours is shared.** Fund codes and most overseas shares
+  have no other source, and on 29 Dec all of them were missed at once. Two later runs
+  (`?missed=1`, 05:20 and 06:20) ask again for what has no price from yesterday or since.
+- It never replaces a price set by hand for that day, or puts an older one over a newer.
+- **A custom report chart is by day until its period reaches a third month**
+  (`reportPeriods.chartsByDay`), and draws the quiet days and months too.
+- **A `?txn=` link clears the register's filters when they hide the row it names.**
+
 ### A press in Safari must not close what is being pressed (2026‑12‑29)
 
 - **`utils/focusLeft` decides whether focus has moved on**, for every list and calendar

@@ -61,7 +61,7 @@ import { formatDate, formatShortDate } from '../utils/dateFormatter';
 import { expandSplitTransactions, type SplitExpandedTransaction } from '../utils/transactionSplits';
 import { buildCategoryChildIndex, collectBudgetCategoryIds } from '../utils/budgetSpending';
 import { chartSeries, rowLimit, setsBesideBudgets, summaryFigures, TABLE_ROWS_DEFAULT, tableOrder, type ChartSeriesChoice, type SummaryFigure } from './reports/componentSettings';
-import { budgetForRange, comparisonRanges, runsWithin, type ComparisonRanges, type ReportRangeType } from './reports/reportPeriods';
+import { budgetForRange, chartBuckets, chartsByDay, comparisonRanges, runsWithin, type ComparisonRanges, type ReportRangeType } from './reports/reportPeriods';
 import { buildCategoryKindLookup, classifyFlow, type FlowKind, type FlowFactorResolver } from '../utils/incomeExpense';
 import { startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, subMonths, parseISO } from 'date-fns';
 
@@ -89,9 +89,10 @@ export interface PeriodComparison {
   previous: PeriodFigures;
 }
 
-/** A chart's label for a YYYY-MM month, in the reader's own region. */
-const monthLabel = (month: string): string =>
-  formatDate(parseISO(`${month}-01`), { month: 'short', year: 'numeric' });
+/** A chart's label for a YYYY-MM month or a YYYY-MM-DD day, in the reader's own region. */
+const bucketLabel = (bucket: string): string => bucket.length === 7
+  ? formatDate(parseISO(`${bucket}-01`), { month: 'short', year: 'numeric' })
+  : formatDate(parseISO(bucket), { day: 'numeric', month: 'short' });
 
 /** A split payment is several rows and one transaction. */
 const countPayments = (rows: SplitExpandedTransaction[]): number =>
@@ -654,7 +655,7 @@ export class CustomReportService {
 
       case 'line-chart':
       case 'bar-chart':
-        return this.generateMonthlyChart(transactions, chartSeries(component.type, component.config), kinds);
+        return this.generateTimeChart(transactions, chartSeries(component.type, component.config), kinds, dateRange);
 
       case 'pie-chart':
         return this.generatePieChartData(transactions, categories, kinds);
@@ -713,28 +714,30 @@ export class CustomReportService {
     return Object.fromEntries(summaryFigures(config).map(key => [key, stats[key]]));
   }
 
-  /** Income and spending by month, for the lines or the bars. */
-  private generateMonthlyChart(
+  /** Income and spending over time, for the lines or the bars. */
+  private generateTimeChart(
     transactions: Transaction[],
     series: ChartSeriesChoice,
-    kinds: Map<string, FlowKind | null>
+    kinds: Map<string, FlowKind | null>,
+    range: { startDate: Date; endDate: Date }
   ): { labels: string[]; datasets: Array<{ label: string; data: number[]; borderColor?: string; backgroundColor?: string }> } {
-    const byMonth = new Map<string, { income: typeof Decimal.prototype; expenses: typeof Decimal.prototype }>();
+    const byDay = chartsByDay(range, new Date());
+    const totals = new Map<string, { income: typeof Decimal.prototype; expenses: typeof Decimal.prototype }>();
     for (const t of transactions) {
       const kind = classifyFlow(t, kinds);
       if (kind !== 'income' && kind !== 'expense') continue;
-      const month = dayOf(t.date).slice(0, 7);
-      const held = byMonth.get(month) ?? { income: new Decimal(0), expenses: new Decimal(0) };
-      byMonth.set(month, kind === 'income'
+      const bucket = dayOf(t.date).slice(0, byDay ? 10 : 7);
+      const held = totals.get(bucket) ?? { income: new Decimal(0), expenses: new Decimal(0) };
+      totals.set(bucket, kind === 'income'
         ? { ...held, income: held.income.plus(t.amount) }
-        // Negated signed sum: refunds net the month's spending down.
+        // Negated signed sum: refunds net the period's spending down.
         : { ...held, expenses: held.expenses.minus(t.amount) });
     }
 
-    const months = [...byMonth.keys()].sort();
-    const line = (pick: (month: { income: typeof Decimal.prototype; expenses: typeof Decimal.prototype }) => typeof Decimal.prototype): number[] =>
-      months.map(month => {
-        const held = byMonth.get(month);
+    const buckets = chartBuckets([...totals.keys()], range, byDay, new Date());
+    const line = (pick: (held: { income: typeof Decimal.prototype; expenses: typeof Decimal.prototype }) => typeof Decimal.prototype): number[] =>
+      buckets.map(bucket => {
+        const held = totals.get(bucket);
         return held === undefined ? 0 : pick(held).toNumber();
       });
     const income = { label: 'Income', data: line(m => m.income), borderColor: 'rgb(34, 197, 94)', backgroundColor: 'rgb(34, 197, 94)' };
@@ -748,7 +751,7 @@ export class CustomReportService {
       net: [{ label: 'Income less spending', data: line(m => m.income.minus(m.expenses)) }]
     };
 
-    return { labels: months.map(monthLabel), datasets: datasets[series] };
+    return { labels: buckets.map(bucketLabel), datasets: datasets[series] };
   }
 
   private generatePieChartData(

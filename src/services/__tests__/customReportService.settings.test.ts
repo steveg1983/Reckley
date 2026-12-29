@@ -33,9 +33,10 @@ const listed = async (config: ReportComponentConfig): Promise<string[]> => {
   return Array.isArray(rows) ? rows.map((r: { description: string }) => r.description) : [];
 };
 
-const lines = (...series: Array<[string, number]>): unknown => ({
-  datasets: series.map(([label, value]) => expect.objectContaining({ label, data: [value] }))
-});
+/** Each line's name and what its days come to. */
+const drawn = (chart: unknown): Array<[string, number]> =>
+  (chart as { datasets: Array<{ label: string; data: number[] }> }).datasets
+    .map(({ label, data }) => [label, data.reduce((sum, value) => sum + value, 0)]);
 
 beforeEach(() => {
   vi.useRealTimers();
@@ -52,15 +53,15 @@ describe('the settings of a custom report', () => {
   });
 
   it.each(['line-chart', 'bar-chart'] as const)('draws what was chosen on a %s', async type => {
-    expect(await generate(type, { dataType: 'income-vs-expenses' })).toMatchObject(lines(['Income', 60], ['Spending', 95]) as object);
-    expect(await generate(type, { dataType: 'income' })).toMatchObject(lines(['Income', 60]) as object);
-    expect(await generate(type, { dataType: 'expenses' })).toMatchObject(lines(['Spending', 95]) as object);
-    expect(await generate(type, { dataType: 'net' })).toMatchObject(lines(['Income less spending', -35]) as object);
+    expect(drawn(await generate(type, { dataType: 'income-vs-expenses' }))).toEqual([['Income', 60], ['Spending', 95]]);
+    expect(drawn(await generate(type, { dataType: 'income' }))).toEqual([['Income', 60]]);
+    expect(drawn(await generate(type, { dataType: 'expenses' }))).toEqual([['Spending', 95]]);
+    expect(drawn(await generate(type, { dataType: 'net' }))).toEqual([['Income less spending', -35]]);
   });
 
   it('draws a chart saved under an old name as it always was', async () => {
-    expect(await generate('line-chart', { dataType: 'both', showLegend: true })).toMatchObject(lines(['Income', 60], ['Spending', 95]) as object);
-    expect(await generate('bar-chart', { dataType: 'monthly-expenses', orientation: 'vertical' })).toMatchObject(lines(['Spending', 95]) as object);
+    expect(drawn(await generate('line-chart', { dataType: 'both', showLegend: true }))).toEqual([['Income', 60], ['Spending', 95]]);
+    expect(drawn(await generate('bar-chart', { dataType: 'monthly-expenses', orientation: 'vertical' }))).toEqual([['Spending', 95]]);
   });
 
   it('lists transactions in the order chosen, by size and not by sign', async () => {

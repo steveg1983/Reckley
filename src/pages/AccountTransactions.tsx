@@ -723,32 +723,6 @@ export default function AccountTransactions() {
     );
   }, [accountId, location.pathname, location.search, location.state, navigate]);
 
-  // location.search is a dependency for the already-mounted case: landing on
-  // the register that is ALREADY open only changes the search string, and
-  // without it this effect would never wake to consume the pending id.
-  //
-  // Both halves run whatever state the account is in, which is what carries a
-  // deep link across a re-open: the id is stashed and resolved into SELECTION
-  // STATE while the closed page is showing (transactions are loaded per user,
-  // not per open account), and that state outlives the re-open because the
-  // component never unmounts. If the row genuinely isn't loaded yet the id
-  // stays pending and the re-open's refresh wakes this effect again.
-  useEffect(() => {
-    const txn = pendingTxnRef.current;
-    if (!txn) return;
-    const target = transactions.find(t => t.id === txn);
-    if (!target) return; // rows may still be loading; retry on next change
-    pendingTxnRef.current = null;
-    setSelectedTransaction(target);
-    setSelectedTransactionId(txn);
-    // …and already an editor. A ?txn= link is someone being sent to a
-    // particular transaction to DO something about it (the categorisation drill
-    // sends them), so the row arrives with its own boxes open rather than
-    // merely pointed at.
-    setQuickEditOpen(true);
-    setRowScroll(previous => nextRowScroll(previous, txn, 'center'));
-  }, [transactions, location.search]);
-
   const toggleColumn = useCallback((key: string) => {
     setHiddenColumns(prev => (prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]));
   }, []);
@@ -1159,6 +1133,36 @@ export default function AccountTransactions() {
     // and read as broken.
     if (hasArchivedHere) setShowArchived(true);
   }, [hasArchivedHere]);
+
+  // location.search is a dependency for the already-mounted case: landing on
+  // the register that is ALREADY open only changes the search string, and
+  // without it this effect would never wake to consume the pending id.
+  //
+  // Both halves run whatever state the account is in, which is what carries a
+  // deep link across a re-open: the id is stashed and resolved into SELECTION
+  // STATE while the closed page is showing (transactions are loaded per user,
+  // not per open account), and that state outlives the re-open because the
+  // component never unmounts. If the row genuinely isn't loaded yet the id
+  // stays pending and the re-open's refresh wakes this effect again.
+  useEffect(() => {
+    const txn = pendingTxnRef.current;
+    if (!txn) return;
+    const target = transactions.find(t => t.id === txn);
+    if (!target) return; // rows may still be loading; retry on next change
+    pendingTxnRef.current = null;
+    // Someone sent to one transaction has to be shown it. A search, or To
+    // Review left on, could hide it, and the link then seemed to do nothing.
+    const shown = accountTransactions.some(row => row.id === txn) && (!reviewOnly || isAwaitingReview(target));
+    if (!shown) clearAllFilters();
+    setSelectedTransaction(target);
+    setSelectedTransactionId(txn);
+    // …and already an editor. A ?txn= link is someone being sent to a
+    // particular transaction to DO something about it (the categorisation drill
+    // sends them), so the row arrives with its own boxes open rather than
+    // merely pointed at.
+    setQuickEditOpen(true);
+    setRowScroll(previous => nextRowScroll(previous, txn, 'center'));
+  }, [transactions, location.search, accountTransactions, reviewOnly, clearAllFilters]);
 
   // Calculate running balance
   const transactionsWithBalance = useMemo<TransactionWithBalance[]>(() => {

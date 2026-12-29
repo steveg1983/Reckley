@@ -134,3 +134,31 @@ describe('the period before', () => {
     expect(days('custom', new Date(2026, 5, 10), new Date(2026, 5, 19), new Date(2026, 6, 20))).toBe('2026-05-31 2026-06-09');
   });
 });
+
+describe('a chart over time', () => {
+  const filters = (start: string, end: string): CustomReport['filters'] =>
+    ({ dateRange: 'custom', customStartDate: start, customEndDate: end });
+  const chart = async (rows: Transaction[], wanted?: CustomReport['filters']): Promise<{ labels: string[]; datasets: Array<{ label: string; data: number[] }> }> =>
+    await generate('line-chart', rows, { filters: wanted }) as { labels: string[]; datasets: Array<{ label: string; data: number[] }> };
+  const ROWS = [spend('a', '2026-07-05', 40, 'home'), spend('b', '2026-07-05', 10, 'home'), spend('c', '2026-07-18', 5, 'home')];
+
+  it('is drawn by day for one month, quiet days included, and stops today', async () => {
+    const { labels, datasets } = await chart(ROWS);
+    expect(labels).toHaveLength(20);
+    expect([labels[0], labels[19]]).toEqual(['1 Jul', '20 Jul']);
+    const spending = datasets.find(d => d.label === 'Spending')?.data ?? [];
+    expect([spending[4], spending[5], spending[17]]).toEqual([50, 0, 5]);
+  });
+
+  it('is drawn by month from the third month, with a quiet month shown as nothing', async () => {
+    const { labels, datasets } = await chart(
+      [spend('a', '2026-03-05', 40, 'home'), spend('b', '2026-05-05', 10, 'home')], filters('2026-01-01', '2026-06-30')
+    );
+    expect(labels).toEqual(['Mar 2026', 'Apr 2026', 'May 2026', 'Jun 2026']);
+    expect(datasets.find(d => d.label === 'Spending')?.data).toEqual([40, 0, 10, 0]);
+  });
+
+  it('has nothing to draw when nothing happened', async () => {
+    expect((await chart([])).labels).toEqual([]);
+  });
+});

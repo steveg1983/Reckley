@@ -1,4 +1,4 @@
-import { differenceInCalendarDays, subDays, subMonths } from 'date-fns';
+import { addDays, addMonths, differenceInCalendarDays, differenceInCalendarMonths, min, parseISO, startOfDay, startOfMonth, subDays, subMonths } from 'date-fns';
 import type { Budget, CustomReport } from '../../types';
 import { dayOf } from '../../utils/dayKey';
 import { toDecimal, type DecimalInstance } from '../../utils/decimal';
@@ -43,6 +43,34 @@ export function comparisonRanges(rangeType: ReportRangeType, range: DateRange, n
       endDate: unfinished ? subMonths(endDate, months) : dayBefore
     }
   };
+}
+
+/**
+ * Whether a chart over this period is drawn by day. By month, a period that has
+ * reached only one or two of them is one or two dots.
+ */
+export function chartsByDay(range: DateRange, now: Date): boolean {
+  return differenceInCalendarMonths(min([range.endDate, now]), range.startDate) < 2;
+}
+
+/**
+ * Every day or month a chart draws, in order: those with nothing in them too,
+ * or the two either side of a quiet month read as neighbours. It ends today
+ * while the period is still running, and is empty when there is nothing to draw.
+ */
+export function chartBuckets(found: readonly string[], range: DateRange, byDay: boolean, now: Date): string[] {
+  if (found.length === 0) return [];
+  const sorted = [...found].sort();
+  const reached = dayOf(min([range.endDate, now]));
+  const last = [reached, sorted[sorted.length - 1]].sort()[1].slice(0, byDay ? 10 : 7);
+  const buckets: string[] = [];
+  let day = byDay ? startOfDay(range.startDate) : startOfMonth(parseISO(`${sorted[0]}-01`));
+  for (;;) {
+    const bucket = dayOf(day).slice(0, byDay ? 10 : 7);
+    if (bucket > last) return buckets;
+    buckets.push(bucket);
+    day = byDay ? addDays(day, 1) : addMonths(day, 1);
+  }
 }
 
 function monthsOf(budget: Pick<Budget, 'period' | 'repeatCount' | 'repeatUnit'>): number | null {
