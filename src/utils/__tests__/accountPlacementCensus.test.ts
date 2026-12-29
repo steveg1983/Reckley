@@ -92,7 +92,6 @@ const LEDGER: Record<string, Status> = {
 
   // ── files that know the type names for another purpose ──
   'src/types/accountType.ts': 'not-a-placement',        // the union itself
-  'src/types/schemas.ts': 'not-a-placement',            // runtime validation
   'src/services/validationService.ts': 'not-a-placement',
   'src/lib/supabase.ts': 'not-a-placement',             // row types
   'src/services/exportService.ts': 'not-a-placement',   // serialises what it is given
@@ -108,7 +107,6 @@ const LEDGER: Record<string, Status> = {
   // places nothing.
   'src/services/import/msMoney/mnyReader.ts': 'not-a-placement',
   'src/data/defaultTestData.ts': 'not-a-placement',
-  'src/data/newTestData.ts': 'not-a-placement',
   'src/utils/testDataset.ts': 'not-a-placement',
   'src/services/api/accountMapping.ts': 'not-a-placement', // DB row → Account
 };

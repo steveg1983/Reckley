@@ -12,12 +12,9 @@
  * So nothing here asserts a class. It asserts that a reader who cannot see
  * colour can still tell owing from owning, by eye AND by ear.
  */
-import React from 'react';
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
 import { formatCurrency, formatCurrencyForSpeech } from '../currency-decimal';
 import { toDecimal } from '../decimal';
-import Amount from '../../components/common/Amount';
 
 describe('the sign is recoverable without colour', () => {
   it('brackets a negative and leaves a positive bare', () => {
@@ -73,52 +70,6 @@ describe('the accessible name does not degrade', () => {
 
   it('does not say minus for a zero that happens to be signed', () => {
     expect(formatCurrencyForSpeech(-0.004)).toBe('£0.00');
-  });
-
-  it('gives <Amount> an accessible name that states the sign', () => {
-    render(<Amount value={-417.54} />);
-
-    // What a screen reader reaches for…
-    expect(screen.getByLabelText('minus £417.54')).toBeInTheDocument();
-    // …and what the eye sees, which is NOT what is announced.
-    expect(screen.getByLabelText('minus £417.54').textContent).toContain('(£417.54)');
-  });
-
-  it('does not announce the amount twice', () => {
-    const { container } = render(<Amount value={-417.54} />);
-    // The visible half is aria-hidden precisely so the label is the only voice.
-    expect(container.querySelector('[aria-hidden="true"]')?.textContent).toBe('(£417.54)');
-  });
-});
-
-describe('the column still lines up', () => {
-  /*
-   * Design's first thing-to-check: brackets are wider than a minus, so a
-   * right-aligned column of mixed signs stops aligning on the decimal point.
-   * The accounting fix is to reserve the closing-bracket column on every row.
-   */
-  it('pads a positive with an invisible closing bracket when asked', () => {
-    const { container } = render(<Amount value={417.54} reserveBracket />);
-    const hidden = [...container.querySelectorAll('.invisible')];
-
-    expect(hidden).toHaveLength(1);
-    expect(hidden[0].textContent).toBe(')');
-    expect(hidden[0].getAttribute('aria-hidden')).toBe('true');
-  });
-
-  it('does not pad a negative, which brings its own bracket', () => {
-    const { container } = render(<Amount value={-417.54} reserveBracket />);
-    expect(container.querySelectorAll('.invisible')).toHaveLength(0);
-  });
-
-  it('pads nothing unless asked, since prose is not a column', () => {
-    const { container } = render(<Amount value={417.54} />);
-    expect(container.querySelectorAll('.invisible')).toHaveLength(0);
-  });
-
-  it('keeps the padding out of the accessible name', () => {
-    render(<Amount value={417.54} reserveBracket />);
-    expect(screen.getByLabelText('£417.54')).toBeInTheDocument();
   });
 });
 

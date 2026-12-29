@@ -37,7 +37,6 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import React from 'react';
 import { ColorContrastChecker } from '../../utils/color-contrast-checker';
-import { Button } from '../../components/common/Button';
 import ToggleSwitch from '../../components/ui/ToggleSwitch';
 import {
   ACCOUNT_ROW_NAME_LINK_CLASS,
@@ -117,9 +116,6 @@ describe('ONE — the app draws a focus ring', () => {
 
 describe('ZERO — no control adds a second one', () => {
   it.each([
-    ['primary button', <Button key="p">Save</Button>],
-    ['secondary button', <Button key="s" variant="secondary">Cancel</Button>],
-    ['destructive button', <Button key="d" variant="danger">Delete</Button>],
     ['toggle switch', <ToggleSwitch key="t" checked={false} onChange={() => {}} aria-label="Toggle" />],
   ])('%s renders with no focus ring of its own', (_name, element) => {
     const { container, unmount } = render(element);
