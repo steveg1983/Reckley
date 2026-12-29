@@ -38,7 +38,6 @@ import type {
   ChromeHasBankFeeds,
   ChromeHasAttachments,
   ChromeHasHostedPages,
-  ChromeHasBulkHoldings,
   ChromeHasLivePrices,
   ChromeGlobalSearch,
   ChromeOrnament,
@@ -134,9 +133,6 @@ export const QuickAddTransaction: ChromeQuickAddTransaction = lazyWithRecovery(
 
 /** The cloud has the server, the tokens and the cron — see editions/chrome.ts. */
 export const CHROME_HAS_BANK_FEEDS: ChromeHasBankFeeds = true;
-
-/** Its own chunk here, downloaded only by somebody who opens it. */
-export const CHROME_HAS_BULK_HOLDINGS: ChromeHasBulkHoldings = true;
 
 /** This site's own server fetches them. */
 export const CHROME_HAS_LIVE_PRICES: ChromeHasLivePrices = true;

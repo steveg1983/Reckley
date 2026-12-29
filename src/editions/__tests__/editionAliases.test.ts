@@ -231,26 +231,23 @@ describe('the edition seams', () => {
     // queue's indicator and quick-add in the second half, but that queue
     // turned out to be keeping writes for a server that does not exist and
     // no write path ever fed it; the pair retired with it on 1 Sep 2026.)
-    // `RealtimeDot` is certainly one of them. Plus two FACTS —
-    // CHROME_HAS_BANK_FEEDS (26 Aug) and CHROME_HAS_BULK_HOLDINGS (27 Aug,
-    // as CHROME_HAS_PRICE_HISTORY until both editions kept trades) —
-    // not furniture but booleans the callers ask before drawing their own
-    // controls, after the first desktop install offered a nav item that
+    // `RealtimeDot` is certainly one of them. Plus a FACT —
+    // CHROME_HAS_BANK_FEEDS (26 Aug) — not furniture but a boolean the
+    // callers ask before drawing their own controls, after the first desktop install offered a nav item that
     // could only apologise. And (14 Nov 2026) `AskButton`, the in-app
-    // assistant, which the desktop answers with nothing for good. And a third
+    // assistant, which the desktop answers with nothing for good. And a second
     // fact (1 Dec 2026), CHROME_HAS_HOSTED_PAGES: whether "What's new" and
     // "Send feedback" may be linked from the shared frame at all. And a
-    // fourth (3 Dec 2026), CHROME_HAS_ATTACHMENTS: whether the frame may link
-    // to Documents, which the device edition does not mount yet. And a fifth
+    // third (3 Dec 2026), CHROME_HAS_ATTACHMENTS: whether the frame may link
+    // to Documents, which the device edition does not mount yet. And a fourth
     // (27 Dec 2026), CHROME_HAS_LIVE_PRICES: whether share prices can be asked for.
     const chrome = valueExportsOf('src/editions/cloud/chrome.tsx');
-    expect(chrome.length).toBe(14);
+    expect(chrome.length).toBe(13);
     expect(chrome).toContain('CHROME_HAS_ATTACHMENTS');
     expect(chrome).toContain('CHROME_HAS_HOSTED_PAGES');
     expect(chrome).toContain('AskButton');
     expect(chrome).toContain('RealtimeDot');
     expect(chrome).toContain('CHROME_HAS_BANK_FEEDS');
-    expect(chrome).toContain('CHROME_HAS_BULK_HOLDINGS');
     expect(chrome).toContain('CHROME_HAS_LIVE_PRICES');
     expect(typeExportsOf('src/editions/cloud/chrome.tsx')).toContain('GlobalSearchHandle');
     expect(valueExportsOf('src/desktop/editions/telemetry.ts')).toEqual([

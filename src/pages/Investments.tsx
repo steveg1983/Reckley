@@ -45,7 +45,7 @@ import {
   HOLDINGS_SORT,
   NET_OF_SECURED_LOANS,
 } from '../utils/viewChoices';
-import { CHROME_HAS_BULK_HOLDINGS, CHROME_HAS_LIVE_PRICES } from '@chrome';
+import { CHROME_HAS_LIVE_PRICES } from '@chrome';
 import HoldingRegisterModal, {
   type LiveBuyDetails,
   type LiveDividendDetails,
@@ -99,10 +99,7 @@ import DatePicker from '../components/common/DatePicker';
 import { compareNames, compareText, formatCount } from '../utils/localeFormat';
 
 // Its own chunk: most visits to this page add nothing.
-// Asked for only where it is offered, so the desktop edition does not carry it.
-const AddHoldingsModal = CHROME_HAS_BULK_HOLDINGS
-  ? lazy(() => import('../components/AddHoldingsModal'))
-  : null;
+const AddHoldingsModal = lazy(() => import('../components/AddHoldingsModal'));
 
 /**
  * Names this page's Portfolio Performance wash in the document. Stated once
@@ -3294,7 +3291,7 @@ function InvestmentsView() {
                   holdingsPanelOpen={managingAccountId === account.id}
                   onOpenRegister={setRegisterHolding}
                   onAddHolding={() => openAddHoldingFor(account.id)}
-                  onAddSeveral={CHROME_HAS_BULK_HOLDINGS ? () => setBulkAccountId(account.id) : undefined}
+                  onAddSeveral={() => setBulkAccountId(account.id)}
                   fallbackCurrency={account.currency}
                   onUpdateQuotes={CHROME_HAS_LIVE_PRICES
                     ? () => void updateQuotes(
@@ -3422,7 +3419,7 @@ function InvestmentsView() {
         </div>
       )}
 
-      {AddHoldingsModal !== null && bulkAccount !== undefined && (
+      {bulkAccount !== undefined && (
         <Suspense fallback={null}>
           <AddHoldingsModal
             account={bulkAccount}
@@ -3433,6 +3430,7 @@ function InvestmentsView() {
               void reloadHoldings().then(() => priceNewUnits(bulkAccount.id, symbols));
             }}
             onClose={() => setBulkAccountId(null)}
+            canLookUpShares={CHROME_HAS_LIVE_PRICES}
           />
         </Suspense>
       )}

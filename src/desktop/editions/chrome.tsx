@@ -52,7 +52,6 @@ import type {
   ChromeHasBankFeeds,
   ChromeHasAttachments,
   ChromeHasHostedPages,
-  ChromeHasBulkHoldings,
   ChromeHasLivePrices,
   ChromeGlobalSearch,
   ChromeOrnament,
@@ -141,9 +140,6 @@ export const QuickAddTransaction: ChromeQuickAddTransaction = (): ReactElement |
 
 /** No server, no tokens, no sync — see editions/chrome.ts. */
 export const CHROME_HAS_BANK_FEEDS: ChromeHasBankFeeds = false;
-
-/** Left out for its weight alone: see editions/chrome.ts. */
-export const CHROME_HAS_BULK_HOLDINGS: ChromeHasBulkHoldings = false;
 
 /** No server to fetch them: see editions/chrome.ts. */
 export const CHROME_HAS_LIVE_PRICES: ChromeHasLivePrices = false;

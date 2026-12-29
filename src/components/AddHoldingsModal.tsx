@@ -62,6 +62,8 @@ interface AddHoldingsModalProps {
   /** Called after a run, with the symbols now held, so the page can catch up. */
   onSaved: (symbols: string[]) => void;
   onClose: () => void;
+  /** False where there are no live prices to ask for: tickers and prices are typed. */
+  canLookUpShares?: boolean;
 }
 
 const FIELD_LABELS: Readonly<Record<BulkField, string>> = {
@@ -102,7 +104,8 @@ export default function AddHoldingsModal({
   fundingAccounts,
   onSave,
   onSaved,
-  onClose
+  onClose,
+  canLookUpShares = true
 }: AddHoldingsModalProps): React.JSX.Element {
   const [stage, setStage] = useState<'paste' | 'columns' | 'review'>('paste');
   const [text, setText] = useState('');
@@ -137,6 +140,7 @@ export default function AddHoldingsModal({
   useEffect(() => (hasSaved ? keepActivityQuiet() : undefined), [hasSaved]);
 
   const lookUp = useCallback(async (symbols: readonly string[]): Promise<void> => {
+    if (!canLookUpShares) return;
     const wanted = symbols.map((symbol) => symbol.trim().toUpperCase()).filter(hasLivePrice);
     if (wanted.length === 0) return;
     try {
@@ -147,7 +151,7 @@ export default function AddHoldingsModal({
       const message = error instanceof Error ? error.message : 'The price service could not be reached';
       setQuoteErrors((now) => new Map([...now, ...wanted.map((symbol): [string, string] => [symbol, message])]));
     }
-  }, []);
+  }, [canLookUpShares]);
 
   const change = (id: string, changes: Partial<ReviewRow>): void => {
     setRows((now) => now.map((row) => (row.id === id ? { ...row, ...changes } : row)));
@@ -257,7 +261,7 @@ export default function AddHoldingsModal({
     const offeredRate =
       row.currency !== '' && row.currency !== account.currency ? publishedRate(row) : '';
     const checking =
-      ticker !== '' && hasLivePrice(ticker) && quote === undefined && lookupFailure === undefined;
+      canLookUpShares && ticker !== '' && hasLivePrice(ticker) && quote === undefined && lookupFailure === undefined;
     const check: BulkCheck = checking
       ? { ok: false, problem: 'Looking up the ticker…' }
       : checkBulkRow(
@@ -641,24 +645,26 @@ export default function AddHoldingsModal({
                           {lookupFailure !== undefined && (
                             <p className="text-gray-600 dark:text-gray-300">{lookupFailure.replace(/\.$/, '')}. It can still be added; check the ticker is right.</p>
                           )}
-                          {check.ok && row.ticker.trim() === '' && (
+                          {check.ok && (row.ticker.trim() === '' || !canLookUpShares) && (
                             <p className="text-gray-600 dark:text-gray-300">
-                              {hasLivePrice(bulkSymbol(row))
+                              {canLookUpShares && hasLivePrice(bulkSymbol(row))
                                 ? `This name looks like a ticker, so ${bulkSymbol(row)} will be looked up. Add a word to it if that is wrong.`
                                 : 'No live price: you set its price.'}
                             </p>
                           )}
                         </div>
                         <div className="flex gap-4">
-                          <button
-                            type="button"
-                            className={quietButton}
-                            aria-expanded={findingId === row.id}
-                            aria-label={`Find the ticker for ${called}`}
-                            onClick={() => setFindingId(findingId === row.id ? null : row.id)}
-                          >
-                            Find ticker
-                          </button>
+                          {canLookUpShares && (
+                            <button
+                              type="button"
+                              className={quietButton}
+                              aria-expanded={findingId === row.id}
+                              aria-label={`Find the ticker for ${called}`}
+                              onClick={() => setFindingId(findingId === row.id ? null : row.id)}
+                            >
+                              Find ticker
+                            </button>
+                          )}
                           <button
                             type="button"
                             className={quietButton}
