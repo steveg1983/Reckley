@@ -19,9 +19,19 @@ import { dedupeSymbols, fetchQuotes, isQuoteFailure } from '../_lib/quotes.js';
  * There is no signed-in user at 04:20 UTC, so RLS has no identity to work with.
  * The write is nonetheless safe to run across every user's rows because a price
  * is PUBLIC MARKET DATA, identical for everyone holding the symbol: this
- * handler sets current_price/last_updated by SYMBOL and touches no other
- * column, no other table, and nothing user-specific. It cannot move a balance,
- * a quantity, or a cost basis.
+ * handler sets current_price/last_updated by SYMBOL, files the same price under
+ * its day in investment_prices, and touches nothing else. It cannot move a
+ * balance, a quantity, or a cost basis.
+ *
+ * ── A PRICE SET BY HAND STANDS ──────────────────────────────────────────────
+ * Nobody pressed a button for this run, so it never replaces a person's own
+ * price for the same day, nor puts an older price over a newer one.
+ *
+ * ── THE LATER RUNS (`?missed=1`) ────────────────────────────────────────────
+ * Funds and most overseas shares are priced by Yahoo alone, which refuses by
+ * address, and ours is shared: on 29 Dec 2026 the whole of that group was
+ * missed at once. So two later runs, still before Europe opens, ask again for
+ * whatever has no price from yesterday or since.
  *
  * ── THE NORMALISATION IS THE SAME CODE ──────────────────────────────────────
  * It imports api/_lib/quotes.js, the module /api/quotes uses. Two copies of the
@@ -53,6 +63,21 @@ const MAX_ROWS_PER_RUN = 5000;
 const CHUNK_SIZE = 25;
 const CHUNK_PAUSE_MS = 250;
 
+/** One holding row as this job reads it. */
+interface HeldRow {
+  symbol: string;
+  last_updated: string | null;
+}
+
+const isHeldRow = (row: { symbol?: unknown; last_updated?: unknown }): row is HeldRow =>
+  typeof row.symbol === 'string' && (row.last_updated === null || typeof row.last_updated === 'string');
+
+/** Holdings with no price from yesterday or since, in UTC as prices are stamped. */
+const missedOnly = (rows: readonly HeldRow[], now: Date): HeldRow[] => {
+  const yesterday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1);
+  return rows.filter((row) => row.last_updated === null || Date.parse(row.last_updated) < yesterday);
+};
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface QuotesCronResult {
@@ -61,6 +86,8 @@ interface QuotesCronResult {
   priced: number;
   failed: number;
   rowsUpdated: number;
+  /** Prices filed under their day, one per person holding the symbol. */
+  filed: number;
   /** True when there were more distinct symbols than MAX_SYMBOLS_PER_RUN. */
   truncated: boolean;
   /** True when the holdings read filled its page — there may be more rows. */
@@ -82,7 +109,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
 
   const { data, error } = await supabase
     .from('investments')
-    .select('symbol')
+    .select('symbol, last_updated')
     .limit(MAX_ROWS_PER_RUN);
   if (error) {
     console.error('[quotes-cron] Could not read holdings', { code: error.code, message: error.message });
@@ -101,20 +128,21 @@ async function handler(req: VercelRequest, res: VercelResponse) {
 
   // ONE fetch per distinct symbol, not one per row: a fund held by fifty people
   // is fifty rows and exactly one quote.
-  const rawSymbols = rows
-    .map((row) => row.symbol)
-    .filter((symbol): symbol is string => typeof symbol === 'string');
-  const allSymbols = dedupeSymbols(rawSymbols);
+  const held = rows.filter(isHeldRow);
+  const wanted = req.query.missed === '1' ? missedOnly(held, new Date()) : held;
+  const allSymbols = dedupeSymbols(wanted.map((row) => row.symbol));
   const truncated = allSymbols.length > MAX_SYMBOLS_PER_RUN;
   const symbols = truncated ? allSymbols.slice(0, MAX_SYMBOLS_PER_RUN) : allSymbols;
 
   let priced = 0;
   let failed = 0;
   let rowsUpdated = 0;
+  let filed = 0;
 
   for (let i = 0; i < symbols.length; i += CHUNK_SIZE) {
     const chunk = symbols.slice(i, i + CHUNK_SIZE);
     const results = await fetchQuotes(chunk);
+    const history: Array<Record<string, string>> = [];
 
     for (const result of results) {
       if (isQuoteFailure(result)) {
@@ -125,12 +153,31 @@ async function handler(req: VercelRequest, res: VercelResponse) {
         continue;
       }
       priced += 1;
+      const day = result.asOf.slice(0, 10);
+
+      const { data: byHand, error: byHandError } = await supabase
+        .from('investment_prices')
+        .select('user_id')
+        .eq('symbol', result.symbol)
+        .eq('price_date', day)
+        .eq('source', 'manual');
+      if (byHandError) {
+        // Not knowing is no licence to overwrite; the next run asks again.
+        failed += 1;
+        console.error('[quotes-cron] could not check for hand-set prices', {
+          symbol: result.symbol,
+          code: byHandError.code,
+          message: byHandError.message
+        });
+        continue;
+      }
+      const setByHand = (byHand ?? []).map((row) => String(row.user_id));
 
       // Price and stamp only. A row's quantity, cost basis and account are the
       // user's data and are never touched here. `.select('id')` makes the
       // affected-row count observable — without it a run that matched nothing
       // (a renamed symbol, a mis-cased ticker) reports success.
-      const { data: updated, error: updateError } = await supabase
+      const update = supabase
         .from('investments')
         .update({
           current_price: result.price,
@@ -138,7 +185,10 @@ async function handler(req: VercelRequest, res: VercelResponse) {
           updated_at: new Date().toISOString()
         })
         .eq('symbol', result.symbol)
-        .select('id');
+        .or(`last_updated.is.null,last_updated.lte."${result.asOf}"`);
+      const { data: updated, error: updateError } = await (
+        setByHand.length > 0 ? update.not('user_id', 'in', `(${setByHand.join(',')})`) : update
+      ).select('id, user_id, currency');
 
       if (updateError) {
         failed += 1;
@@ -150,6 +200,40 @@ async function handler(req: VercelRequest, res: VercelResponse) {
         continue;
       }
       rowsUpdated += updated?.length ?? 0;
+
+      // One price per person per day, however many accounts hold the share. The
+      // currency is the holding's own, as "Update quotes" files it.
+      const people = new Map((updated ?? []).map((row) => [String(row.user_id), row.currency]));
+      for (const [userId, currency] of people) {
+        history.push({
+          user_id: userId,
+          symbol: result.symbol,
+          price_date: day,
+          price: result.price,
+          currency: typeof currency === 'string' && currency.trim() !== '' ? currency : 'GBP',
+          source: 'quote'
+        });
+      }
+    }
+
+    if (history.length > 0) {
+      const { error: historyError } = await supabase
+        .from('investment_prices')
+        .upsert(history, { onConflict: 'user_id,symbol,price_date' });
+      if (historyError) {
+        // The holdings have their price, so nothing on screen looks wrong and
+        // only this report says the day is missing from the history.
+        console.error('[quotes-cron] price history write failed', {
+          code: historyError.code,
+          message: historyError.message
+        });
+        await captureServerError(new Error(`quotes cron history write failed: ${historyError.message}`), {
+          cron: 'quotes',
+          code: historyError.code
+        });
+      } else {
+        filed += history.length;
+      }
     }
 
     if (i + CHUNK_SIZE < symbols.length) {
@@ -171,6 +255,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     priced,
     failed,
     rowsUpdated,
+    filed,
     truncated,
     rowsCapped
   };

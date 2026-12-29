@@ -29,7 +29,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { PreferencesProvider } from '../../contexts/PreferencesContext';
 import { ToastProvider } from '../../contexts/ToastContext';
 import { NotificationProvider } from '../../contexts/NotificationContext';
@@ -87,6 +87,7 @@ const renderRegister = () =>
       <PreferencesProvider>
         <ToastProvider>
           <NotificationProvider>
+            <Link to={`/accounts/${ACCOUNT.id}?txn=${REVIEWED_ROW.id}`}>A notice about one payment</Link>
             <Routes>
               <Route path="/accounts/:accountId" element={<AccountTransactions />} />
             </Routes>
@@ -235,6 +236,16 @@ describe('Account register — the To Review counter', () => {
     expect(within(grid()).getByText('Marsh Lane Grocer')).toBeInTheDocument();
     expect(within(grid()).queryByText('Portway Hardware')).not.toBeInTheDocument();
     expect(within(grid()).queryByText('Cranbourne Dairy')).not.toBeInTheDocument();
+  });
+
+  it('lets go when a link asks for a row it is hiding', async () => {
+    await openRegister();
+    fireEvent.click(toReviewButton());
+    fireEvent.click(screen.getByRole('link', { name: 'A notice about one payment' }));
+
+    await waitFor(() => expect(toReviewButton()).toHaveAttribute('aria-pressed', 'false'));
+    const line = grid().querySelector(`[id$="-row-${REVIEWED_ROW.id}"]`);
+    expect(line).toHaveAttribute('aria-selected', 'true');
   });
 
   it('is a toggle: a second click puts every row back', async () => {

@@ -40,6 +40,18 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-29',
+    area: 'Investments',
+    title: 'Overnight prices are kept',
+    body: 'The price fetched for each holding overnight is now kept in its price history, as it is when you press Update quotes. A price that could not be fetched is asked for again twice more that morning, and a price you set yourself is never replaced by one from the same day or earlier.',
+  },
+  {
+    date: '2026-12-29',
+    area: 'Reports',
+    title: 'Custom report charts for short periods',
+    body: 'A chart covering one or two months is drawn day by day, so This Month is a line and no longer a single dot. Months and days when nothing happened are shown as nothing, not left out. And a link to one transaction, such as a notice in the bell, now always takes you to it, even when a filter was hiding it.',
+  },
+  {
+    date: '2026-12-29',
     area: 'App',
     title: 'Add Transaction, put right',
     body: 'The full Add Transaction form lists your categories again, in one list you can search, and includes changes in value such as an account adjustment. In Safari, days in the calendar and accounts in a report’s account list can be picked with a mouse again.',
