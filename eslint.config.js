@@ -318,10 +318,7 @@ export default tseslint.config([
     files: ['src/**/*.{ts,tsx}'],
     ignores: [
       // Drawn when the app itself could not start, so there is nothing to ask through.
-      'src/components/auth/ClerkErrorBoundary.tsx',
-      // Reached by no route in either edition.
-      'src/components/HouseholdManagement.tsx',
-      'src/components/SharedBudgets.tsx'
+      'src/components/auth/ClerkErrorBoundary.tsx'
     ],
     rules: { 'no-alert': 'error' }
   },
