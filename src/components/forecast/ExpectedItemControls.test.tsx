@@ -162,3 +162,42 @@ describe('enter it now', () => {
     });
   });
 });
+
+describe('a transfer between accounts in different currencies', () => {
+  const transfer = (): ExpectedItem => pattern({
+    key: 'item:item-1', source: 'hand', patternKey: null, itemId: 'item-1', kind: 'transfer', label: 'Holiday money',
+    amount: -100, counterpartAccountId: 'acc-2', counterpartAmount: 125, date: todayIsoDay(), state: 'due',
+  });
+  const linkTransferPair = vi.fn();
+
+  beforeEach(() => {
+    linkTransferPair.mockReset().mockResolvedValue(undefined);
+    __setAppContextValue({
+      accounts: [
+        { id: 'acc-1', name: 'Current', type: 'current', balance: 0, currency: 'GBP', lastUpdated: new Date() },
+        { id: 'acc-2', name: 'Dollars', type: 'savings', balance: 0, currency: 'USD', lastUpdated: new Date() },
+      ],
+      categories: [],
+      expectedPlans: { items: [], says: [] },
+      setExpectedSay, clearExpectedSay, deleteExpectedItem, addTransaction, linkTransferPair,
+    });
+  });
+
+  it('changes both sides at once', async () => {
+    open(transfer());
+    fireEvent.click(screen.getByRole('button', { name: /Change this one/ }));
+    fireEvent.change(screen.getByLabelText('Current (GBP)'), { target: { value: '200' } });
+    fireEvent.change(screen.getByLabelText('Dollars (USD)'), { target: { value: '251.30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(setExpectedSay).toHaveBeenCalledWith(expect.anything(), 'amount', 20000, 25130));
+  });
+
+  it('enters both sides as given, then links them', async () => {
+    open(transfer());
+    fireEvent.click(screen.getByRole('button', { name: 'Enter it now' }));
+    fireEvent.change(screen.getByLabelText('Dollars (USD)'), { target: { value: '124.10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
+    await waitFor(() => expect(linkTransferPair).toHaveBeenCalledTimes(1));
+    expect(addTransaction.mock.calls.map(([row]) => [row.accountId, row.amount])).toEqual([['acc-1', -100], ['acc-2', 124.1]]);
+  });
+});

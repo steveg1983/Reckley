@@ -124,6 +124,39 @@ describe('the add form and a date after today', () => {
     expect(addTransaction).not.toHaveBeenCalled();
   });
 
+  it('a transfer to another currency asks about how much arrives, then saves both figures and no transaction', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ rates: { GBP: 1, USD: 1.25 } }) })));
+    const dollars: Account = { ...DAILY, id: '22222222-2222-4222-8222-222222222222', name: 'Synthetic Dollars', currency: 'USD' };
+    __setAppContextValue({
+      addTransaction,
+      createExpectedItem,
+      accounts: [DAILY, dollars],
+      categories: CATEGORIES,
+      getSubCategories: () => [],
+      getDetailCategories: () => [],
+    });
+    openModal();
+    fireEvent.click(screen.getByRole('button', { name: 'Select transfer transaction type' }));
+    fireEvent.change(screen.getByLabelText('Transaction description'), { target: { value: 'Holiday money' } });
+    fireEvent.change(screen.getByLabelText('Transaction amount'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Select the account to transfer to' }));
+    fireEvent.click(screen.getByText(/^Synthetic Dollars/));
+    fireEvent.change(dateField(), { target: { value: '01/03/2099' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save as expected' }));
+
+    const arrives = await screen.findByLabelText('Amount arriving in Synthetic Dollars, in USD');
+    expect(createExpectedItem).not.toHaveBeenCalled();
+    fireEvent.change(arrives, { target: { value: '15.40' } });
+    const buttons = screen.getAllByRole('button', { name: 'Save as expected' });
+    fireEvent.click(buttons[buttons.length - 1]);
+
+    await waitFor(() => expect(createExpectedItem).toHaveBeenCalledWith(expect.objectContaining({
+      accountId: DAILY_ID, counterpartAccountId: dollars.id, amountMinor: 1200, counterpartAmountMinor: 1540,
+    })));
+    expect(addTransaction).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it('a date of today is a transaction, and offers no Repeats', async () => {
     openModal();
     fillDraft();

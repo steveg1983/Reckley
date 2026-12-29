@@ -36,6 +36,9 @@ const pennies = (value: unknown): number | null => {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 };
 
+/** A figure a write may carry: whole pennies above zero. */
+const isPennies = (value: number | null): boolean => value !== null && Number.isSafeInteger(value) && value > 0;
+
 const when = (value: unknown): Date | undefined => {
   const raw = text(value);
   if (raw === null) return undefined;
@@ -65,6 +68,7 @@ export function expectedItemFromRow(row: Row): ExpectedPlanItem | null {
     counterpartAccountId: text(row.counterpart_account_id),
     description,
     amountMinor,
+    counterpartAmountMinor: pennies(row.counterpart_amount_minor),
     direction: moves,
     categoryId: text(row.category_id),
     firstDate,
@@ -82,6 +86,7 @@ export function expectedItemColumns(draft: Partial<ExpectedPlanItemDraft>): Row 
   if (draft.counterpartAccountId !== undefined) row.counterpart_account_id = draft.counterpartAccountId;
   if (draft.description !== undefined) row.description = draft.description;
   if (draft.amountMinor !== undefined) row.amount_minor = draft.amountMinor;
+  if (draft.counterpartAmountMinor !== undefined) row.counterpart_amount_minor = draft.counterpartAmountMinor;
   if (draft.direction !== undefined) row.direction = draft.direction;
   if (draft.categoryId !== undefined) row.category_id = draft.categoryId;
   if (draft.firstDate !== undefined) row.first_date = draft.firstDate;
@@ -110,12 +115,23 @@ export function expectedSayFromRow(row: Row): ExpectedSay | null {
     occurrenceDate,
     say,
     amountMinor,
+    counterpartAmountMinor: say === 'amount' ? pennies(row.counterpart_amount_minor) : null,
     createdAt: when(row.created_at),
     updatedAt: when(row.updated_at),
   };
 }
 
-export function expectedSayColumns(target: ExpectedSayTarget, say: ExpectedSayKind, amountMinor: number | null): Row {
+/**
+ * The columns a say writes. The other side's figure is named only when the
+ * caller spoke of it (null clears one), so a say about anything but a transfer
+ * between currencies never mentions a column it has nothing to put in.
+ */
+export function expectedSayColumns(
+  target: ExpectedSayTarget,
+  say: ExpectedSayKind,
+  amountMinor: number | null,
+  counterpartAmountMinor?: number | null
+): Row {
   return {
     account_id: target.accountId,
     pattern_subject: target.patternSubject,
@@ -123,6 +139,9 @@ export function expectedSayColumns(target: ExpectedSayTarget, say: ExpectedSayKi
     occurrence_date: target.occurrenceDate,
     say,
     amount_minor: say === 'amount' ? amountMinor : null,
+    ...(counterpartAmountMinor === undefined
+      ? {}
+      : { counterpart_amount_minor: say === 'amount' ? counterpartAmountMinor : null }),
   };
 }
 
@@ -130,12 +149,21 @@ export function expectedSayColumns(target: ExpectedSayTarget, say: ExpectedSayKi
  * What every engine refuses before it writes a say, in the same words: the
  * store's CHECKs refuse the same things, this says them in a sentence.
  */
-export function expectedSayRefusal(target: ExpectedSayTarget, say: ExpectedSayKind, amountMinor: number | null): string | null {
+export function expectedSayRefusal(
+  target: ExpectedSayTarget,
+  say: ExpectedSayKind,
+  amountMinor: number | null,
+  counterpartAmountMinor?: number | null
+): string | null {
   if ((target.patternSubject === null) === (target.expectedItemId === null)) {
     return 'A say must be about either a regular payment or an item you made, not both.';
   }
-  if (say === 'amount' && (amountMinor === null || !Number.isSafeInteger(amountMinor) || amountMinor <= 0)) {
-    return 'Enter an amount above zero.';
+  if (say === 'amount' && !isPennies(amountMinor)) return 'Enter an amount above zero.';
+  if (counterpartAmountMinor != null) {
+    if (say !== 'amount' || target.expectedItemId === null) {
+      return 'Only a changed amount on a transfer you made has a figure for the other account.';
+    }
+    if (!isPennies(counterpartAmountMinor)) return 'Enter an amount above zero.';
   }
   return null;
 }
@@ -143,7 +171,11 @@ export function expectedSayRefusal(target: ExpectedSayTarget, say: ExpectedSayKi
 /** The same for an item, before it is written. */
 export function expectedItemRefusal(item: ExpectedPlanItemDraft): string | null {
   if (item.description.trim() === '') return 'Enter a description.';
-  if (!Number.isSafeInteger(item.amountMinor) || item.amountMinor <= 0) return 'Enter an amount above zero.';
+  if (!isPennies(item.amountMinor)) return 'Enter an amount above zero.';
+  if (item.counterpartAmountMinor != null) {
+    if (item.counterpartAccountId === null) return 'Only a transfer has a figure for another account.';
+    if (!isPennies(item.counterpartAmountMinor)) return 'Enter an amount above zero.';
+  }
   if (item.counterpartAccountId !== null && item.counterpartAccountId === item.accountId) {
     return 'A transfer needs two different accounts.';
   }

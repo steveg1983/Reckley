@@ -536,6 +536,7 @@ const EXPECTED_ITEMS: &[Column] = &[
             text("counterpart_account_id"),
             text("description"),
             ordinal("amount_minor"),
+            ordinal("counterpart_amount_minor"),
             text("direction"),
             text("category_id"),
             date("first_date"),
@@ -553,6 +554,7 @@ const EXPECTED_ITEM_SAYS: &[Column] = &[
             date("occurrence_date"),
             text("say"),
             ordinal("amount_minor"),
+            ordinal("counterpart_amount_minor"),
             stamp("created_at"),
             stamp("updated_at"),
 ];

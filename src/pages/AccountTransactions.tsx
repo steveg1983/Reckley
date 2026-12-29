@@ -98,7 +98,7 @@ import { buildAccountBankLinks } from '../hooks/accountBankLinks';
 import { useBankConnectionSnapshot } from '@service';
 import { dataPort } from '@data';
 import AccountSelector from '../components/common/AccountSelector';
-import type { Account, ExpectedRepeat, Transaction } from '../types';
+import type { Account, ExpectedPlanItemDraft, ExpectedRepeat, Transaction } from '../types';
 import { preferences, type PreferenceStorage } from '../services/preferencesService';
 import { formatShortDate } from '../utils/dateFormatter';
 import { todayIsoDay } from '../utils/futureDate';
@@ -876,7 +876,14 @@ export default function AccountTransactions() {
    * confirming replays the same add rather than re-deriving it.
    */
   const [pendingConversion, setPendingConversion] = useState<
-    { target: string; draft: Partial<typeof quickAddForm>; from: string; to: string } | null
+    {
+      target: string;
+      draft: Partial<typeof quickAddForm>;
+      from: string;
+      to: string;
+      /** Set when the date is after today: confirming saves this, and no row. */
+      expected?: ExpectedPlanItemDraft;
+    } | null
   >(null);
   const [conversionBusy, setConversionBusy] = useState(false);
   // Money-style cross-type filing, the same affordance the edit modal offers:
@@ -2550,17 +2557,22 @@ export default function AccountTransactions() {
       if (field === 'description' || field === 'amount') focusQuickAddField(field);
       return;
     }
-    if (built.draft.counterpartAccountId !== null
-      && crossedCurrencies(accounts, account.id, built.draft.counterpartAccountId)) {
-      setQuickAddError({
-        field: 'category',
-        message: 'An expected transfer between accounts in different currencies cannot be saved. Choose today or an earlier day to record it with its rate.',
-      });
+    const target = built.draft.counterpartAccountId;
+    const crossed = target === null ? null : crossedCurrencies(accounts, account.id, target);
+    if (target !== null && crossed) {
+      // One figure cannot be both sides, so the same dialog asks about the other.
+      clearQuickAddError();
+      setPendingConversion({ target, draft: {}, from: crossed.from, to: crossed.to, expected: built.draft });
       return;
     }
+    await saveExpectedQuickAdd(built.draft);
+  };
+
+  const saveExpectedQuickAdd = async (draft: ExpectedPlanItemDraft): Promise<void> => {
+    if (quickAddInFlightRef.current) return;
     quickAddInFlightRef.current = true;
     try {
-      await createExpectedItem(built.draft);
+      await createExpectedItem(draft);
       clearQuickAddError();
       setCrossTypeCategories(false);
       setQuickAddRepeats('none');
@@ -4564,10 +4576,17 @@ export default function AccountTransactions() {
             accounts.find(a => a.id === pendingConversion.target)?.name ?? 'the other account'
           }
           busy={conversionBusy}
+          expected={pendingConversion.expected !== undefined}
           onConfirm={(conversion) => {
-            const { draft } = pendingConversion;
+            const { draft, expected } = pendingConversion;
             setConversionBusy(true);
-            void commitQuickAdd(draft, conversion).finally(() => {
+            void (expected
+              ? saveExpectedQuickAdd({
+                ...expected,
+                counterpartAmountMinor: conversion.destinationAmount.times(100).toNumber(),
+              })
+              : commitQuickAdd(draft, conversion)
+            ).finally(() => {
               setConversionBusy(false);
               setPendingConversion(null);
             });

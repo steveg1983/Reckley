@@ -334,13 +334,15 @@ export const forecastPushDeps = (supabase: SupabaseClient): ForecastPushDeps | n
           if (error) throw failed('confirmed patterns', error, status);
           return (data ?? []) as Row[];
         }, LEDGER_ROW_CAP),
+        // Whole rows, as expectedPlansService reads them: a column a later
+        // migration adds must not fail the read before it is applied.
         supabase
           .from('expected_items')
-          .select('id, account_id, counterpart_account_id, description, amount_minor, direction, category_id, first_date, repeats, ends_on, created_at, updated_at')
+          .select('*')
           .eq('user_id', userId),
         supabase
           .from('expected_item_says')
-          .select('id, account_id, pattern_subject, expected_item_id, occurrence_date, say, amount_minor, created_at, updated_at')
+          .select('*')
           .eq('user_id', userId),
         supabase
           .from('linked_accounts')

@@ -97,6 +97,10 @@
 //!   from `schema.sql`'s own statements as the 4 → 5 tables were. A holding
 //!   already there has no history, which is the truth: this file never kept
 //!   one, and the app writes its first event when one is next needed.
+//! * **9 → 10** (29 Dec 2026): `counterpart_amount_minor` at the end of
+//!   `expected_items` and of `expected_item_says`, the other account's figure
+//!   for an expected transfer between currencies. Added as the 5 → 6 columns
+//!   were; every row already there reads NULL, "the same figure".
 
 use rusqlite::Connection;
 
@@ -104,7 +108,7 @@ use crate::error::{CoreError, CoreResult};
 
 /// The version `schema.sql` stamps into a file it makes, and the one this
 /// build upgrades to. Raised in the same commit as the change it names.
-pub const SCHEMA_VERSION: i64 = 9;
+pub const SCHEMA_VERSION: i64 = 10;
 
 /// The columns whose meaning moved between versions: the new column, the old
 /// one it is read from, and the expression that reads it. Today the one such
@@ -314,6 +318,9 @@ const ADDED_COLUMNS: &[(&str, &str, &[&str])] = &[
             "loan_term_months",
         ],
     ),
+    // Version 10.
+    ("expected_items", "CREATE TABLE expected_items (", &["counterpart_amount_minor"]),
+    ("expected_item_says", "CREATE TABLE expected_item_says (", &["counterpart_amount_minor"]),
 ];
 
 /// Every column a later version added that this file lacks, appended with
@@ -995,7 +1002,7 @@ mod tests {
         let cut = transactions.replacen(&format!("{column},"), "", 1);
         assert_ne!(cut, transactions, "the column line was found and cut");
         text = text.replacen(&transactions, &cut, 1);
-        text.replacen("PRAGMA user_version = 9;", "PRAGMA user_version = 7;", 1)
+        text.replacen("PRAGMA user_version = 10;", "PRAGMA user_version = 7;", 1)
     }
 
     #[test]
@@ -1116,6 +1123,48 @@ mod tests {
             [OWNER],
         );
         assert!(refused.unwrap_err().to_string().contains("investment_events_split_shape"));
+    }
+
+    #[test]
+    fn a_version_nine_file_gains_the_other_sides_figure_and_keeps_its_expected_items() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("v9.db");
+        let connection = Connection::open(&path).unwrap();
+        crate::db::configure(&connection).unwrap();
+        crate::apply_schema(&connection).unwrap();
+        connection
+            .execute_batch(&format!(
+                "ALTER TABLE expected_items DROP COLUMN counterpart_amount_minor;
+                 ALTER TABLE expected_item_says DROP COLUMN counterpart_amount_minor;
+                 INSERT INTO users (id, email) VALUES ('{OWNER}', 'device@local');
+                 INSERT INTO accounts (id, user_id, name, type) VALUES
+                   ('a-1', '{OWNER}', 'Current', 'checking'), ('a-2', '{OWNER}', 'Dollars', 'savings');
+                 INSERT INTO expected_items (id, user_id, account_id, counterpart_account_id, description, amount_minor, direction, first_date)
+                   VALUES ('e-1', '{OWNER}', 'a-1', 'a-2', 'Holiday money', 2000, 'out', '2027-01-10');
+                 PRAGMA user_version = 9;"
+            ))
+            .unwrap();
+        drop(connection);
+
+        let mut connection = crate::db::open(&path).unwrap();
+        assert_eq!(upgrade_schema(&mut connection).unwrap(), SCHEMA_VERSION);
+        let fresh = crate::db::open_in_memory().unwrap();
+        crate::apply_schema(&fresh).unwrap();
+        for table in ["expected_items", "expected_item_says"] {
+            assert_eq!(columns_of(&connection, table), columns_of(&fresh, table), "{table}");
+        }
+        let kept: (i64, Option<i64>) = connection
+            .query_row("SELECT amount_minor, counterpart_amount_minor FROM expected_items", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(kept, (2000, None));
+        // The rule is live on the upgraded file.
+        let refused = connection.execute(
+            "UPDATE expected_items SET counterpart_account_id = NULL, counterpart_amount_minor = 2500",
+            [],
+        );
+        assert!(refused.unwrap_err().to_string().contains("expected_items_counterpart_amount"));
     }
 
     #[test]

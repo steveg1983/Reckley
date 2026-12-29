@@ -18,6 +18,9 @@
 --   (f) deleting an item takes its says; deleting an account takes its
 --       items, the items naming it as the other side, and its says; a
 --       deleted category leaves the item uncategorised;
+--   (h) a transfer keeps the other account's figure and gives it back, refused
+--       without another account or a positive figure; a say keeps one only when
+--       it changes an amount on a hand-made item (20261229120000);
 --   (g) the wipe clears both tables (by cascade), and a restore chunk for each
 --       lands as the browser's role.
 --
@@ -52,6 +55,8 @@ INSERT INTO public.categories (id, user_id, name, type, level) VALUES
 INSERT INTO public.accounts (id, user_id, name, type, balance, initial_balance) VALUES
   ('ee100000-0000-0000-0000-000000000001', :U_OWN,   'Current', 'checking', 0, 0),
   ('ee100000-0000-0000-0000-000000000002', :U_OWN,   'Savings', 'savings',  0, 0),
+  ('ee100000-0000-0000-0000-000000000021', :U_OWN,   'Pounds',  'checking', 0, 0),
+  ('ee100000-0000-0000-0000-000000000022', :U_OWN,   'Dollars', 'savings',  0, 0),
   ('ee100000-0000-0000-0000-000000000003', :U_OTHER, 'Current', 'checking', 0, 0),
   ('ee100000-0000-0000-0000-000000000004', :U_NONE,  'Current', 'checking', 0, 0);
 
@@ -246,6 +251,31 @@ SELECT
   public.zz_expected_spec_try($q$DELETE FROM public.expected_item_says WHERE id = 'ee400000-0000-0000-0000-000000000004'$q$) = 'plan_required'
     AS d_say_delete_refused_by_name_correct;
 
+-- ── (h) The other account's figure ──────────────────────────────────────────
+SELECT set_config('request.jwt.claims', '{"sub":"clerk_expected_own","role":"authenticated"}', false) IS NOT NULL AS as_owner_for_h;
+SELECT
+  public.zz_expected_spec_try($q$INSERT INTO public.expected_items (id, user_id, account_id, counterpart_account_id, description, amount_minor, counterpart_amount_minor, direction, first_date)
+    VALUES ('ee300000-0000-0000-0000-000000000021', 'ee000000-0000-0000-0000-000000000001', 'ee100000-0000-0000-0000-000000000021', 'ee100000-0000-0000-0000-000000000022', 'Holiday money', 10000, 12500, 'out', DATE '2027-01-01')$q$) = 'ok'
+    AS h_both_figures_are_kept_correct,
+  public.zz_expected_spec_try($q$INSERT INTO public.expected_items (user_id, account_id, description, amount_minor, counterpart_amount_minor, direction, first_date)
+    VALUES ('ee000000-0000-0000-0000-000000000001', 'ee100000-0000-0000-0000-000000000021', 'No other side', 10000, 12500, 'out', DATE '2027-01-01')$q$) IS DISTINCT FROM 'ok'
+    AS h_a_figure_needs_another_account_correct,
+  public.zz_expected_spec_try($q$UPDATE public.expected_items SET counterpart_amount_minor = 0 WHERE id = 'ee300000-0000-0000-0000-000000000021'$q$) IS DISTINCT FROM 'ok'
+    AS h_a_figure_is_above_zero_correct,
+  public.zz_expected_spec_try($q$INSERT INTO public.expected_item_says (user_id, account_id, expected_item_id, occurrence_date, say, amount_minor, counterpart_amount_minor)
+    VALUES ('ee000000-0000-0000-0000-000000000001', 'ee100000-0000-0000-0000-000000000021', 'ee300000-0000-0000-0000-000000000021', DATE '2027-01-01', 'amount', 20000, 25500)$q$) = 'ok'
+    AS h_a_say_changes_both_sides_correct,
+  public.zz_expected_spec_try($q$UPDATE public.expected_item_says SET say = 'skip', amount_minor = NULL WHERE expected_item_id = 'ee300000-0000-0000-0000-000000000021'$q$) IS DISTINCT FROM 'ok'
+    AS h_a_skip_carries_no_figure_correct,
+  public.zz_expected_spec_try($q$INSERT INTO public.expected_item_says (user_id, account_id, pattern_subject, occurrence_date, say, amount_minor, counterpart_amount_minor)
+    VALUES ('ee000000-0000-0000-0000-000000000001', 'ee100000-0000-0000-0000-000000000021', 'out::y', DATE '2027-01-01', 'amount', 20000, 25500)$q$) IS DISTINCT FROM 'ok'
+    AS h_a_pattern_say_has_one_side_correct;
+SELECT
+  (SELECT counterpart_amount_minor FROM public.expected_items WHERE id = 'ee300000-0000-0000-0000-000000000021') IS NOT DISTINCT FROM 12500
+    AS h_the_figure_reads_back_correct,
+  (SELECT counterpart_amount_minor FROM public.expected_item_says WHERE expected_item_id = 'ee300000-0000-0000-0000-000000000021') IS NOT DISTINCT FROM 25500
+    AS h_the_said_figure_reads_back_correct;
+
 -- ── (g) The wipe clears both; a restore puts both back ──────────────────────
 SELECT set_config('request.jwt.claims', '{"sub":"clerk_expected_own","role":"authenticated"}', false) IS NOT NULL AS as_owner_again;
 SELECT
@@ -256,10 +286,12 @@ SELECT
   (SELECT count(*) FROM public.expected_item_says) = 0 AS g_the_wipe_cleared_the_says_correct;
 SELECT
   public.zz_expected_spec_try($q$SELECT public.restore_user_chunk('accounts', jsonb_build_array(jsonb_build_object(
-      'id', 'ee100000-0000-0000-0000-000000000011', 'name', 'Restored', 'type', 'checking', 'balance', 0, 'initial_balance', 0)))$q$) = 'ok'
+      'id', 'ee100000-0000-0000-0000-000000000011', 'name', 'Restored', 'type', 'checking', 'balance', 0, 'initial_balance', 0), jsonb_build_object(
+      'id', 'ee100000-0000-0000-0000-000000000012', 'name', 'Restored too', 'type', 'savings', 'balance', 0, 'initial_balance', 0)))$q$) = 'ok'
     AS g_an_account_restores_correct,
   public.zz_expected_spec_try($q$SELECT public.restore_user_chunk('expected_items', jsonb_build_array(jsonb_build_object(
       'id', 'ee300000-0000-0000-0000-000000000011', 'account_id', 'ee100000-0000-0000-0000-000000000011',
+      'counterpart_account_id', 'ee100000-0000-0000-0000-000000000012', 'counterpart_amount_minor', 1900,
       'description', 'Restored item', 'amount_minor', 1500, 'direction', 'out', 'first_date', '2027-02-01', 'repeats', 'weekly')))$q$) = 'ok'
     AS g_an_item_restores_correct,
   public.zz_expected_spec_try($q$SELECT public.restore_user_chunk('expected_item_says', jsonb_build_array(jsonb_build_object(
@@ -269,6 +301,8 @@ SELECT
 SELECT
   (SELECT user_id FROM public.expected_items WHERE id = 'ee300000-0000-0000-0000-000000000011') = 'ee000000-0000-0000-0000-000000000001'
     AS g_the_restored_item_is_owned_by_the_caller_correct,
+  (SELECT counterpart_amount_minor FROM public.expected_items WHERE id = 'ee300000-0000-0000-0000-000000000011') IS NOT DISTINCT FROM 1900
+    AS g_the_other_sides_figure_restores_correct,
   (SELECT count(*) FROM public.expected_item_says) = 1 AS g_the_restored_say_is_present;
 
 -- ── Teardown ────────────────────────────────────────────────────────────────

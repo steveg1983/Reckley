@@ -18,11 +18,12 @@ use crate::error::CoreResult;
 
 /// The column list every item read selects, in the order `item_of` reads it.
 const ITEM_COLUMNS: &str = "id, user_id, account_id, counterpart_account_id, description, \
-     amount_minor, direction, category_id, first_date, repeats, ends_on, created_at, updated_at";
+     amount_minor, direction, category_id, first_date, repeats, ends_on, created_at, updated_at, \
+     counterpart_amount_minor";
 
 /// The column list every say read selects, in the order `say_of` reads it.
 const SAY_COLUMNS: &str = "id, user_id, account_id, pattern_subject, expected_item_id, \
-     occurrence_date, say, amount_minor, created_at, updated_at";
+     occurrence_date, say, amount_minor, created_at, updated_at, counterpart_amount_minor";
 
 /// One expected item made by hand, exactly as the table holds it.
 #[derive(Debug, Clone, Serialize)]
@@ -53,6 +54,9 @@ pub struct ExpectedItemRow {
     pub created_at: String,
     /// When it last changed.
     pub updated_at: String,
+    /// About what the other account's side comes to, for a transfer between
+    /// currencies; `None` when the two sides are one figure.
+    pub counterpart_amount_minor: Option<i64>,
 }
 
 /// One say about one occurrence, exactly as the table holds it.
@@ -78,6 +82,8 @@ pub struct ExpectedSayRow {
     pub created_at: String,
     /// When it last changed.
     pub updated_at: String,
+    /// The other account's side of an `amount` say, when both were given.
+    pub counterpart_amount_minor: Option<i64>,
 }
 
 fn item_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<ExpectedItemRow> {
@@ -95,6 +101,7 @@ fn item_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<ExpectedItemRow> {
         ends_on: row.get(10)?,
         created_at: row.get(11)?,
         updated_at: row.get(12)?,
+        counterpart_amount_minor: row.get(13)?,
     })
 }
 
@@ -110,6 +117,7 @@ fn say_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<ExpectedSayRow> {
         amount_minor: row.get(7)?,
         created_at: row.get(8)?,
         updated_at: row.get(9)?,
+        counterpart_amount_minor: row.get(10)?,
     })
 }
 

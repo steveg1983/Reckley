@@ -1799,6 +1799,9 @@ CREATE TABLE expected_items (
   ends_on                TEXT CHECK (ends_on IS NULL OR ends_on LIKE '____-__-__'),
   created_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  -- About what the other account's side comes to, for a transfer between
+  -- currencies (20261229120000). Declared last: version 10 adds it here.
+  counterpart_amount_minor INTEGER CONSTRAINT expected_items_counterpart_amount CHECK (counterpart_amount_minor IS NULL OR (counterpart_account_id IS NOT NULL AND counterpart_amount_minor > 0 AND counterpart_amount_minor <= 100000000000)),
   CONSTRAINT expected_items_two_accounts CHECK (counterpart_account_id IS NULL OR counterpart_account_id <> account_id),
   CONSTRAINT expected_items_end_follows_start CHECK (ends_on IS NULL OR (repeats <> 'none' AND ends_on >= first_date)),
   FOREIGN KEY (account_id, user_id) REFERENCES accounts(id, user_id) ON DELETE CASCADE,
@@ -1822,6 +1825,8 @@ CREATE TABLE expected_item_says (
   amount_minor     INTEGER CHECK (amount_minor IS NULL OR (amount_minor > 0 AND amount_minor <= 100000000000)),
   created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  -- The other side of a changed occurrence of one (version 10).
+  counterpart_amount_minor INTEGER CONSTRAINT expected_item_says_counterpart_amount CHECK (counterpart_amount_minor IS NULL OR (say = 'amount' AND expected_item_id IS NOT NULL AND counterpart_amount_minor > 0 AND counterpart_amount_minor <= 100000000000)),
   CONSTRAINT expected_item_says_one_subject CHECK ((pattern_subject IS NULL) <> (expected_item_id IS NULL)),
   CONSTRAINT expected_item_says_amount_for_amount CHECK ((say = 'amount') = (amount_minor IS NOT NULL)),
   FOREIGN KEY (account_id, user_id) REFERENCES accounts(id, user_id) ON DELETE CASCADE,
@@ -2553,7 +2558,10 @@ CREATE VIEW v_integrity_ok AS
 --      a development build made at 7 is still brought forward.
 --   9  investment_events and investment_prices, two new tables (27 Dec 2026:
 --      the trades and past prices behind a holding)
+--  10  expected_items.counterpart_amount_minor and the same on
+--      expected_item_says: one column added to each (29 Dec 2026: an expected
+--      transfer between currencies)
 --
 -- Raise it in the SAME commit as the change it names, with the upgrade step
 -- beside it in the crate.
-PRAGMA user_version = 9;
+PRAGMA user_version = 10;

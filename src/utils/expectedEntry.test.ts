@@ -87,7 +87,7 @@ describe('which occurrences can be entered', () => {
 
   it('the date may be moved to today or earlier, never after today', () => {
     const late = select([], [item()]).expected[0];
-    expect(entryDefaults(late)).toEqual({ date: '2026-11-25', amount: '20.00' });
+    expect(entryDefaults(late)).toEqual({ date: '2026-11-25', amount: '20.00', otherAmount: '' });
     const ahead = planEntry({ item: late, date: '2026-12-03', amount: '20.00', today: TODAY, categories });
     expect(ahead).toEqual({ ok: false, field: 'date', message: FUTURE_DATE_MESSAGE });
     const zero = planEntry({ item: late, date: TODAY, amount: '0', today: TODAY, categories });

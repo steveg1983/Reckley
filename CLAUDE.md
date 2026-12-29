@@ -435,7 +435,7 @@ cannot be ticked or reconciled, and never reaches `transactions`.
   saved as expected, not as a transaction." and save an `expected_items` row,
   with Repeats (one stepping rule: `stepRecurringDate`; quarterly is three
   calendar months). Every other writer still refuses a future date, and so
-  does editing a real transaction. No cross-currency expected transfer.
+  does editing a real transaction.
 - **Meeting is derived, never stored**: a real row in the same account and
   direction, from 3 days before to 5 after, meets an occurrence at the penny,
   or by payee wording at any amount (said once, for a week: "came in at X,
@@ -516,8 +516,8 @@ days), asking when in doubt, never silently" (owner, 2 Dec).
   "about" figure). An expected transfer is two ordinary rows and
   `linkTransferPair`, the Add Transaction form's two-sided route, chosen over
   the one-call counterpart RPC because both rows must remember; both or
-  neither. A cross-currency pattern transfer is not offered: one figure cannot
-  be both sides.
+  neither. A transfer between currencies asks for both figures (29 Dec 2026,
+  below).
 - **The memory is `transactions.origin`**: `typed` | `imported` | `fed` |
   `expected`, NULL = unknown, never backfilled or guessed; for `expected`, the
   hand-made item's id or the pattern's subject (exactly one) and the
@@ -988,6 +988,21 @@ is which, check every line, save the ones that are ready.
 - **The register's Description column has a floor of 180px**; dates and money never
   shrink, and Category, Tags and Notes give way. Headings are clipped to their
   column, so a resize cannot draw one over the next.
+
+### An expected transfer between currencies (2026‑12‑29)
+
+- **Each side has its own figure.** `counterpart_amount_minor` on `expected_items` is
+  about what the OTHER account's side comes to; NULL means the same figure, which is every
+  transfer inside one currency. The add forms ask for it in `CrossCurrencyTransferDialog`.
+- **A changed date carries both sides** (`expected_item_says.counterpart_amount_minor`,
+  hand-made items only). ⚠️ A pattern's two sides are two patterns: an AMOUNT said about one
+  never reaches the other, a skip does. Until this day a figure in one currency was laid on both.
+- ⚠️ **The stored other side is an estimate**, so a row within 5% of it meets it
+  (`CONVERTED_TOLERANCE`), after every exact and worded match, and is said as "came in at X".
+- "Enter it now" asks what moved on each side and writes the rate they come to on both rows.
+- **Migration `20261229120000`**, the owner applies it: `npm run db:migrate`. It is safe
+  before the code. After the code without it, only a transfer between currencies fails to save.
+  Desktop: `schema.sql` version 10. Proof: `scripts/local-db/expected-items.test.sql`, (h).
 
 ### The watchlist travels, .qfx opens, and "last time in March" (2026‑12‑27)
 

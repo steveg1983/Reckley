@@ -2940,6 +2940,29 @@ export function runDataPortContract(name: string, harness: DataPortContractHarne
       );
 
       rule(
+        ['createExpectedItem', 'updateExpectedItem', 'setExpectedSay', 'listExpectedSays'],
+        'keeps the other account’s figure for a transfer between currencies, on the item and on one changed date',
+        async () => {
+          const { port } = await harness.create({ accounts: threeAccounts() });
+          await expect(port.createExpectedItem(anExpectedItem({ counterpartAmountMinor: 2500 })))
+            .rejects.toThrow('Only a transfer has a figure for another account.');
+
+          const item = await port.createExpectedItem(anExpectedItem({ counterpartAccountId: ACCOUNT_B, counterpartAmountMinor: 2500 }));
+          expect(item).toMatchObject({ amountMinor: 2000, counterpartAmountMinor: 2500 });
+          // An update that does not name it leaves it; null clears it.
+          expect(await port.updateExpectedItem(item.id, { amountMinor: 2100 })).toMatchObject({ amountMinor: 2100, counterpartAmountMinor: 2500 });
+
+          const on = { accountId: ACCOUNT_A, patternSubject: null, expectedItemId: item.id, occurrenceDate: '2099-02-10' };
+          expect(await port.setExpectedSay(on, 'amount', 3000, 3700)).toMatchObject({ amountMinor: 3000, counterpartAmountMinor: 3700 });
+          await port.setExpectedSay(on, 'skip', null, null);
+          expect((await port.listExpectedSays()).map(say => [say.say, say.counterpartAmountMinor ?? null])).toEqual([['skip', null]]);
+
+          const cleared = await port.updateExpectedItem(item.id, { counterpartAccountId: null, counterpartAmountMinor: null });
+          expect(cleared.counterpartAmountMinor ?? null).toBeNull();
+        }
+      );
+
+      rule(
         ['updateExpectedItem', 'createExpectedItem'],
         'refuses an update of an item nobody has, by name, and an item in an account the ledger does not hold',
         async () => {

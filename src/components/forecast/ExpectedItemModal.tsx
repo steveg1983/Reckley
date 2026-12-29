@@ -7,7 +7,7 @@ import DatePicker from '../common/DatePicker';
 import MoneyInput from '../common/MoneyInput';
 import CategorySelector from '../CategorySelector';
 import ExpectedRepeatFields from './ExpectedRepeatFields';
-import { expectedDraftFrom } from '../../utils/expectedDraft';
+import { expectedDraftFrom, penniesFromInput } from '../../utils/expectedDraft';
 import { crossedCurrencies } from '../../utils/crossCurrencyTransfer';
 import { toDecimal } from '../../utils/decimal';
 import type { ExpectedPlanItem, ExpectedRepeat } from '../../types';
@@ -24,7 +24,7 @@ export interface ExpectedItemModalProps {
   onClose: () => void;
 }
 
-type FieldErrors = Partial<Record<'account' | 'description' | 'amount' | 'category' | 'ends' | 'form', string>>;
+type FieldErrors = Partial<Record<'account' | 'description' | 'amount' | 'otherAmount' | 'category' | 'ends' | 'form', string>>;
 
 const fieldClass =
   'w-full px-3 py-3 sm:py-2 text-base sm:text-sm bg-white dark:bg-gray-700 border-2 border-gray-300 dark:border-gray-500 rounded-lg dark:text-white min-h-[48px] sm:min-h-[auto]';
@@ -40,12 +40,18 @@ export default function ExpectedItemModal({ plan, onClose }: ExpectedItemModalPr
   const [counterpart, setCounterpart] = useState(plan.counterpartAccountId ?? '');
   const [description, setDescription] = useState(plan.description);
   const [amount, setAmount] = useState(toDecimal(plan.amountMinor).dividedBy(100).toFixed(2));
+  const [otherAmount, setOtherAmount] = useState(
+    plan.counterpartAmountMinor == null ? '' : toDecimal(plan.counterpartAmountMinor).dividedBy(100).toFixed(2)
+  );
   const [categoryId, setCategoryId] = useState(plan.categoryId ?? '');
   const [firstDate, setFirstDate] = useState(plan.firstDate);
   const [repeats, setRepeats] = useState<ExpectedRepeat>(plan.repeats);
   const [endsOn, setEndsOn] = useState(plan.endsOn ?? '');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
+
+  // A transfer between currencies has a figure of its own on each side.
+  const crossed = type === 'transfer' ? crossedCurrencies(accounts, accountId, counterpart) : null;
 
   const save = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
@@ -56,14 +62,18 @@ export default function ExpectedItemModal({ plan, onClose }: ExpectedItemModalPr
       setErrors({ [built.field]: built.message });
       return;
     }
-    if (built.draft.counterpartAccountId !== null
-      && crossedCurrencies(accounts, built.draft.accountId, built.draft.counterpartAccountId)) {
-      setErrors({ category: 'An expected transfer between accounts in different currencies cannot be saved.' });
+    const otherMinor = crossed ? penniesFromInput(otherAmount) : null;
+    if (crossed && otherMinor === null) {
+      setErrors({ otherAmount: `Enter about how much arrives, in ${crossed.to}.` });
       return;
     }
+    // Named when there is one to store, or one stored before to clear.
+    const otherSide = otherMinor !== null || plan.counterpartAmountMinor != null
+      ? { counterpartAmountMinor: otherMinor }
+      : {};
     setSaving(true);
     try {
-      await updateExpectedItem(plan.id, built.draft);
+      await updateExpectedItem(plan.id, { ...built.draft, ...otherSide });
       showSuccess('Expected item saved');
       onClose();
     } catch (error) {
@@ -143,10 +153,22 @@ export default function ExpectedItemModal({ plan, onClose }: ExpectedItemModalPr
           </div>
 
           <div>
-            <label htmlFor="expected-edit-amount" className={labelClass}>Amount</label>
+            <label htmlFor="expected-edit-amount" className={labelClass}>
+              {crossed ? `Amount leaving (${crossed.from})` : 'Amount'}
+            </label>
             <MoneyInput id="expected-edit-amount" value={amount} onChange={setAmount} className={fieldClass} />
             {error('amount')}
           </div>
+
+          {crossed && (
+            <div>
+              <label htmlFor="expected-edit-other-amount" className={labelClass}>
+                About how much arrives ({crossed.to})
+              </label>
+              <MoneyInput id="expected-edit-other-amount" value={otherAmount} onChange={setOtherAmount} className={fieldClass} />
+              {error('otherAmount')}
+            </div>
+          )}
 
           {type !== 'transfer' && (
             <div>

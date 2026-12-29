@@ -335,3 +335,33 @@ describe('Quick Add — the owner’s exact gesture', () => {
     expect(addTransaction).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Quick Add: a transfer to another currency, dated after today', () => {
+  it('asks about how much arrives and saves one expected item with both figures', async () => {
+    const createExpectedItem = vi.fn().mockResolvedValue({});
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ rates: { GBP: 1, EUR: 1.2 } }) })));
+    __setAppContextValue({
+      accounts: [DAILY, THRIFT, ABROAD], transactions: ROWS, categories: CATEGORIES, isLoading: false,
+      addTransaction, createTransferCounterpart, deleteTransaction, createExpectedItem,
+      getSubCategories: (parentId?: string) => CATEGORIES.filter(c => c.parentId === parentId),
+      getDetailCategories: (parentId?: string) => CATEGORIES.filter(c => c.parentId === parentId),
+    });
+    await openRegister();
+    fireEvent.click(txfrButton());
+    fillDraft('Holiday money', '100');
+    chooseToAccount('Synthetic Abroad');
+    fireEvent.change(within(addBar()).getByLabelText('Date'), { target: { value: '01/03/2099' } });
+    fireEvent.click(within(addBar()).getByRole('button', { name: 'Save as expected' }));
+
+    const arrives = await screen.findByLabelText('Amount arriving in Synthetic Abroad, in EUR');
+    fireEvent.change(arrives, { target: { value: '118' } });
+    const buttons = screen.getAllByRole('button', { name: 'Save as expected' });
+    fireEvent.click(buttons[buttons.length - 1]);
+
+    await waitFor(() => expect(createExpectedItem).toHaveBeenCalledWith(expect.objectContaining({
+      accountId: DAILY.id, counterpartAccountId: ABROAD.id, amountMinor: 10000, counterpartAmountMinor: 11800,
+    })));
+    expect(addTransaction).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});

@@ -27,10 +27,13 @@ import type {
   ExpectedSayTarget,
 } from '../../types';
 
-const ITEM_COLUMNS =
-  'id, account_id, counterpart_account_id, description, amount_minor, direction, category_id, first_date, repeats, ends_on, created_at, updated_at';
-const SAY_COLUMNS =
-  'id, account_id, pattern_subject, expected_item_id, occurrence_date, say, amount_minor, created_at, updated_at';
+/**
+ * Every column the row has, not a list: `counterpart_amount_minor` arrived
+ * with 20261229120000, and naming it would fail the whole read on a database
+ * that has not had it applied. The one reader takes what it knows.
+ */
+const ITEM_COLUMNS = '*';
+const SAY_COLUMNS = '*';
 
 const NOT_CONNECTED = 'Not connected, so this could not be saved.';
 
@@ -118,12 +121,13 @@ export class ExpectedPlansService {
     userId: string,
     target: ExpectedSayTarget,
     say: ExpectedSayKind,
-    amountMinor: number | null
+    amountMinor: number | null,
+    counterpartAmountMinor?: number | null
   ): Promise<ExpectedSay> {
     const { data, error } = await this.client()
       .from('expected_item_says')
       .upsert(
-        { user_id: userId, ...expectedSayColumns(target, say, amountMinor) },
+        { user_id: userId, ...expectedSayColumns(target, say, amountMinor, counterpartAmountMinor) },
         {
           onConflict: target.expectedItemId !== null
             ? 'user_id,expected_item_id,occurrence_date'
