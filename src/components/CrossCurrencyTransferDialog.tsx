@@ -59,6 +59,11 @@ interface CrossCurrencyTransferDialogProps {
   destinationCurrency: string;
   destinationAccountName: string;
   busy: boolean;
+  /**
+   * The transfer has not happened yet (a date after today): what is confirmed
+   * is an estimate to store on an expected item, and no row is written.
+   */
+  expected?: boolean;
   onConfirm: (conversion: ConfirmedConversion) => void;
   onCancel: () => void;
 }
@@ -95,6 +100,7 @@ export default function CrossCurrencyTransferDialog({
   destinationCurrency,
   destinationAccountName,
   busy,
+  expected = false,
   onConfirm,
   onCancel,
 }: CrossCurrencyTransferDialogProps): React.JSX.Element | null {
@@ -242,9 +248,19 @@ export default function CrossCurrencyTransferDialog({
             fact that the second figure is the one nobody knows yet. */}
         <p className="text-body text-gray-600 dark:text-gray-400 mb-5">
           <span className="tabular-nums">{formatCurrency(magnitude, sourceCurrency)}</span>
-          {' '}leaves {sourceAccountName}. {destinationAccountName} is in {destinationCurrency},
-          so what arrives there is a different figure — confirm it and both sides will be
-          recorded exactly as you enter them.
+          {expected ? (
+            <>
+              {' '}is expected to leave {sourceAccountName}. {destinationAccountName} is in {destinationCurrency},
+              so say about how much will arrive there. Nothing is recorded until it happens, and
+              the amounts can be corrected then.
+            </>
+          ) : (
+            <>
+              {' '}leaves {sourceAccountName}. {destinationAccountName} is in {destinationCurrency},
+              so what arrives there is a different figure — confirm it and both sides will be
+              recorded exactly as you enter them.
+            </>
+          )}
         </p>
 
         {/* Provenance, in the sentence the design pass asks for: who quoted it
@@ -267,12 +283,14 @@ export default function CrossCurrencyTransferDialog({
             /* The ethos said once, where it is being enforced (Design, 17 Aug
                §6): this dialog already records more about a converted figure
                than most apps show — say that it does. */
-            <>{quote.provider}, {quotedAt}. Every converted figure records the
-            rate it used and when.</>
+            <>{quote.provider}, {quotedAt}. {expected
+              ? 'The rate may move before the day.'
+              : 'Every converted figure records the rate it used and when.'}</>
           )}
           {quote.status === 'ready' && quote.source === 'fallback' && (
-            <>No live rate right now, so this one is approximate — check it against your
-            statement before confirming.</>
+            <>No live rate right now, so this one is approximate{expected
+              ? '.'
+              : ' — check it against your statement before confirming.'}</>
           )}
           {quote.status === 'unavailable' && (
             <>No rate available offline. Enter the rate or the amount that arrived — either
@@ -348,7 +366,9 @@ export default function CrossCurrencyTransferDialog({
             disabled={!canConfirm}
             className="px-4 py-2 bg-primary text-white rounded hover:bg-secondary disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {busy ? 'Recording…' : 'Record both sides'}
+            {expected
+              ? (busy ? 'Saving…' : 'Save as expected')
+              : (busy ? 'Recording…' : 'Record both sides')}
           </button>
         </div>
       </div>

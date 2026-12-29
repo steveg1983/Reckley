@@ -756,6 +756,12 @@ export interface ExpectedPlanItem {
   counterpartAccountId: string | null;
   description: string;
   amountMinor: number;
+  /**
+   * About what the OTHER account's side comes to, in pennies of its own
+   * currency: only for an expected transfer between currencies. Null or
+   * absent means the other side is the same figure.
+   */
+  counterpartAmountMinor?: number | null;
   direction: 'in' | 'out';
   categoryId: string | null;
   firstDate: string;
@@ -787,6 +793,8 @@ export interface ExpectedSay extends ExpectedSayTarget {
   say: ExpectedSayKind;
   /** Pennies, a positive magnitude, for an `amount` say; null otherwise. */
   amountMinor: number | null;
+  /** The other account's side, for an `amount` say about a transfer between currencies made by hand. */
+  counterpartAmountMinor?: number | null;
   createdAt?: Date;
   updatedAt?: Date;
 }

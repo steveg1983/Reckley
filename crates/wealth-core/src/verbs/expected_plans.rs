@@ -63,6 +63,9 @@ pub struct CreateExpectedItem {
     pub description: String,
     /// Pennies, a positive magnitude.
     pub amount_minor: i64,
+    /// The other account's side, for a transfer between currencies.
+    #[serde(default)]
+    pub counterpart_amount_minor: Option<i64>,
     /// `in` or `out`.
     pub direction: String,
     /// Its category, if any.
@@ -100,8 +103,9 @@ pub fn create_expected_item(
     transaction.execute(
         "INSERT INTO expected_items (
            id, user_id, account_id, counterpart_account_id, description, amount_minor,
-           direction, category_id, first_date, repeats, ends_on, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12)",
+           direction, category_id, first_date, repeats, ends_on, created_at, updated_at,
+           counterpart_amount_minor
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13)",
         params![
             id,
             command.user_id,
@@ -114,7 +118,8 @@ pub fn create_expected_item(
             command.first_date,
             command.repeats,
             command.ends_on,
-            now
+            now,
+            command.counterpart_amount_minor
         ],
     )?;
     let stored = expected_plan::read_item(&transaction, &command.user_id, &id)?.ok_or_else(vanished)?;
@@ -135,6 +140,8 @@ pub struct ExpectedItemPatch {
     description: Field<String>,
     #[serde(default)]
     amount_minor: Field<i64>,
+    #[serde(default)]
+    counterpart_amount_minor: Field<i64>,
     #[serde(default)]
     direction: Field<String>,
     #[serde(default)]
@@ -196,7 +203,7 @@ pub fn update_expected_item(
         "UPDATE expected_items SET
            account_id = ?3, counterpart_account_id = ?4, description = ?5, amount_minor = ?6,
            direction = ?7, category_id = ?8, first_date = ?9, repeats = ?10, ends_on = ?11,
-           updated_at = ?12
+           updated_at = ?12, counterpart_amount_minor = ?13
          WHERE user_id = ?1 AND id = ?2",
         params![
             command.user_id,
@@ -210,7 +217,8 @@ pub fn update_expected_item(
             required(&patch.first_date, &stored.first_date),
             required(&patch.repeats, &stored.repeats),
             nullable(&patch.ends_on, stored.ends_on.as_ref()),
-            now
+            now,
+            nullable(&patch.counterpart_amount_minor, stored.counterpart_amount_minor.as_ref())
         ],
     )?;
     let updated = expected_plan::read_item(&transaction, &command.user_id, &command.id)?.ok_or_else(vanished)?;
@@ -292,6 +300,10 @@ pub struct SetExpectedSay {
     /// Pennies, for an `amount` say only.
     #[serde(default)]
     pub amount_minor: Option<i64>,
+    /// The other account's side of the same change, for a hand-made transfer
+    /// between currencies.
+    #[serde(default)]
+    pub counterpart_amount_minor: Option<i64>,
 }
 
 /// A say's answer: the row as storage now holds it.
@@ -334,9 +346,18 @@ pub fn set_expected_say(connection: &mut Connection, command: SetExpectedSay) ->
     };
     let id = if let Some(id) = existing {
         transaction.execute(
-            "UPDATE expected_item_says SET account_id = ?3, say = ?4, amount_minor = ?5, updated_at = ?6
+            "UPDATE expected_item_says SET account_id = ?3, say = ?4, amount_minor = ?5, updated_at = ?6,
+                    counterpart_amount_minor = ?7
               WHERE user_id = ?1 AND id = ?2",
-            params![command.user_id, id, command.account_id, command.say, command.amount_minor, now],
+            params![
+                command.user_id,
+                id,
+                command.account_id,
+                command.say,
+                command.amount_minor,
+                now,
+                command.counterpart_amount_minor
+            ],
         )?;
         id
     } else {
@@ -344,8 +365,8 @@ pub fn set_expected_say(connection: &mut Connection, command: SetExpectedSay) ->
         transaction.execute(
             "INSERT INTO expected_item_says (
                id, user_id, account_id, pattern_subject, expected_item_id, occurrence_date,
-               say, amount_minor, created_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+               say, amount_minor, created_at, updated_at, counterpart_amount_minor
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10)",
             params![
                 id,
                 command.user_id,
@@ -355,7 +376,8 @@ pub fn set_expected_say(connection: &mut Connection, command: SetExpectedSay) ->
                 command.occurrence_date,
                 command.say,
                 command.amount_minor,
-                now
+                now,
+                command.counterpart_amount_minor
             ],
         )?;
         id
@@ -429,6 +451,7 @@ mod tests {
             counterpart_account_id: None,
             description: "Window cleaner".to_owned(),
             amount_minor: 2000,
+            counterpart_amount_minor: None,
             direction: "out".to_owned(),
             category_id: None,
             first_date: "2027-01-10".to_owned(),
@@ -488,6 +511,7 @@ mod tests {
             occurrence_date: "2027-02-10".to_owned(),
             say: kind.to_owned(),
             amount_minor: amount,
+            counterpart_amount_minor: None,
         };
         let first = set_expected_say(&mut connection, say("skip", None)).unwrap().answer;
         let second = set_expected_say(&mut connection, say("amount", Some(2500))).unwrap().answer;
@@ -508,6 +532,56 @@ mod tests {
     }
 
     #[test]
+    fn a_transfer_between_currencies_keeps_both_figures_and_a_second_say_clears_the_other_side() {
+        let mut connection = ledger();
+        let mut transfer = draft("a-current");
+        transfer.counterpart_amount_minor = Some(2500);
+        // Another account's figure with no other account is the file's refusal.
+        assert!(create_expected_item(&mut connection, transfer).is_err());
+
+        let mut transfer = draft("a-current");
+        transfer.counterpart_account_id = Some("a-savings".to_owned());
+        transfer.counterpart_amount_minor = Some(2500);
+        let made = create_expected_item(&mut connection, transfer).unwrap().answer;
+        assert_eq!((made.amount_minor, made.counterpart_amount_minor), (2000, Some(2500)));
+
+        let say = |kind: &str, amount: Option<i64>, other: Option<i64>| SetExpectedSay {
+            user_id: OWNER.to_owned(),
+            id: None,
+            account_id: "a-current".to_owned(),
+            pattern_subject: None,
+            expected_item_id: Some("e-1".to_owned()),
+            occurrence_date: "2027-02-10".to_owned(),
+            say: kind.to_owned(),
+            amount_minor: amount,
+            counterpart_amount_minor: other,
+        };
+        let both = set_expected_say(&mut connection, say("amount", Some(3000), Some(3700))).unwrap().answer;
+        assert_eq!((both.amount_minor, both.counterpart_amount_minor), (Some(3000), Some(3700)));
+        assert!(set_expected_say(&mut connection, say("skip", None, Some(3700))).is_err());
+        let skipped = set_expected_say(&mut connection, say("skip", None, None)).unwrap().answer;
+        assert_eq!((skipped.id, skipped.counterpart_amount_minor), (both.id, None));
+
+        // An update that does not name it keeps it; a null clears it.
+        let change = |connection: &mut Connection, patch: serde_json::Value| {
+            update_expected_item(
+                connection,
+                UpdateExpectedItem {
+                    user_id: OWNER.to_owned(),
+                    id: "e-1".to_owned(),
+                    patch: serde_json::from_value(patch).unwrap(),
+                },
+            )
+            .unwrap()
+            .answer
+        };
+        let kept = change(&mut connection, serde_json::json!({ "amount_minor": 2100 }));
+        assert_eq!(kept.counterpart_amount_minor, Some(2500));
+        let cleared = change(&mut connection, serde_json::json!({ "counterpart_amount_minor": null }));
+        assert_eq!(cleared.counterpart_amount_minor, None);
+    }
+
+    #[test]
     fn a_pattern_say_is_one_per_occurrence_and_can_be_withdrawn() {
         let mut connection = ledger();
         let say = |kind: &str| SetExpectedSay {
@@ -519,6 +593,7 @@ mod tests {
             occurrence_date: "2027-01-05".to_owned(),
             say: kind.to_owned(),
             amount_minor: None,
+            counterpart_amount_minor: None,
         };
         let first = set_expected_say(&mut connection, say("skip")).unwrap().answer;
         let second = set_expected_say(&mut connection, say("keep")).unwrap().answer;

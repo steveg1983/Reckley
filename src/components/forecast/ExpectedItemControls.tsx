@@ -10,6 +10,7 @@ import { formatDate } from '../../utils/dateFormatter';
 import type { ExpectedItem } from '../../utils/expectedItems';
 import { sayTargetOf } from '../../utils/expectedSay';
 import { penniesFromInput } from '../../utils/expectedDraft';
+import { crossedCurrencies } from '../../utils/crossCurrencyTransfer';
 import { toDecimal } from '../../utils/decimal';
 import type { ExpectedSayKind } from '../../types';
 
@@ -36,27 +37,43 @@ export interface ExpectedItemControlsProps {
 const buttonClass =
   'px-2 py-1 min-h-[32px] text-xs rounded-md text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50';
 
+const amountBoxClass =
+  'w-28 px-2 py-1 text-xs text-right bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md dark:text-white';
+
 export default function ExpectedItemControls({ item }: ExpectedItemControlsProps): React.JSX.Element | null {
   const {
     expectedPlans, setExpectedSay, clearExpectedSay, deleteExpectedItem,
     // The ordinary transaction writer and the two-sided transfer route
     // (utils/expectedEntry).
-    categories, addTransaction, linkTransferPair, deleteTransaction,
+    accounts, categories, addTransaction, linkTransferPair, deleteTransaction,
   } = useApp();
   const { showError, showSuccess } = useToast();
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [amountDraft, setAmountDraft] = useState<string | null>(null);
+  /** The other account's side of a change, for a transfer between currencies made by hand. */
+  const [otherDraft, setOtherDraft] = useState('');
   const [amountError, setAmountError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [entry, setEntry] = useState<{ date: string; amount: string } | null>(null);
+  const [entry, setEntry] = useState<{ date: string; amount: string; otherAmount: string } | null>(null);
   const [entryError, setEntryError] = useState<{ field: string; message: string } | null>(null);
 
   const target = sayTargetOf(item);
   if (!target) return null;
   const plan = item.itemId === null ? undefined : expectedPlans.items.find(candidate => candidate.id === item.itemId);
+
+  // The two currencies, when this is a transfer between them: each side then
+  // has a figure of its own, and both are asked for wherever one is written.
+  const crossed = item.counterpartAccountId === null
+    ? null
+    : crossedCurrencies(accounts, item.accountId, item.counterpartAccountId);
+  const nameOf = (id: string | null): string => accounts.find(account => account.id === id)?.name ?? 'the other account';
+  const amountLabel = crossed ? `${nameOf(item.accountId)} (${crossed.from})` : null;
+  const otherLabel = crossed ? `${nameOf(item.counterpartAccountId)} (${crossed.to})` : null;
+  // A pattern's two sides are spoken about one at a time, each in its account.
+  const changesBoth = crossed !== null && item.source === 'hand';
 
   const run = async (work: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
@@ -72,10 +89,12 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
   };
 
   /** A new say replaces whatever was said before about this occurrence. */
-  const say = async (kind: ExpectedSayKind, amountMinor: number | null): Promise<void> => {
+  const say = async (kind: ExpectedSayKind, amountMinor: number | null, otherMinor?: number): Promise<void> => {
     const done = await run(async () => {
       if (item.say) await clearExpectedSay(item.say.id);
-      await setExpectedSay(target, kind, amountMinor);
+      await (otherMinor === undefined
+        ? setExpectedSay(target, kind, amountMinor)
+        : setExpectedSay(target, kind, amountMinor, otherMinor));
     });
     if (done) {
       setOpen(false);
@@ -85,12 +104,13 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
 
   const saveAmount = async (): Promise<void> => {
     const pennies = penniesFromInput(amountDraft ?? '');
-    if (pennies === null) {
+    const otherPennies = changesBoth ? penniesFromInput(otherDraft) : undefined;
+    if (pennies === null || otherPennies === null) {
       setAmountError('Enter an amount above zero.');
       return;
     }
     setAmountError(null);
-    await say('amount', pennies);
+    await say('amount', pennies, otherPennies);
   };
 
   const undo = async (): Promise<void> => {
@@ -113,7 +133,10 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
 
   const saveEntry = async (): Promise<void> => {
     if (!entry) return;
-    const plan = planEntry({ item, date: entry.date, amount: entry.amount, today: todayIsoDay(), categories });
+    const plan = planEntry({
+      item, date: entry.date, amount: entry.amount, today: todayIsoDay(), categories,
+      ...(crossed ? { otherAmount: entry.otherAmount } : {}),
+    });
     if (!plan.ok) {
       setEntryError({ field: plan.field, message: plan.message });
       return;
@@ -132,6 +155,10 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
   const amountId = `${panelId}-amount`;
   const entryDateId = `${panelId}-entry-date`;
   const entryAmountId = `${panelId}-entry-amount`;
+  const otherAmountId = `${panelId}-other-amount`;
+  const entryOtherId = `${panelId}-entry-other`;
+  const entryErrorId = entryError?.field === 'amount' ? `${entryAmountId}-error`
+    : entryError?.field === 'otherAmount' ? `${entryOtherId}-error` : `${entryDateId}-error`;
 
   return (
     <div className="mt-0.5 pl-[6.75rem]">
@@ -181,7 +208,10 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
               type="button"
               className={buttonClass}
               disabled={busy}
-              onClick={() => setAmountDraft(toDecimal(item.amount).abs().toFixed(2))}
+              onClick={() => {
+                setAmountDraft(toDecimal(item.amount).abs().toFixed(2));
+                setOtherDraft(entryDefaults(item).otherAmount);
+              }}
             >
               Change this one&apos;s amount
             </button>
@@ -203,7 +233,7 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
               onSubmit={event => { event.preventDefault(); void saveAmount(); }}
             >
               <label htmlFor={amountId} className="text-xs text-gray-600 dark:text-gray-300">
-                This one&apos;s amount
+                {changesBoth ? amountLabel : <>This one&apos;s amount</>}
               </label>
               <MoneyInput
                 id={amountId}
@@ -211,8 +241,21 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
                 onChange={value => { setAmountDraft(value); setAmountError(null); }}
                 aria-invalid={amountError ? true : undefined}
                 aria-describedby={amountError ? `${amountId}-error` : undefined}
-                className="w-28 px-2 py-1 text-xs text-right bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md dark:text-white"
+                className={amountBoxClass}
               />
+              {changesBoth && (
+                <>
+                  <label htmlFor={otherAmountId} className="text-xs text-gray-600 dark:text-gray-300">{otherLabel}</label>
+                  <MoneyInput
+                    id={otherAmountId}
+                    value={otherDraft}
+                    onChange={value => { setOtherDraft(value); setAmountError(null); }}
+                    aria-invalid={amountError ? true : undefined}
+                    aria-describedby={amountError ? `${amountId}-error` : undefined}
+                    className={amountBoxClass}
+                  />
+                </>
+              )}
               <button type="submit" className={buttonClass} disabled={busy}>Save</button>
               <button type="button" className={buttonClass} disabled={busy} onClick={() => { setAmountDraft(null); setAmountError(null); }}>
                 Cancel
@@ -242,15 +285,28 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
                 aria-describedby={entryError?.field === 'date' ? `${entryDateId}-error` : undefined}
                 className="w-36 text-xs bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md dark:text-white"
               />
-              <label htmlFor={entryAmountId} className="text-xs text-gray-600 dark:text-gray-300">Amount</label>
+              <label htmlFor={entryAmountId} className="text-xs text-gray-600 dark:text-gray-300">{amountLabel ?? 'Amount'}</label>
               <MoneyInput
                 id={entryAmountId}
                 value={entry.amount}
                 onChange={value => { setEntry({ ...entry, amount: value }); setEntryError(null); }}
                 aria-invalid={entryError?.field === 'amount' ? true : undefined}
                 aria-describedby={entryError?.field === 'amount' ? `${entryAmountId}-error` : undefined}
-                className="w-28 px-2 py-1 text-xs text-right bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md dark:text-white"
+                className={amountBoxClass}
               />
+              {crossed && (
+                <>
+                  <label htmlFor={entryOtherId} className="text-xs text-gray-600 dark:text-gray-300">{otherLabel}</label>
+                  <MoneyInput
+                    id={entryOtherId}
+                    value={entry.otherAmount}
+                    onChange={value => { setEntry({ ...entry, otherAmount: value }); setEntryError(null); }}
+                    aria-invalid={entryError?.field === 'otherAmount' ? true : undefined}
+                    aria-describedby={entryError?.field === 'otherAmount' ? `${entryOtherId}-error` : undefined}
+                    className={amountBoxClass}
+                  />
+                </>
+              )}
               <button type="submit" className={buttonClass} disabled={busy}>Enter</button>
               <button type="button" className={buttonClass} disabled={busy} onClick={() => { setEntry(null); setEntryError(null); }}>
                 Cancel
@@ -259,12 +315,14 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
                 {item.kind === 'transfer'
                   ? 'Records the transfer in both accounts, unticked. '
                   : 'Records it as a transaction, unticked. '}
-                {item.about ? 'The amount varies, so this is about what it usually is: change it to what was paid. ' : ''}
+                {crossed
+                  ? 'The accounts hold different currencies, so check both amounts against what moved. '
+                  : item.about ? 'The amount varies, so this is about what it usually is: change it to what was paid. ' : ''}
                 The date can be today or earlier.
               </span>
               {entryError && (
                 <span
-                  id={entryError.field === 'amount' ? `${entryAmountId}-error` : `${entryDateId}-error`}
+                  id={entryErrorId}
                   role="alert"
                   className="w-full text-xs text-red-600 dark:text-red-400"
                 >

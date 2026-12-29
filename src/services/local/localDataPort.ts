@@ -1779,10 +1779,15 @@ export class LocalDataPort implements DataPort {
     });
   }
 
-  async setExpectedSay(target: ExpectedSayTarget, say: ExpectedSayKind, amountMinor: number | null): Promise<ExpectedSay> {
-    const refusal = expectedSayRefusal(target, say, amountMinor);
+  async setExpectedSay(
+    target: ExpectedSayTarget,
+    say: ExpectedSayKind,
+    amountMinor: number | null,
+    counterpartAmountMinor?: number | null
+  ): Promise<ExpectedSay> {
+    const refusal = expectedSayRefusal(target, say, amountMinor, counterpartAmountMinor);
     if (refusal) throw new Error(refusal);
-    const answer = await this.#ask('set_expected_say', expectedSayColumns(target, say, amountMinor));
+    const answer = await this.#ask('set_expected_say', expectedSayColumns(target, say, amountMinor, counterpartAmountMinor));
     const stored = expectedSayFromRow(rowOf(answer, 'set_expected_say', 'answer'));
     if (!stored) throw new Error('set_expected_say answered with a row this app cannot read');
     return stored;

@@ -2923,12 +2923,17 @@ class DataServiceImpl implements DataPort {
     });
   }
 
-  async setExpectedSay(target: ExpectedSayTarget, say: ExpectedSayKind, amountMinor: number | null): Promise<ExpectedSay> {
-    const refusal = expectedSayRefusal(target, say, amountMinor);
+  async setExpectedSay(
+    target: ExpectedSayTarget,
+    say: ExpectedSayKind,
+    amountMinor: number | null,
+    counterpartAmountMinor?: number | null
+  ): Promise<ExpectedSay> {
+    const refusal = expectedSayRefusal(target, say, amountMinor, counterpartAmountMinor);
     if (refusal) throw new Error(refusal);
     const userId = this.userIdService.getCurrentDatabaseUserId();
     if (userId && this.supabaseChecker()) {
-      return this.expectedPlansService.setSay(userId, target, say, amountMinor);
+      return this.expectedPlansService.setSay(userId, target, say, amountMinor, counterpartAmountMinor);
     }
     this.guardCloudWrite();
     await this.refuseUnknownReferences({ accountId: target.accountId });
@@ -2946,7 +2951,9 @@ class DataServiceImpl implements DataPort {
     const now = this.nowProvider().toISOString();
     const row = {
       ...(existing ?? { id: this.generateId(), created_at: now }),
-      ...expectedSayColumns(target, say, amountMinor),
+      // A replaced say keeps its id and nothing else it said.
+      counterpart_amount_minor: null,
+      ...expectedSayColumns(target, say, amountMinor, counterpartAmountMinor),
       updated_at: now,
     };
     await this.persistCollection(STORAGE_KEYS.EXPECTED_ITEM_SAYS, [...stored.filter(other => !sameOccurrence(other)), row]);
@@ -4231,8 +4238,13 @@ export class DataService {
     return this.service.listExpectedSays();
   }
 
-  static setExpectedSay(target: ExpectedSayTarget, say: ExpectedSayKind, amountMinor: number | null): Promise<ExpectedSay> {
-    return this.service.setExpectedSay(target, say, amountMinor);
+  static setExpectedSay(
+    target: ExpectedSayTarget,
+    say: ExpectedSayKind,
+    amountMinor: number | null,
+    counterpartAmountMinor?: number | null
+  ): Promise<ExpectedSay> {
+    return this.service.setExpectedSay(target, say, amountMinor, counterpartAmountMinor);
   }
 
   static clearExpectedSay(id: string): Promise<void> {

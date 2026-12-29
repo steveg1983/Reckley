@@ -67,6 +67,16 @@ import {
  * leaves the list and the forecast. Unmet occurrences older than
  * HAND_MADE_LOOKBACK_DAYS are no longer listed at all.
  *
+ * ── A TRANSFER BETWEEN CURRENCIES (owner, 29 Dec 2026) ─────────────────────
+ * One figure cannot be both sides, so each side has its own, in its own
+ * account's currency: a hand-made one stores about what the other account's
+ * side comes to, and a pattern's two sides are two patterns already. Each side
+ * is met by a row in its own account. The stored other side is an ESTIMATE (the
+ * rate moves before the day), so a row within CONVERTED_TOLERANCE of it meets
+ * it too, after every exact and worded match has had its row, and is said once
+ * as "came in at X, expected Y". An amount said about one side of a pattern
+ * between currencies is about that side only; a skip is about both.
+ *
  * ── THE STATES ──────────────────────────────────────────────────────────────
  * A payment three weeks overdue is probably not coming, and adding it today
  * would push a forecast down by money that will not leave. So every
@@ -139,6 +149,9 @@ export const MEET_BEFORE_DAYS = 3;
 /** …to this many days after it (owner, 2 Dec 2026). */
 export const MEET_AFTER_DAYS = 5;
 
+/** How far a converted side may be from its estimate and still be met by it. */
+export const CONVERTED_TOLERANCE = 0.05;
+
 /** How far back a hand-made item's unmet occurrences are still listed. */
 export const HAND_MADE_LOOKBACK_DAYS = 31;
 
@@ -171,6 +184,11 @@ export interface ExpectedItem {
   kind: RecurringKind;
   /** For a transfer, the account its other leg is in; otherwise null. */
   counterpartAccountId: string | null;
+  /**
+   * The other leg's figure, a magnitude in ITS account's currency, when it is
+   * not simply this one's: a transfer between currencies. Otherwise absent or null.
+   */
+  counterpartAmount?: number | null;
   cadence: RecurringCadence;
   /** "monthly", or in words when irregular. */
   cadenceLabel: string;
@@ -458,14 +476,21 @@ const stateOn = (date: string, today: string): ExpectedState => {
   return age < 0 ? 'upcoming' : age === 0 ? 'due' : age <= LATE_GRACE_DAYS ? 'late' : 'dropped';
 };
 
-/** An occurrence with the owner's say laid on it. */
-const withSay = (item: ExpectedItem, say: ExpectedSay | undefined): ExpectedItem => {
+/**
+ * The figure an amount say gives one side of a transfer between currencies: it
+ * was said in one account, and may carry the other account's side beside it.
+ */
+const saidFigureFor = (say: ExpectedSay, accountId: string): number | null =>
+  say.accountId === accountId ? say.amountMinor : say.counterpartAmountMinor ?? null;
+
+/** An occurrence with the owner's say laid on it; `figure` is the pennies an amount say gives it. */
+const withSay = (item: ExpectedItem, say: ExpectedSay | undefined, figure = say?.amountMinor ?? null): ExpectedItem => {
   if (!say) return item;
   const applied: ExpectedItem = { ...item, say: { id: say.id, say: say.say } };
-  if (say.say === 'amount' && say.amountMinor !== null) {
+  if (say.say === 'amount' && figure !== null) {
     return {
       ...applied,
-      amount: signedFromMinor(say.amountMinor, item.direction).plus(0).toNumber(),
+      amount: signedFromMinor(figure, item.direction).plus(0).toNumber(),
       about: false,
       changedFrom: item.amount,
     };
@@ -478,6 +503,8 @@ const withSay = (item: ExpectedItem, say: ExpectedSay | undefined): ExpectedItem
 interface HandMadeLeg {
   item: ExpectedItem;
   description: string;
+  /** The other account's side of a transfer between currencies: its figure is an estimate. */
+  converted: boolean;
 }
 
 /**
@@ -501,41 +528,56 @@ const handMadeLegs = (
       says.filter(say => say.expectedItemId === plan.id),
       sayReach(expectedRepeatIntervalDays(plan.repeats))
     );
-    const sides: { account: string; direction: 'in' | 'out'; other: string | null }[] = [
-      { account: plan.accountId, direction: plan.direction, other: plan.counterpartAccountId },
+    const otherMinor = plan.counterpartAmountMinor ?? null;
+    const sides: { account: string; direction: 'in' | 'out'; other: string | null; minor: number; converted: boolean }[] = [
+      { account: plan.accountId, direction: plan.direction, other: plan.counterpartAccountId, minor: plan.amountMinor, converted: false },
     ];
     if (plan.counterpartAccountId !== null) {
       sides.push({
         account: plan.counterpartAccountId,
         direction: plan.direction === 'out' ? 'in' : 'out',
         other: plan.accountId,
+        minor: otherMinor ?? plan.amountMinor,
+        converted: otherMinor !== null,
       });
     }
     for (const side of sides) {
       if (accountId !== undefined && side.account !== accountId) continue;
       for (const date of dates) {
+        const say = paired.get(date);
+        // Each side's own figure, once either the item or the say has two.
+        const twoFigures = otherMinor !== null || say?.counterpartAmountMinor != null;
+        const otherSide = side.account === plan.accountId ? otherMinor ?? plan.amountMinor : plan.amountMinor;
+        const otherSaid = say && twoFigures && side.other !== null ? saidFigureFor(say, side.other) : null;
         const base: ExpectedItem = {
           key: handMadeKey(plan.id),
           source: 'hand',
           accountId: side.account,
           date,
           label: plan.description,
-          amount: signedFromMinor(plan.amountMinor, side.direction).plus(0).toNumber(),
+          amount: signedFromMinor(side.minor, side.direction).plus(0).toNumber(),
           direction: side.direction,
           patternKey: null,
           itemId: plan.id,
           kind: side.other === null ? 'payment' : 'transfer',
           counterpartAccountId: side.other,
+          counterpartAmount: twoFigures && side.other !== null
+            ? signedFromMinor(otherSaid ?? otherSide, 'in').toNumber()
+            : null,
           cadence: expectedRepeatCadence(plan.repeats),
           cadenceLabel: expectedRepeatLabel(plan.repeats),
-          about: false,
+          about: side.converted,
           state: stateOn(date, today),
           say: null,
           changedFrom: null,
           categoryId: plan.categoryId,
           counterpartPatternKey: null,
         };
-        legs.push({ item: withSay(base, paired.get(date)), description: plan.description });
+        legs.push({
+          item: withSay(base, say, say && twoFigures ? saidFigureFor(say, side.account) : undefined),
+          description: plan.description,
+          converted: side.converted,
+        });
       }
     }
   }
@@ -549,8 +591,9 @@ interface Meeting {
 
 /**
  * Which hand-made legs real rows have met, and how (owner, 2 Dec 2026), keyed
- * by leg index. Nearer date first, then the penny before the wording; each
- * row meets one leg at most and each leg is met by one row at most.
+ * by leg index. Nearer date first, then the penny before the wording, and a
+ * converted side's near miss only after all of those; each row meets one leg at
+ * most and each leg is met by one row at most.
  */
 const meetHandMade = (
   legs: readonly HandMadeLeg[],
@@ -558,7 +601,7 @@ const meetHandMade = (
   alreadyMet: ReadonlySet<number>,
   usedRows: ReadonlySet<ExpectedSourceTransaction>
 ): Map<number, Meeting> => {
-  const candidates: { leg: number; row: number; distance: number; rowDay: string; meeting: Meeting }[] = [];
+  const candidates: { leg: number; row: number; near: boolean; distance: number; rowDay: string; meeting: Meeting }[] = [];
   const rowIndex = new Map<ExpectedSourceTransaction, number>();
   legs.forEach((leg, legIndex) => {
     if (alreadyMet.has(legIndex)) return;
@@ -570,18 +613,22 @@ const meetHandMade = (
       const rowDay = dayOf(row.date);
       const offset = daysBetween(leg.item.date, rowDay);
       if (offset < -MEET_BEFORE_DAYS || offset > MEET_AFTER_DAYS) continue;
-      const exact = toDecimal(row.amount).abs().toDecimalPlaces(2).equals(expected);
-      if (!exact && (wording === '' || normalisePayeeKey(row.description) !== wording)) continue;
+      const actual = toDecimal(row.amount).abs().toDecimalPlaces(2);
+      const exact = actual.equals(expected);
+      const worded = wording !== '' && normalisePayeeKey(row.description) === wording;
+      const near = !exact && !worded;
+      if (near && !(leg.converted && actual.minus(expected).abs().lessThanOrEqualTo(expected.times(CONVERTED_TOLERANCE)))) continue;
       let index = rowIndex.get(row);
       if (index === undefined) {
         index = rowIndex.size;
         rowIndex.set(row, index);
       }
-      candidates.push({ leg: legIndex, row: index, distance: Math.abs(offset), rowDay, meeting: { exact, actualAmount: row.amount } });
+      candidates.push({ leg: legIndex, row: index, near, distance: Math.abs(offset), rowDay, meeting: { exact, actualAmount: row.amount } });
     }
   });
   candidates.sort((a, b) =>
-    a.distance - b.distance
+    Number(a.near) - Number(b.near)
+    || a.distance - b.distance
     || Number(b.meeting.exact) - Number(a.meeting.exact)
     || compareDays(legs[a.leg].item.date, legs[b.leg].item.date)
     || compareDays(a.rowDay, b.rowDay)
@@ -650,6 +697,40 @@ const enteredRowsOf = (transactions: readonly ExpectedSourceTransaction[]): Ente
       ? [{ id: row.id ?? `entered-${index}`, occurrenceDate: row.originOccurrenceDate, row }]
       : []);
 
+/**
+ * What the other side of a transfer pattern last came to, a magnitude, when
+ * its two sides are different figures: only a transfer between currencies has
+ * those, because every engine refuses to link unequal sides in one currency.
+ */
+const otherSideOf = (
+  pattern: RecurringDetection,
+  accountRows: readonly ExpectedSourceTransaction[],
+  legsByLink: ReadonlyMap<string, ExpectedSourceTransaction>
+): DecimalInstance | null => {
+  if (!pattern.counterpart) return null;
+  let latest: { day: string; figure: DecimalInstance } | null = null;
+  for (const row of ownRowsOf(pattern, accountRows)) {
+    const other = (row.linkedTransferId ? legsByLink.get(row.linkedTransferId) : undefined)
+      ?? (row.id ? legsByLink.get(`to:${row.id}`) : undefined);
+    if (!other || other.accountId !== pattern.counterpart.accountId) continue;
+    const day = dayOf(row.date);
+    const figure = toDecimal(other.amount).abs().toDecimalPlaces(2);
+    if (figure.equals(toDecimal(row.amount).abs().toDecimalPlaces(2))) continue;
+    if (latest === null || day >= latest.day) latest = { day, figure };
+  }
+  return latest?.figure ?? null;
+};
+
+/** Rows by their own id, and (prefixed) by the row they are linked to: a link may be stored on either side. */
+const indexLegs = (transactions: readonly ExpectedSourceTransaction[]): Map<string, ExpectedSourceTransaction> => {
+  const legs = new Map<string, ExpectedSourceTransaction>();
+  for (const row of transactions) {
+    if (row.id) legs.set(row.id, row);
+    if (row.linkedTransferId) legs.set(`to:${row.linkedTransferId}`, row);
+  }
+  return legs;
+};
+
 export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
   const { confirmedKeys, today, until, accountId } = input;
   const says = input.says ?? [];
@@ -660,6 +741,8 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
 
   // The real payments each pattern could be met by, read once per account.
   const rowsByAccount = indexRowsByAccount(transactions);
+  // Read only for a pattern that has another side.
+  const legsByLink = indexLegs(patterns.some(pattern => pattern.counterpart) ? transactions : []);
   // The rows "Enter it now" wrote, which meet the occurrence they remember.
   const entered = enteredRowsOf(transactions);
   // Rows that are some pattern's own payments, or have met an occurrence by
@@ -721,9 +804,12 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
 
     // A leg's own says first, so they win a tie with the other leg's.
     const counterpart = pattern.counterpart;
+    const otherSide = otherSideOf(pattern, accountRows, legsByLink);
+    const otherSays = counterpart ? saysAbout(patternSubjectOf(counterpart.key, counterpart.accountId), counterpart.accountId) : [];
     const paired = pairSays(unseen, [
       ...saysAbout(subject, pattern.accountId),
-      ...(counterpart ? saysAbout(patternSubjectOf(counterpart.key, counterpart.accountId), counterpart.accountId) : []),
+      // A figure said about the other side is in the other side's currency.
+      ...(otherSide === null ? otherSays : otherSays.filter(say => say.say !== 'amount')),
     ], sayReach(pattern.medianIntervalDays));
 
     for (const date of unseen) {
@@ -739,6 +825,7 @@ export function selectExpectedItems(input: ExpectedItemsInput): ExpectedItems {
         itemId: null,
         kind: pattern.kind,
         counterpartAccountId: pattern.counterpart?.accountId ?? null,
+        counterpartAmount: otherSide?.toNumber() ?? null,
         cadence: pattern.cadence,
         cadenceLabel: pattern.cadenceLabel,
         about: pattern.amountsVary,

@@ -1521,9 +1521,15 @@ export interface DataPortExpectedPlans {
    * Say something about one occurrence, replacing any earlier say about the
    * same occurrence (same item or pattern, same account, same date): the
    * stored row keeps its id. `amountMinor` is required for `amount` and
-   * refused for the others.
+   * refused for the others. `counterpartAmountMinor` is the other account's
+   * side of the same change, for a transfer between currencies made by hand.
    */
-  setExpectedSay(target: ExpectedSayTarget, say: ExpectedSayKind, amountMinor: number | null): Promise<ExpectedSay>;
+  setExpectedSay(
+    target: ExpectedSayTarget,
+    say: ExpectedSayKind,
+    amountMinor: number | null,
+    counterpartAmountMinor?: number | null
+  ): Promise<ExpectedSay>;
   /** Withdraw one say. An id nobody has is a successful nothing. */
   clearExpectedSay(id: string): Promise<void>;
 }

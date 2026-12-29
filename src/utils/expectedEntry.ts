@@ -4,6 +4,7 @@ import { penniesFromInput } from './expectedDraft';
 import { patternSubjectOf, type ExpectedItem } from './expectedItems';
 import { sayTargetOf } from './expectedSay';
 import { transferCategoryIdFor } from './transferRepoint';
+import { buildFxRecord, deriveRate } from './fx';
 import type { Category, Transaction } from '../types';
 
 /**
@@ -30,9 +31,14 @@ import type { Category, Transaction } from '../types';
  * across currencies), chosen over the one-call counterpart route because both
  * rows must remember the occurrence, and only the ordinary writer carries
  * that. Both, or neither: a failure unwinds what came before it.
+ *
+ * ── ACROSS CURRENCIES, BOTH FIGURES ARE ASKED FOR ─────────────────────────
+ * One figure cannot be both sides, so the form asks what moved in each
+ * account and both are written as given, with the rate they come to on both
+ * rows (`metadata.fx`), as every other transfer between currencies records it.
  */
 
-export type EntryField = 'date' | 'amount';
+export type EntryField = 'date' | 'amount' | 'otherAmount';
 
 export type EntryPlan =
   | { ok: true; rows: Array<Omit<Transaction, 'id'>> }
@@ -47,8 +53,12 @@ export function canEnterNow(item: ExpectedItem, today: string): boolean {
 }
 
 /** What the form starts with: the occurrence's date, and its figure (the "about" figure for a varying one). */
-export function entryDefaults(item: ExpectedItem): { date: string; amount: string } {
-  return { date: item.date, amount: toDecimal(item.amount).abs().toFixed(2) };
+export function entryDefaults(item: ExpectedItem): { date: string; amount: string; otherAmount: string } {
+  return {
+    date: item.date,
+    amount: toDecimal(item.amount).abs().toFixed(2),
+    otherAmount: item.counterpartAmount == null ? '' : toDecimal(item.counterpartAmount).toFixed(2),
+  };
 }
 
 export interface EntryInput {
@@ -57,6 +67,11 @@ export interface EntryInput {
   date: string;
   /** The amount as typed, a positive figure. */
   amount: string;
+  /**
+   * What moved in the other account, as typed: given only for a transfer
+   * between accounts in different currencies.
+   */
+  otherAmount?: string;
   /** The person's local day, YYYY-MM-DD. */
   today: string;
   categories: readonly Category[];
@@ -66,7 +81,7 @@ export interface EntryInput {
  * The row (or, for a transfer, the two rows) "Enter it now" writes, or the
  * field at fault and why. Writes nothing.
  */
-export function planEntry({ item, date, amount, today, categories }: EntryInput): EntryPlan {
+export function planEntry({ item, date, amount, otherAmount, today, categories }: EntryInput): EntryPlan {
   if (!canEnterNow(item, today)) {
     return { ok: false, field: 'general', message: 'Only an expected item due today or earlier can be entered.' };
   }
@@ -112,7 +127,19 @@ export function planEntry({ item, date, amount, today, categories }: EntryInput)
   }
 
   const other = item.counterpartAccountId;
-  const otherSigned = toDecimal(signed).negated().plus(0).toNumber();
+  let otherSigned = toDecimal(signed).negated().plus(0).toNumber();
+  let conversion: Pick<Transaction, 'metadata'> = {};
+  if (otherAmount !== undefined) {
+    const otherPennies = penniesFromInput(otherAmount);
+    if (otherPennies === null) {
+      return { ok: false, field: 'otherAmount', message: 'Enter what moved in the other account, above zero.' };
+    }
+    const otherMagnitude = toDecimal(otherPennies).dividedBy(100).toDecimalPlaces(2);
+    otherSigned = (item.direction === 'out' ? otherMagnitude : otherMagnitude.negated()).toNumber();
+    // Units arriving per one unit leaving, whichever side this was entered from.
+    const rate = item.direction === 'out' ? deriveRate(magnitude, otherMagnitude) : deriveRate(otherMagnitude, magnitude);
+    if (rate.ok) conversion = { metadata: { fx: buildFxRecord(rate.value, 'manual', day) } };
+  }
   // The other side remembers the occurrence in ITS account: a hand-made item
   // by the same id, a pattern by its other leg's subject when there is one.
   const otherSubject = target.patternSubject === null
@@ -136,6 +163,7 @@ export function planEntry({ item, date, amount, today, categories }: EntryInput)
         transferAccountId: other,
         date: day,
         cleared: false,
+        ...conversion,
         ...origin,
       },
       {
@@ -147,6 +175,7 @@ export function planEntry({ item, date, amount, today, categories }: EntryInput)
         transferAccountId: item.accountId,
         date: day,
         cleared: false,
+        ...conversion,
         ...otherOrigin,
       },
     ],

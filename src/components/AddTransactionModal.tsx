@@ -10,7 +10,7 @@ import AccountSelector from './common/AccountSelector';
 import CategorySelector from './CategorySelector';
 import DatePicker from './common/DatePicker';
 import { useModalForm } from '../hooks/useModalForm';
-import { parseMoneyInput } from '../utils/decimal';
+import { parseMoneyInput, toDecimal } from '../utils/decimal';
 import { transferCategoryIdFor } from '../utils/transferRepoint';
 import CrossCurrencyTransferDialog from './CrossCurrencyTransferDialog';
 import { buildFxRecord } from '../utils/fx';
@@ -24,7 +24,7 @@ import { ValidationService } from '../services/validationService';
 import { FUTURE_DATE_MESSAGE, todayIsoDay } from '../utils/futureDate';
 import { EXPECTED_DATE_NOTE, dateMakesExpected, expectedDraftFrom } from '../utils/expectedDraft';
 import ExpectedRepeatFields from './forecast/ExpectedRepeatFields';
-import type { ExpectedRepeat } from '../types';
+import type { ExpectedPlanItemDraft, ExpectedRepeat } from '../types';
 import { z } from 'zod';
 import { LoadingButton } from './loading/LoadingState';
 import { useToast } from '../contexts/ToastContext';
@@ -87,6 +87,8 @@ interface PendingConversion {
   notes: string | undefined;
   from: string;
   to: string;
+  /** Set when the date is after today: confirming saves this, and no row. */
+  expected?: ExpectedPlanItemDraft;
 }
 
 interface FormData {
@@ -101,10 +103,6 @@ interface FormData {
   repeats: ExpectedRepeat;
   endsOn: string;
 }
-
-/** Cross-currency expected transfers are not offered: one figure cannot be both sides. */
-const EXPECTED_CROSS_CURRENCY =
-  'An expected transfer between accounts in different currencies cannot be saved. Choose today or an earlier day to record it with its rate.';
 
 export default function AddTransactionModal({ isOpen, onClose, initialAccountId }: AddTransactionModalProps): React.JSX.Element {
   const {
@@ -178,10 +176,22 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
               setValidationErrors({ [field]: built.message });
               throw new DraftRefused();
             }
-            if (built.draft.counterpartAccountId !== null
-              && crossedCurrencies(accounts, built.draft.accountId, built.draft.counterpartAccountId)) {
-              setValidationErrors({ category: EXPECTED_CROSS_CURRENCY });
-              throw new DraftRefused();
+            const target = built.draft.counterpartAccountId;
+            const crossed = target === null ? null : crossedCurrencies(accounts, built.draft.accountId, target);
+            if (target !== null && crossed) {
+              // One figure cannot be both sides, so the same dialog asks about the other.
+              setPendingConversion({
+                description: built.draft.description,
+                amount: toDecimal(built.draft.amountMinor).dividedBy(100).negated().toNumber(),
+                accountId: built.draft.accountId,
+                targetAccountId: target,
+                date: data.date,
+                notes: undefined,
+                from: crossed.from,
+                to: crossed.to,
+                expected: built.draft,
+              });
+              throw new ConversionPending();
             }
             await createExpectedItem(built.draft);
             showSuccess('Saved as expected');
@@ -365,6 +375,22 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
     setCreatedCategoryId(null);
   }, [createdCategoryId, categories, updateField]);
 
+  /** The same question answered for a transfer that has not happened: one expected item, no row. */
+  const saveExpectedConversion = async (draft: ExpectedPlanItemDraft, conversion: ConfirmedConversion): Promise<void> => {
+    setConversionBusy(true);
+    try {
+      await createExpectedItem({ ...draft, counterpartAmountMinor: conversion.destinationAmount.times(100).toNumber() });
+      setPendingConversion(null);
+      showSuccess('Saved as expected');
+      onClose();
+    } catch (error) {
+      showError(error);
+      logger.error('Failed to save an expected transfer between currencies', error as Error);
+    } finally {
+      setConversionBusy(false);
+    }
+  };
+
   /**
    * Both legs, at the figures the person just confirmed, then the link.
    *
@@ -388,6 +414,10 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
   const confirmConversion = async (conversion: ConfirmedConversion): Promise<void> => {
     if (!pendingConversion) return;
     const pending = pendingConversion;
+    if (pending.expected) {
+      await saveExpectedConversion(pending.expected, conversion);
+      return;
+    }
     const fx = buildFxRecord(conversion.rate, conversion.source, conversion.asOf);
     const destinationAmount = destinationLegAmount(pending.amount, conversion.destinationAmount);
 
@@ -471,6 +501,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
           destinationCurrency={pendingConversion.to}
           destinationAccountName={accounts.find(a => a.id === pendingConversion.targetAccountId)?.name ?? 'the other account'}
           busy={conversionBusy}
+          expected={pendingConversion.expected !== undefined}
           onConfirm={(conversion) => { void confirmConversion(conversion); }}
           onCancel={() => setPendingConversion(null)}
         />

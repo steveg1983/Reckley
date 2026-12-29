@@ -504,7 +504,12 @@ export interface AppContextType extends AppState {
   /** The whole item, and every say about it. */
   deleteExpectedItem: (id: string) => Promise<void>;
   /** Say something about one occurrence, replacing any earlier say about it. */
-  setExpectedSay: (target: ExpectedSayTarget, say: ExpectedSayKind, amountMinor: number | null) => Promise<ExpectedSay>;
+  setExpectedSay: (
+    target: ExpectedSayTarget,
+    say: ExpectedSayKind,
+    amountMinor: number | null,
+    counterpartAmountMinor?: number | null
+  ) => Promise<ExpectedSay>;
   /** Withdraw a say: the occurrence goes back to what the item says. */
   clearExpectedSay: (id: string) => Promise<void>;
 }
@@ -1877,10 +1882,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setExpectedSay = useCallback(async (
     target: ExpectedSayTarget,
     say: ExpectedSayKind,
-    amountMinor: number | null
+    amountMinor: number | null,
+    counterpartAmountMinor?: number | null
   ) => {
     try {
-      const stored = await dataPort.setExpectedSay(target, say, amountMinor);
+      const stored = await dataPort.setExpectedSay(target, say, amountMinor, counterpartAmountMinor);
       setExpectedPlans(prev => ({ ...prev, says: [...prev.says.filter(s => s.id !== stored.id), stored] }));
       return stored;
     } catch (error) {
