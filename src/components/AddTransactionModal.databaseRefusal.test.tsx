@@ -59,6 +59,12 @@ afterEach(() => {
   __resetAppContextValue();
 });
 
+/** The one category picker: open it, then choose by name. */
+const chooseCategory = (name: string): void => {
+  fireEvent.click(screen.getByRole('combobox', { name: 'Select transaction category' }));
+  fireEvent.click(screen.getByRole('option', { name }));
+};
+
 describe('the add form when the database refuses the date', () => {
   it('shows the sentence in full on the toast and at the date, never "An error occurred"', async () => {
     render(
@@ -70,8 +76,7 @@ describe('the add form when the database refuses the date', () => {
     );
     fireEvent.change(screen.getByLabelText('Transaction description'), { target: { value: 'Synthetic greengrocer' } });
     fireEvent.change(screen.getByLabelText('Transaction amount'), { target: { value: '12' } });
-    fireEvent.change(screen.getByLabelText('Select transaction category'), { target: { value: 'grp-food' } });
-    fireEvent.change(screen.getByLabelText('Select transaction sub-category'), { target: { value: 'det-greengrocer' } });
+    chooseCategory('Greengrocer');
     fireEvent.click(screen.getByRole('button', { name: /Add Transaction/i }));
 
     await waitFor(() => expect(addTransaction).toHaveBeenCalledTimes(1));

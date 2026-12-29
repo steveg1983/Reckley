@@ -83,6 +83,12 @@ const openModal = (): void => {
   );
 };
 
+/** The one category picker: open it, then choose by name. */
+const chooseCategory = (name: string): void => {
+  fireEvent.click(screen.getByRole('combobox', { name: 'Select transaction category' }));
+  fireEvent.click(screen.getByRole('option', { name }));
+};
+
 const fillDraft = (amount = '250'): void => {
   fireEvent.change(screen.getByLabelText('Transaction description'), {
     target: { value: 'Monthly saving' },
@@ -199,12 +205,7 @@ describe('the full add editor — Transfer', () => {
   it('still adds an ordinary expense, signed and categorised as before', async () => {
     openModal();
     fillDraft('42');
-    fireEvent.change(screen.getByLabelText('Select transaction category'), {
-      target: { value: 'grp-food' },
-    });
-    fireEvent.change(screen.getByLabelText('Select transaction sub-category'), {
-      target: { value: 'det-greengrocer' },
-    });
+    chooseCategory('Greengrocer');
     submit();
 
     await waitFor(() => expect(addTransaction).toHaveBeenCalledTimes(1));

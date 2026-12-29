@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
 import { PlusIcon } from '../components/icons';
 import CategoryCreationModal from './CategoryCreationModal';
@@ -7,11 +7,11 @@ import { getCurrencySymbol } from '../utils/currency';
 import { ResponsiveModal } from './ResponsiveModal';
 import MoneyInput from './common/MoneyInput';
 import AccountSelector from './common/AccountSelector';
+import CategorySelector from './CategorySelector';
 import DatePicker from './common/DatePicker';
 import { useModalForm } from '../hooks/useModalForm';
 import { parseMoneyInput } from '../utils/decimal';
 import { transferCategoryIdFor } from '../utils/transferRepoint';
-import { isTransferFiling } from '../utils/transferCoherence';
 import CrossCurrencyTransferDialog from './CrossCurrencyTransferDialog';
 import { buildFxRecord } from '../utils/fx';
 import {
@@ -94,7 +94,6 @@ interface FormData {
   amount: string;
   type: 'income' | 'expense' | 'transfer';
   category: string;
-  subCategory: string;
   accountId: string;
   date: string;
   notes: string;
@@ -109,7 +108,7 @@ const EXPECTED_CROSS_CURRENCY =
 
 export default function AddTransactionModal({ isOpen, onClose, initialAccountId }: AddTransactionModalProps): React.JSX.Element {
   const {
-    accounts, categories, getSubCategories, getDetailCategories,
+    accounts, categories,
     // The two writes that turn one row into a linked pair, and undo it if the
     // second half cannot be made. See onSubmit.
     createTransferCounterpart, deleteTransaction,
@@ -122,6 +121,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
     addTransaction,
   } = useApp();
   const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [createdCategoryId, setCreatedCategoryId] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [pendingConversion, setPendingConversion] = useState<PendingConversion | null>(null);
   const [conversionBusy, setConversionBusy] = useState(false);
@@ -134,7 +134,6 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
       amount: '',
       type: 'expense',
       category: '',
-      subCategory: '',
       // Where the caller sent us, or nothing. See initialAccountId: this is
       // the one read of it, and it happens on mount.
       accountId: initialAccountId ?? '',
@@ -150,6 +149,11 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
         try {
           // Clear previous errors
           setValidationErrors({});
+
+          if (data.type !== 'transfer' && data.category === '') {
+            setValidationErrors({ category: 'Choose a category.' });
+            throw new DraftRefused();
+          }
 
           /**
            * THE DATE DECIDES (owner, 2 Dec 2026). A date after today is not a
@@ -344,6 +348,22 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
     }
   );
 
+  /** The field holds a category or, on a transfer, an account: never carried across. */
+  const chooseType = (type: FormData['type']): void => {
+    if (type === formData.type) return;
+    updateField('type', type);
+    updateField('category', '');
+  };
+
+  // The new category arrives in the list after the box that made it has closed.
+  useEffect(() => {
+    if (createdCategoryId === null) return;
+    const created = categories.find(category => category.id === createdCategoryId);
+    if (!created) return;
+    // A new group holds categories and is not itself one to file under.
+    if (created.level === 'detail') updateField('category', created.id);
+    setCreatedCategoryId(null);
+  }, [createdCategoryId, categories, updateField]);
 
   /**
    * Both legs, at the figures the person just confirmed, then the link.
@@ -473,7 +493,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
               <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
-                  onClick={() => updateField('type', 'income')}
+                  onClick={() => chooseType('income')}
                   className={`px-4 py-2 min-h-[44px] rounded-lg font-medium transition-colors ${
                     formData.type === 'income'
                       ? 'bg-green-500 text-white'
@@ -486,7 +506,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
                 </button>
                 <button
                   type="button"
-                  onClick={() => updateField('type', 'expense')}
+                  onClick={() => chooseType('expense')}
                   className={`px-4 py-2 min-h-[44px] rounded-lg font-medium transition-colors ${
                     formData.type === 'expense'
                       ? 'bg-red-500 text-white'
@@ -499,7 +519,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
                 </button>
                 <button
                   type="button"
-                  onClick={() => updateField('type', 'transfer')}
+                  onClick={() => chooseType('transfer')}
                   className={`px-4 py-2 min-h-[44px] rounded-lg font-medium transition-colors ${
                     /* Green and red beside this one are SEMANTIC — the app's own
                        income and expense. Blue was not: a transfer is neither
@@ -634,68 +654,39 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
                 )}
               </div>
             ) : (
-            <div className="space-y-3">
-              {/* Sub-category */}
-              <div>
-                <div className="flex justify-between items-center mb-1">
-                  <label htmlFor="category-select" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Category
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowCategoryModal(true)}
-                    className="text-sm text-primary hover:text-secondary flex items-center gap-1 p-2 min-h-[44px]"
-                  >
-                    <PlusIcon size={14} />
-                    Create new category
-                  </button>
-                </div>
-                <select
-                  id="category-select"
-                  value={formData.subCategory}
-                  onChange={(e) => {
-                    updateField('subCategory', e.target.value);
-                    updateField('category', ''); // Reset detail category
-                  }}
-                  className="w-full px-3 py-3 sm:py-2 text-base sm:text-sm bg-white dark:bg-gray-700 border-2 border-gray-300 dark:border-gray-500 rounded-lg focus:border-transparent dark:text-white min-h-[48px] sm:min-h-[auto]"
-                  required
-                  aria-label="Select transaction category"
+            <div>
+              <div className="flex justify-between items-center mb-1">
+                <span className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Category
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowCategoryModal(true)}
+                  className="text-sm text-primary hover:text-secondary flex items-center gap-1 p-2 min-h-[44px]"
                 >
-                  <option value="">Select category</option>
-                  {getSubCategories(`type-${formData.type}`).map(cat => (
-                    <option key={cat.id} value={cat.id}>{cat.name}</option>
-                  ))}
-                </select>
+                  <PlusIcon size={14} />
+                  Create new category
+                </button>
               </div>
-
-              {/* Detail category */}
-              {formData.subCategory && (
-                <div>
-                  <label htmlFor="subcategory-select" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Sub-category
-                  </label>
-                  <select
-                    id="subcategory-select"
-                    value={formData.category}
-                    onChange={(e) => updateField('category', e.target.value)}
-                    className="w-full px-3 py-3 sm:py-2 text-base sm:text-sm bg-white dark:bg-gray-700 border-2 border-gray-300 dark:border-gray-500 rounded-lg focus:border-transparent dark:text-white min-h-[48px] sm:min-h-[auto]"
-                    required
-                    aria-label="Select transaction sub-category"
-                  >
-                    <option value="">Select sub-category</option>
-                    {getDetailCategories(formData.subCategory)
-                      // A "To/From <account>" category is never a filing for a
-                      // whole transaction — it is what the Transfer type above
-                      // says properly, and only that route creates both sides.
-                      // These selects walk children by parentId, so without this
-                      // the Transfer tree's leaves are one re-parenting away
-                      // from appearing in an expense list.
-                      .filter(cat => !isTransferFiling(cat))
-                      .map(cat => (
-                        <option key={cat.id} value={cat.id}>{cat.name}</option>
-                      ))}
-                  </select>
-                </div>
+              {/* The picker the edit form uses, which finds the tree by what it
+                  is. Two selects here looked for it under the id only the
+                  signed-out app's categories carry, so on a real account they
+                  offered nothing at all. */}
+              <CategorySelector
+                selectedCategory={formData.category}
+                onCategoryChange={(categoryId) => {
+                  updateField('category', categoryId);
+                  setValidationErrors(prev => ({ ...prev, category: '' }));
+                }}
+                transactionType={formData.type}
+                placeholder="Search or select category…"
+                allowCreate={false}
+                showHelperText={false}
+                usePortal
+                ariaLabel="Select transaction category"
+              />
+              {validationErrors.category && (
+                <p className="mt-1 text-sm text-red-500" role="alert">{validationErrors.category}</p>
               )}
             </div>
             )}
@@ -807,17 +798,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
           onClose={() => setShowCategoryModal(false)}
           initialType={formData.type === 'transfer' ? 'expense' : formData.type}
           onCategoryCreated={(categoryId) => {
-            // Find the created category and its parent
-            const createdCategory = categories.find(c => c.id === categoryId);
-            if (createdCategory) {
-              if (createdCategory.level === 'detail') {
-                updateField('subCategory', createdCategory.parentId || '');
-                updateField('category', categoryId);
-              } else {
-                updateField('subCategory', categoryId);
-                updateField('category', '');
-              }
-            }
+            setCreatedCategoryId(categoryId);
             setShowCategoryModal(false);
           }}
         />

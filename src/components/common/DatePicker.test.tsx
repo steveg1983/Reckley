@@ -197,6 +197,15 @@ describe('DatePicker typed entry', () => {
     expect(monthHeader()).toBeNull();
   });
 
+  it('stays open in a dialog when Safari gives a pressed day’s focus to the dialog', () => {
+    const onCommit = vi.fn();
+    render(<div role="dialog" tabIndex={-1}><DatePicker value="2024-02-15" onChange={onCommit} /></div>);
+    focusField();
+    fireEvent.blur(field(), { relatedTarget: screen.getByRole('dialog') });
+    fireEvent.click(screen.getByRole('button', { name: '9' }));
+    expect(onCommit).toHaveBeenCalledWith('2024-02-09');
+  });
+
   it('reverts and closes on Escape', () => {
     const onChange = vi.fn();
     render(<DatePicker value="2024-02-15" onChange={onChange} />);
