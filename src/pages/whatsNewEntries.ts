@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-28',
+    area: 'Reports',
+    title: 'Custom reports are easier to build',
+    body: 'Accounts, categories and tags are now lists you tick and can search, with categories under their own groups. Each part of a report asks plain questions, such as which figures to show or whether to list the largest or the newest first, and settings that changed nothing are gone. Charts can now show income, spending or the difference between them.',
+  },
+  {
+    date: '2026-12-28',
     area: 'App',
     title: 'Your pages look the same on every device',
     body: 'How you sort and group your holdings, whether closed portfolios are open, how the Watchlist is laid out, the account buttons on a phone and the daily net worth on the Calendar used to be remembered by one browser. They are now kept with your account, so choose once and every device follows.',

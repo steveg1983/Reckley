@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { 
   PlusIcon, 
   XIcon, 
@@ -14,7 +14,10 @@ import {
   SaveIcon
 } from './icons';
 import DatePicker from './common/DatePicker';
-import GroupedAccountOptions from './common/GroupedAccountOptions';
+import ReportComponentSettings from './reports/ReportComponentSettings';
+import ReportFilterPicker from './reports/ReportFilterPicker';
+import { accountChoices, categoryChoices, tagChoices } from './reports/reportFilterChoices';
+import { TABLE_ROWS_DEFAULT } from '../services/reports/componentSettings';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useNotifications } from '../contexts/NotificationContext';
 
@@ -69,9 +72,7 @@ const COMPONENT_CATALOG: Array<{
     description: 'Trends over time',
     icon: LineChartIcon,
     defaultConfig: {
-      dataType: 'income-vs-expenses',
-      showLegend: true,
-      showDataLabels: false
+      dataType: 'income-vs-expenses'
     }
   },
   {
@@ -80,7 +81,6 @@ const COMPONENT_CATALOG: Array<{
     description: 'Category breakdown',
     icon: PieChartIcon,
     defaultConfig: {
-      dataType: 'expenses-by-category',
       showPercentages: true
     }
   },
@@ -90,8 +90,7 @@ const COMPONENT_CATALOG: Array<{
     description: 'Comparisons',
     icon: BarChart3Icon,
     defaultConfig: {
-      dataType: 'monthly-expenses',
-      orientation: 'vertical'
+      dataType: 'expenses'
     }
   },
   {
@@ -100,8 +99,7 @@ const COMPONENT_CATALOG: Array<{
     description: 'Detailed tabular data',
     icon: GridIcon,
     defaultConfig: {
-      dataType: 'top-transactions',
-      limit: 20,
+      limit: TABLE_ROWS_DEFAULT,
       sortBy: 'amount',
       sortOrder: 'desc'
     }
@@ -112,8 +110,7 @@ const COMPONENT_CATALOG: Array<{
     description: 'Custom text or notes',
     icon: FileTextIcon,
     defaultConfig: {
-      content: '',
-      fontSize: 'medium'
+      content: ''
     }
   },
   {
@@ -122,7 +119,6 @@ const COMPONENT_CATALOG: Array<{
     description: 'Detailed category breakdown',
     icon: DollarSignIcon,
     defaultConfig: {
-      showSubcategories: true,
       comparisonType: 'budget'
     }
   },
@@ -131,10 +127,7 @@ const COMPONENT_CATALOG: Array<{
     name: 'Period Comparison',
     description: 'Compare different time periods',
     icon: CalendarIcon,
-    defaultConfig: {
-      periods: ['current', 'previous'],
-      metric: 'netIncome'
-    }
+    defaultConfig: {}
   }
 ];
 
@@ -174,6 +167,13 @@ export default function CustomReportBuilder({
   const [filters, setFilters] = useState<CustomReport['filters']>(() => createInitialFilters());
   const [editingComponent, setEditingComponent] = useState<string | null>(null);
   const [showCatalog, setShowCatalog] = useState(false);
+
+  const accountGroups = useMemo(() => accountChoices(accounts), [accounts]);
+  const categoryGroups = useMemo(
+    () => categoryChoices(categories, filters.categories ?? []),
+    [categories, filters.categories]
+  );
+  const tagGroups = useMemo(() => tagChoices(tags ?? []), [tags]);
 
   const moveComponent = (fromIndex: number, direction: 'up' | 'down') => {
     setComponents(prev => {
@@ -225,10 +225,10 @@ export default function CustomReportBuilder({
     ));
   };
 
-  const handleComponentConfigChange = (componentId: string, key: string, value: ConfigValue) => {
+  const handleComponentConfigChange = (componentId: string, settings: Record<string, ConfigValue>) => {
     setComponents(prev => prev.map(component => 
       component.id === componentId
-        ? { ...component, config: { ...component.config, [key]: value } }
+        ? { ...component, config: { ...component.config, ...settings } }
         : component
     ));
   };
@@ -249,130 +249,6 @@ export default function CustomReportBuilder({
 
   const handleCustomEndDateChange = (value: string) => {
     setFilters(prev => ({ ...prev, customEndDate: value || undefined }));
-  };
-
-  const handleAccountSelection = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    const selected = Array.from(event.target.selectedOptions, option => option.value);
-    setFilters(prev => ({ ...prev, accounts: selected }));
-  };
-
-  const handleCategorySelection = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    const selected = Array.from(event.target.selectedOptions, option => option.value);
-    setFilters(prev => ({ ...prev, categories: selected }));
-  };
-
-  const handleTagSelection = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    const selected = Array.from(event.target.selectedOptions, option => option.value);
-    setFilters(prev => ({ ...prev, tags: selected }));
-  };
-
-  const formatConfigLabel = (key: string) => key
-    .replace(/([A-Z])/g, ' $1')
-    .replace(/^./, (str) => str.toUpperCase());
-
-  const renderConfigControls = (component: ReportComponent): React.ReactNode => {
-    const entries = Object.entries(component.config) as Array<[string, ConfigValue]>;
-    if (entries.length === 0) {
-      return (
-        <p className="text-sm text-gray-500 dark:text-gray-400">
-          No configurable options available for this component.
-        </p>
-      );
-    }
-
-    return entries.map(([key, value]) => {
-      const label = formatConfigLabel(key);
-
-      if (typeof value === 'boolean') {
-        return (
-          <label
-            key={key}
-            className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"
-          >
-            <input
-              type="checkbox"
-              checked={value}
-              onChange={(event) => handleComponentConfigChange(component.id, key, event.target.checked)}
-              className="rounded"
-            />
-            {label}
-          </label>
-        );
-      }
-
-      if (typeof value === 'number') {
-        return (
-          <div key={key} className="space-y-1">
-            <label className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-              {label}
-            </label>
-            <input
-              type="number"
-              value={value}
-              onChange={(event) => handleComponentConfigChange(component.id, key, Number(event.target.value))}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg"
-            />
-          </div>
-        );
-      }
-
-      if (typeof value === 'string' || value === null) {
-        const inputValue = value ?? '';
-        const isLongForm = inputValue.length > 80 || key.toLowerCase().includes('content');
-        const commonProps = {
-          value: inputValue,
-          onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-            handleComponentConfigChange(
-              component.id,
-              key,
-              value === null && event.target.value.trim() === '' ? null : event.target.value
-            ),
-          className: 'w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg'
-        };
-
-        return (
-          <div key={key} className="space-y-1">
-            <label className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-              {label}
-            </label>
-            {isLongForm ? (
-              <textarea {...commonProps} rows={3} />
-            ) : (
-              <input {...commonProps} type="text" />
-            )}
-          </div>
-        );
-      }
-
-      if (Array.isArray(value)) {
-        const joined = value.join(', ');
-        return (
-          <div key={key} className="space-y-1">
-            <label className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-              {label}
-            </label>
-            <input
-              type="text"
-              value={joined}
-              onChange={(event) =>
-                handleComponentConfigChange(
-                  component.id,
-                  key,
-                  event.target.value
-                    .split(',')
-                    .map(entry => entry.trim())
-                    .filter(Boolean)
-                )
-              }
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg"
-              placeholder="Comma-separated values"
-            />
-          </div>
-        );
-      }
-
-      return null;
-    });
   };
 
   const handleSave = () => {
@@ -471,90 +347,75 @@ export default function CustomReportBuilder({
         <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
           Report Filters
         </h3>
-        {/* items-start keeps the single-choice controls at their natural
-            height instead of stretching them to match the taller lists. */}
-        <div className="flex flex-wrap items-start gap-3">
-          <select
-            value={filters.dateRange}
-            onChange={(e) => handleDateRangeChange(e.target.value as CustomReport['filters']['dateRange'])}
-            className="px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
-          >
-            <option value="month">This Month</option>
-            <option value="quarter">This Quarter</option>
-            <option value="year">This Year</option>
-            <option value="custom">Custom Range</option>
-          </select>
-          
-          {/* dd/mm/yyyy everywhere — a native date input renders in the
-              browser's locale, not the app's. */}
-          {filters.dateRange === 'custom' && (
-            <>
-              <div className="w-40">
-                <DatePicker
-                  value={filters.customStartDate || ''}
-                  onChange={handleCustomStartDateChange}
-                  className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
-                  aria-label="Report start date"
-                />
-              </div>
-              <div className="w-40">
-                <DatePicker
-                  value={filters.customEndDate || ''}
-                  onChange={handleCustomEndDateChange}
-                  className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
-                  aria-label="Report end date"
-                />
-              </div>
-            </>
-          )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <label className="block text-sm text-gray-700 dark:text-gray-300">
+            Dates
+            <select
+              value={filters.dateRange}
+              onChange={(e) => handleDateRangeChange(e.target.value as CustomReport['filters']['dateRange'])}
+              className="mt-1 w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
+            >
+              <option value="month">This Month</option>
+              <option value="quarter">This Quarter</option>
+              <option value="year">This Year</option>
+              <option value="custom">Custom Range</option>
+            </select>
+          </label>
 
           {accounts.length > 0 && (
-            <select
-              multiple
-              size={9}
-              value={filters.accounts ?? []}
-              onChange={handleAccountSelection}
-              className="px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm min-w-[160px] max-w-full"
-            >
-              {/* The app's account sections, alphabetical inside each: a
-                  multi-select is where a flat list of sixty hurts most, since
-                  the user is picking several and has to find each one. */}
-              <GroupedAccountOptions accounts={accounts} />
-            </select>
+            <ReportFilterPicker
+              label="Accounts"
+              noun={['account', 'accounts']}
+              everything="All accounts"
+              groups={accountGroups}
+              chosen={filters.accounts ?? []}
+              onChange={chosen => setFilters(prev => ({ ...prev, accounts: chosen }))}
+            />
           )}
-
           {categories.length > 0 && (
-            <select
-              multiple
-              size={9}
-              value={filters.categories ?? []}
-              onChange={handleCategorySelection}
-              className="px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm min-w-[160px] max-w-full"
-            >
-              {categories.map(category => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
+            <ReportFilterPicker
+              label="Categories"
+              noun={['category', 'categories']}
+              everything="All categories"
+              groups={categoryGroups}
+              chosen={filters.categories ?? []}
+              onChange={chosen => setFilters(prev => ({ ...prev, categories: chosen }))}
+            />
           )}
-
           {tags && tags.length > 0 && (
-            <select
-              multiple
-              size={9}
-              value={filters.tags ?? []}
-              onChange={handleTagSelection}
-              className="px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm min-w-[160px] max-w-full"
-            >
-              {tags.map(tag => (
-                <option key={tag.id} value={tag.name}>
-                  {tag.name}
-                </option>
-              ))}
-            </select>
+            <ReportFilterPicker
+              label="Tags"
+              noun={['tag', 'tags']}
+              everything="Any tag or none"
+              groups={tagGroups}
+              chosen={filters.tags ?? []}
+              onChange={chosen => setFilters(prev => ({ ...prev, tags: chosen }))}
+            />
           )}
         </div>
+
+        {/* dd/mm/yyyy everywhere — a native date input renders in the
+            browser's locale, not the app's. */}
+        {filters.dateRange === 'custom' && (
+          <div className="mt-3 flex flex-wrap gap-3">
+            <div className="w-40">
+              <DatePicker
+                value={filters.customStartDate || ''}
+                onChange={handleCustomStartDateChange}
+                className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
+                aria-label="Report start date"
+              />
+            </div>
+            <div className="w-40">
+              <DatePicker
+                value={filters.customEndDate || ''}
+                onChange={handleCustomEndDateChange}
+                className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm"
+                aria-label="Report end date"
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Report Canvas */}
@@ -569,8 +430,8 @@ export default function CustomReportBuilder({
                 key={component.id}
                 className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700"
               >
-                <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
-                  <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-gray-200 dark:border-gray-700">
+                  <div className="flex items-center gap-3 min-w-0">
                     <div className="flex flex-col gap-1">
                       <button
                         onClick={() => moveComponent(index, 'up')}
@@ -598,7 +459,7 @@ export default function CustomReportBuilder({
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 ml-auto">
                     <select
                       value={component.width}
                       onChange={(event) => {
@@ -644,10 +505,10 @@ export default function CustomReportBuilder({
                         />
                       </div>
                       <div className="space-y-3">
-                        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                          Configuration
-                        </p>
-                        {renderConfigControls(component)}
+                        <ReportComponentSettings
+                          component={component}
+                          onChange={settings => handleComponentConfigChange(component.id, settings)}
+                        />
                       </div>
                       <div className="flex justify-end">
                         <button

@@ -60,9 +60,10 @@ import { dayOf } from '../utils/dayKey';
 import { formatDate, formatShortDate } from '../utils/dateFormatter';
 import { expandSplitTransactions, type SplitExpandedTransaction } from '../utils/transactionSplits';
 import { buildCategoryChildIndex, collectBudgetCategoryIds } from '../utils/budgetSpending';
+import { chartSeries, rowLimit, setsBesideBudgets, summaryFigures, TABLE_ROWS_DEFAULT, tableOrder, type ChartSeriesChoice, type SummaryFigure } from './reports/componentSettings';
 import { budgetForRange, comparisonRanges, runsWithin, type ComparisonRanges, type ReportRangeType } from './reports/reportPeriods';
 import { buildCategoryKindLookup, classifyFlow, type FlowKind, type FlowFactorResolver } from '../utils/incomeExpense';
-import { startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, subMonths, parseISO, format } from 'date-fns';
+import { startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, subMonths, parseISO } from 'date-fns';
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -652,14 +653,12 @@ export class CustomReportService {
         return this.generateSummaryStats(transactions, component.config, kinds);
 
       case 'line-chart':
-        return this.generateLineChartData(transactions, dateRange, component.config, kinds);
+      case 'bar-chart':
+        return this.generateMonthlyChart(transactions, chartSeries(component.type, component.config), kinds);
 
       case 'pie-chart':
         return this.generatePieChartData(transactions, categories, kinds);
 
-      case 'bar-chart':
-        return this.generateBarChartData(transactions, dateRange, component.config, kinds);
-      
       case 'table':
         return this.generateTableData(transactions, accounts, categories, component.config);
       
@@ -667,7 +666,7 @@ export class CustomReportService {
         return { content: component.config.content || '' };
       
       case 'category-breakdown':
-        return this.generateCategoryBreakdown(transactions, categories, budgets, context.rangeType, dateRange, kinds);
+        return this.generateCategoryBreakdown(transactions, categories, setsBesideBudgets(component.config) ? budgets : [], context.rangeType, dateRange, kinds);
 
       case 'date-comparison':
         return this.generateDateComparison(transactions, context.previousTransactions, context.comparison, kinds);
@@ -700,7 +699,7 @@ export class CustomReportService {
     const netIncome = income.minus(expenses);
     const savingsRate = income.gt(0) ? netIncome.div(income).times(100) : new Decimal(0);
 
-    const stats: Record<string, number> = {
+    const stats: Record<SummaryFigure, number> = {
       income: income.toNumber(),
       expenses: expenses.toNumber(),
       netIncome: netIncome.toNumber(),
@@ -711,66 +710,45 @@ export class CustomReportService {
         : 0
     };
 
-    // Filter based on config
-    if (config.metrics && Array.isArray(config.metrics)) {
-      const metrics = config.metrics as string[];
-      return Object.keys(stats)
-        .filter(key => metrics.includes(key))
-        .reduce((obj, key) => ({ ...obj, [key]: stats[key] }), {});
-    }
-
-    return stats;
+    return Object.fromEntries(summaryFigures(config).map(key => [key, stats[key]]));
   }
 
-  private generateLineChartData(
+  /** Income and spending by month, for the lines or the bars. */
+  private generateMonthlyChart(
     transactions: Transaction[],
-    dateRange: { startDate: Date; endDate: Date },
-    config: ReportComponent['config'],
+    series: ChartSeriesChoice,
     kinds: Map<string, FlowKind | null>
-  ): { labels: string[]; datasets: Array<{ label: string; data: number[]; borderColor: string; backgroundColor: string; borderWidth?: number }> } {
-    // Group transactions by month
-    const monthlyData = new Map<string, { income: typeof Decimal.prototype; expenses: typeof Decimal.prototype }>();
-    
-    transactions.forEach(t => {
-      const monthKey = format(new Date(t.date), 'yyyy-MM');
-      
-      if (!monthlyData.has(monthKey)) {
-        monthlyData.set(monthKey, {
-          income: new Decimal(0),
-          expenses: new Decimal(0)
-        });
-      }
-      
-      const data = monthlyData.get(monthKey)!;
+  ): { labels: string[]; datasets: Array<{ label: string; data: number[]; borderColor?: string; backgroundColor?: string }> } {
+    const byMonth = new Map<string, { income: typeof Decimal.prototype; expenses: typeof Decimal.prototype }>();
+    for (const t of transactions) {
       const kind = classifyFlow(t, kinds);
-      if (kind === 'income') {
-        data.income = data.income.plus(t.amount);
-      } else if (kind === 'expense') {
+      if (kind !== 'income' && kind !== 'expense') continue;
+      const month = dayOf(t.date).slice(0, 7);
+      const held = byMonth.get(month) ?? { income: new Decimal(0), expenses: new Decimal(0) };
+      byMonth.set(month, kind === 'income'
+        ? { ...held, income: held.income.plus(t.amount) }
         // Negated signed sum: refunds net the month's spending down.
-        data.expenses = data.expenses.minus(t.amount);
-      }
-    });
-
-    // Convert to chart format
-    const months = Array.from(monthlyData.keys()).sort();
-    const datasets = [];
-
-    if (config.dataType === 'income-vs-expenses' || config.dataType === 'both') {
-      datasets.push({
-        label: 'Income',
-        data: months.map(month => monthlyData.get(month)!.income.toNumber()),
-        borderColor: 'rgb(34, 197, 94)',
-        backgroundColor: 'rgba(34, 197, 94, 0.1)'
-      });
-      datasets.push({
-        label: 'Expenses',
-        data: months.map(month => monthlyData.get(month)!.expenses.toNumber()),
-        borderColor: 'rgb(239, 68, 68)',
-        backgroundColor: 'rgba(239, 68, 68, 0.1)'
-      });
+        : { ...held, expenses: held.expenses.minus(t.amount) });
     }
 
-    return { labels: months.map(monthLabel), datasets };
+    const months = [...byMonth.keys()].sort();
+    const line = (pick: (month: { income: typeof Decimal.prototype; expenses: typeof Decimal.prototype }) => typeof Decimal.prototype): number[] =>
+      months.map(month => {
+        const held = byMonth.get(month);
+        return held === undefined ? 0 : pick(held).toNumber();
+      });
+    const income = { label: 'Income', data: line(m => m.income), borderColor: 'rgb(34, 197, 94)', backgroundColor: 'rgb(34, 197, 94)' };
+    const spending = { label: 'Spending', data: line(m => m.expenses), borderColor: 'rgb(239, 68, 68)', backgroundColor: 'rgb(239, 68, 68)' };
+    // Green and red tell the two apart. One series on its own takes the app's
+    // chart colour, as on every other report.
+    const datasets = {
+      'income-vs-expenses': [income, spending],
+      income: [{ label: income.label, data: income.data }],
+      expenses: [{ label: spending.label, data: spending.data }],
+      net: [{ label: 'Income less spending', data: line(m => m.income.minus(m.expenses)) }]
+    };
+
+    return { labels: months.map(monthLabel), datasets: datasets[series] };
   }
 
   private generatePieChartData(
@@ -805,38 +783,6 @@ export class CustomReportService {
     return { labels, data };
   }
 
-  private generateBarChartData(
-    transactions: Transaction[],
-    _dateRange: { startDate: Date; endDate: Date },
-    _config: ReportComponent['config'],
-    kinds: Map<string, FlowKind | null>
-  ): { labels: string[]; datasets: Array<{ label: string; data: number[]; backgroundColor: string; borderColor: string; borderWidth: number }> } {
-    // Similar to line chart but with bar format. Net signed spend per month —
-    // refunds filed to expense categories subtract.
-    const monthlyExpenses = new Map<string, typeof Decimal.prototype>();
-
-    transactions
-      .filter(t => classifyFlow(t, kinds) === 'expense')
-      .forEach(t => {
-        const monthKey = format(new Date(t.date), 'yyyy-MM');
-        const current = monthlyExpenses.get(monthKey) || new Decimal(0);
-        monthlyExpenses.set(monthKey, current.minus(t.amount));
-      });
-
-    const sortedMonths = Array.from(monthlyExpenses.keys()).sort();
-
-    return {
-      labels: sortedMonths.map(monthLabel),
-      datasets: [{
-        label: 'Monthly Expenses',
-        data: sortedMonths.map(month => monthlyExpenses.get(month)!.toNumber()),
-        backgroundColor: 'rgba(99, 102, 241, 0.5)',
-        borderColor: 'rgb(99, 102, 241)',
-        borderWidth: 1
-      }]
-    };
-  }
-
   private generateTableData(
     transactions: Transaction[],
     accounts: Account[],
@@ -850,26 +796,9 @@ export class CustomReportService {
     amount: number;
     type: Transaction['type'];
   }> {
-    let sortedTransactions = [...transactions];
-
-    // Apply sorting
-    if (config.sortBy) {
-      sortedTransactions.sort((a, b) => {
-        const aVal = a[config.sortBy as keyof Transaction];
-        const bVal = b[config.sortBy as keyof Transaction];
-        
-        if (config.sortOrder === 'desc') {
-          return (aVal || 0) > (bVal || 0) ? -1 : 1;
-        } else {
-          return (aVal || 0) > (bVal || 0) ? 1 : -1;
-        }
-      });
-    }
-
-    // Apply limit
-    if (typeof config.limit === 'number') {
-      sortedTransactions = sortedTransactions.slice(0, config.limit);
-    }
+    const sortedTransactions = [...transactions]
+      .sort(tableOrder(config).compare)
+      .slice(0, rowLimit(config.limit) ?? TABLE_ROWS_DEFAULT);
 
     // Map to table format
     return sortedTransactions.map(t => ({
