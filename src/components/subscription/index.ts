@@ -9,11 +9,9 @@ export { default as PricingPlans } from './PricingPlans';
 export { default as BillingDashboard } from './BillingDashboard';
 
 // Re-export context and hooks
-export { 
-  SubscriptionProvider, 
-  useSubscription, 
-  FeatureGate, 
-  useUsageLimit 
+export {
+  SubscriptionProvider,
+  useSubscription
 } from '../../contexts/SubscriptionContext';
 
 // Re-export types for convenience

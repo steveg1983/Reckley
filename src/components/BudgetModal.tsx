@@ -220,7 +220,7 @@ export default function BudgetModal({ isOpen, onClose, budget, onEditExisting }:
   const { addBudget, updateBudget, categories, budgets } = useApp();
 
   /**
-   * Budgets key on a category ID: that is what `calculateBudgetSpending`
+   * Budgets key on a category ID: that is what `calculateBudgetSpendingBreakdown`
    * matches against `transaction.category`, and what the recommendation
    * service writes. This modal's old flat <select> stored the category NAME
    * instead, so a budget added here matched nothing. Resolve such a legacy

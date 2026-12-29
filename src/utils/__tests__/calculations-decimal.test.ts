@@ -9,7 +9,6 @@ import {
   calculateGoalProgress,
   calculateNetIncome,
   calculateAccountBalance,
-  calculateBudgetSpending,
   calculateBudgetSpendingBreakdown,
   calculateBudgetRemaining,
   calculateBudgetPercentage,
@@ -289,7 +288,10 @@ describe('Decimal Calculation Utilities', () => {
     });
   });
 
-  describe('calculateBudgetSpending', () => {
+  describe('calculateBudgetSpendingBreakdown', () => {
+    const spentOn = (...args: Parameters<typeof calculateBudgetSpendingBreakdown>) =>
+      calculateBudgetSpendingBreakdown(...args).spent;
+
     it('calculates budget spending within date range', () => {
       const budget = createMockDecimalBudget({ categoryId: 'groceries' });
       const startDate = new Date('2023-01-01');
@@ -309,7 +311,7 @@ describe('Decimal Calculation Utilities', () => {
           date: new Date('2023-02-01') // Outside range
         })
       ];
-      const result = calculateBudgetSpending(budget, transactions, startDate, endDate);
+      const result = spentOn(budget, transactions, startDate, endDate);
       expect(result.toString()).toBe('100');
     });
 
@@ -326,7 +328,7 @@ describe('Decimal Calculation Utilities', () => {
         createMockDecimalTransaction({ category: 'household', type: 'expense', amount: toDecimal(-60), date: new Date('2023-01-12') })
       ];
 
-      const result = calculateBudgetSpending(budget, transactions, startDate, endDate, {
+      const result = spentOn(budget, transactions, startDate, endDate, {
         categoryIds: new Set(['grp-food', 'groceries', 'takeaway'])
       });
 
@@ -369,7 +371,7 @@ describe('Decimal Calculation Utilities', () => {
           date: new Date('2023-01-20')
         })
       ];
-      const result = calculateBudgetSpending(budget, transactions, startDate, endDate);
+      const result = spentOn(budget, transactions, startDate, endDate);
       expect(result.toString()).toBe('70');
     });
 
@@ -403,7 +405,7 @@ describe('Decimal Calculation Utilities', () => {
           })
         ];
 
-        const result = calculateBudgetSpending(
+        const result = spentOn(
           budget, transactions, new Date('2026-08-01'), new Date('2026-08-31')
         );
 
@@ -433,7 +435,7 @@ describe('Decimal Calculation Utilities', () => {
           })
         ];
 
-        const result = calculateBudgetSpending(
+        const result = spentOn(
           budget, transactions, new Date('2026-08-01'), new Date('2026-08-31T23:59:59.999Z')
         );
 
@@ -451,7 +453,7 @@ describe('Decimal Calculation Utilities', () => {
           })
         ];
 
-        const result = calculateBudgetSpending(
+        const result = spentOn(
           budget, transactions, new Date('2026-08-01'), new Date('2026-08-31T23:59:59.999Z')
         );
 
@@ -469,7 +471,7 @@ describe('Decimal Calculation Utilities', () => {
           })
         ];
 
-        const result = calculateBudgetSpending(
+        const result = spentOn(
           budget, transactions, new Date('2026-08-01'), new Date('2026-08-31')
         );
 
@@ -540,7 +542,7 @@ describe('Decimal Calculation Utilities', () => {
           date: new Date('2023-01-20')
         })
       ];
-      const result = calculateBudgetSpending(
+      const result = spentOn(
         budget, transactions, new Date('2023-01-01'), new Date('2023-01-31')
       );
       expect(result.toString()).toBe('0');

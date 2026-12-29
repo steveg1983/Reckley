@@ -181,19 +181,6 @@ export function calculateBudgetSpendingBreakdown(
 }
 
 /**
- * Calculate budget spending for a category
- */
-export function calculateBudgetSpending(
-  budget: Pick<DecimalBudget, 'categoryId'>,
-  transactions: DatedDecimalTransaction[],
-  startDate: Date,
-  endDate: Date,
-  filter?: BudgetSpendingFilter
-): DecimalInstance {
-  return calculateBudgetSpendingBreakdown(budget, transactions, startDate, endDate, filter).spent;
-}
-
-/**
  * Headroom left in a budget, FLOORED AT ZERO.
  *
  * The floor is for callers that fund something out of what is left (envelopes,
@@ -286,7 +273,7 @@ export function calculateCategorySpending(
   startDate?: Date,
   endDate?: Date
 ): DecimalInstance {
-  // Money-style netting (same semantics as calculateBudgetSpending): income
+  // Money-style netting (same semantics as calculateBudgetSpendingBreakdown): income
   // filed under the category — a refund — reduces the spend.
   let filtered = transactions.filter(t =>
     (t.type === 'expense' || t.type === 'income') && t.category === category

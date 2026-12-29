@@ -37,7 +37,6 @@ const createService = (overrides: Partial<AutoSyncServiceOptions> = {}) => {
   const service = new AutoSyncService({
     storage,
     windowRef,
-    uuidGenerator: overrides.uuidGenerator ?? (() => 'uuid-1'),
     setIntervalFn: overrides.setIntervalFn ?? timers.setIntervalFn,
     clearIntervalFn: overrides.clearIntervalFn ?? timers.clearIntervalFn,
     dateFactory: overrides.dateFactory ?? (() => new Date('2024-01-01T00:00:00Z')),
@@ -50,17 +49,6 @@ const createService = (overrides: Partial<AutoSyncServiceOptions> = {}) => {
 describe('AutoSyncService (deterministic)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('queues operations and triggers processing when online', () => {
-    const { service } = createService();
-    const processSpy = vi.spyOn(service as unknown as { processSyncQueue: () => Promise<void> }, 'processSyncQueue').mockResolvedValue();
-    (service as any).syncStatus.isOnline = true;
-
-    service.queueOperation('CREATE', 'account', { id: 'acc-1' });
-
-    expect(processSpy).toHaveBeenCalledTimes(1);
-    service.stopSync();
   });
 
   it('starts and stops continuous sync using injected timers', () => {

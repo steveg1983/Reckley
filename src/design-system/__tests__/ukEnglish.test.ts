@@ -7,7 +7,7 @@
  * `utils/dateFormatter` hard-codes `en-GB` and `isUKDateFormat()` returns a
  * literal `true`, so there is no US edition to be consistent WITH. The copy had
  * drifted anyway: "Uncategorised" in the payee reports and the category name
- * lookup, "Uncategorized" in CategoryContext, the category dropdown, the search
+ * lookup, "Uncategorized" in a second lookup, the category dropdown, the search
  * results and the QIF export — two spellings of one word, both reachable from
  * the same screen, under dates that could only be British.
  *

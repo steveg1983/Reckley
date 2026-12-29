@@ -29,7 +29,7 @@ const CASH: Account = {
 const onSave = vi.fn();
 const onSaved = vi.fn();
 
-const review = async (lines: string): Promise<void> => {
+const review = async (lines: string, canLookUpShares = true): Promise<void> => {
   render(
     <AddHoldingsModal
       account={{ name: 'Fund ISA', currency: 'GBP' }}
@@ -38,6 +38,7 @@ const review = async (lines: string): Promise<void> => {
       onSave={onSave}
       onSaved={onSaved}
       onClose={vi.fn()}
+      canLookUpShares={canLookUpShares}
     />
   );
   fireEvent.change(screen.getByLabelText(/Lines copied/), {
@@ -103,6 +104,19 @@ describe('AddHoldingsModal', () => {
     await review('Alphabet Soup\tABC.L\t100\t1000\t2020-04-03\t1100\nDollar Stew\tXYZ\t10\t160\t2020-04-03\t');
     expect(await screen.findByText('Choose the currency it is priced in.')).toBeInTheDocument();
     expect(screen.getByText(/Check this is the right one/)).toBeInTheDocument();
+  });
+
+  it('asks nobody for a price where there are none to ask for, and keeps the typed one', async () => {
+    await review('Alphabet Soup\tABC.L\t100\t1000\t2020-04-03\t11', false);
+    expect(screen.getByText('Choose the currency it is priced in.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Find the ticker/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Priced in'), { target: { value: 'GBP' } });
+    expect(screen.getByText('No live price: you set its price.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add 1 holding' }));
+    await screen.findByText('1 holding added.');
+
+    expect(mockFetchQuotes).not.toHaveBeenCalled();
+    expect(mockRecordPrice.mock.calls[0][0]).toMatchObject({ symbol: 'ABC.L', price: '11', currency: 'GBP' });
   });
 
   it('takes the cost from the portfolio’s cash when asked', async () => {

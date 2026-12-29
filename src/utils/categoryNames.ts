@@ -5,8 +5,7 @@ import type { Category } from '../types';
  *
  * It was written out by hand in each place that needed it, and the two halves
  * of the app drifted into disagreeing about the spelling: this module and the
- * payee reports said "Uncategorised", while CategoryContext's own path lookup,
- * the category dropdown and the QIF export said "Uncategorized". Both were
+ * payee reports said "Uncategorised", while another path lookup, the category dropdown and the QIF export said "Uncategorized". Both were
  * reachable from the same screen, so the app contradicted itself in the space
  * of one page — under dates it prints dd/mm/yyyy and a currency it prints in
  * pounds. A constant rather than a convention, because a convention is what

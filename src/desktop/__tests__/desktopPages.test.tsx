@@ -38,7 +38,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DesktopApp } from '../DesktopApp';
 import { AWAITING_THE_MOUNT, DESKTOP_ROUTES, NEVER_ON_A_DESKTOP } from '../routes';
@@ -410,9 +410,6 @@ describe('the desktop window, with a ledger open', () => {
   it('opens a holding on the trades and past prices in the file', async () => {
     await openTheLedger('#/investments');
     await userEvent.click(await screen.findByRole('button', { name: /portfolio/i }, PAGE));
-    // Pasting a whole table of holdings is left out of this edition for its
-    // weight; one at a time is here.
-    expect(screen.queryByRole('button', { name: /add several/i })).toBeNull();
     // No server to fetch prices from, so nothing offers to.
     expect(screen.queryByRole('button', { name: /update quotes/i })).toBeNull();
 
@@ -441,6 +438,23 @@ describe('the desktop window, with a ledger open', () => {
     const form = await screen.findByRole('dialog', {}, PAGE);
     expect(within(form).getByLabelText('Ticker or short name')).toBeInTheDocument();
     expect(within(form).queryByLabelText(/search for a stock/i)).toBeNull();
+  });
+
+  it('reads a pasted table of holdings, and asks nobody for a price', async () => {
+    await openTheLedger('#/investments');
+    await userEvent.click(await screen.findByRole('button', { name: /^portfolio$/i }, PAGE));
+    const [several] = await screen.findAllByRole('button', { name: /^add several$/i }, PAGE);
+    if (!several) throw new Error('no way to add several holdings');
+    await userEvent.click(several);
+
+    fireEvent.change(await screen.findByLabelText(/Lines copied/, {}, PAGE), {
+      target: { value: 'Name\tUnits\tTotal cost\tDate bought\nInvented Growth Fund\t40\t800\t2020-04-03' }
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Check the lines' }));
+    expect(screen.queryByRole('button', { name: /find the ticker/i })).toBeNull();
+    // Offered, not pressed: this stand-in for the file answers no writes.
+    expect(await screen.findByRole('button', { name: 'Add 1 holding' }, PAGE)).toBeEnabled();
   });
 
   it('renders ENHANCED IMPORT, whose restore dialog no longer describes a browser', async () => {

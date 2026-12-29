@@ -122,17 +122,6 @@ export type ChromeQuickAddTransaction = ComponentType<QuickAddTransactionProps>;
 export type ChromeHasBankFeeds = boolean;
 
 /**
- * WHETHER "ADD SEVERAL" HOLDINGS IS OFFERED: a fact, not furniture.
- *
- * This was CHROME_HAS_PRICE_HISTORY until 27 Dec 2026, when the ledger file
- * gained the trades and past prices behind a holding and both editions kept
- * them. What was left of the question is weight: pasting a whole table of
- * holdings is a chunk of its own, and the desktop's size limit has no room for
- * it (measured that day). Entering holdings one at a time is in both.
- */
-export type ChromeHasBulkHoldings = boolean;
-
-/**
  * WHETHER LIVE SHARE PRICES CAN BE ASKED FOR: a fact, not furniture.
  *
  * Prices come from the hosted site's own server (`/api/quotes`), and a desktop

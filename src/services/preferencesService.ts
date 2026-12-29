@@ -240,6 +240,10 @@ export const PORTABLE_PREFERENCE_KEYS: readonly string[] = [
   'historyPath.dismissed.v1',
   'historyPath.ticks.v1',
 
+  // ── Page tips ────────────────────────────────────────────────────────────
+  // Which have been dismissed: said once by the person, not once per screen.
+  'pageTips.dismissed.v1',
+
   // ── Phone notifications ──────────────────────────────────────────────────
   // The switches travel: they are what the person asked for, and the SERVER
   // reads them from this document to decide whether to push at all

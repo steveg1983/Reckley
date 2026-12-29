@@ -3,7 +3,7 @@
  *
  * Focus: the category field. It is the shared CategorySelector combobox —
  * grouped under its parent group, expense tree only — and it deals in category
- * IDs, which is what `calculateBudgetSpending` matches transactions on. The old
+ * IDs, which is what `calculateBudgetSpendingBreakdown` matches transactions on. The old
  * flat <select> stored the category NAME, so budgets added here matched nothing.
  */
 
