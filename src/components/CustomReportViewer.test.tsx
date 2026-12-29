@@ -1,15 +1,15 @@
 /** Two report kinds that drew nothing until 28 December 2026. Figures are invented. */
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import CustomReportViewer from './CustomReportViewer';
 import type { CategoryBreakdownRow, PeriodComparison } from '../services/customReportService';
-import type { ReportComponentType } from '../types';
+import type { ReportComponentConfig, ReportComponentType } from '../types';
 
 vi.mock('../hooks/useCurrencyDecimal', () => ({
   useCurrencyDecimal: () => ({ formatCurrency: (value: number) => `£${value.toFixed(2)}` })
 }));
 
-const show = (type: ReportComponentType, data: unknown): void => {
+const show = (type: ReportComponentType, data: unknown, config: ReportComponentConfig = {}): void => {
   const startDate = new Date(2026, 6, 1);
   const endDate = new Date(2026, 6, 31);
   render(
@@ -18,7 +18,7 @@ const show = (type: ReportComponentType, data: unknown): void => {
       generated={{
         report: {
           id: 'r', name: 'Synthetic', description: '', filters: { dateRange: 'month' },
-          components: [{ id: 'c', type, title: 'Block', config: {}, width: 'full' }],
+          components: [{ id: 'c', type, title: 'Block', config, width: 'full' }],
           createdAt: startDate, updatedAt: startDate
         },
         dateRange: { startDate, endDate },
@@ -59,5 +59,14 @@ describe('CustomReportViewer', () => {
   it('shows a savings rate as a percentage, never as money', () => {
     show('summary-stats', { savingsRate: 51.07 });
     expect(screen.getByText('51.1%')).toBeInTheDocument();
+  });
+
+  it('gives each category’s share only when asked', () => {
+    const pie = { labels: ['Food', 'Home'], data: [75, 25] };
+    show('pie-chart', pie, { showPercentages: true });
+    expect(screen.getByText('75%')).toBeInTheDocument();
+    cleanup();
+    show('pie-chart', pie, { showPercentages: false });
+    expect(screen.queryByText('75%')).not.toBeInTheDocument();
   });
 });

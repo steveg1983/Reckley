@@ -1106,6 +1106,19 @@ is which, check every line, save the ones that are ready.
 - **Still per browser, on purpose**: column widths, dismissed page tips, whether the
   first-run dialog was seen.
 
+### A custom report's settings all do something (2026‑12‑28)
+
+- **`services/reports/componentSettings` is the one list**: the builder draws it
+  (`components/reports/ReportComponentSettings`), the generator and the viewer obey it.
+  The builder used to draw a box for whatever was stored, and most were read by nothing.
+  ⚠️ A setting goes there only with the code that obeys it.
+- Reports saved before still carry the dead settings. They are kept and ignored; the old
+  chart names (`both`, `monthly-expenses`) read as what they always drew.
+- A list's "largest" is by size, whichever way the money went. It used to sort the signed
+  figure, so the largest payments out came last.
+- **`ReportFilterPicker`**: nothing ticked means everything. Ticking a category stands for
+  all beneath it, so theirs are shown ticked and greyed and only the parent is stored.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 **LIVE since 26 Dec 2026, and proven with real money.** That night the owner
