@@ -318,11 +318,7 @@ export default tseslint.config([
     files: ['src/**/*.{ts,tsx}'],
     ignores: [
       // Drawn when the app itself could not start, so there is nothing to ask through.
-      'src/components/auth/ClerkErrorBoundary.tsx',
-      // Reached by no route in either edition.
-      'src/components/HouseholdManagement.tsx',
-      'src/components/SharedBudgets.tsx',
-      'src/pages/settings/ThemeSettings.tsx'
+      'src/components/auth/ClerkErrorBoundary.tsx'
     ],
     rules: { 'no-alert': 'error' }
   },
@@ -365,25 +361,23 @@ export default tseslint.config([
     }
   },
   {
-    // THE THREE FILES THAT WRITE A COLOUR DOWN AS DATA keep the hex half only.
+    // THE TWO FILES THAT WRITE A COLOUR DOWN AS DATA keep the hex half only.
     //
     // `tokens.ts` DECLARES Tailwind's blue ramp — it is the scale the link
-    // colour is drawn from; `accessible-colors.ts` records measured ratios
-    // against it; `color-contrast-checker.ts` is the instrument that measures.
-    // None of the three paints anything, and a rule that stopped the app from
-    // stating what #2563eb is would have stopped it measuring the colour it
-    // just banned.
+    // colour is drawn from; `color-contrast-checker.ts` is the instrument that
+    // measures. Neither of them paints anything, and a rule that stopped the
+    // app from stating what #2563eb is would have stopped it measuring the
+    // colour it just banned.
     //
-    // The UTILITY half still applies to all three, and that is the important
-    // half: `accessible-colors.ts` is exactly where a `'bg-blue-600'` string
-    // would go unnoticed — it had one, as `btn-primary`, until this sweep.
+    // The UTILITY half still applies to both, and that is the important half:
+    // a file of colours is exactly where a `'bg-blue-600'` string would go
+    // unnoticed.
     //
     // Restated in full rather than spread by `off`, because flat config takes
     // the LAST matching block's value for a rule: half a rule here would be no
     // rule here.
     files: [
       'src/design-system/tokens.ts',
-      'src/design-system/accessible-colors.ts',
       'src/utils/color-contrast-checker.ts'
     ],
     rules: {
