@@ -117,6 +117,7 @@ const refusingPlanningService = () => {
   };
   return {
     mergeCategories: vi.fn(refuse),
+    mergeCategoryGroup: vi.fn(refuse),
     createBudget: vi.fn(refuse),
     updateBudget: vi.fn(refuse),
     deleteBudget: vi.fn(refuse),

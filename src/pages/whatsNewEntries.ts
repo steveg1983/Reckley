@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-29',
     area: 'App',
+    title: 'Merge one category group into another',
+    body: 'In Settings, Categories, a whole group can now be merged into another. You see what will happen to every category inside it first: ones with the same name are joined, the rest move across, and you can change any of them. If a category would end up with two budgets, you choose which to keep.',
+  },
+  {
+    date: '2026-12-29',
+    area: 'App',
     title: 'Expected transfers between currencies',
     body: 'A transfer with a date after today can now be between accounts in different currencies. You say about how much will arrive, with the current rate filled in for you when there is one, and each account’s forecast uses its own amount. When it happens, Enter it now asks for what really moved on each side.',
   },

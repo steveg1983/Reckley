@@ -9,6 +9,7 @@ import { expandSplitTransactions } from '../../utils/transactionSplits';
 import CategoryCreationModal from '../../components/CategoryCreationModal';
 import EditCategoryModal from '../../components/EditCategoryModal';
 import CategorySelector from '../../components/CategorySelector';
+import MergeGroupModal from '../../components/categories/MergeGroupModal';
 import CategoryTransactionsModal from '../../components/CategoryTransactionsModal';
 import CategoryDataHealthPanel from '../../components/CategoryDataHealthPanel';
 import RecategoriseSection from '../../components/RecategoriseSection';
@@ -34,6 +35,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import PageWrapper from '../../components/PageWrapper';
 import { formatCount } from '../../utils/localeFormat';
+import { groupMergeBlockedReason } from '../../utils/categoryGroupMerge';
 import { askToConfirm, tellUser } from '../../utils/askUser';
 import { importRulesService } from '../../services/importRulesService';
 
@@ -52,13 +54,11 @@ interface Category {
 /**
  * Why this category cannot be merged away — the sentence the user sees — or
  * null when it can be. Mirrors the merge_categories RPC's refusals
- * (20260805214322) so an ineligible row explains itself BEFORE the round trip
- * rather than after it.
- *
- * v1 is leaf-to-leaf: the affordance is offered on detail categories only, and
- * a group says so instead of being silently absent.
+ * (20261229180000) so an ineligible row explains itself BEFORE the round trip
+ * rather than after it. A group has a merge of its own (MergeGroupModal).
  */
 function mergeBlockedReason(category: AppCategory, categories: AppCategory[]): string | null {
+  if (category.level === 'sub') return groupMergeBlockedReason(category);
   if (category.isTransferCategory === true) {
     return 'Transfer categories are managed automatically from their account. Close the account to hide it instead.';
   }
@@ -69,7 +69,7 @@ function mergeBlockedReason(category: AppCategory, categories: AppCategory[]): s
     return "Rows here aren't categorised at all — file them from the review band rather than merging the whole bucket into a real category.";
   }
   if (category.level !== 'detail' || categories.some(c => c.parentId === category.id)) {
-    return "Merging a whole group isn't supported yet — merge the detail categories inside it instead.";
+    return 'This has categories inside it. Merge those first.';
   }
   return null;
 }
@@ -386,6 +386,7 @@ export default function CategoriesSettings() {
   const [reassignCategoryId, setReassignCategoryId] = useState<string>('');
   const [mergingCategoryId, setMergingCategoryId] = useState<string | null>(null);
   const [mergeTargetId, setMergeTargetId] = useState<string>('');
+  const [mergingGroupId, setMergingGroupId] = useState<string | null>(null);
   const [isMerging, setIsMerging] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -646,6 +647,7 @@ export default function CategoriesSettings() {
   const editingCategory = editingCategoryId
     ? categories.find(c => c.id === editingCategoryId) ?? null
     : null;
+  const mergingGroup = mergingGroupId ? categories.find(c => c.id === mergingGroupId) ?? null : null;
 
   /**
    * Everything that would be orphaned if this category disappeared: whole
@@ -725,6 +727,10 @@ export default function CategoriesSettings() {
     const blocked = mergeBlockedReason(category, categories);
     if (blocked) {
       showError(new Error(blocked));
+      return;
+    }
+    if (category.level === 'sub') {
+      setMergingGroupId(categoryId);
       return;
     }
     setMergingCategoryId(categoryId);
@@ -1121,9 +1127,10 @@ export default function CategoriesSettings() {
                 </>
               ) : isMergeMode ? (
                 <>
-                  <li>Click the category you want to merge away, then choose the one it joins</li>
-                  <li>Everything filed under it moves across — transactions, split lines and budgets</li>
-                  <li>Groups and the app&apos;s own categories are greyed out and say why</li>
+                  <li>Click the category or group you want to merge away, then choose the one it joins</li>
+                  <li>Everything filed under it moves across: transactions, split lines and budgets</li>
+                  <li>A group shows you what happens to each category inside it before anything changes</li>
+                  <li>The app&apos;s own categories are greyed out and say why</li>
                 </>
               ) : (
                 <>
@@ -1453,6 +1460,14 @@ export default function CategoriesSettings() {
             })()}
           </div>
         </div>
+      )}
+
+      {mergingGroup && (
+        <MergeGroupModal
+          source={mergingGroup}
+          filedCounts={categoryTransactionCounts}
+          onClose={() => setMergingGroupId(null)}
+        />
       )}
 
       {/* Category Merge Dialog */}

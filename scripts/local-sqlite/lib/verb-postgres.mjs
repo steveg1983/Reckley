@@ -1033,6 +1033,14 @@ const VERBS = {
        FROM public.transactions t
       WHERE t.id = v_first;`,
 
+  merge_category_group: (payloadLiteral) =>
+    `v_row := public.merge_category_group(
+               (${payloadLiteral}::jsonb->>'source_id')::uuid,
+               (${payloadLiteral}::jsonb->>'target_id')::uuid,
+               ${payloadLiteral}::jsonb->'plan',
+               NULLIF(${payloadLiteral}::jsonb->>'user_id', '')::uuid
+             );`,
+
   // The two provenance verbs take `p_ids uuid[]`, so they follow
   // clear_transfer_links exactly: the array is rebuilt as a real uuid[] and the
   // row projected is `ids[0]`, the first row the CALLER named. A NULL `ids` and

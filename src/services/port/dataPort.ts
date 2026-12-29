@@ -80,6 +80,8 @@ import type {
   AccountUpdate,
   Budget,
   Category,
+  CategoryGroupMergePlan,
+  CategoryGroupMergeResult,
   CategoryMergeResult,
   CustomReport,
   ExpectedPlanItem,
@@ -1113,6 +1115,14 @@ export interface DataPortPlanningWrites {
    * the target, because that is the order the user is asked to think in.
    */
   mergeCategories(sourceId: string, targetId: string): Promise<CategoryMergeResult>;
+  /**
+   * Join one category GROUP to another, from a plan naming every category
+   * inside it: joined to one in the other group, or moved across. All or
+   * nothing, and refused whole when the plan no longer matches what is there,
+   * because nobody was asked about what has changed since. What was filed on the
+   * group itself moves to the other group itself.
+   */
+  mergeCategoryGroup(sourceId: string, targetId: string, plan: CategoryGroupMergePlan): Promise<CategoryGroupMergeResult>;
 }
 
 /**

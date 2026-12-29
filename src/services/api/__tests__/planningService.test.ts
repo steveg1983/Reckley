@@ -90,7 +90,11 @@ const OPERATIONS: readonly Operation[] = [
   { method: 'updateCategory', run: (service, userId) => service.updateCategory(userId, 'cat-1', { name: 'Pet Care' }) },
   { method: 'deleteCategory', run: (service, userId) => service.deleteCategory(userId, 'cat-1') },
   { method: 'deleteUnusedCategories', run: (service, userId) => service.deleteUnusedCategories(userId, ['cat-1']) },
-  { method: 'mergeCategories', run: (service, userId) => service.mergeCategories(userId, 'cat-1', 'cat-2') }
+  { method: 'mergeCategories', run: (service, userId) => service.mergeCategories(userId, 'cat-1', 'cat-2') },
+  {
+    method: 'mergeCategoryGroup',
+    run: (service, userId) => service.mergeCategoryGroup(userId, 'cat-1', 'cat-2', { children: [], dropBudgetIds: [] })
+  }
 ];
 
 const refusal = (method: string): string =>

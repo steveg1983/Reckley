@@ -31,11 +31,11 @@ Every one of them refuses to run without what it needs rather than skipping.
 
 | Check | Command | Status | Notes |
 | --- | --- | --- | --- |
-| Ledger core | `cargo test --manifest-path crates/Cargo.toml --all-features` | ✅ | 600 tests, 29 suites. The money lints (`unwrap_used`, `panic`, `float_arithmetic`, …) are `deny` in `Cargo.toml`; clippy is what enforces them |
-| Contract | `npm run test:local-contract` | ✅ | 172 checks, 5 files — the real crate against real SQLite files through `DataPort` |
+| Ledger core | `cargo test --manifest-path crates/Cargo.toml --all-features` | ✅ | 602 tests, 29 suites. The money lints (`unwrap_used`, `panic`, `float_arithmetic`, …) are `deny` in `Cargo.toml`; clippy is what enforces them |
+| Contract | `npm run test:local-contract` | ✅ | 176 checks, 5 files — the real crate against real SQLite files through `DataPort` |
 | Admission | `npm run test:local-admission` | ✅ | 117 specs: the shipping TypeScript against the Rust port of it |
 | Constraint parity | `npm run test:local-sqlite` | ✅ | 74 specs, 16 declared divergences. **Needs `bash scripts/local-db/up.sh`** |
-| Verb parity | `npm run test:local-verbs` | ✅ | 553 specs, 32 declared divergences, 26 single-engine. Same cluster |
+| Verb parity | `npm run test:local-verbs` | ✅ | 561 specs, 32 declared divergences, 26 single-engine. Same cluster |
 
 **Where they run.** The desktop renderer trio, the Rust core suites, contract
 and admission are on **every PR**. The two differential lanes and
@@ -1003,6 +1003,23 @@ is which, check every line, save the ones that are ready.
 - **Migration `20261229120000`**, the owner applies it: `npm run db:migrate`. It is safe
   before the code. After the code without it, only a transfer between currencies fails to save.
   Desktop: `schema.sql` version 10. Proof: `scripts/local-db/expected-items.test.sql`, (h).
+
+### Merging a category group (2026‑12‑29)
+
+- **`merge_category_group`** (migration `20261229180000`; the browser store's
+  `services/categories/browserCategoryMerge`; `verbs/merge_category_group.rs`) joins one
+  group to another from a PLAN naming every category inside it: joined to one in the
+  other group, or moved across. All or nothing. `utils/categoryGroupMerge` lays the plan
+  out, `MergeGroupModal` draws it, and same names are paired to start with.
+- ⚠️ **A plan the ledger has moved past is refused** (`merge_plan_out_of_date`), a
+  category added since included: nobody was asked about it.
+- **Rows filed on the group ITSELF go to the other group itself.** Most real groups have some.
+- ⚠️ **A new table that names a category must be added to `absorb_category`, to `absorb`
+  in `merge_categories.rs` and to `browserCategoryMerge`.** Expected items and forecast
+  figures were not, so until this day a merge blanked the first and deleted the second.
+  Of two forecast figures, the category that stays keeps its own.
+- **The owner applies the migration**: `npm run db:migrate`. It is safe before the code.
+  Proof: `scripts/local-db/merge-category-group.test.sql`.
 
 ### The watchlist travels, .qfx opens, and "last time in March" (2026‑12‑27)
 

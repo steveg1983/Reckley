@@ -2266,7 +2266,7 @@ describe('DataService mergeCategories (local mode)', () => {
       const group = expenseCategory({ id: 'sub-food', name: 'Food', level: 'sub', parentId: 'type-expense' });
       const storage = fullHistory([group]);
       await expect(buildService(storage).mergeCategories(group.id, TARGET.id))
-        .rejects.toThrow(/merging a whole group is not supported yet|has categories under it/i);
+        .rejects.toThrow(/has categories inside it/i);
       await expect(buildService(storage).mergeCategories(SOURCE.id, group.id))
         .rejects.toThrow(/is a group/);
       expectUntouched(storage);

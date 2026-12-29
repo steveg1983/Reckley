@@ -54,11 +54,14 @@ import { storageAdapter, STORAGE_KEYS } from '../storageAdapter';
 import { createScopedLogger } from '../../loggers/scopedLogger';
 import { getDefaultCategories } from '../../data/defaultCategories';
 import { parseReportComponents, parseReportFilters } from '../reports/document';
+import { groupPlanToWire, groupResultFromWire } from '../../utils/categoryGroupMergeWire';
 import { normalisePaceShape, normaliseRolloverMode } from '../../utils/budgetPeriods';
 import type {
   ForecastAdjustment,
   Budget,
   Category,
+  CategoryGroupMergePlan,
+  CategoryGroupMergeResult,
   CategoryMergeResult,
   CustomReport,
   Goal,
@@ -918,8 +921,38 @@ export class PlanningService {
       splitLines: count(result.split_lines),
       splitTransactions: count(result.split_transactions),
       budgets: count(result.budgets),
-      recurring: count(result.recurring)
+      recurring: count(result.recurring),
+      expectedItems: count(result.expected_items),
+      forecastFigures: count(result.forecast_adjustments)
     };
+  }
+
+  /** Join one category group to another: one RPC, one database transaction. */
+  static async mergeCategoryGroup(
+    userId: string | null,
+    sourceId: string,
+    targetId: string,
+    plan: CategoryGroupMergePlan
+  ): Promise<CategoryGroupMergeResult> {
+    if (!this.cloudReady || !userId) {
+      throw new Error('mergeCategoryGroup requires the cloud connection (local mode goes through DataService)');
+    }
+
+    const { data, error } = await supabase!.rpc('merge_category_group', {
+      p_source_id: sourceId,
+      p_target_id: targetId,
+      p_plan: groupPlanToWire(plan),
+      p_user_id: userId
+    });
+    if (error) throw new Error(handleSupabaseError(error));
+
+    const joined = new Set(plan.children.filter(child => child.joinId !== null).map(child => child.id));
+    const cache = await this.getCategories();
+    await this.saveCategories(cache
+      .filter(c => c.id !== sourceId && !joined.has(c.id))
+      .map(c => (c.parentId === sourceId ? { ...c, parentId: targetId } : c)));
+
+    return groupResultFromWire(sourceId, targetId, (data ?? {}) as Row);
   }
 
   static async deleteCategory(userId: string | null, id: string): Promise<void> {

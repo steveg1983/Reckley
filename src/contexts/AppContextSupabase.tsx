@@ -78,7 +78,7 @@ import type {
   TransactionSplitInput,
   SplitWriteResult,
   Category,
-  CategoryMergeResult,
+  CategoryGroupMergePlan, CategoryGroupMergeResult, CategoryMergeResult,
   Budget,
   CustomReport,
   DismissalKind,
@@ -223,6 +223,7 @@ export interface AppContextType extends AppState {
    * counted it.
    */
   mergeCategories: (sourceId: string, targetId: string) => Promise<CategoryMergeResult>;
+  mergeCategoryGroup: (sourceId: string, targetId: string, plan: CategoryGroupMergePlan) => Promise<CategoryGroupMergeResult>;
   getSubCategories: (parentId: string) => Category[];
   getDetailCategories: (parentId: string) => Category[];
   
@@ -2243,56 +2244,78 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  /**
+   * Mirror a merge the store has just made: every category in `joined` is gone
+   * and what named it names the other one. Balance-neutral throughout: not one
+   * amount, sign or account changes, so no account is touched.
+   *
+   * Import rules and saved reports hold a category's id too, outside the
+   * store's own transaction, so they follow it here. The rules are LOADED
+   * first: until something has loaded them this page knows only the browser's
+   * copy, and re-pointing that left the account's own rules filing imports
+   * under a category that was gone. A failure costs a stale rule or report,
+   * never the merge: the history is already joined.
+   */
+  const followJoinedCategories = useCallback(async (joined: ReadonlyMap<string, string>) => {
+    const now = (id: string): string => joined.get(id) ?? id;
+    setTransactions(prev => prev.map(t => (joined.has(t.category) ? { ...t, category: now(t.category) } : t)));
+    setTransactionSplitsState(prev => prev.map(s => (joined.has(s.category) ? { ...s, category: now(s.category) } : s)));
+    setBudgets(prev => prev.map(b => (joined.has(b.categoryId) ? { ...b, categoryId: now(b.categoryId) } : b)));
+    setRecurringTransactions(prev => prev.map(r => (joined.has(r.category) ? { ...r, category: now(r.category) } : r)));
+    setExpectedPlans(prev => ({
+      ...prev,
+      items: prev.items.map(item => (item.categoryId !== null && joined.has(item.categoryId)
+        ? { ...item, categoryId: now(item.categoryId) }
+        : item))
+    }));
+    setCategories(prev => prev.filter(c => !joined.has(c.id)));
+
+    try {
+      const { importRulesService } = await import('../services/importRulesService');
+      await importRulesService.hydrate();
+      for (const [from, to] of joined) importRulesService.remapCategory(from, to);
+    } catch (rulesError) {
+      appLogger.error('Failed to re-point import rules after a category merge', rulesError);
+    }
+    for (const report of customReports) {
+      const chosen = report.filters.categories;
+      if (!chosen?.some(id => joined.has(id))) continue;
+      try {
+        await saveCustomReport({ ...report, filters: { ...report.filters, categories: [...new Set(chosen.map(now))] } });
+      } catch (reportError) {
+        appLogger.error('Failed to re-point a saved report after a category merge', reportError);
+      }
+    }
+  }, [customReports, saveCustomReport]);
+
   const mergeCategories = useCallback(async (sourceId: string, targetId: string) => {
     try {
       const result = await dataPort.mergeCategories(sourceId, targetId);
-
-      // Mirror exactly what the merge moved. Balance-neutral throughout: not
-      // one amount, sign or account changes, so no account is touched.
-      setTransactions(prev => prev.map(t =>
-        t.category === sourceId ? { ...t, category: targetId } : t
-      ));
-      setTransactionSplitsState(prev => prev.map(s =>
-        s.category === sourceId ? { ...s, category: targetId } : s
-      ));
-      setBudgets(prev => prev.map(b =>
-        b.categoryId === sourceId ? { ...b, categoryId: targetId } : b
-      ));
-      setRecurringTransactions(prev => prev.map(r =>
-        r.category === sourceId ? { ...r, category: targetId } : r
-      ));
-      setCategories(prev => prev.filter(c => c.id !== sourceId));
-
-      // Import rules and saved reports hold the category's id too, outside the
-      // merge's own transaction, so they follow it here. The rules are LOADED
-      // first: until something has loaded them this page knows only the
-      // browser's copy, and re-pointing that left the account's own rules
-      // filing imports under a category that was gone. A failure costs a stale
-      // rule or report, never the merge: the history is already joined.
-      try {
-        const { importRulesService } = await import('../services/importRulesService');
-        await importRulesService.hydrate();
-        importRulesService.remapCategory(sourceId, targetId);
-      } catch (rulesError) {
-        appLogger.error('Failed to re-point import rules after a category merge', rulesError);
-      }
-      for (const report of customReports) {
-        const chosen = report.filters.categories;
-        if (!chosen?.includes(sourceId)) continue;
-        const categories = [...new Set(chosen.map(id => id === sourceId ? targetId : id))];
-        try {
-          await saveCustomReport({ ...report, filters: { ...report.filters, categories } });
-        } catch (reportError) {
-          appLogger.error('Failed to re-point a saved report after a category merge', reportError);
-        }
-      }
-
+      await followJoinedCategories(new Map([[sourceId, targetId]]));
       return result;
     } catch (error) {
       appLogger.error('Failed to merge categories', error);
       throw error;
     }
-  }, [customReports, saveCustomReport]);
+  }, [followJoinedCategories]);
+
+  const mergeCategoryGroup = useCallback(async (sourceId: string, targetId: string, plan: CategoryGroupMergePlan) => {
+    try {
+      const result = await dataPort.mergeCategoryGroup(sourceId, targetId, plan);
+      const dropped = new Set(plan.dropBudgetIds);
+      setBudgets(prev => prev.filter(b => !dropped.has(b.id)));
+      setCategories(prev => prev.map(c => (c.parentId === sourceId ? { ...c, parentId: targetId } : c)));
+      const joined = new Map([[sourceId, targetId]]);
+      for (const child of plan.children) {
+        if (child.joinId !== null) joined.set(child.id, child.joinId);
+      }
+      await followJoinedCategories(joined);
+      return result;
+    } catch (error) {
+      appLogger.error('Failed to merge a category group', error);
+      throw error;
+    }
+  }, [followJoinedCategories]);
 
   const deleteCategory = useCallback(async (id: string) => {
     try {
@@ -2651,6 +2674,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updateCategory,
     deleteCategory,
     mergeCategories,
+    mergeCategoryGroup,
     getSubCategories,
     getDetailCategories,
     

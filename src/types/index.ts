@@ -863,6 +863,28 @@ export interface CategoryMergeResult {
   splitTransactions: number;
   budgets: number;
   recurring: number;
+  /** Hand-made expected items. */
+  expectedItems: number;
+  /** Forecast figures moved. When both sides had one, the category that stays kept its own. */
+  forecastFigures: number;
+}
+
+/**
+ * What the person decided about everything inside a category group before it is
+ * merged into another. Every category inside is named once; a plan that no
+ * longer matches the ledger is refused whole.
+ */
+export interface CategoryGroupMergePlan {
+  /** `joinId`: the category in the other group this one joins; null moves it across as it is. */
+  children: Array<{ id: string; joinId: string | null }>;
+  dropBudgetIds: string[];
+}
+
+/** What a group merge did, counted by the store. */
+export interface CategoryGroupMergeResult extends CategoryMergeResult {
+  categoriesJoined: number;
+  categoriesMoved: number;
+  budgetsDropped: number;
 }
 
 export interface Investment {

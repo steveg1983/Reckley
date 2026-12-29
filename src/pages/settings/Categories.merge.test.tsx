@@ -101,6 +101,8 @@ const mergeCategories = vi.fn(async (sourceId: string, targetId: string) => ({
   splitTransactions: 1,
   budgets: 1,
   recurring: 0,
+  expectedItems: 0,
+  forecastFigures: 0,
 }));
 
 const deleteCategory = vi.fn();
@@ -246,20 +248,17 @@ describe('Categories settings — merge', () => {
   });
 
   describe('categories that cannot be merged explain themselves', () => {
-    it('greys out a group and says why, instead of hiding it', () => {
-      setup();
+    it('greys out a built-in group and says why, instead of hiding it', () => {
+      const withBuiltIn = CATEGORIES.map(c => (c.id === 'sub-food' ? { ...c, isSystem: true } : c));
+      setup({ categories: withBuiltIn, getSubCategories: (id?: string) => withBuiltIn.filter(c => c.parentId === id) });
       enterMergeMode();
 
-      const groupRow = screen.getByTitle(
-        "Merging a whole group isn't supported yet — merge the detail categories inside it instead."
-      );
+      const groupRow = screen.getByTitle('The app uses this built-in group, so it cannot be merged away.');
       expect(groupRow.className).toContain('cursor-not-allowed');
-      expect(groupRow.closest('.opacity-60')).not.toBeNull();
-
       fireEvent.click(groupRow);
 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(String(toast.showError.mock.calls[0][0])).toContain('Merging a whole group');
+      expect(String(toast.showError.mock.calls[0][0])).toContain('built-in group');
     });
 
     it('greys out an account’s transfer category and points at the account', () => {
@@ -282,6 +281,94 @@ describe('Categories settings — merge', () => {
 
       expect(screen.queryByTitle('Merge "Food Shopping" into another category')).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('Categories settings: merging a whole group', () => {
+  const HOUSEHOLD: Category[] = [
+    { id: 'sub-house', name: 'Household', type: 'expense', level: 'sub', parentId: 'type-expense' },
+    { id: 'house-groceries', name: 'groceries', type: 'expense', level: 'detail', parentId: 'sub-house' },
+    { id: 'sub-pay', name: 'Pay', type: 'income', level: 'sub', parentId: 'type-income' },
+  ];
+  const aBudget = (id: string, categoryId: string, amount: number): Budget => ({
+    id, categoryId, amount, period: 'monthly', isActive: true, spent: 0,
+    createdAt: new Date('2026-01-01'), updatedAt: new Date('2026-01-01'),
+  });
+  const mergeCategoryGroup = vi.fn();
+
+  const openGroup = (overrides: Record<string, unknown> = {}): HTMLElement => {
+    setup({
+      categories: [...CATEGORIES, ...HOUSEHOLD],
+      transactions: [...TRANSACTIONS, txn({ id: 'on-the-group', category: 'sub-food' })],
+      budgets: [aBudget('b-ours', TARGET, 400), aBudget('b-theirs', 'house-groceries', 250)],
+      mergeCategoryGroup,
+      ...overrides,
+    });
+    enterMergeMode();
+    fireEvent.click(screen.getByTitle('Merge "Food" into another category'));
+    return screen.getByRole('dialog');
+  };
+
+  beforeEach(() => {
+    mergeCategoryGroup.mockReset();
+    mergeCategoryGroup.mockResolvedValue({
+      sourceId: 'sub-food', targetId: 'sub-house', transactions: 2, splitLines: 1, splitTransactions: 1, budgets: 1,
+      recurring: 0, expectedItems: 0, forecastFigures: 0, categoriesJoined: 1, categoriesMoved: 1, budgetsDropped: 1,
+    });
+    Object.values(toast).forEach(fn => fn.mockClear());
+  });
+  afterEach(() => {
+    cleanup();
+    __resetAppContextValue();
+  });
+
+  it('lays out what happens to each category, and waits for the budget answer', async () => {
+    const dialog = openGroup();
+    const button = within(dialog).getByRole('button', { name: 'Merge groups' });
+    expect(within(dialog).queryByRole('option', { name: 'Pay' })).not.toBeInTheDocument();
+    expect(button).toBeDisabled();
+
+    fireEvent.change(within(dialog).getByLabelText('Merge this group into'), { target: { value: 'sub-house' } });
+
+    expect(within(dialog).getByLabelText('What happens to Groceries')).toHaveValue('house-groceries');
+    expect(within(dialog).getByLabelText('What happens to Food Shopping')).toHaveValue('move');
+    expect(flatten(dialog.textContent)).toContain('1 transaction filed on Food itself moves to Household itself.');
+    expect(button).toBeDisabled();
+
+    fireEvent.click(within(dialog).getByLabelText('£400.00 monthly, from Groceries'));
+    fireEvent.click(button);
+
+    await waitFor(() => expect(mergeCategoryGroup).toHaveBeenCalledTimes(1));
+    const [source, target, plan] = mergeCategoryGroup.mock.calls[0];
+    expect([source, target]).toEqual(['sub-food', 'sub-house']);
+    expect(plan.children).toHaveLength(2);
+    expect(plan.children).toEqual(expect.arrayContaining([
+      { id: SOURCE, joinId: null }, { id: TARGET, joinId: 'house-groceries' },
+    ]));
+    expect(plan.dropBudgetIds).toEqual(['b-theirs']);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(String(toast.showSuccess.mock.calls[0][0]))
+      .toBe('"Food" is now part of "Household": 1 category joined, 1 category moved across, 2 transactions re-filed, 1 split line re-filed, 1 budget removed.');
+  });
+
+  it('stops asking about budgets once the pairing is undone', () => {
+    const dialog = openGroup();
+    fireEvent.change(within(dialog).getByLabelText('Merge this group into'), { target: { value: 'sub-house' } });
+    fireEvent.change(within(dialog).getByLabelText('What happens to Groceries'), { target: { value: 'move' } });
+
+    expect(within(dialog).queryByText('Which budget to keep')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Merge groups' })).toBeEnabled();
+  });
+
+  it('a refusal is said, and the dialog stays with every choice as it was', async () => {
+    mergeCategoryGroup.mockRejectedValueOnce(new Error('A budget has changed since this merge was laid out'));
+    const dialog = openGroup({ budgets: [] });
+    fireEvent.change(within(dialog).getByLabelText('Merge this group into'), { target: { value: 'sub-house' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Merge groups' }));
+
+    await waitFor(() => expect(toast.showError).toHaveBeenCalled());
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('What happens to Groceries')).toHaveValue('house-groceries');
   });
 });
 
