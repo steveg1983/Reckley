@@ -24,6 +24,7 @@ const KEYS: ReadonlySet<string> = new Set([
   'lastSummaryGenerated',
   // Written by providers since retired, and never read back.
   'money_management_accounts',
+  'money_management_categories',
   'money_management_transactions',
   'money_management_budgets',
   'money_management_goals'

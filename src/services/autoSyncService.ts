@@ -46,7 +46,6 @@ type Logger = Pick<Console, 'log' | 'warn' | 'error'>;
 export interface AutoSyncServiceOptions {
   storage?: StorageLike | null;
   windowRef?: WindowLike | null;
-  uuidGenerator?: () => string;
   setIntervalFn?: (handler: () => void, timeout: number) => TimerId;
   clearIntervalFn?: (id: TimerId) => void;
   dateFactory?: () => Date;
@@ -69,7 +68,6 @@ export class AutoSyncService {
   private isInitialized = false;
   private storage: StorageLike | null;
   private windowRef: WindowLike | null;
-  private readonly uuidGenerator: () => string;
   private readonly setIntervalFn: (handler: () => void, timeout: number) => TimerId;
   private readonly clearIntervalFn: (id: TimerId) => void;
   private readonly dateFactory: () => Date;
@@ -81,7 +79,6 @@ export class AutoSyncService {
   constructor(options: AutoSyncServiceOptions = {}) {
     this.storage = options.storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
     this.windowRef = options.windowRef ?? (typeof window !== 'undefined' ? window : null);
-    this.uuidGenerator = options.uuidGenerator ?? (() => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`));
     this.setIntervalFn =
       options.setIntervalFn ??
       ((handler: () => void, timeout: number) => setInterval(handler, timeout));
@@ -497,34 +494,6 @@ export class AutoSyncService {
       if (this.syncStatus.isOnline) {
         this.processSyncQueue();
       }
-    }
-  }
-
-  /**
-   * Add an operation to the sync queue
-   */
-  queueOperation(
-    type: SyncQueueItem['type'],
-    entity: SyncQueueItem['entity'],
-    data: SyncQueueItem['data']
-  ): void {
-    const item: SyncQueueItem = {
-      id: this.uuidGenerator(),
-      type,
-      entity,
-      data,
-      timestamp: this.now(),
-      retries: 0,
-      status: 'pending'
-    };
-
-    this.syncQueue.push(item);
-    this.syncStatus.pendingChanges = this.syncQueue.filter(i => i.status === 'pending').length;
-    this.persistQueue();
-
-    // Try to sync immediately if online
-    if (this.syncStatus.isOnline) {
-      this.processSyncQueue();
     }
   }
 

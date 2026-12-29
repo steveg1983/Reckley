@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { XIcon } from './icons';
-import { pageTipStorageKey } from '../utils/pageTips';
+import { useDismissedTips } from '../hooks/useDismissedTips';
 import { CONSENT_CHANGED_EVENT, getConsent } from '../utils/consent';
 import { SIDE_INSET_MARGINS } from './layout/chromeOffsets';
 
@@ -15,7 +15,7 @@ interface PageTipProps {
  * A one-sentence explanation of the page, dismissible for good.
  *
  * ─ Versioning the id ────────────────────────────────────────────────────
- * A dismissal is permanent for that browser, so anyone who has read a tip
+ * A dismissal is permanent for that account, so anyone who has read a tip
  * will never see it again — including after it is corrected. When a tip's
  * MEANING changes (the page now does something different, or the tip was
  * wrong), bump its id: `dashboard-welcome` → `dashboard-welcome-2`. The new
@@ -25,10 +25,7 @@ interface PageTipProps {
  * Settings ▸ App Settings ▸ Page Tips brings back every dismissed tip.
  */
 export default function PageTip({ id, title, description }: PageTipProps): React.JSX.Element | null {
-  const storageKey = pageTipStorageKey(id);
-  const [dismissed, setDismissed] = useState(() => {
-    return localStorage.getItem(storageKey) === 'true';
-  });
+  const { dismissed, dismiss } = useDismissedTips();
 
   // One decision at a time. The consent banner is also fixed to the bottom of
   // the viewport and, on a phone, is tall enough that a tip sitting above it
@@ -43,12 +40,7 @@ export default function PageTip({ id, title, description }: PageTipProps): React
     return () => window.removeEventListener(CONSENT_CHANGED_EVENT, onChange);
   }, [consentPending]);
 
-  if (dismissed || consentPending) return null;
-
-  const handleDismiss = () => {
-    localStorage.setItem(storageKey, 'true');
-    setDismissed(true);
-  };
+  if (dismissed.includes(id) || consentPending) return null;
 
   // Portalled to <body>: the page-transition wrapper carries a transform, and
   // ANY transform makes an element the containing block for position:fixed
@@ -71,7 +63,7 @@ export default function PageTip({ id, title, description }: PageTipProps): React
             <p className="text-xs text-white/70 leading-relaxed">{description}</p>
           </div>
           <button
-            onClick={handleDismiss}
+            onClick={() => dismiss(id)}
             className="p-1 rounded hover:bg-white/10 transition-colors shrink-0"
             aria-label="Dismiss tip"
           >

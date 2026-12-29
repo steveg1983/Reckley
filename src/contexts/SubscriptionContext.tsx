@@ -1,10 +1,8 @@
 /**
- * Subscription Context - Manage subscription state and feature access
+ * Subscription Context - which plan the person signed in holds
  * 
  * Features:
  * - Current subscription status
- * - Feature access control
- * - Usage limits tracking
  * - Real-time subscription updates
  */
 
@@ -16,44 +14,13 @@ import StripeService from '../services/stripeService';
 import SubscriptionApiService from '../services/subscriptionApiService';
 import type {
   UserSubscription,
-  SubscriptionPlan,
-  FeatureLimits,
-  SubscriptionUsage
+  SubscriptionPlan
 } from '../types/subscription';
-
-const createDefaultUsage = (subscriptionId: string, featureLimits: FeatureLimits): SubscriptionUsageState => {
-  const now = new Date();
-  return {
-    subscriptionId,
-    period: {
-      start: now,
-      end: now
-    },
-    usage: {
-      accounts: 0,
-      transactions: 0,
-      budgets: 0,
-      goals: 0,
-      storage: 0
-    },
-    limits: featureLimits,
-    percentageUsed: {
-      accounts: 0,
-      transactions: 0,
-      budgets: 0,
-      goals: 0,
-      storage: 0
-    },
-    lastCalculated: now
-  };
-};
 
 interface SubscriptionContextType {
   // Subscription state
   subscription: UserSubscription | null;
   tier: SubscriptionPlan;
-  limits: FeatureLimits;
-  usage: SubscriptionUsageState | null;
   
   // Loading states
   isLoading: boolean;
@@ -67,14 +34,8 @@ interface SubscriptionContextType {
    */
   planRead: boolean;
 
-  // Feature access methods
-  hasFeature: (feature: keyof FeatureLimits) => boolean;
-  canUseFeature: (feature: 'accounts' | 'transactions' | 'budgets' | 'goals', currentCount: number) => boolean;
-  getRemainingUsage: (feature: 'accounts' | 'transactions' | 'budgets' | 'goals') => number;
-  
   // Actions
   refreshSubscription: () => Promise<void>;
-  updateUsage: (usage: Partial<SubscriptionUsageState>) => void;
 }
 
 const SubscriptionContext = createContext<SubscriptionContextType | undefined>(undefined);
@@ -82,8 +43,6 @@ const SubscriptionContext = createContext<SubscriptionContextType | undefined>(u
 interface SubscriptionProviderProps {
   children: ReactNode;
 }
-
-type SubscriptionUsageState = SubscriptionUsage & { lastCalculated?: Date };
 
 export function SubscriptionProvider({ children }: SubscriptionProviderProps): React.JSX.Element {
   const { user, isSignedIn } = useUser();
@@ -93,7 +52,6 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
   const [subscription, setSubscription] = useState<UserSubscription | null>(null);
-  const [usage, setUsage] = useState<SubscriptionUsageState | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Whose plan the server last answered for. See `planRead` on the context.
@@ -103,12 +61,8 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
   // Get current tier
   const tier: SubscriptionPlan = subscription?.tier || subscription?.plan || 'free';
 
-  // Get feature limits for current tier
-  const limits = StripeService.getFeatureLimits(tier);
-
   const loadSubscriptionData = useCallback(async () => {
     if (!user) {
-      setUsage(null);
       setSubscription(null);
       setPlanReadFor(null);
       return;
@@ -144,14 +98,6 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
       const subscriptionData = await StripeService.getCurrentSubscription(token);
       setSubscription(subscriptionData);
       setPlanReadFor(user.id);
-
-      // Load usage data from localStorage or API
-      const savedUsage = localStorage.getItem(`usage_${user.id}`);
-      if (savedUsage) {
-        setUsage(JSON.parse(savedUsage) as SubscriptionUsageState);
-      } else {
-        setUsage(createDefaultUsage(user.id, limits));
-      }
     } catch (err) {
       console.error('Error loading subscription data:', err);
       setError('Failed to load subscription information');
@@ -159,11 +105,10 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
       // Set free tier as fallback
       setSubscription(null);
       setPlanReadFor(null);
-      setUsage(createDefaultUsage(user.id, limits));
     } finally {
       setIsLoading(false);
     }
-  }, [user, limits]);
+  }, [user]);
 
   useEffect(() => {
     if (isSignedIn && user) {
@@ -195,7 +140,6 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
     } else {
       // Reset state when signed out
       setSubscription(null);
-      setUsage(null);
       setPlanReadFor(null);
       setIsLoading(false);
       setError(null);
@@ -208,63 +152,13 @@ export function SubscriptionProvider({ children }: SubscriptionProviderProps): R
     await loadSubscriptionData();
   }, [loadSubscriptionData]);
 
-  const updateUsage = (newUsage: Partial<SubscriptionUsage>) => {
-    const baseUsage = usage ?? createDefaultUsage(user?.id ?? 'local', limits);
-    const updatedUsage: SubscriptionUsageState = {
-      ...baseUsage,
-      ...newUsage,
-      period: newUsage.period ?? baseUsage.period,
-      usage: newUsage.usage ?? baseUsage.usage,
-      percentageUsed: newUsage.percentageUsed ?? baseUsage.percentageUsed,
-      lastCalculated: new Date()
-    };
-    
-    setUsage(updatedUsage);
-    
-    // Save to localStorage
-    if (user?.id) {
-      localStorage.setItem(`usage_${user.id}`, JSON.stringify(updatedUsage));
-    }
-  };
-
-  const hasFeature = (feature: keyof FeatureLimits): boolean => {
-    return StripeService.hasFeatureAccess(tier, feature);
-  };
-
-  const canUseFeature = (
-    feature: 'accounts' | 'transactions' | 'budgets' | 'goals',
-    currentCount: number
-  ): boolean => {
-    return StripeService.isWithinLimits(tier, currentCount, feature);
-  };
-
-  const getRemainingUsage = (
-    feature: 'accounts' | 'transactions' | 'budgets' | 'goals'
-  ): number => {
-    if (!usage) return 0;
-    
-    const limit = limits[feature];
-    const currentUsage = usage.usage[feature];
-    
-    // -1 means unlimited
-    if (limit === -1) return Infinity;
-    
-    return Math.max(0, limit - currentUsage);
-  };
-
   const contextValue: SubscriptionContextType = {
     subscription,
     tier,
-    limits,
-    usage,
     isLoading,
     error,
     planRead,
-    hasFeature,
-    canUseFeature,
-    getRemainingUsage,
-    refreshSubscription,
-    updateUsage
+    refreshSubscription
   };
 
   return (
@@ -290,68 +184,4 @@ export function useSubscription(): SubscriptionContextType {
  */
 export function useOptionalSubscription(): SubscriptionContextType | undefined {
   return useContext(SubscriptionContext);
-}
-
-// HOC for feature gating components
-interface WithFeatureGateProps {
-  feature: keyof FeatureLimits;
-  fallback?: ReactNode;
-  children: ReactNode;
-}
-
-export function FeatureGate({ feature, fallback, children }: WithFeatureGateProps): React.JSX.Element {
-  const { hasFeature } = useSubscription();
-  
-  if (!hasFeature(feature)) {
-    if (fallback) {
-      return <>{fallback}</>;
-    }
-    
-    return (
-      <div className="bg-gray-50 dark:bg-gray-800 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-6 text-center">
-        <div className="text-gray-600 dark:text-gray-400">
-          <h3 className="font-medium mb-2">Premium Feature</h3>
-          <p className="text-sm mb-4">
-            This feature is available with a Premium or Pro subscription.
-          </p>
-          <button
-            onClick={() => window.location.href = '/subscription'}
-            className="px-4 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-[#2d3a4d] transition-colors text-sm"
-          >
-            Upgrade Now
-          </button>
-        </div>
-      </div>
-    );
-  }
-  
-  return <>{children}</>;
-}
-
-// Hook for usage limits
-export function useUsageLimit(
-  feature: 'accounts' | 'transactions' | 'budgets' | 'goals'
-) {
-  const { canUseFeature, getRemainingUsage, limits, usage } = useSubscription();
-  
-  const currentUsage = usage?.usage?.[feature] || 0;
-  // isWithinLimits answers "is there still room at this usage", so the current
-  // count is what it wants. Passing currentUsage + 1 refused the last item the
-  // plan actually allows — the 5th account on a limit of 5.
-  const canAdd = canUseFeature(feature, currentUsage);
-  const remaining = getRemainingUsage(feature);
-  const limit = limits[feature];
-  const isUnlimited = limit === -1;
-
-  return {
-    canAdd,
-    remaining,
-    limit,
-    isUnlimited,
-    currentUsage,
-    // A zero allowance is fully used the moment the tier has it: dividing by it
-    // would yield NaN, which renders as an empty progress bar and compares
-    // false against every warning threshold.
-    percentUsed: isUnlimited ? 0 : limit > 0 ? (currentUsage / limit) * 100 : 100
-  };
 }

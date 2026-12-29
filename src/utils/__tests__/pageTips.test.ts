@@ -1,42 +1,40 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { PAGE_TIP_KEY_PREFIX, pageTipStorageKey, resetDismissedPageTips } from '../pageTips';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  forgetDeviceDismissals,
+  pageTipStorageKey,
+  parseDismissedTips,
+  readDeviceDismissals,
+  writeDeviceDismissal,
+} from '../pageTips';
 
 describe('pageTips', () => {
-  beforeEach(() => {
-    localStorage.clear();
+  beforeEach(() => localStorage.clear());
+
+  it('reads the account list, and nothing from what this app did not write', () => {
+    expect(parseDismissedTips('["a","b"]')).toEqual(['a', 'b']);
+    expect(parseDismissedTips('["a",3,null]')).toEqual(['a']);
+    for (const junk of [null, '', 'nonsense', '{"a":true}', '"a"']) expect(parseDismissedTips(junk)).toEqual([]);
   });
 
-  it('builds the storage key for a tip id', () => {
-    expect(pageTipStorageKey('dashboard-welcome-2')).toBe(`${PAGE_TIP_KEY_PREFIX}dashboard-welcome-2`);
-  });
-
-  it('clears every dismissed tip and reports how many', () => {
-    localStorage.setItem(pageTipStorageKey('dashboard-welcome-2'), 'true');
-    localStorage.setItem(pageTipStorageKey('settings-intro-2'), 'true');
-    localStorage.setItem(pageTipStorageKey('reports-gallery-2'), 'true');
-
-    expect(resetDismissedPageTips()).toBe(3);
-    expect(localStorage.getItem(pageTipStorageKey('dashboard-welcome-2'))).toBeNull();
-    expect(localStorage.getItem(pageTipStorageKey('settings-intro-2'))).toBeNull();
-    expect(localStorage.getItem(pageTipStorageKey('reports-gallery-2'))).toBeNull();
-  });
-
-  // The reset runs over the whole of localStorage, which is shared with the
-  // user's real preferences — it must touch nothing else.
-  it('leaves unrelated keys alone', () => {
-    localStorage.setItem(pageTipStorageKey('import-intro'), 'true');
+  it('finds and forgets a browser\'s own dismissals, and leaves its other settings', () => {
+    writeDeviceDismissal('dashboard-welcome-2');
+    writeDeviceDismissal('import-intro');
     localStorage.setItem('reportsPeriod', 'this-month');
-    localStorage.setItem('onboardingCompleted', 'true');
-    localStorage.setItem('dashboardKeyAccounts', '["a"]');
 
-    expect(resetDismissedPageTips()).toBe(1);
+    expect(readDeviceDismissals().sort()).toEqual(['dashboard-welcome-2', 'import-intro']);
+    forgetDeviceDismissals(['dashboard-welcome-2', 'import-intro']);
+
+    expect(readDeviceDismissals()).toEqual([]);
+    expect(localStorage.getItem(pageTipStorageKey('import-intro'))).toBeNull();
     expect(localStorage.getItem('reportsPeriod')).toBe('this-month');
-    expect(localStorage.getItem('onboardingCompleted')).toBe('true');
-    expect(localStorage.getItem('dashboardKeyAccounts')).toBe('["a"]');
   });
 
-  it('reports zero when nothing was dismissed', () => {
-    localStorage.setItem('onboardingCompleted', 'true');
-    expect(resetDismissedPageTips()).toBe(0);
+  it('does not stop a page when storage is refused', () => {
+    const refused = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new Error('refused');
+    });
+    expect(readDeviceDismissals()).toEqual([]);
+    expect(() => { writeDeviceDismissal('a'); forgetDeviceDismissals(['a']); }).not.toThrow();
+    refused.mockRestore();
   });
 });

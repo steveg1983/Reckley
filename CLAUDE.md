@@ -1115,8 +1115,10 @@ is which, check every line, save the ones that are ready.
 - The account's answer wins. A browser's old copy is given to the account once, and
   deleted only when `flush()` says the save landed. ⚠️ A copy that says the default is
   never given: it would count as an answer and beat a real choice from another device.
-- **Still per browser, on purpose**: column widths, dismissed page tips, whether the
-  first-run dialog was seen.
+- **Dismissed page tips follow the account too** (29 Dec, `hooks/useDismissedTips`). A
+  browser's own are ADDED to the account's; one made before the account's settings are
+  read waits in the browser, or it would replace the whole list.
+- **Still per browser, on purpose**: column widths, whether the first-run dialog was seen.
 
 ### A custom report's settings all do something (2026‑12‑28)
 

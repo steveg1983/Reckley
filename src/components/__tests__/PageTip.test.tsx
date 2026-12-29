@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import PageTip from '../PageTip';
-import { resetDismissedPageTips } from '../../utils/pageTips';
 import { CONSENT_CHANGED_EVENT, setConsent } from '../../utils/consent';
 
 describe('PageTip', () => {
@@ -39,7 +38,7 @@ describe('PageTip', () => {
     expect(screen.queryByText('Test Title')).not.toBeInTheDocument();
   });
 
-  it('persists dismissal to localStorage', () => {
+  it('keeps a dismissal in the browser until the account can be asked', () => {
     render(
       <PageTip
         id="test-tip"
@@ -111,19 +110,6 @@ describe('PageTip', () => {
       />
     );
     expect(screen.getByText('Corrected Title')).toBeInTheDocument();
-  });
-
-  it('shows a dismissed tip again after the Settings reset', () => {
-    const { unmount } = render(
-      <PageTip id="test-tip" title="Test Title" description="Test description" />
-    );
-    fireEvent.click(screen.getByLabelText('Dismiss tip'));
-    unmount();
-
-    expect(resetDismissedPageTips()).toBe(1);
-
-    render(<PageTip id="test-tip" title="Test Title" description="Test description" />);
-    expect(screen.getByText('Test Title')).toBeInTheDocument();
   });
 
   // ── Deferring to the consent banner ──────────────────────────────────────

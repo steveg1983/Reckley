@@ -21,7 +21,7 @@ describe('ShowTipsAgain', () => {
     // Only tip dismissals — the rest of the user's preferences are untouched.
     expect(localStorage.getItem('reportsPeriod')).toBe('this-month');
     expect(screen.getByRole('status')).toHaveTextContent(
-      '2 tips will show again the next time you open their pages.'
+      '2 tips will show again on their pages.'
     );
   });
 
@@ -29,7 +29,7 @@ describe('ShowTipsAgain', () => {
     render(<ShowTipsAgain />);
     fireEvent.click(screen.getByRole('button', { name: 'Show tips again' }));
     expect(screen.getByRole('status')).toHaveTextContent(
-      'No tips were hidden — every page tip already shows.'
+      'No tips were hidden. Every page tip already shows.'
     );
   });
 

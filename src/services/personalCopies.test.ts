@@ -9,6 +9,7 @@ describe('forgetPersonalCopies', () => {
       'account_balance_a1', 'account_balance_a2',
       'recentActivities:user_1', 'recentActivities:user_2', 'recentActivities',
       'money_management_notifications', 'money_management_accounts',
+      'money_management_categories',
       'financialSummaries', 'lastSummaryGenerated'
     ];
     for (const key of personal) localStorage.setItem(key, 'x');
