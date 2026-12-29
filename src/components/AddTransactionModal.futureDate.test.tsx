@@ -26,8 +26,8 @@ const DAILY: Account = {
 };
 
 const CATEGORIES: Category[] = [
-  { id: 'type-expense', name: 'Expenses', type: 'expense', level: 'type' },
-  { id: 'grp-food', name: 'Food', type: 'expense', level: 'sub', parentId: 'type-expense' },
+  { id: '2f4b1c1e-0000-4000-8000-000000000001', name: 'Expenses', type: 'expense', level: 'type' },
+  { id: 'grp-food', name: 'Food', type: 'expense', level: 'sub', parentId: '2f4b1c1e-0000-4000-8000-000000000001' },
   { id: 'det-greengrocer', name: 'Greengrocer', type: 'expense', level: 'detail', parentId: 'grp-food' },
 ];
 
@@ -58,17 +58,18 @@ const openModal = (): void => {
 
 const dateField = (): HTMLInputElement => screen.getByLabelText<HTMLInputElement>('Transaction date');
 
+/** The one category picker: open it, then choose by name. */
+const chooseCategory = (name: string): void => {
+  fireEvent.click(screen.getByRole('combobox', { name: 'Select transaction category' }));
+  fireEvent.click(screen.getByRole('option', { name }));
+};
+
 const fillDraft = (): void => {
   fireEvent.change(screen.getByLabelText('Transaction description'), {
     target: { value: 'Synthetic greengrocer' },
   });
   fireEvent.change(screen.getByLabelText('Transaction amount'), { target: { value: '12' } });
-  fireEvent.change(screen.getByLabelText('Select transaction category'), {
-    target: { value: 'grp-food' },
-  });
-  fireEvent.change(screen.getByLabelText('Select transaction sub-category'), {
-    target: { value: 'det-greengrocer' },
-  });
+  chooseCategory('Greengrocer');
 };
 
 beforeEach(() => {

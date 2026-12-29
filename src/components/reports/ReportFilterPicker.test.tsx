@@ -91,4 +91,12 @@ describe('ReportFilterPicker', () => {
     fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' });
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
   });
+
+  it('stays open when Safari gives a pressed box’s focus to the page around it', () => {
+    render(<main tabIndex={-1}><Picker start={[]} /></main>);
+    fireEvent.click(screen.getByRole('button', { name: /Categories/ }));
+    fireEvent.blur(screen.getByRole('searchbox'), { relatedTarget: screen.getByRole('main') });
+    fireEvent.click(screen.getByLabelText('Food'));
+    expect(stored()).toBe('food');
+  });
 });

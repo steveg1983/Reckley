@@ -1016,6 +1016,17 @@ is which, check every line, save the ones that are ready.
 - Every difference is worded in `utils/ledgerHistoryWords`; a new field a person
   can see needs a line there, or its changes read as "a detail of its own".
 
+### A press in Safari must not close what is being pressed (2026‑12‑29)
+
+- **`utils/focusLeft` decides whether focus has moved on**, for every list and calendar
+  that closes when it does. ⚠️ Safari gives a pressed button or tick box no focus: it goes
+  to the dialog's panel or the page's main area (both `tabIndex={-1}`). Closing on that
+  loses the click. From 26 to 29 Dec no day could be picked in a calendar with a mouse.
+- No browser we automate shows it. A real `NSEvent` into a `WKWebView` does.
+- **Find a category root by its level and type, never by `type-expense`**: only the
+  signed-out app has that id, so the demo works and every real account is empty. The full
+  add form listed no categories for that reason; it uses `CategorySelector` now.
+
 ### The app asks its own questions (2026‑12‑28)
 
 - ⚠️ **Never `confirm`, `alert` or `prompt`.** The desktop shell's dialog plugin

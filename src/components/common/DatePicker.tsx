@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, type FocusEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeftIcon, ChevronRightIcon, CalendarIcon } from '../icons';
+import { focusLeft } from '../../utils/focusLeft';
 
 interface DatePickerProps {
   value: string; // YYYY-MM-DD
@@ -458,14 +459,11 @@ export default function DatePicker({
     setIsOpen(true);
   };
 
-  // Tabbing on to the next field is leaving, as a click elsewhere is. A blur to
-  // nowhere is not: Safari gives a clicked button no focus, so a day being
-  // pressed looks exactly like that.
+  // Tabbing on to the next field is leaving, as a click elsewhere is.
   const handleLeave = (event: FocusEvent<HTMLDivElement>): void => {
     const next = event.relatedTarget;
-    if (!(next instanceof Node)) return;
-    if (containerRef.current?.contains(next) || menuRef.current?.contains(next)) return;
-    setIsOpen(false);
+    if (next instanceof Node && menuRef.current?.contains(next)) return;
+    if (focusLeft(containerRef.current, next)) setIsOpen(false);
   };
 
   const chrome = SIZES[size];

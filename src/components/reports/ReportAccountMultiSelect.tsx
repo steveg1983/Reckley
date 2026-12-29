@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDownIcon, FilterIcon } from '../icons';
+import { focusLeft } from '../../utils/focusLeft';
 import { groupAccountsBySection } from '../../utils/accountGrouping';
 import type { Account } from '../../types';
 import type { ReportAccountSelection } from '../../hooks/useReportAccountSelection';
@@ -117,10 +118,8 @@ export default function ReportAccountMultiSelect({
   };
 
   const handleBlur = (event: React.FocusEvent<HTMLDivElement>): void => {
-    // Tabbing out cancels; a click on the panel's own padding blurs to
-    // nothing at all, and must NOT.
-    const next = event.relatedTarget;
-    if (next instanceof Node && !containerRef.current?.contains(next)) setOpen(false);
+    // Tabbing out cancels; pressing a box inside it does not.
+    if (focusLeft(containerRef.current, event.relatedTarget)) setOpen(false);
   };
 
   // `text-primary` alone: index.css already gives it a dark counterpart

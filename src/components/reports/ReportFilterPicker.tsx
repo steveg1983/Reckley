@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDownIcon } from '../icons';
+import { focusLeft } from '../../utils/focusLeft';
 import type { FilterChoice, FilterGroup } from './reportFilterChoices';
 
 /** Beyond this many a list is searched rather than read. */
@@ -104,8 +105,7 @@ export default function ReportFilterPicker({ label, noun, everything, groups, ch
         triggerRef.current?.focus();
       }}
       onBlur={event => {
-        const next = event.relatedTarget;
-        if (next instanceof Node && !containerRef.current?.contains(next)) close();
+        if (focusLeft(containerRef.current, event.relatedTarget)) close();
       }}
     >
       <span id={`${id}-label`} className="block text-sm text-gray-700 dark:text-gray-300 mb-1">{label}</span>

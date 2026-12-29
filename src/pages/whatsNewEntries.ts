@@ -39,6 +39,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    date: '2026-12-29',
+    area: 'App',
+    title: 'Add Transaction, put right',
+    body: 'The full Add Transaction form lists your categories again, in one list you can search, and includes changes in value such as an account adjustment. In Safari, days in the calendar and accounts in a report’s account list can be picked with a mouse again.',
+  },
+  {
     date: '2026-12-28',
     area: 'Reports',
     title: 'Custom reports are easier to build',

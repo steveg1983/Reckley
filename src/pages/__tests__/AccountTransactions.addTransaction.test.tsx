@@ -149,6 +149,12 @@ const openAddEditor = async (): Promise<HTMLElement> => {
   return await screen.findByRole('dialog', { name: 'Add Transaction' });
 };
 
+/** The one category picker: open it, then choose by name. */
+const chooseCategory = (name: string): void => {
+  fireEvent.click(screen.getByRole('combobox', { name: 'Select transaction category' }));
+  fireEvent.click(screen.getByRole('option', { name }));
+};
+
 /** Fill the editor in far enough to save, and press its Add Transaction. */
 const saveDraft = (dialog: HTMLElement, description: string = NEW_PAYEE): void => {
   fireEvent.change(within(dialog).getByLabelText('Transaction description'), {
@@ -157,12 +163,7 @@ const saveDraft = (dialog: HTMLElement, description: string = NEW_PAYEE): void =
   fireEvent.change(within(dialog).getByLabelText('Transaction amount'), {
     target: { value: '24.50' },
   });
-  fireEvent.change(within(dialog).getByLabelText('Select transaction category'), {
-    target: { value: 'grp-home' },
-  });
-  fireEvent.change(within(dialog).getByLabelText('Select transaction sub-category'), {
-    target: { value: 'det-repairs' },
-  });
+  chooseCategory('Repairs');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add Transaction' }));
 };
 

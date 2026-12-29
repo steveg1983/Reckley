@@ -33,12 +33,9 @@ test('add a transaction from the dashboard and find it in the list', async ({ pa
   await dialog.locator('#description-input').fill(uniqueDescription);
   await dialog.locator('#amount-input').fill('4.50');
 
-  // Category requires a type → sub → detail drill-down. Pick the first real
-  // sub-category, then the first real detail under it.
-  await dialog.locator('#category-select').selectOption({ index: 1 });
-  const subcategory = dialog.locator('#subcategory-select');
-  await expect(subcategory).toBeVisible();
-  await subcategory.selectOption({ index: 1 });
+  // One searchable list: open it and take the first category offered.
+  await dialog.getByRole('combobox', { name: 'Select transaction category' }).click();
+  await page.getByRole('option').first().click();
 
   await dialog.getByRole('button', { name: /^add transaction$/i }).click();
 
