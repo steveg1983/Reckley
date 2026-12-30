@@ -149,7 +149,7 @@ export default function PhoneNotificationSettings(): React.JSX.Element | null {
     {
       key: 'budgets',
       label: 'Budgets',
-      detail: 'When a budget reaches your Budget Alerts level, and again if it is all used. Once each period, as a percentage, never the amount.',
+      detail: 'When a budget reaches your Budget Alerts level, and again if it is all used. It says whether that is this month or the year, as you choose under Budget Alerts. Once each period, as a percentage, never the amount.',
       enabled: cloudMode,
       needs: 'Needs Bank feed refresh set to In the cloud, above.',
     },

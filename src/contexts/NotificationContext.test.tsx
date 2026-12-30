@@ -504,7 +504,7 @@ describe('NotificationContext', () => {
           percentage: 85,
           spent: 425,
           budget: 500,
-          period: 'monthly',
+          when: 'this month',
           type: 'warning',
         },
       ];
@@ -538,7 +538,7 @@ describe('NotificationContext', () => {
           percentage: 120,
           spent: 600,
           budget: 500,
-          period: 'monthly',
+          when: 'this month',
           type: 'danger',
         },
       ];
@@ -567,7 +567,7 @@ describe('NotificationContext', () => {
           percentage: 85,
           spent: 425,
           budget: 500,
-          period: 'monthly',
+          when: 'this month',
           type: 'warning',
         },
       ];
@@ -593,7 +593,7 @@ describe('NotificationContext', () => {
         percentage: 85,
         spent: 425,
         budget: 500,
-        period: 'monthly',
+        when: 'this month',
         type: 'warning',
       };
 
@@ -622,7 +622,7 @@ describe('NotificationContext', () => {
         percentage: 85,
         spent: 425,
         budget: 500,
-        period: 'monthly',
+        when: 'this month',
         type: 'warning',
       };
 
@@ -817,7 +817,7 @@ describe('NotificationContext', () => {
           percentage: 85,
           spent: 425,
           budget: 500,
-          period: 'monthly',
+          when: 'this month',
           type: 'warning',
         },
       ];
@@ -858,7 +858,7 @@ describe('NotificationContext', () => {
               percentage: 120,
               spent: 600,
               budget: 500,
-              period: 'monthly',
+              when: 'this month',
               type: 'danger',
             },
           ]);
@@ -886,7 +886,7 @@ describe('NotificationContext', () => {
           percentage: 120,
           spent: 600,
           budget: 500,
-          period: 'monthly',
+          when: 'this month',
           type: 'danger',
         };
 

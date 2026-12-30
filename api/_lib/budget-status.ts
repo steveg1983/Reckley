@@ -15,8 +15,10 @@
  */
 
 import type { Budget, Category } from '../../src/types/index.js';
-import { evaluateBudgets, type EvaluatedBudget } from '../../src/utils/budgetEvaluation.js';
+import { budgetReadStart, evaluateBudgets, type EvaluatedBudget } from '../../src/utils/budgetEvaluation.js';
 import { getBudgetPeriodWindow } from '../../src/utils/budgetPeriods.js';
+import { foreignCurrencyAccountIds } from '../../src/utils/budgetSpending.js';
+import { flowConvertFor, type LoadRates } from './flow-rates.js';
 import type { ReckleyPort } from './mcp/port.js';
 
 /**
@@ -39,6 +41,9 @@ export function categoryPath(id: string | undefined, categories: Map<string, Cat
   }
   return parts.length > 0 ? parts.join(' > ') : (categories.get(id)?.name ?? null);
 }
+
+/** The app's own setting (contexts/PreferencesContext). */
+const DISPLAY_CURRENCY_KEY = 'money_management_currency';
 
 const ID_SHAPED = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -69,7 +74,7 @@ export interface RunningBudgets {
   activeCount: number;
   /** The running ones, evaluated over their own windows, in stored order. */
   evaluated: EvaluatedBudget<Budget>[];
-  /** The ledger's currency: the first account's, GBP for a ledger with none. */
+  /** The currency the person reads the app in, and so the figures here. GBP unless set. */
   currency: string;
   categories: Map<string, Category>;
 }
@@ -79,14 +84,20 @@ export interface RunningBudgets {
  * start. A finished budget's figure is history, a future one's is nothing;
  * the Budget page shows both captioned as such, these answers are about now.
  */
-export async function evaluateRunningBudgets(port: ReckleyPort, today: Date, rowCap: number): Promise<RunningBudgets> {
-  const [budgets, categoryList, accounts] = await Promise.all([
+export async function evaluateRunningBudgets(
+  port: ReckleyPort,
+  today: Date,
+  rowCap: number,
+  loadRates?: LoadRates
+): Promise<RunningBudgets> {
+  const [budgets, categoryList, accounts, preferences] = await Promise.all([
     port.listBudgets(),
     port.listCategories(),
     port.listAccounts(),
+    port.preferenceValues?.(),
   ]);
   const categories = new Map(categoryList.map(category => [category.id, category]));
-  const currency = accounts[0]?.currency ?? 'GBP';
+  const currency = preferences?.[DISPLAY_CURRENCY_KEY] || 'GBP';
   const active = budgets.filter(budget => budget.isActive);
   const running = active.filter(budget => {
     const window = getBudgetPeriodWindow(budget, today);
@@ -98,16 +109,26 @@ export async function evaluateRunningBudgets(port: ReckleyPort, today: Date, row
   // Budgets are measured over their own windows — since 5 Nov 2026 a
   // repeating budget runs its cycle from its OWN start, so a yearly one
   // can straddle two calendar years. The read covers the earliest start
-  // to the latest end among them, nothing wider and nothing narrower.
+  // to the latest end among them. A budget that carries or sends is read from
+  // its first cycle (budgetReadStart): until 30 Dec 2026 only the current one
+  // was read, so every earlier cycle looked unspent and carried its whole
+  // allowance forward.
   const windows = running.map(budget => getBudgetPeriodWindow(budget, today));
-  const earliest = windows.reduce((soFar, w) => (w.start < soFar ? w.start : soFar), windows[0].start);
+  const earliest = budgetReadStart(running, active, today) ?? windows[0].start;
   const latest = windows.reduce((soFar, w) => (w.end > soFar ? w.end : soFar), windows[0].end);
   const range = await port.transactionsBetween(localDay(earliest), localDay(latest), rowCap);
+  // Rows come oldest first, so a capped read has lost the newest: the figures
+  // would be wrong in the direction nobody would question.
+  if (range.capped) throw new Error('Too many transactions to work the budgets out');
+  const foreignAccountIds = foreignCurrencyAccountIds(accounts, currency);
+  const needsRates = range.rows.some(row => foreignAccountIds.has(row.accountId));
   const evaluated = evaluateBudgets(running, {
     transactions: range.rows,
     transactionSplits: range.splits,
     categories: categoryList,
     now: today,
+    foreignAccountIds,
+    convert: needsRates ? await flowConvertFor(accounts, currency, earliest, today, loadRates) : undefined,
     // Every active budget, so what one sends another is counted into it.
     budgets: active,
   });

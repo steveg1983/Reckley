@@ -3,6 +3,7 @@ import { useApp } from '../contexts/AppContextSupabase';
 import { computeIncomeExpense, type FlowFactorResolver, type IncomeExpenseBreakdown } from '../utils/incomeExpense';
 import { expandSplitTransactions, type SplitExpandedTransaction } from '../utils/transactionSplits';
 import { useNetWorthConversion } from './useNetWorthConversion';
+import { useHistoricalAccounts } from './useHistoricalAccounts';
 import type { UsePeriodResult } from './usePeriod';
 import type { Account, Category, Transaction, TransactionSplit } from '../types';
 
@@ -70,7 +71,10 @@ export function useReportDataset(picker: UsePeriodResult, scope: ReportAccountSc
   // cached request) rather than the picker's window, because comparison
   // reports reach for rows before the window and a factor resolved outside
   // the fetched span would carry the wrong rate.
-  const { conversionAt, historical } = useNetWorthConversion(accounts, {
+  // Closed accounts too: their rows are in the report, and with no rate they
+  // would be added in as they stand.
+  const historicalAccounts = useHistoricalAccounts(accounts);
+  const { conversionAt, historical } = useNetWorthConversion(historicalAccounts, {
     range: { from: null, to: picker.range.to ?? null },
   });
 

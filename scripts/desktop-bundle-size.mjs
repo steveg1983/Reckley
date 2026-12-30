@@ -638,9 +638,14 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  *
  * Intended (30 Dec 2026): one category group merged into another. The gzip
  * budget was raised on the owner's word, 1195 to 1210; the raw one stands.
+ *
+ *     + budgets: currencies,
+ *       and what warnings say 3847.2 KiB raw   1198.8 KiB gzip     +5.8 /  +2.4
+ *
+ * Intended (30 Dec 2026), with #761's small change in it: inside the same budgets.
  */
-const BASELINE_TOTAL_RAW_KIB = 3841.4;
-const BASELINE_TOTAL_GZIP_KIB = 1196.4;
+const BASELINE_TOTAL_RAW_KIB = 3847.2;
+const BASELINE_TOTAL_GZIP_KIB = 1198.8;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that

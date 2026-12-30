@@ -66,7 +66,7 @@
 
 import { toDecimal, type DecimalInstance } from './decimal';
 import { buildPlWindow } from './plWindow';
-import { buildCategoryKindLookup, classifyFlow } from './incomeExpense';
+import { buildCategoryKindLookup, classifyFlow, type FlowFactorResolver } from './incomeExpense';
 import { expandSplitTransactions } from './transactionSplits';
 import type { Category, Transaction, TransactionSplit } from '../types';
 
@@ -249,7 +249,7 @@ export function summariseCategorySpend(
   transactions: Transaction[],
   splits: TransactionSplit[],
   categories: Category[],
-  options: { kind?: SpendWindowKind; now?: Date; custom?: SpendWindowCustom } = {}
+  options: { kind?: SpendWindowKind; now?: Date; custom?: SpendWindowCustom; convert?: FlowFactorResolver } = {}
 ): CategorySpendSummary {
   const window = spendWindow(options.kind ?? 'full-months', options.now ?? new Date(), options.custom);
   const kinds = buildCategoryKindLookup(categories);
@@ -267,12 +267,15 @@ export function summariseCategorySpend(
     if (day < window.from || day > window.to) continue;
 
     const kind = classifyFlow(row, kinds);
+    // Another currency at its own day's rate, as the reports and the budgets count it.
+    const factor = options.convert?.(row) ?? null;
+    const amount = factor === null ? toDecimal(row.amount) : toDecimal(row.amount).times(factor);
     // Spending only. An 'uncategorized' row is spending we cannot attribute,
     // which is a different thing from spending that did not happen.
     if (kind === 'uncategorized') {
       // Only the money going OUT: an unfiled credit is not unfiled spending.
       if (row.amount < 0) {
-        unfiled = unfiled.plus(toDecimal(row.amount).abs());
+        unfiled = unfiled.plus(amount.abs());
         unfiledRows += 1;
       }
       continue;
@@ -283,7 +286,7 @@ export function summariseCategorySpend(
     if (!categoryId) continue;
     // Expenses are stored negative, so negating yields positive spending —
     // and a positive-amount refund correctly SUBTRACTS.
-    const contribution = toDecimal(row.amount).negated();
+    const contribution = amount.negated();
     const current = totals.get(categoryId) ?? { total: ZERO, rows: 0, byMonth: new Map<string, DecimalInstance>() };
     const month = day.slice(0, 7);
     current.byMonth.set(month, (current.byMonth.get(month) ?? ZERO).plus(contribution));

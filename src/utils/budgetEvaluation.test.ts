@@ -12,6 +12,7 @@
 import { describe, it, expect } from 'vitest';
 import { evaluateBudgets, evaluateBudgetHistory, buildBudgetCategoryResolver, resolveRolloverTarget } from './budgetEvaluation';
 import { expandSplitTransactions } from './transactionSplits';
+import { toDecimal } from './decimal';
 import type { Budget, Category, Transaction, TransactionSplit } from '../types';
 
 const NOW = new Date(2026, 9, 15, 12, 0, 0); // 15 October 2026, local
@@ -148,6 +149,23 @@ describe('evaluateBudgets — what the Budget page always did, now shared', () =
     expect(result.spent.toNumber()).toBe(40);
     expect(result.excludedForeignCount).toBe(1);
     expect(Array.from(result.countedRowIds)).toEqual(['gbp']);
+  });
+
+  it('counts a row in another currency at the rate given, and says it did', () => {
+    const [result] = evaluateBudgets([budget({ id: 'b', categoryId: 'cat-groceries' })], {
+      transactions: [
+        row({ id: 'gbp', date: new Date(2026, 9, 2), amount: -40 }),
+        row({ id: 'eur', date: new Date(2026, 9, 2), amount: -40, accountId: 'acc-eur' }),
+      ],
+      categories,
+      now: NOW,
+      foreignAccountIds: new Set(['acc-eur']),
+      convert: t => (t.accountId === 'acc-eur' ? toDecimal(0.5) : null),
+    });
+
+    expect(result.spent.toNumber()).toBe(60);
+    expect(result.includesConverted).toBe(true);
+    expect(result.excludedForeignCount).toBe(0);
   });
 
   it('keeps the budgets in the order given', () => {

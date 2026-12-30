@@ -143,6 +143,8 @@ export const PORTABLE_PREFERENCE_KEYS: readonly string[] = [
   'dashboardKeyBudgets',
   // Budgets with no warnings; the phone's alerts read it (utils/budgetAlerts).
   'mutedBudgetAlerts',
+  // Which stretch of a budget the warnings are about, here and on the phone.
+  'budgetAlertView',
   // How a long budget is read — so far, this month, or whole (utils/budgetView).
   // The widget's document is shaped by it too, so it must reach the server.
   'budgetView',

@@ -3,6 +3,16 @@ import { useNotifications } from '../contexts/NotificationContext';
 import { BellIcon, AlertCircleIcon } from './icons';
 import { formatDecimal } from '../utils/decimal-format';
 import ToggleSwitch from './ui/ToggleSwitch';
+import { useBudgetAlertView } from '../hooks/useBudgetAlertView';
+import { parseBudgetAlertView } from '../utils/budgetAlerts';
+import type { BudgetView } from '../utils/budgetView';
+
+const ALERT_VIEWS: ReadonlyArray<{ value: BudgetView | ''; label: string }> = [
+  { value: '', label: 'The same as the Budget page' },
+  { value: 'month', label: 'This month' },
+  { value: 'toDate', label: 'The year so far' },
+  { value: 'period', label: 'The whole year' },
+];
 
 export default function BudgetAlertSettings() {
   const { 
@@ -11,6 +21,7 @@ export default function BudgetAlertSettings() {
     alertThreshold, 
     setAlertThreshold 
   } = useNotifications();
+  const [alertView, setAlertView] = useBudgetAlertView();
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-700 p-6">
@@ -72,6 +83,27 @@ export default function BudgetAlertSettings() {
               <span>95%</span>
             </div>
           </div>
+        </div>
+
+        <div className={`transition-opacity ${budgetAlertsEnabled ? 'opacity-100' : 'opacity-50'}`}>
+          <label htmlFor="budget-alert-view" className="block font-medium text-gray-900 dark:text-white mb-1">
+            Warn me about
+          </label>
+          <p id="budget-alert-view-help" className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+            Used by the bell and by your phone. This month sets what you have spent this month against one
+            month&rsquo;s share of a yearly budget. A weekly or monthly budget is always about its own week or month.
+          </p>
+          <select
+            id="budget-alert-view"
+            aria-describedby="budget-alert-view-help"
+            value={alertView ?? ''}
+            onChange={event => setAlertView(parseBudgetAlertView(event.target.value))}
+            className="w-full sm:w-auto px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+          >
+            {ALERT_VIEWS.map(option => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
         </div>
 
         {/* Alert Types */}

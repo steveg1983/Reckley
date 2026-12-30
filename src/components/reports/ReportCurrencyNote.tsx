@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useApp } from '../../contexts/AppContextSupabase';
 import { useNetWorthConversion } from '../../hooks/useNetWorthConversion';
+import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
 import { useLedgerSpansCurrencies } from '../../hooks/useLedgerSpansCurrencies';
 import MixedCurrencyDisclosure from '../MixedCurrencyDisclosure';
 import HistoricRatesRestatementNotice from '../HistoricRatesRestatementNotice';
@@ -23,7 +24,7 @@ import HistoricRatesRestatementNotice from '../HistoricRatesRestatementNotice';
 export default function ReportCurrencyNote(): React.JSX.Element | null {
   const { accounts, transactions } = useApp();
   const spans = useLedgerSpansCurrencies();
-  const { historical } = useNetWorthConversion(accounts, { range: { from: null, to: null } });
+  const { historical } = useNetWorthConversion(useHistoricalAccounts(accounts), { range: { from: null, to: null } });
 
   // The third clause is real only when a transaction predates the series.
   const reachesPreEpoch = useMemo(() => {

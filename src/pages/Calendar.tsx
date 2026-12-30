@@ -20,6 +20,7 @@ import { useViewSwitch } from '../hooks/useViewChoice';
 import { CALENDAR_NET_WORTH } from '../utils/viewChoices';
 import { computeIncomeExpense, buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
 import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
 import { dailyFactorLookup } from '../utils/netWorthSeries';
 import { Modal, ModalBody } from '../components/common/Modal';
@@ -74,8 +75,11 @@ function CalendarView() {
   // movement at its own day's rate; the running balance values each day's
   // per-account natives at that day's rate. Native while the history is
   // absent — the page's disclosure then stands.
-  const convert = useFlowConvert(accounts);
-  const { conversionAt, historical: flowsHistorical } = useNetWorthConversion(accounts, { range: { from: null, to: null } });
+  // Closed accounts too: their transactions are here, so the running balance
+  // needs their opening balances and their rates.
+  const historicalAccounts = useHistoricalAccounts(accounts);
+  const convert = useFlowConvert(historicalAccounts);
+  const { conversionAt, historical: flowsHistorical } = useNetWorthConversion(historicalAccounts, { range: { from: null, to: null } });
   const navigate = useNavigate();
   const location = useLocation();
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -129,7 +133,7 @@ function CalendarView() {
     );
     const factorFor = dailyFactorLookup(conversionAt ?? undefined);
     const natives = new Map<string, ReturnType<typeof toDecimal>>();
-    accounts.forEach(acc => natives.set(acc.id, toDecimal(acc.openingBalance ?? 0)));
+    historicalAccounts.forEach(acc => natives.set(acc.id, toDecimal(acc.openingBalance ?? 0)));
     const valueOn = (dateKey: string): number => {
       let total = toDecimal(0);
       for (const [accountId, native] of natives) {
@@ -209,7 +213,7 @@ function CalendarView() {
     }
 
     return days;
-  }, [transactions, year, month, accounts, convert, conversionAt]);
+  }, [transactions, year, month, historicalAccounts, convert, conversionAt]);
 
   /**
    * THE FORWARD HALF (Design handover 17 Aug, §1 and §8 step 3): what is

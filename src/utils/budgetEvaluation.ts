@@ -46,6 +46,7 @@
 import type { Budget, BudgetRolloverMode, Category, Transaction, TransactionSplit } from '../types/index.js';
 import { toDecimal } from './decimal.js';
 import type { DecimalInstance } from './decimal.js';
+import type { FlowFactorResolver } from './incomeExpense.js';
 import {
   calculateBudgetPercentage,
   calculateBudgetSpendingBreakdown,
@@ -123,8 +124,10 @@ export interface EvaluatedBudget<B extends Budget = Budget> {
   window: BudgetPeriodWindow;
   /** The expanded rows the spend was summed from, by id — what a drill shows. */
   countedRowIds: ReadonlySet<string>;
-  /** In-window rows left out because their account is in another currency. */
+  /** In-window rows left out: in another currency, with no rate to convert them. */
   excludedForeignCount: number;
+  /** Rows in another currency are IN `spent`, each at its own day's rate. */
+  includesConverted: boolean;
   /**
    * The window's months as at the evaluation instant, with the spend so far
    * and this month's — what utils/budgetView reads "to date" and "this
@@ -146,6 +149,11 @@ export interface EvaluateBudgetsInput {
   categories: readonly BudgetCategoryRef[];
   /** Accounts held in another currency — see foreignCurrencyAccountIds. */
   foreignAccountIds?: ReadonlySet<string>;
+  /**
+   * What a row in another currency is worth in the budgets' own, on its day.
+   * Without it, or for an account it has no rate for, such rows are left out.
+   */
+  convert?: FlowFactorResolver;
   /** One evaluation instant for the whole set. Defaults to now. */
   now?: Date;
   /**
@@ -237,7 +245,10 @@ interface Ledger {
   prepared: DatedDecimalTransaction[];
   childIndex: ReadonlyMap<string, string[]>;
   resolveCategoryId: (budget: Pick<Budget, 'categoryId'>) => string;
-  foreignAccountIds: ReadonlySet<string> | undefined;
+  /** In another currency with no rate: left out. */
+  unconvertible: ReadonlySet<string>;
+  /** In another currency and converted. */
+  converted: ReadonlySet<string>;
   now: Date;
   /** Every budget the links may name — see EvaluateBudgetsInput.budgets. */
   byId: Map<string, Budget>;
@@ -276,16 +287,47 @@ function ledgerOf(budgets: readonly Budget[], input: EvaluateBudgetsInput): Ledg
     if (sources) sources.push(budget);
     else sourcesByTarget.set(target, [budget]);
   }
+  const now = input.now ?? new Date();
+  const unconvertible = new Set<string>();
+  const converted = new Set<string>();
+  for (const accountId of input.foreignAccountIds ?? []) {
+    const factor = input.convert?.({ accountId, date: now }) ?? null;
+    (factor === null ? unconvertible : converted).add(accountId);
+  }
   return {
-    prepared: prepareBudgetTransactions(input.transactions, input.transactionSplits ?? []),
+    prepared: prepareBudgetTransactions(input.transactions, input.transactionSplits ?? [], input.convert),
     childIndex: buildCategoryChildIndex(input.categories),
     resolveCategoryId: buildBudgetCategoryResolver(input.categories),
-    foreignAccountIds: input.foreignAccountIds,
-    now: input.now ?? new Date(),
+    unconvertible,
+    converted,
+    now,
     byId,
     sourcesByTarget,
     memo: new Map(),
   };
+}
+
+/**
+ * The first day a caller that reads a RANGE must read from, for these budgets
+ * to come out right as at `now`: the earliest window's start, or the start of
+ * the first cycle of any budget that carries or sends. Read less, and every
+ * cycle left out looks like one in which nothing was spent.
+ */
+export function budgetReadStart(running: readonly Budget[], active: readonly Budget[], now: Date): Date | null {
+  let earliest: Date | null = null;
+  const reach = (window: BudgetPeriodWindow): void => {
+    if (earliest === null || window.start < earliest) earliest = window.start;
+  };
+  for (const budget of running) reach(getBudgetPeriodWindow(budget, now));
+  for (const budget of active) {
+    if (normaliseRolloverMode(budget.rolloverMode) === 'none') continue;
+    let cycle = previousBudgetWindow(budget, getBudgetPeriodWindow(budget, now));
+    for (let steps = 0; cycle && steps < MAX_CARRY_CYCLES; steps += 1) {
+      reach(cycle);
+      cycle = previousBudgetWindow(budget, cycle);
+    }
+  }
+  return earliest;
 }
 
 /** The day after a window's last day, at noon — where a surplus sent on lands. */
@@ -322,7 +364,7 @@ function figuresFor(
   const categoryIds = collectBudgetCategoryIds(categoryId, ledger.childIndex);
   const filter: BudgetSpendingFilter = {
     categoryIds: categoryIds.size > 1 ? categoryIds : undefined,
-    excludeAccountIds: ledger.foreignAccountIds,
+    excludeAccountIds: ledger.unconvertible,
   };
   const window = getBudgetPeriodWindow(budget, ledger.now);
   const mode = normaliseRolloverMode(budget.rolloverMode);
@@ -461,7 +503,7 @@ export function evaluateBudgets<B extends Budget>(
       {
         now: ledger.now,
         categoryIds: categoryIds.size > 1 ? categoryIds : undefined,
-        foreignAccountIds: input.foreignAccountIds,
+        foreignAccountIds: ledger.unconvertible,
       }
     );
     const effectiveAmount = toDecimal(budget.amount).plus(figures.carriedIn).plus(figures.receivedIn);
@@ -503,11 +545,12 @@ export function evaluateBudgets<B extends Budget>(
       window,
       countedRowIds: new Set(counted.map(row => row.id)),
       excludedForeignCount,
+      includesConverted: counted.some(row => ledger.converted.has(row.accountId)),
       months,
       lastPaidOn: paidInOneGo && spent.isZero()
         ? lastPaymentBefore(window.start, { categoryId }, ledger.prepared, {
             categoryIds: categoryIds.size > 1 ? categoryIds : undefined,
-            excludeAccountIds: input.foreignAccountIds,
+            excludeAccountIds: ledger.unconvertible,
           })
         : null,
     };

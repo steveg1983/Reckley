@@ -13,8 +13,7 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon } from '.
 import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsContext';
 import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRedContext';
 import { DEPTH_LEVEL_1, DEPTH_LEVEL_2, DEPTH_LEVEL_2_STICKY } from '../styles/depthShading';
-import { useFlowConvert } from '../hooks/useFlowConvert';
-import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
+import { useLedgerFlowConvert } from '../hooks/useLedgerFlowConvert';
 import type { Transaction } from '../types';
 import { compareNames } from '../utils/localeFormat';
 import BalanceForecastPanel from '../components/forecast/BalanceForecastPanel';
@@ -111,8 +110,8 @@ function ForecastStatement(): React.JSX.Element {
   const negativeTone = useNegativeTone();
   // The flows seam: per-row factors at each row's own date, undefined while
   // the ECB history is absent (the totals then stay native, disclosed).
-  const convert = useFlowConvert(accounts);
-  const { historical: flowsHistorical } = useNetWorthConversion(accounts, { range: { from: null, to: null } });
+  const convert = useLedgerFlowConvert();
+  const flowsHistorical = convert !== undefined;
 
   // `?tab=forecast&account=<id>`: where the Dashboard's forecast warning lands.
   const [searchParams] = useSearchParams();

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useNotifications } from '../contexts/NotificationContext';
 import { customReportService } from '../services/customReportService';
-import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useLedgerFlowConvert } from '../hooks/useLedgerFlowConvert';
 import CustomReportBuilder from '../components/CustomReportBuilder';
 import CustomReportViewer, { type GeneratedReport } from '../components/CustomReportViewer';
 import type { CustomReport } from '../components/CustomReportBuilder';
@@ -34,7 +34,7 @@ export default function CustomReports(): React.JSX.Element {
   // row's amount converts at its own day's reference rate before the
   // aggregating generators sum it. Undefined while the history loads, when
   // the hub's disclosure keeps saying the totals are native.
-  const flowConvert = useFlowConvert(accounts);
+  const flowConvert = useLedgerFlowConvert();
 
   const [showBuilder, setShowBuilder] = useState(false);
   const [editingReport, setEditingReport] = useState<CustomReport | undefined>();

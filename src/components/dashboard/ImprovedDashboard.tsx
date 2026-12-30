@@ -23,6 +23,7 @@ import { useInvestmentValuation } from '../../hooks/useInvestmentValuation';
 import { netWorthPointToken } from '../../utils/netWorthSeries';
 import { useNetWorthConversion } from '../../hooks/useNetWorthConversion';
 import { useFlowConvert } from '../../hooks/useFlowConvert';
+import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
 import MixedCurrencyDisclosure from '../MixedCurrencyDisclosure';
 import { preserveDemoParam } from '../../utils/navigation';
 import EmptyState from '../EmptyState';
@@ -400,7 +401,9 @@ export function ImprovedDashboard() {
   // the trio's conversion, so the drill cannot quote a different rate than
   // the card it opens from. Null on a single-currency ledger.
   const { conversion: rowConversion } = useNetWorthConversion(accounts);
-  const flowConvert = useFlowConvert(accounts);
+  // Closed accounts too: their transactions are among those the cards add up.
+  const historicalAccounts = useHistoricalAccounts(accounts);
+  const flowConvert = useFlowConvert(historicalAccounts);
 
   // Calculate key metrics — all money sums use Decimal arithmetic (float math
   // is banned on currency values; IEEE-754 drifts on long sums).
@@ -440,7 +443,8 @@ export function ImprovedDashboard() {
       transactions,
       transactionSplits,
       categories,
-      foreignAccountIds: foreignCurrencyAccountIds(accounts, displayCurrency),
+      foreignAccountIds: foreignCurrencyAccountIds(historicalAccounts, displayCurrency),
+      convert: flowConvert,
       // The whole set, so what one budget sends another is counted here too.
       budgets,
     })
@@ -493,7 +497,7 @@ export function ImprovedDashboard() {
       totalLiabilities,
       budgetStatus,
     };
-  }, [accounts, accountBalanceMap, transactions, transactionSplits, budgets, categories, displayCurrency, valuation, valuationDayKey, budgetView]);
+  }, [accounts, accountBalanceMap, transactions, transactionSplits, budgets, categories, displayCurrency, valuation, valuationDayKey, budgetView, historicalAccounts, flowConvert]);
 
   /**
    * The budgets the card shows, in the stored order — or the first three when

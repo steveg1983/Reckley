@@ -271,7 +271,8 @@ export interface BudgetAlert {
   percentage: number;
   spent: number;
   budget: number;
-  period: string;
+  /** The days it is about, to end a sentence with: "this month" (utils/budgetAlerts). */
+  when: string;
   /** Spending in another currency was left out, so the true figure is higher. */
   excludesForeign?: boolean;
   type: 'warning' | 'danger';
@@ -509,8 +510,8 @@ export function NotificationProvider({ children }: { children: ReactNode }): Rea
         : `Budget Warning: ${alert.categoryName}`;
 
       const message = alert.type === 'danger'
-        ? `You've spent ${alert.percentage}% of your ${alert.period} budget (${formatCurrency(alert.spent)} of ${formatCurrency(alert.budget)})`
-        : `You've spent ${alert.percentage}% of your ${alert.period} budget. Consider slowing down spending in this category.`;
+        ? `You've spent ${alert.percentage}% of this budget ${alert.when} (${formatCurrency(alert.spent)} of ${formatCurrency(alert.budget)})`
+        : `You've spent ${alert.percentage}% of this budget ${alert.when}. Consider slowing down spending in this category.`;
       // An exclusion the reader is not told about is one they cannot allow for.
       const leftOut = alert.excludesForeign
         ? ' Spending on accounts in another currency is left out, so you have spent more than this.'

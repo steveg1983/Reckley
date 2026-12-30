@@ -7,7 +7,7 @@ import { bandOf } from '../utils/budgetAlerts';
 import { formatDecimal } from '../utils/decimal-format';
 import { AlertCircleIcon, BellOffIcon } from './icons';
 
-/** One budget as its card on the Budget page shows it. */
+/** One budget over the stretch its warnings are about. */
 export interface WarnableBudget {
   id: string;
   label: string;
@@ -28,8 +28,8 @@ const ABANDONED_KEYS = ['spending-alerts', 'alert-configs'] as const;
 /**
  * The budgets that have reached the warning point, and the way to silence one.
  *
- * It is HANDED the figures the cards above it show, so it cannot disagree with
- * them. There is one threshold, in Settings, and one list of silenced budgets;
+ * It is HANDED figures from the evaluation the cards above it use, over the
+ * stretch chosen for warnings in Settings; each says which days it is about. There is one threshold, in Settings, and one list of silenced budgets;
  * the bell and the phone obey both (utils/budgetAlerts).
  */
 export default function SpendingAlerts({ budgets }: { budgets: readonly WarnableBudget[] }): React.JSX.Element {
