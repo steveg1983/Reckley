@@ -6,6 +6,7 @@ import { resolveEffectiveOpeningDates } from './openingDates';
 import { counterpartyAccountId, transferCategoryAccounts } from './portfolioSummary';
 import { dayOf } from './plWindow';
 import { dailyFactorLookup, type NetWorthConversion } from './netWorthSeries';
+import { ledgerDayOf } from './dayKey';
 
 /**
  * PORTFOLIO PERFORMANCE, the way the industry measures it — both ways.
@@ -299,7 +300,7 @@ export function computePortfolioPerformance(input: PortfolioPerformanceInput): P
     return value;
   };
 
-  const dayBefore = (day: string): string => dayOf(new Date(dayTime(day) - 86_400_000));
+  const dayBefore = (day: string): string => ledgerDayOf(new Date(dayTime(day) - 86_400_000));
 
   const startValue = fromDay === null ? ZERO : valueAsOf(dayBefore(fromDay));
   const endValue = valueAsOf(toDay);

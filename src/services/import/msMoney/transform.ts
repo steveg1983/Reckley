@@ -2,6 +2,7 @@ import { toDecimal, type DecimalInstance } from '../../../utils/decimal';
 import { isAfterToday, todayIsoDay } from '../../../utils/futureDate';
 import { isDeletedAccountTransferCategory } from '../../../utils/moneyCategoryArtefacts';
 import type { Account, Category, Transaction, TransactionSplit } from '../../../types';
+import { ledgerDate } from '../../../utils/dayKey';
 
 /**
  * Microsoft Money → Reckley transform.
@@ -207,7 +208,7 @@ const mapAccountType = (moneyType: string): Account['type'] => {
 
 const toNumber = (decimalString: string): number => toDecimal(decimalString).toNumber();
 
-const isoToDate = (iso: string): Date => new Date(`${iso}T00:00:00.000Z`);
+const isoToDate = (iso: string): Date => ledgerDate(iso);
 
 // ── Accounts ─────────────────────────────────────────────────────────────────
 

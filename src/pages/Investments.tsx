@@ -23,7 +23,7 @@ import { refoldPosition } from '../services/investments/refoldPosition';
 import type { InvestmentEvent } from '../services/investments/events';
 import { quietly } from '../utils/quietActivity';
 import { holdingRedatedRows, holdingTraceRows, openingPositionRowsFor } from '../services/investments/tradeDateCompanions';
-import { ledgerDayOf } from '../utils/dayKey';
+import { ledgerDayOf, ledgerDate } from '../utils/dayKey';
 import { todayIsoDay } from '../utils/futureDate';
 import { bumpInvestmentValuation } from '../hooks/useInvestmentValuation';
 import { transferCategoryIdFor } from '../utils/transferRepoint';
@@ -2400,11 +2400,11 @@ function InvestmentsView() {
               const windowRows = [
                 ...drillLine.contributionRows.filter(row => inWindow(row.date)),
                 ...scopeOpeningFlows(drillMembers, transactions, conversionAt ?? undefined)
-                  .filter(o => inWindow(new Date(`${o.day}T00:00:00Z`)))
+                  .filter(o => inWindow(ledgerDate(o.day)))
                   .map(o => ({
                     transactionId: `opening:${o.accountId}`,
                     accountId: o.accountId,
-                    date: new Date(`${o.day}T00:00:00Z`),
+                    date: ledgerDate(o.day),
                     description: 'Opening balance',
                     amount: o.amount,
                   })),

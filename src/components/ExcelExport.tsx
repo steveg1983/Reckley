@@ -31,6 +31,7 @@ import type { Transaction } from '../types';
 import { formatDecimal } from '../utils/decimal-format';
 import { compareText } from '../utils/localeFormat';
 import { tellUser } from '../utils/askUser';
+import { ledgerDate } from '../utils/dayKey';
 
 interface ExcelExportProps {
   isOpen: boolean;
@@ -528,7 +529,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
                     ...options,
                     dateRange: {
                       ...options.dateRange,
-                      start: val ? new Date(val) : null
+                      start: val ? ledgerDate(val) : null
                     }
                   })}
                   className="border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800"
@@ -543,7 +544,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
                     ...options,
                     dateRange: {
                       ...options.dateRange,
-                      end: val ? new Date(val) : null
+                      end: val ? ledgerDate(val) : null
                     }
                   })}
                   className="border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800"

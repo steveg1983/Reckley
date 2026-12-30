@@ -108,6 +108,7 @@ import {
   reconciledAfterMarking
 } from '../../utils/transactionReconciliation';
 import { reviewAfterMarking } from '../../utils/transactionReview';
+import { asLedgerDate } from '../../utils/dayKey';
 
  type Logger = Pick<Console, 'log' | 'warn' | 'error'>;
 type AccountServiceLike = Pick<typeof AccountService,
@@ -892,7 +893,7 @@ class DataServiceImpl implements DataPort {
     if (!account) {
       throw new Error('account_not_found');
     }
-    const cutoff = account.archiveThroughDate ? new Date(account.archiveThroughDate) : null;
+    const cutoff = account.archiveThroughDate ? asLedgerDate(account.archiveThroughDate) : null;
 
     const transactions = await this.readLocalTransactions();
     let reconciled = 0;

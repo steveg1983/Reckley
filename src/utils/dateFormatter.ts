@@ -3,6 +3,7 @@
  * Automatically detects user's locale and formats dates accordingly
  */
 import { preferences } from '../services/preferencesService';
+import { dateFrom } from './dayKey';
 
 /**
  * ─ THE LOCALE, AND WHY IT NOW REACHES ANYTHING ─────────────────────────────
@@ -98,7 +99,7 @@ function dayComesFirst(locale: string): boolean {
 export function formatDate(date: Date | string | null | undefined, options?: Intl.DateTimeFormatOptions): string {
   if (!date) return '';
   
-  const dateObj = typeof date === 'string' ? new Date(date) : date;
+  const dateObj = typeof date === 'string' ? dateFrom(date) : date;
   if (isNaN(dateObj.getTime())) return '';
   
   const locale = getDateLocale();
@@ -126,7 +127,7 @@ export function formatDate(date: Date | string | null | undefined, options?: Int
 export function formatShortDate(date: Date | string | null | undefined): string {
   if (!date) return '';
 
-  const dateObj = typeof date === 'string' ? new Date(date) : date;
+  const dateObj = typeof date === 'string' ? dateFrom(date) : date;
   if (isNaN(dateObj.getTime())) return '';
 
   try {
@@ -146,7 +147,7 @@ export function formatShortDate(date: Date | string | null | undefined): string 
 export function formatDateForInput(date: Date | string | null | undefined): string {
   if (!date) return '';
   
-  const dateObj = typeof date === 'string' ? new Date(date) : date;
+  const dateObj = typeof date === 'string' ? dateFrom(date) : date;
   if (isNaN(dateObj.getTime())) return '';
   
   const year = dateObj.getFullYear();
@@ -162,7 +163,7 @@ export function parseDate(dateString: string): Date | null {
   
   // Handle ISO format (yyyy-mm-dd)
   if (/^\d{4}-\d{2}-\d{2}/.test(dateString)) {
-    const date = new Date(dateString);
+    const date = dateFrom(dateString);
     if (!isNaN(date.getTime())) return date;
   }
   

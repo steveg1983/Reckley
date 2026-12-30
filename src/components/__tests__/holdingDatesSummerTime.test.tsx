@@ -68,6 +68,6 @@ describe.each(['Europe/London', 'America/New_York'])('a day picked in %s', (zone
     fireEvent.blur(screen.getByLabelText('Purchase date'));
     fireEvent.click(screen.getByRole('button', { name: 'Add holding' }));
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
-    expect(onAdd.mock.calls[0]?.[1].date.toISOString()).toBe('2024-07-15T00:00:00.000Z');
+    expect(ledgerDayOf(onAdd.mock.calls[0]?.[1].date)).toBe('2024-07-15');
   });
 });

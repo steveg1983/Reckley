@@ -36,6 +36,7 @@ import {
   isCardAccountType,
   nextAccountNumberValue
 } from '../utils/accountNumberInput';
+import { ledgerDate } from '../utils/dayKey';
 
 // Extend the base Account type with additional fields needed for settings
 // (type comes from BaseAccount — the single canonical union).
@@ -324,7 +325,7 @@ export default function AccountSettingsModal({
           );
         }
         if (data.openingBalanceDate) {
-          updates.openingBalanceDate = new Date(data.openingBalanceDate);
+          updates.openingBalanceDate = ledgerDate(data.openingBalanceDate);
         }
 
         await onSave(account.id, updates);

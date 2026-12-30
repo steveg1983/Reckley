@@ -29,6 +29,7 @@ import {
   isCardAccountType,
   nextAccountNumberValue
 } from '../utils/accountNumberInput';
+import { ledgerDate } from '../utils/dayKey';
 
 interface AccountPrefill {
   name?: string;
@@ -226,7 +227,7 @@ export default function AddAccountModal({ isOpen, onClose, prefill, onAccountCre
         openingBalance: balance,
         // The date the user gave, not the moment the row was written.
         openingBalanceDate: formData.openingBalanceDate
-          ? new Date(formData.openingBalanceDate)
+          ? ledgerDate(formData.openingBalanceDate)
           : new Date(),
         isActive: true,
         sortCode: rawSortCode || undefined,

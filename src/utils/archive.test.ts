@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
+import { ledgerDate } from './dayKey';
 import {
   resolveCutoff, isArchivable, archiveImpactByAccount, broughtForwardBalance, hasArchived,
   isOverrideActive, resolveAccountCutoff, parseAccountArchiveOverrides,
@@ -7,10 +8,10 @@ import {
 } from './archive';
 import type { Transaction } from '../types';
 
-const NOW = new Date('2026-07-21T00:00:00Z');
+const NOW = ledgerDate('2026-07-21');
 
 const txn = (o: Partial<Transaction>): Transaction => ({
-  id: 'x', accountId: 'a1', amount: 0, date: new Date('2024-01-01'),
+  id: 'x', accountId: 'a1', amount: 0, date: ledgerDate('2024-01-01'),
   description: '', category: '', type: 'expense', ...o,
 });
 
@@ -40,22 +41,22 @@ describe('a cutoff counted back just after midnight on a summer night in London'
 });
 
 describe('isArchivable / archiveImpactByAccount', () => {
-  const cutoff = new Date('2025-01-01');
+  const cutoff = ledgerDate('2025-01-01');
   it('only reconciled transactions on/before the cutoff qualify', () => {
-    expect(isArchivable(txn({ cleared: true, date: new Date('2024-06-01') }), cutoff)).toBe(true);
+    expect(isArchivable(txn({ cleared: true, date: ledgerDate('2024-06-01') }), cutoff)).toBe(true);
     // unreconciled → stays live
-    expect(isArchivable(txn({ cleared: false, date: new Date('2024-06-01') }), cutoff)).toBe(false);
+    expect(isArchivable(txn({ cleared: false, date: ledgerDate('2024-06-01') }), cutoff)).toBe(false);
     // after cutoff → stays live
-    expect(isArchivable(txn({ cleared: true, date: new Date('2025-06-01') }), cutoff)).toBe(false);
+    expect(isArchivable(txn({ cleared: true, date: ledgerDate('2025-06-01') }), cutoff)).toBe(false);
   });
 
   it('splits an account’s rows into hidden, still-visible and already-hidden', () => {
     const txns = [
-      txn({ id: '1', accountId: 'a1', cleared: true, date: new Date('2024-01-01') }),      // hidden by this run
-      txn({ id: '2', accountId: 'a1', cleared: true, date: new Date('2024-01-01'), archived: true }), // already hidden
-      txn({ id: '3', accountId: 'a1', cleared: false, date: new Date('2024-01-01') }),     // unreconciled → stays
-      txn({ id: '4', accountId: 'a1', cleared: true, date: new Date('2025-06-01') }),      // after cutoff → stays
-      txn({ id: '5', accountId: 'a2', cleared: true, date: new Date('2024-01-01') }),      // other account
+      txn({ id: '1', accountId: 'a1', cleared: true, date: ledgerDate('2024-01-01') }),      // hidden by this run
+      txn({ id: '2', accountId: 'a1', cleared: true, date: ledgerDate('2024-01-01'), archived: true }), // already hidden
+      txn({ id: '3', accountId: 'a1', cleared: false, date: ledgerDate('2024-01-01') }),     // unreconciled → stays
+      txn({ id: '4', accountId: 'a1', cleared: true, date: ledgerDate('2025-06-01') }),      // after cutoff → stays
+      txn({ id: '5', accountId: 'a2', cleared: true, date: ledgerDate('2024-01-01') }),      // other account
     ];
     const impacts = archiveImpactByAccount(txns, new Map([['a1', cutoff]]));
     expect(impacts.get('a1')).toEqual({ willHide: 1, remainingVisible: 2, alreadyHidden: 1 });
@@ -65,13 +66,13 @@ describe('isArchivable / archiveImpactByAccount', () => {
 
   it('measures each account against its OWN cutoff in one pass', () => {
     const txns = [
-      txn({ id: '1', accountId: 'a1', cleared: true, date: new Date('2024-06-01') }),
-      txn({ id: '2', accountId: 'a2', cleared: true, date: new Date('2024-06-01') }),
-      txn({ id: '3', accountId: 'a3', cleared: true, date: new Date('2024-06-01') }),
+      txn({ id: '1', accountId: 'a1', cleared: true, date: ledgerDate('2024-06-01') }),
+      txn({ id: '2', accountId: 'a2', cleared: true, date: ledgerDate('2024-06-01') }),
+      txn({ id: '3', accountId: 'a3', cleared: true, date: ledgerDate('2024-06-01') }),
     ];
     const impacts = archiveImpactByAccount(txns, new Map([
-      ['a1', new Date('2025-01-01')], // after the row → hides it
-      ['a2', new Date('2024-01-01')], // before the row → keeps it
+      ['a1', ledgerDate('2025-01-01')], // after the row → hides it
+      ['a2', ledgerDate('2024-01-01')], // before the row → keeps it
       ['a3', null],                   // "keep all" → hides nothing
     ]));
     expect(impacts.get('a1')?.willHide).toBe(1);
@@ -80,13 +81,13 @@ describe('isArchivable / archiveImpactByAccount', () => {
   });
 
   it('gives an account with no transactions a zeroed entry rather than none', () => {
-    expect(archiveImpactByAccount([], new Map([['a1', new Date('2025-01-01')]])).get('a1'))
+    expect(archiveImpactByAccount([], new Map([['a1', ledgerDate('2025-01-01')]])).get('a1'))
       .toEqual({ willHide: 0, remainingVisible: 0, alreadyHidden: 0 });
   });
 });
 
 describe('per-account overrides', () => {
-  const globalCutoff = new Date('2025-01-01');
+  const globalCutoff = ledgerDate('2025-01-01');
 
   it('needs both a date and the acknowledgement before it counts', () => {
     expect(isOverrideActive(undefined)).toBe(false);
@@ -136,7 +137,7 @@ describe('countWithNoun', () => {
 });
 
 describe('describeArchiveConsequence', () => {
-  const cutoff = new Date('2024-06-30');
+  const cutoff = ledgerDate('2024-06-30');
 
   it('names what goes AND what is left, not just the size of the action', () => {
     const said = describeArchiveConsequence({ willHide: 1204, remainingVisible: 96, alreadyHidden: 0 }, cutoff);

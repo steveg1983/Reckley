@@ -1,4 +1,5 @@
 import type { Account, Transaction } from '../types/index.js';
+import { asLedgerDate } from './dayKey.js';
 
 /** The fields the opening-date rule reads; a full Account is one of these. */
 export type OpeningDateAccount = Pick<Account, 'id' | 'name' | 'openingBalanceDate'>;
@@ -80,7 +81,7 @@ export function effectiveOpeningDate(
   // needs the opening lump to exist by that first transaction or the whole
   // balance column is wrong.
   if (account.openingBalanceDate) {
-    const explicit = new Date(account.openingBalanceDate);
+    const explicit = asLedgerDate(account.openingBalanceDate);
     if (firstOwnTxnDate && firstOwnTxnDate.getTime() < explicit.getTime()) {
       return firstOwnTxnDate;
     }

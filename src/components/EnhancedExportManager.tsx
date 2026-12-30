@@ -35,6 +35,7 @@ import { drawPdfLockup } from '../utils/pdfBrand';
 // and does not strip comments, so a sentence quoting the old line was enough to
 // fail `desktopShedsExcel.test.ts` — measured, not guessed.)
 import { CAN_EXPORT_SPREADSHEETS, writeSpreadsheet, type SpreadsheetSheet } from '@spreadsheet';
+import { ledgerDate } from '../utils/dayKey';
 
 // Dynamic imports for heavy libraries (loaded on demand)
 let jsPDF: typeof import('jspdf').jsPDF | null = null;
@@ -179,8 +180,8 @@ export default function EnhancedExportManager(): React.JSX.Element {
       }
       case 'custom':
         return {
-          start: options.startDate ? new Date(options.startDate) : now,
-          end: options.endDate ? new Date(options.endDate) : now
+          start: options.startDate ? ledgerDate(options.startDate) : now,
+          end: options.endDate ? ledgerDate(options.endDate) : now
         };
       default:
         return { start: new Date(2000, 0, 1), end: now };

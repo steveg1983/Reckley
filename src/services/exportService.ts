@@ -5,6 +5,7 @@ import { buildCategoryNameLookup, UNCATEGORISED_LABEL } from '../utils/categoryN
 import { createScopedLogger, type ScopedLogger } from '../loggers/scopedLogger';
 import { preferences } from './preferencesService';
 import { compareText } from '../utils/localeFormat';
+import { asLedgerDate } from '../utils/dayKey';
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -97,7 +98,7 @@ const toIsoDay = (date: Date): string => {
 
 const parseDate = (value: unknown): Date | null => {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
-  const date = new Date(value);
+  const date = asLedgerDate(value);
   return Number.isNaN(date.getTime()) ? null : date;
 };
 

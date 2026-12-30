@@ -1172,8 +1172,16 @@ is which, check every line, save the ones that are ready.
   Option+N there is an ñ.
 - **"Rolling 12 months" and an account page's presets start at the beginning of their first day.** They
   started at this time of day and lost that day's rows. Lists compare days (`ledgerDayOf`), not moments.
-- ⚠️ **Not fixed: west of the UK every date reads a day early.** A ledger day is a Date at UTC midnight
-  and screens read its local day, so in New York 1 March is shown, and counted, as 28 February.
+
+### A day is the same day everywhere (2026‑12‑30)
+
+- **A ledger day is held where `ledgerDate` (`utils/dayKey`) holds it**: UTC midnight from London
+  eastwards, UTC midday west of it. West of the UK, UTC midnight is the evening before, so 1 March was
+  shown, and counted, as 28 February. Nothing moved for anybody in the UK.
+- ⚠️ **Never `new Date(day)` on a bare YYYY-MM-DD.** A picked day is `ledgerDate(day)`, a stored value that
+  may be a day or a moment is `dateFrom(value)`, and a row's date in any shape is `asLedgerDate(value)`.
+- `utils/ledgerDaysAnywhere.test.ts` holds it in eleven zones. A test that builds a row with
+  `new Date('2026-03-01')` skips the boundary, and passes only because the machine is in the UK.
 
 ### Tags are kept (2026‑12‑28)
 

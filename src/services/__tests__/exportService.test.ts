@@ -8,6 +8,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { ledgerDate } from '../../utils/dayKey';
 import { ExportService, inferRelativeRange, type ExportOptions } from '../exportService';
 import { qifImportService } from '../qifImportService';
 import { ofxImportService } from '../ofxImportService';
@@ -350,7 +351,7 @@ describe('ExportService', () => {
       overrides: Partial<Account> & Pick<Account, 'id' | 'name' | 'type' | 'balance'>
     ): Account => ({
       currency: 'USD',
-      lastUpdated: new Date('2025-01-31T00:00:00Z'),
+      lastUpdated: ledgerDate('2025-01-31'),
       ...overrides
     });
 

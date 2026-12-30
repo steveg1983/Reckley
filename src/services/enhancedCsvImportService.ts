@@ -21,6 +21,7 @@ import {
   type IncomingStatementRow,
   type StatementMatchBasis
 } from '../utils/statementDuplicates';
+import { ledgerDate, dateFrom } from '../utils/dayKey';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -1371,7 +1372,7 @@ const isStoredDateFormat = (value: unknown): value is CsvDateFormatChoice =>
   value === 'auto' || CSV_DATE_FORMATS.some(format => format === value);
 
 const toDate = (value: string | number | Date): Date =>
-  value instanceof Date ? value : new Date(value);
+  value instanceof Date ? value : dateFrom(value);
 
 export class EnhancedCsvImportService {
   private profiles: ImportProfile[] = [];
@@ -1946,7 +1947,7 @@ export class EnhancedCsvImportService {
       if (!parsed.ok) {
         return { ok: false, error: parsed.reason };
       }
-      transaction.date = new Date(parsed.iso);
+      transaction.date = ledgerDate(parsed.iso);
     }
 
     if (transaction.amount === undefined) {
@@ -2044,7 +2045,7 @@ export class EnhancedCsvImportService {
       typeof transaction.accountId === 'string' && transaction.accountId !== 'default'
         ? transaction.accountId
         : targetAccountId;
-    const candidateDate = new Date(transaction.date!);
+    const candidateDate = dateFrom(transaction.date!);
 
     // Rule 2, asked of the one implementation every statement importer shares:
     // the held row this one is the same money as, 0 or 1 calendar day apart.
@@ -2064,7 +2065,7 @@ export class EnhancedCsvImportService {
     for (const existing of existingTransactions) {
       if (claimed.has(existing.id)) continue;
 
-      const existingDate = new Date(existing.date);
+      const existingDate = dateFrom(existing.date);
       // Check date proximity (within 3 days)
       const dateDiff = Math.abs(candidateDate.getTime() - existingDate.getTime());
       const dateProximity = dateDiff < 3 * DAY_IN_MS;
@@ -2353,7 +2354,7 @@ export class EnhancedCsvImportService {
       if (isAfterToday(transaction.date, today)) {
         futureDated.push({
           line: lines[rowIndex],
-          date: new Date(transaction.date ?? Number.NaN),
+          date: dateFrom(transaction.date ?? Number.NaN),
           description: transaction.description ?? '',
           amount: transaction.amount ?? 0
         });
@@ -2383,7 +2384,7 @@ export class EnhancedCsvImportService {
       if (!transaction || verdict.bestMatchId === undefined) continue;
       skipped.set(rowIndex, {
         line: lines[rowIndex],
-        date: new Date(transaction.date ?? Number.NaN),
+        date: dateFrom(transaction.date ?? Number.NaN),
         description: transaction.description ?? '',
         amount: transaction.amount ?? 0,
         existingId: verdict.bestMatchId,
@@ -2398,7 +2399,7 @@ export class EnhancedCsvImportService {
       if (!transaction) continue;
       possible.set(rowIndex, {
         line: lines[rowIndex],
-        date: new Date(transaction.date ?? Number.NaN),
+        date: dateFrom(transaction.date ?? Number.NaN),
         description: transaction.description ?? '',
         amount: transaction.amount ?? 0,
         ...match
