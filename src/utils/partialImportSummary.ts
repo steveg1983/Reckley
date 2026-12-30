@@ -1,6 +1,7 @@
 import type { Transaction } from '../types';
 import { formatShortDate } from './dateFormatter';
 import { formatCurrency } from './currency-decimal';
+import { asLedgerDate } from './dayKey';
 
 /**
  * What to tell someone whose import stopped part-way.
@@ -42,7 +43,7 @@ export interface MissingRowsSummary {
 const DEFAULT_LIMIT = 5;
 
 const asDate = (value: Transaction['date']): Date =>
-  value instanceof Date ? value : new Date(String(value));
+  value instanceof Date ? value : asLedgerDate(String(value));
 
 /**
  * Describe the rows an import failed to write.

@@ -6,7 +6,7 @@ import {
   type PeriodComparison
 } from '../customReportService';
 import { budgetForRange, comparisonRanges } from '../reports/reportPeriods';
-import { dayOf } from '../../utils/dayKey';
+import { dayOf, ledgerDate } from '../../utils/dayKey';
 import type { Account, Budget, Category, CustomReport, ReportComponentType, Transaction, TransactionSplit } from '../../types';
 
 const ACCOUNTS: Account[] = [
@@ -23,7 +23,7 @@ const CATEGORIES: Category[] = [
 ];
 
 const spend = (id: string, day: string, amount: number, category: string): Transaction => ({
-  id, date: new Date(`${day}T00:00:00.000Z`), amount: -amount, description: id, category, accountId: 'acc', type: 'expense', cleared: false
+  id, date: ledgerDate(day), amount: -amount, description: id, category, accountId: 'acc', type: 'expense', cleared: false
 });
 
 const split = (id: string, transactionId: string, category: string, amount: number, sortOrder: number): TransactionSplit => ({

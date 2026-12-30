@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { ledgerDate } from '../utils/dayKey';
 import { renderHook, act } from '@testing-library/react';
 import { resolvePeriod, usePeriod } from './usePeriod';
 
@@ -46,7 +47,7 @@ describe('resolvePeriod', () => {
     expect(from?.getDate()).toBe(15);
     expect(to).toBeNull();
     // Inclusive of its first day: a payment that day is stamped at midnight UTC.
-    expect(new Date('2025-10-15T00:00:00.000Z').getTime()).toBeGreaterThanOrEqual(from?.getTime() ?? NaN);
+    expect(ledgerDate('2025-10-15').getTime()).toBeGreaterThanOrEqual(from?.getTime() ?? NaN);
   });
 
   it('UK tax year starts 6 April — after the boundary', () => {
@@ -70,7 +71,7 @@ describe('resolvePeriod', () => {
 
   it('custom bounds are inclusive of the entire end day', () => {
     const { from, to } = resolvePeriod('custom', '2026-01-10', '2026-02-20');
-    expect(from).toEqual(new Date('2026-01-10'));
+    expect(from).toEqual(ledgerDate('2026-01-10'));
     expect(to?.getDate()).toBe(20);
     expect(to?.getHours()).toBe(23);
     expect(to?.getMinutes()).toBe(59);
@@ -264,7 +265,7 @@ describe('usePeriod and a window that arrived with a drill-down', () => {
 
     expect(result.current.period).toBe('custom');
     expect(result.current.customStart).toBe('2026-01-10');
-    expect(result.current.range.from).toEqual(new Date('2026-01-10'));
+    expect(result.current.range.from).toEqual(ledgerDate('2026-01-10'));
     // Still nothing written down.
     expect(store.getItem(`${KEY}CustomStart`)).toBeNull();
   });

@@ -8,6 +8,7 @@ import {
   findStatementDuplicatesUpToToday,
   type DatedStatementDuplicateResult
 } from '../utils/statementFutureRows';
+import { ledgerDate } from '../utils/dayKey';
 
 export interface QIFTransaction {
   date: string;
@@ -481,7 +482,7 @@ export class QIFImportService {
       }
 
       const transaction: Omit<Transaction, 'id'> = {
-        date: new Date(qifTrx.date),
+        date: ledgerDate(qifTrx.date),
         description,
         amount,
         type,

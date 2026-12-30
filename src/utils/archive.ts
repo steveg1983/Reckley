@@ -41,7 +41,7 @@ export function resolveCutoff(
   now: Date = new Date()
 ): Date | null {
   if (preset === 'all') return null;
-  if (preset === 'custom') return customDate ? new Date(customDate) : null;
+  if (preset === 'custom') return customDate ? ledgerDate(customDate) : null;
   const months = PRESET_MONTHS[preset] ?? 0;
   const d = new Date(now);
   d.setMonth(d.getMonth() - months);

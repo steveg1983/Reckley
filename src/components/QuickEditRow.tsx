@@ -38,6 +38,7 @@ import {
 import { amountWithCurrencyCode } from '../utils/crossCurrencyLabel';
 import { futureDateRefusal, todayIsoDay } from '../utils/futureDate';
 import type { Account, Transaction } from '../types';
+import { ledgerDate } from '../utils/dayKey';
 
 /**
  * ─ THE ROW IS THE EDITOR ───────────────────────────────────────────────────
@@ -657,7 +658,7 @@ export function QuickEditRowProvider({
       showError(new Error('Description is required.'));
       return null;
     }
-    const parsedDate = new Date(date);
+    const parsedDate = ledgerDate(date);
     if (!date || Number.isNaN(parsedDate.getTime())) {
       showError(new Error('Enter a valid date.'));
       return null;

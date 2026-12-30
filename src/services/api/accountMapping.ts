@@ -32,6 +32,7 @@
 
 import type { Account, AccountUpdate } from '../../types';
 import type { AccountType } from '../../types/accountType';
+import { dateFrom } from '../../utils/dayKey';
 
 /**
  * The database spells a current account 'checking' (the accounts_type_check
@@ -110,7 +111,7 @@ const flag = (value: unknown): boolean | undefined =>
 const timestamp = (value: unknown): Date | undefined => {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? undefined : value;
   if (typeof value === 'string' || typeof value === 'number') {
-    const parsed = new Date(value);
+    const parsed = dateFrom(value);
     return Number.isNaN(parsed.getTime()) ? undefined : parsed;
   }
   return undefined;

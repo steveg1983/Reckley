@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { ledgerDate } from '../utils/dayKey';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import CSVImportWizard from './CSVImportWizard';
@@ -141,7 +142,7 @@ vi.mock('../services/enhancedCsvImportService', async () => {
       duplicates: 1,
       items: [
         {
-          date: new Date('2023-01-15'),
+          date: ledgerDate('2023-01-15'),
           description: 'Grocery Store',
           amount: 85.50,
           category: 'Food',
@@ -151,7 +152,7 @@ vi.mock('../services/enhancedCsvImportService', async () => {
           notes: '',
         },
         {
-          date: new Date('2023-01-16'),
+          date: ledgerDate('2023-01-16'),
           description: 'Salary',
           amount: 2000.00,
           category: 'Income',
@@ -697,7 +698,7 @@ describe('CSVImportWizard', () => {
     /** Two rows for Checking Account, invented. */
     const twoRows = [
       {
-        date: new Date('2023-01-15'),
+        date: ledgerDate('2023-01-15'),
         description: 'GROCERY STORE',
         amount: -85.5,
         category: 'Food',
@@ -707,7 +708,7 @@ describe('CSVImportWizard', () => {
         notes: ''
       },
       {
-        date: new Date('2023-01-16'),
+        date: ledgerDate('2023-01-16'),
         description: 'SALARY',
         amount: 2000,
         category: 'Income',

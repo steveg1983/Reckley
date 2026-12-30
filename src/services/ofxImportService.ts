@@ -9,6 +9,7 @@ import {
   type DatedStatementDuplicateResult
 } from '../utils/statementFutureRows';
 import type { StatementBalance } from '../utils/statementBankBalance';
+import { ledgerDate } from '../utils/dayKey';
 
 interface OFXTransaction {
   type: string;
@@ -724,7 +725,7 @@ export class OFXImportService {
       ].filter(Boolean).join('\n');
 
       const transaction: Omit<Transaction, 'id'> = {
-        date: new Date(ofxTrx.datePosted),
+        date: ledgerDate(ofxTrx.datePosted),
         description,
         amount,
         type,

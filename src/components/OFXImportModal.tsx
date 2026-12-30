@@ -41,6 +41,7 @@ import AccountSelector from './common/AccountSelector';
 import type { Account } from '../types';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { tellUser } from '../utils/askUser';
+import { asLedgerDate } from '../utils/dayKey';
 
 const logger = createScopedLogger('OFXImportModal');
 
@@ -387,7 +388,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
         />
         <span className="flex-1 min-w-0 text-sm">
           <span className="block font-medium text-gray-900 dark:text-white">
-            {formatShortDate(incoming.date instanceof Date ? incoming.date : new Date(String(incoming.date)))}
+            {formatShortDate(incoming.date instanceof Date ? incoming.date : asLedgerDate(String(incoming.date)))}
             {' · '}
             {incoming.description}
             {' · '}
@@ -922,7 +923,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
                 <ul className="space-y-1 text-sm text-gray-700 dark:text-gray-300">
                   {futureRows.map((row, position) => (
                     <li key={position}>
-                      {formatShortDate(row.date instanceof Date ? row.date : new Date(String(row.date)))}
+                      {formatShortDate(row.date instanceof Date ? row.date : asLedgerDate(String(row.date)))}
                       {' · '}
                       {row.description}
                       {' · '}
