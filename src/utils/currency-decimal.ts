@@ -507,18 +507,10 @@ export interface ConvertedTotal {
   unconverted: string[];
 }
 
-// Convert multiple amounts with different currencies to a single currency
-export async function convertMultipleCurrencies(
-  amounts: Array<{ amount: DecimalInstance | number; currency: string }>,
-  toCurrency: string
-): Promise<DecimalInstance> {
-  return (await convertMultipleCurrenciesWithProvenance(amounts, toCurrency)).total;
-}
-
 /**
- * {@link convertMultipleCurrencies}, with the provenance kept rather than
- * discarded. That function is now this one with the answer narrowed, so the two
- * cannot compute a total differently.
+ * Several currencies added up in one, saying which rates were used and which
+ * currencies had none. Each one without a rate is in the total AS IT STANDS, so
+ * a caller must say so when `unconverted` is not empty.
  */
 export async function convertMultipleCurrenciesWithProvenance(
   amounts: Array<{ amount: DecimalInstance | number; currency: string }>,

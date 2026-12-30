@@ -20,8 +20,8 @@
  * and is looking at those columns.
  *
  * ─ THE AMOUNT RULE (two halves, both needed) ───────────────────────────────
- * 1. SUBSTRING, exactly as the account register's search does it
- *    (`t.amount.toString().includes(term)`, AccountTransactions). Typing "141"
+ * 1. SUBSTRING. The account register and the reconcile list ask
+ *    `matchesFindText` too, so all three agree. Typing "141"
  *    finds 141.50 and 1418.00 here just as it does there — one habit, two
  *    surfaces.
  * 2. EXACT MAGNITUDE, which the substring alone cannot do. `(-141.5).toString()`

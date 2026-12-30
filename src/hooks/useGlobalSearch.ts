@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
 import type { Account, Transaction, Budget } from '../types';
-import { formatCurrency } from '../utils/currency-decimal';
 import { toDecimal } from '../utils/decimal';
+import { useCurrencyDecimal } from './useCurrencyDecimal';
+import { useRowMoney } from './useRowMoney';
 
 export interface SearchResult {
   id: string;
@@ -15,6 +16,11 @@ export interface SearchResult {
   icon?: React.ComponentType<Record<string, unknown>>;
 }
 
+/** An amount as it is printed, pence and all: "42.50" is not in "42.5". */
+const typedAmount = (amount: number | undefined): string => toDecimal(amount ?? 0).toFixed(2);
+/** "£1,234.50", typed the way it is printed. */
+const asPlainAmount = (term: string): string => term.replace(/[£$€,]/g, '');
+
 type Logger = Pick<Console, 'error'>;
 const searchLogger: Logger = typeof console !== 'undefined' ? console : { error: () => {} };
 
@@ -24,6 +30,9 @@ export function useGlobalSearch(query: string): {
   resultCount: number;
 } {
   const { accounts, transactions, budgets, categories } = useApp();
+  const { formatCurrency } = useCurrencyDecimal();
+  // Closed accounts too: their payments are found, in their own currency.
+  const moneyOf = useRowMoney();
 
   const searchResults = useMemo(() => {
     if (!query || query.length < 2) {
@@ -32,6 +41,7 @@ export function useGlobalSearch(query: string): {
 
     const results: SearchResult[] = [];
     const searchTerms = query.toLowerCase().split(' ').filter(term => term.length > 0);
+    const amountTerms = searchTerms.map(asPlainAmount).filter(term => term.length > 0);
 
     try {
 
@@ -82,7 +92,9 @@ export function useGlobalSearch(query: string): {
             id: account.id,
             type: 'account',
             title: account.name,
-            description: `${account.type} at ${account.institution || 'Unknown'} - ${balance}`,
+            description: account.institution
+              ? `${account.type} at ${account.institution} - ${balance}`
+              : `${account.type} - ${balance}`,
             data: account,
             score: totalScore,
             matches: [...new Set(allMatches)],
@@ -98,15 +110,14 @@ export function useGlobalSearch(query: string): {
       try {
         const descriptionScore = calculateScore(transaction.description, searchTerms);
         const categoryScore = calculateScore(getCategoryName(transaction.category), searchTerms);
-        const amountScore = calculateScore(transaction.amount?.toString() || '', searchTerms);
+        const amountScore = calculateScore(typedAmount(transaction.amount), amountTerms);
         const typeScore = calculateScore(transaction.type, searchTerms);
         
         const totalScore = descriptionScore.score + categoryScore.score + amountScore.score + typeScore.score;
         const allMatches = [...descriptionScore.matches, ...categoryScore.matches, ...amountScore.matches, ...typeScore.matches];
 
         if (totalScore > 0) {
-          const account = accounts.find(acc => acc.id === transaction.accountId);
-          const amountFormatted = formatCurrency(transaction.amount ?? 0, account?.currency || 'GBP');
+          const amountFormatted = moneyOf(transaction.amount ?? 0, transaction.accountId);
           results.push({
             id: transaction.id,
             type: 'transaction',
@@ -126,14 +137,14 @@ export function useGlobalSearch(query: string): {
     budgets.forEach(budget => {
       try {
         const categoryScore = calculateScore(getCategoryName(budget.categoryId), searchTerms);
-        const amountScore = calculateScore(budget.amount?.toString() || '', searchTerms);
+        const amountScore = calculateScore(typedAmount(budget.amount), amountTerms);
         const periodScore = calculateScore(budget.period, searchTerms);
         
         const totalScore = categoryScore.score + amountScore.score + periodScore.score;
         const allMatches = [...categoryScore.matches, ...amountScore.matches, ...periodScore.matches];
 
         if (totalScore > 0) {
-          const amountFormatted = formatCurrency(budget.amount ?? 0, 'GBP');
+          const amountFormatted = formatCurrency(budget.amount ?? 0);
           results.push({
             id: budget.id,
             type: 'budget',
@@ -155,7 +166,7 @@ export function useGlobalSearch(query: string): {
       searchLogger.error('Error in global search:', error as Error);
       return [];
     }
-  }, [query, accounts, transactions, budgets, categories]);
+  }, [query, accounts, transactions, budgets, categories, formatCurrency, moneyOf]);
 
   return {
     results: searchResults,

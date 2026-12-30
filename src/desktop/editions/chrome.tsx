@@ -1,11 +1,8 @@
 /**
- * `@chrome`, on a device: four permanent absences, one real answer, and three
- * things this slice owes the next one.
+ * `@chrome`, on a device: four permanent absences and one real answer.
  *
  * The device half of `editions/chrome.ts`, and the twin of
- * `editions/cloud/chrome.tsx`. It is worth reading the three groups apart,
- * because "renders nothing" means something different in each and only one of
- * them is unfinished work.
+ * `editions/cloud/chrome.tsx`. What renders nothing here does so by decision.
  *
  * ── ABSENT BY DECISION (they will never be anything else) ───────────────────
  *
@@ -32,42 +29,22 @@
  *                     sign-in to undo, so the honest answer to "who am I" is the
  *                     one `deviceIdentity.ts` gives: the ledger this window has
  *                     open.
- *
- * ── OWED, AND BLOCKED BY ONE THING ──────────────────────────────────────────
- *
- *   GlobalSearch      all three reach `contexts/AppContextSupabase`, the WEB's
- *   NotificationBell  state layer — not a page's fault and not this seam's to
- *   QuickAddTransaction  fix. They are what a device edition should have and
- *                     cannot have yet, and they are recorded as such in
- *                     `src/desktop/routes.ts`.
- *
- * They render nothing rather than something apologetic. A search box that
- * cannot search and says so is a worse thing to put in a header than a header
- * without a search box, and the window does not mount this frame yet anyway.
  */
 
-import { forwardRef, useImperativeHandle, type ReactElement } from 'react';
 import { currentDeviceIdentity } from '../../services/local/deviceIdentity';
 import type {
   ChromeHasBankFeeds,
   ChromeHasAttachments,
   ChromeHasHostedPages,
   ChromeHasLivePrices,
-  ChromeGlobalSearch,
-  ChromeOrnament,
-  ChromeQuickAddTransaction
+  ChromeOrnament
 } from '../../editions/chrome';
 
 // The same list the cloud half re-exports, for the same reason: a specifier is
 // only a substitution if both sides answer for the same vocabulary.
 export type {
   ChromeHasBankFeeds,
-  ChromeGlobalSearch,
-  ChromeOrnament,
-  ChromeQuickAddTransaction,
-  GlobalSearchHandle,
-  GlobalSearchProps,
-  QuickAddTransactionProps
+  ChromeOrnament
 } from '../../editions/chrome';
 
 /** The last segment of a path, for a window that has a file rather than a user. */
@@ -110,33 +87,12 @@ export const MobileBreadcrumb: ChromeOrnament = () => null;
 /** Nowhere else for a change to be made. */
 export const RealtimeDot: ChromeOrnament = () => null;
 
-/** No notifications yet — the activity they count lives in the state layer. */
-export const NotificationBell: ChromeOrnament = () => null;
-
 /**
  * Never here. Ask sends a question, and the figures Claude reads to answer
  * it, to Anthropic through our server; a program whose promise is that the
  * money never leaves the machine cannot offer that (owner, 14 Nov 2026).
  */
 export const AskButton: ChromeOrnament = () => null;
-
-/**
- * No search yet, but a REAL handle.
- *
- * The frame focuses this on Ctrl+K and on the phone's search button, through a
- * ref it holds. A twin that answered with a component ignoring `ref` would make
- * `desktopSearchRef.current` null and the shortcut a silent no-op with a
- * different cause. Answering the handle and doing nothing with it is the same
- * outcome and a legible one.
- */
-export const GlobalSearch: ChromeGlobalSearch = forwardRef((_props, ref) => {
-  useImperativeHandle(ref, () => ({ focusInput: (): void => {} }), []);
-  return null;
-});
-GlobalSearch.displayName = 'GlobalSearch(device)';
-
-/** No quick add yet — writing a transaction is the state layer's job. */
-export const QuickAddTransaction: ChromeQuickAddTransaction = (): ReactElement | null => null;
 
 /** No server, no tokens, no sync — see editions/chrome.ts. */
 export const CHROME_HAS_BANK_FEEDS: ChromeHasBankFeeds = false;

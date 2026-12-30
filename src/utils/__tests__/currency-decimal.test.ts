@@ -363,7 +363,7 @@ describe('currency-decimal', () => {
     });
   });
 
-  describe('convertMultipleCurrencies', () => {
+  describe('convertMultipleCurrenciesWithProvenance', () => {
     const mockRates = {
       GBP: 1,
       USD: 1.25,
@@ -380,7 +380,7 @@ describe('currency-decimal', () => {
     });
 
     it('converts and sums multiple amounts to target currency', async () => {
-      const { convertMultipleCurrencies } = await import('../currency-decimal');
+      const { convertMultipleCurrenciesWithProvenance } = await import('../currency-decimal');
       
       const amounts = [
         { amount: 100, currency: 'GBP' },    // 100 GBP
@@ -388,12 +388,12 @@ describe('currency-decimal', () => {
         { amount: 115, currency: 'EUR' }     // 100 GBP
       ];
 
-      const result = await convertMultipleCurrencies(amounts, 'GBP');
+      const result = (await convertMultipleCurrenciesWithProvenance(amounts, 'GBP')).total;
       expect(result.toNumber()).toBe(300);
     });
 
     it('handles mixed currencies to USD', async () => {
-      const { convertMultipleCurrencies } = await import('../currency-decimal');
+      const { convertMultipleCurrenciesWithProvenance } = await import('../currency-decimal');
       
       const amounts = [
         { amount: 80, currency: 'GBP' },     // 100 USD
@@ -401,27 +401,27 @@ describe('currency-decimal', () => {
         { amount: 1500, currency: 'JPY' }    // 12.50 USD
       ];
 
-      const result = await convertMultipleCurrencies(amounts, 'USD');
+      const result = (await convertMultipleCurrenciesWithProvenance(amounts, 'USD')).total;
       expect(result.toNumber()).toBeCloseTo(162.50, 2);
     });
 
     it('handles empty array', async () => {
-      const { convertMultipleCurrencies } = await import('../currency-decimal');
+      const { convertMultipleCurrenciesWithProvenance } = await import('../currency-decimal');
       
-      const result = await convertMultipleCurrencies([], 'GBP');
+      const result = (await convertMultipleCurrenciesWithProvenance([], 'GBP')).total;
       expect(result.toNumber()).toBe(0);
     });
 
     it('handles single amount', async () => {
-      const { convertMultipleCurrencies } = await import('../currency-decimal');
+      const { convertMultipleCurrenciesWithProvenance } = await import('../currency-decimal');
       
       const amounts = [{ amount: 100, currency: 'EUR' }];
-      const result = await convertMultipleCurrencies(amounts, 'GBP');
+      const result = (await convertMultipleCurrenciesWithProvenance(amounts, 'GBP')).total;
       expect(result.toNumber()).toBeCloseTo(86.96, 2); // 100 / 1.15
     });
 
     it('handles amounts already in target currency', async () => {
-      const { convertMultipleCurrencies } = await import('../currency-decimal');
+      const { convertMultipleCurrenciesWithProvenance } = await import('../currency-decimal');
       
       const amounts = [
         { amount: 100, currency: 'GBP' },
@@ -429,24 +429,24 @@ describe('currency-decimal', () => {
         { amount: 300, currency: 'GBP' }
       ];
 
-      const result = await convertMultipleCurrencies(amounts, 'GBP');
+      const result = (await convertMultipleCurrenciesWithProvenance(amounts, 'GBP')).total;
       expect(result.toNumber()).toBe(600);
     });
 
     it('handles Decimal amounts', async () => {
-      const { convertMultipleCurrencies } = await import('../currency-decimal');
+      const { convertMultipleCurrenciesWithProvenance } = await import('../currency-decimal');
       
       const amounts = [
         { amount: new Decimal('100.50'), currency: 'GBP' },
         { amount: new Decimal('125.25'), currency: 'USD' }
       ];
 
-      const result = await convertMultipleCurrencies(amounts, 'GBP');
+      const result = (await convertMultipleCurrenciesWithProvenance(amounts, 'GBP')).total;
       expect(result.toNumber()).toBeCloseTo(200.70, 2);
     });
 
     it('warns and continues for unknown currencies', async () => {
-      const { convertMultipleCurrencies } = await import('../currency-decimal');
+      const { convertMultipleCurrenciesWithProvenance } = await import('../currency-decimal');
       
       const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -456,7 +456,7 @@ describe('currency-decimal', () => {
         { amount: 125, currency: 'USD' }
       ];
 
-      const result = await convertMultipleCurrencies(amounts, 'GBP');
+      const result = (await convertMultipleCurrenciesWithProvenance(amounts, 'GBP')).total;
       expect(result.toNumber()).toBe(250); // 100 + 50 + 100
       expect(consoleWarnSpy).toHaveBeenCalledWith('Missing exchange rate for XYZ or GBP');
 
@@ -464,7 +464,7 @@ describe('currency-decimal', () => {
     });
 
     it('falls back to sum without conversion on error', async () => {
-      const { convertMultipleCurrencies } = await import('../currency-decimal');
+      const { convertMultipleCurrenciesWithProvenance } = await import('../currency-decimal');
       
       const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       
@@ -477,7 +477,7 @@ describe('currency-decimal', () => {
         { amount: 300, currency: 'EUR' }
       ];
 
-      const result = await convertMultipleCurrencies(amounts, 'GBP');
+      const result = (await convertMultipleCurrenciesWithProvenance(amounts, 'GBP')).total;
       // With fallback rates: 100 + 200/1.27 + 300/1.17
       // = 100 + 157.48 + 256.41 = 513.89
       expect(result.toNumber()).toBeCloseTo(513.89, 1);
@@ -486,7 +486,7 @@ describe('currency-decimal', () => {
     });
 
     it('handles negative amounts', async () => {
-      const { convertMultipleCurrencies } = await import('../currency-decimal');
+      const { convertMultipleCurrenciesWithProvenance } = await import('../currency-decimal');
       
       const amounts = [
         { amount: 100, currency: 'GBP' },
@@ -494,12 +494,12 @@ describe('currency-decimal', () => {
         { amount: -30, currency: 'EUR' }
       ];
 
-      const result = await convertMultipleCurrencies(amounts, 'GBP');
+      const result = (await convertMultipleCurrenciesWithProvenance(amounts, 'GBP')).total;
       expect(result.toNumber()).toBeCloseTo(34, 0); // 100 - 40 - 26.09
     });
 
     it('handles zero amounts', async () => {
-      const { convertMultipleCurrencies } = await import('../currency-decimal');
+      const { convertMultipleCurrenciesWithProvenance } = await import('../currency-decimal');
       
       const amounts = [
         { amount: 0, currency: 'GBP' },
@@ -507,7 +507,7 @@ describe('currency-decimal', () => {
         { amount: 100, currency: 'EUR' }
       ];
 
-      const result = await convertMultipleCurrencies(amounts, 'GBP');
+      const result = (await convertMultipleCurrenciesWithProvenance(amounts, 'GBP')).total;
       expect(result.toNumber()).toBeCloseTo(86.96, 2);
     });
   });

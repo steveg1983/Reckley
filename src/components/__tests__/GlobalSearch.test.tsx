@@ -188,7 +188,7 @@ describe('GlobalSearch (inline)', () => {
     const resultButton = await screen.findByRole('button', { name: /Main Checking Account/i });
     await userEvent.click(resultButton);
 
-    expect(mockNavigate).toHaveBeenCalledWith('/accounts');
+    expect(mockNavigate).toHaveBeenCalledWith('/accounts/acc-1');
   });
 
   it('supports keyboard navigation', async () => {

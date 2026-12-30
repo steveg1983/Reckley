@@ -36,7 +36,7 @@ vi.mock('../../hooks/useCurrencyDecimal', () => ({
     formatCurrency: (amount: number | { toNumber: () => number }) =>
       `£${(typeof amount === 'number' ? amount : amount.toNumber()).toFixed(2)}`,
     displayCurrency: 'GBP', getCurrencySymbol: () => '£',
-    convert: vi.fn(), convertAndFormat: vi.fn(), convertAndSum: vi.fn(),
+    convert: vi.fn(), convertAndFormat: vi.fn(),
   }),
 }));
 

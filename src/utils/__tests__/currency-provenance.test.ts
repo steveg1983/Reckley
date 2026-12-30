@@ -211,18 +211,4 @@ describe('rates provenance', () => {
       consoleWarnSpy.mockRestore();
     });
   });
-
-  describe('convertMultipleCurrencies still answers exactly as it did', () => {
-    it('returns the same total the provenance version computes', async () => {
-      const { convertMultipleCurrencies, convertMultipleCurrenciesWithProvenance } =
-        await freshModule();
-      mockFetch.mockResolvedValue(okResponse());
-
-      const amounts = [{ amount: 100, currency: 'GBP' }, { amount: 125, currency: 'USD' }];
-      const plain = await convertMultipleCurrencies(amounts, 'GBP');
-      const withProvenance = await convertMultipleCurrenciesWithProvenance(amounts, 'GBP');
-
-      expect(plain.toString()).toBe(withProvenance.total.toString());
-    });
-  });
 });
