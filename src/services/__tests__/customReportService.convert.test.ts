@@ -52,7 +52,9 @@ describe('the custom-report flows seam', () => {
     const stats = generated.data['c-stats'] as { income: number };
     // 100 native + 200 × 0.8 — never 100 + 200.
     expect(stats.income).toBe(260);
-    const table = generated.data['c-table'] as Array<{ amount: number }>;
+    const table = generated.data['c-table'] as Array<{ amount: number; currency?: string }>;
+    // …and says whose money that is, so the screen cannot put a £ on it.
+    expect(table.find(r => r.amount === 200)?.currency).toBe('USD');
     // The dollar row prints its own 200 — rows are native everywhere.
     expect(table.map(r => r.amount).sort((a, b) => a - b)).toEqual([100, 200]);
     expect(generated.holdsForeign).toBe(true);

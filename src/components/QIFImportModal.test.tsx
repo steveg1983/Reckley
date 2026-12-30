@@ -122,7 +122,8 @@ vi.mock('../services/qifImportService', async () => {
  */
 vi.mock('../services/port', () => ({
   dataPort: {
-    importTransactions: vi.fn()
+    importTransactions: vi.fn(),
+    listClosedAccounts: async () => []
   }
 }));
 

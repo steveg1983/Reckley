@@ -4,7 +4,7 @@ import { Modal, ModalBody, ModalFooter } from './common/Modal';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { useToast } from '../contexts/ToastContext';
-import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useRowMoney } from '../hooks/useRowMoney';
 import { useReferenceRates } from '../hooks/useReferenceRates';
 import { amountWithCurrencyCode } from '../utils/crossCurrencyLabel';
 import { sweepTransferPairs, type SplitLegSuggestion, type TransferPairSuggestion } from '../utils/transferSweep';
@@ -294,7 +294,7 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
    * pair's row read "Unknown account". The matching itself is unchanged.
    */
   const accounts = useHistoricalAccounts(openAccounts);
-  const { formatCurrency } = useCurrencyDecimal();
+  const moneyOf = useRowMoney();
   // Asked for only while the sweep is open, and used for nothing but ORDER —
   // see useReferenceRates. If it never arrives the same rows are offered, sorted
   // by date and wording alone.
@@ -612,7 +612,7 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
       >
         <p className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500 mb-1">{label}</p>
         <p className={`text-lg font-bold tabular-nums ${colour}`}>
-          {formatCurrency(Math.abs(t.amount))}
+          {moneyOf(Math.abs(t.amount), t.accountId)}
         </p>
         <p className="mt-2 text-sm font-medium text-gray-900 dark:text-white">
           {accountName(t.accountId)}
@@ -652,7 +652,7 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
           One line of a split
         </p>
         <p className={`text-lg font-bold tabular-nums ${split.amount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
-          {formatCurrency(Math.abs(split.amount))}
+          {moneyOf(Math.abs(split.amount), parent.accountId)}
         </p>
         <p className="mt-2 text-sm font-medium text-gray-900 dark:text-white">
           {accountName(parent.accountId)}
@@ -662,7 +662,7 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
           {new Date(parent.date).toLocaleDateString(getDateLocale(), { day: '2-digit', month: 'long', year: 'numeric' })}
         </p>
         <p className="mt-2 text-xs font-medium text-gray-700 dark:text-gray-300">
-          {formatCurrency(Math.abs(split.amount))} of the {formatCurrency(Math.abs(parent.amount))} in this split,
+          {moneyOf(Math.abs(split.amount), parent.accountId)} of the {moneyOf(Math.abs(parent.amount), parent.accountId)} in this split,
           {' '}moving to {accountName(leg.candidate.accountId)}
         </p>
       </button>
@@ -796,7 +796,7 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                               // naming one of them would understate what is
                               // being agreed to.
                               ? `Link ${amountWithCurrencyCode(row.pair.outgoing.amount, row.pair.crossCurrency.from)} to ${amountWithCurrencyCode(row.pair.incoming.amount, row.pair.crossCurrency.to)} transfer`
-                              : `Link ${formatCurrency(Math.abs(row.pair.outgoing.amount))} transfer`
+                              : `Link ${moneyOf(Math.abs(row.pair.outgoing.amount), row.pair.outgoing.accountId)} transfer`
                           }
                           className="rounded border-gray-300"
                         />
@@ -853,7 +853,7 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                             </span>
                           </span>
                         ) : (
-                          formatCurrency(Math.abs(row.pair.outgoing.amount))
+                          moneyOf(Math.abs(row.pair.outgoing.amount), row.pair.outgoing.accountId)
                         )}
                       </td>
                     </tr>
@@ -879,7 +879,7 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                           checked={effectiveSelected.has(row.key)}
                           onChange={() => toggle(row.key)}
                           disabled={applying}
-                          aria-label={`Link ${formatCurrency(Math.abs(row.leg.split.amount))} split line transfer`}
+                          aria-label={`Link ${moneyOf(Math.abs(row.leg.split.amount), row.leg.parent.accountId)} split line transfer`}
                           className="rounded border-gray-300"
                         />
                       </td>
@@ -920,12 +920,12 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                           {row.leg.parent.description}
                         </span>
                         <span className="block text-xs text-gray-500 dark:text-gray-400">
-                          {formatCurrency(Math.abs(row.leg.split.amount))} of the{' '}
-                          {formatCurrency(Math.abs(row.leg.parent.amount))} in this split
+                          {moneyOf(Math.abs(row.leg.split.amount), row.leg.parent.accountId)} of the{' '}
+                          {moneyOf(Math.abs(row.leg.parent.amount), row.leg.parent.accountId)} in this split
                         </span>
                       </td>
                       <td className="py-2 text-sm font-medium text-right tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
-                        {formatCurrency(Math.abs(row.leg.split.amount))}
+                        {moneyOf(Math.abs(row.leg.split.amount), row.leg.parent.accountId)}
                       </td>
                     </tr>
                   ))}
@@ -1019,7 +1019,7 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                         </span>
                       </td>
                       <td className="py-2 text-sm font-medium text-right tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
-                        {formatCurrency(Math.abs(f.row.amount))}
+                        {moneyOf(Math.abs(f.row.amount), f.row.accountId)}
                       </td>
                       <td className="py-2 text-right" onClick={(e) => e.stopPropagation()}>
                         <button
@@ -1102,9 +1102,9 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                         </span>
                       </td>
                       <td className="py-2 text-sm font-medium text-right tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
-                        {formatCurrency(Math.abs(f.split.amount))}
+                        {moneyOf(Math.abs(f.split.amount), f.parent.accountId)}
                         <span className="block text-xs font-normal text-gray-500 dark:text-gray-400">
-                          of {formatCurrency(Math.abs(f.parent.amount))}
+                          of {moneyOf(Math.abs(f.parent.amount), f.parent.accountId)}
                         </span>
                       </td>
                       <td className="py-2 text-right">
@@ -1136,7 +1136,7 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
           dismissals={sweepDismissals}
           transactionsById={transactionsById}
           accountName={accountName}
-          formatCurrency={formatCurrency}
+          moneyOf={moneyOf}
           onRestore={dismissal => void handleRestore(dismissal)}
           restoringKey={restoringKey}
           className="mt-6 pt-5 border-t border-gray-200 dark:border-gray-700"

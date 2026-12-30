@@ -1,6 +1,6 @@
 /** The lists a custom report can be narrowed by, as the picker draws them. */
 import type { Account, Category } from '../../types';
-import { groupAccountsBySection } from '../../utils/accountGrouping';
+import { groupAccountsClosedLast } from '../../utils/accountGrouping';
 import { compareText } from '../../utils/localeFormat';
 
 export interface FilterChoice {
@@ -18,7 +18,7 @@ export interface FilterGroup {
 }
 
 export const accountChoices = (accounts: Account[]): FilterGroup[] =>
-  groupAccountsBySection(accounts).map(section => ({
+  groupAccountsClosedLast(accounts).map(section => ({
     title: section.title,
     choices: section.accounts.map(account => ({ id: account.id, label: account.name, depth: 0 }))
   }));

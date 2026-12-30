@@ -20,7 +20,7 @@ import { LoadingButton } from './loading/LoadingState';
 import ImportProgress from './common/ImportProgress';
 import AccountSelector from './common/AccountSelector';
 import { createScopedLogger } from '../loggers/scopedLogger';
-import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useRowMoney } from '../hooks/useRowMoney';
 import { formatCount } from '../utils/localeFormat';
 import { tellUser } from '../utils/askUser';
 
@@ -64,7 +64,7 @@ type ImportOutcome =
 
 export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImportModalProps): React.JSX.Element {
   const { accounts, transactions, categories, refreshAccountsAndTransactions } = useApp();
-  const { formatCurrency } = useCurrencyDecimal();
+  const moneyOf = useRowMoney();
   const [file, setFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   /**
@@ -240,7 +240,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
               {' · '}
               {row.payee || row.memo || 'No description'}
               {' · '}
-              {formatCurrency(row.amount)}
+              {moneyOf(row.amount, selectedAccountId)}
             </span>
             <span className="block text-gray-600 dark:text-gray-400">
               Already here as &ldquo;{match.heldDescription}&rdquo; on{' '}
@@ -554,7 +554,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
                 <ul className="space-y-1 text-sm text-gray-700 dark:text-gray-300">
                   {futureRows.map(row => (
                     <li key={row.index}>
-                      {formatShortDate(row.date)} · {row.description} · {formatCurrency(row.amount)}
+                      {formatShortDate(row.date)} · {row.description} · {moneyOf(row.amount, selectedAccountId)}
                     </li>
                   ))}
                 </ul>
@@ -581,7 +581,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
                         (£X) — a red figure without its brackets was the drift
                         the owner caught on the calendar's own tile. */}
                     <span className={trx.amount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}>
-                      {formatCurrency(trx.amount)}
+                      {moneyOf(trx.amount, selectedAccountId)}
                     </span>
                   </div>
                 ))}
@@ -664,7 +664,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
                     <ul className="mt-2 space-y-1 text-gray-600 dark:text-gray-400">
                       {importResult.leftOut.map(row => (
                         <li key={row.index}>
-                          {formatShortDate(row.date)} · {row.description} · {formatCurrency(row.amount)}
+                          {formatShortDate(row.date)} · {row.description} · {moneyOf(row.amount, selectedAccountId)}
                           {row.dayGap > 1
                             ? ` (${formatCount(row.dayGap)} days from “${row.existingDescription}”)`
                             : ` (already here as “${row.existingDescription}”)`}
@@ -685,7 +685,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
                     <ul className="mt-2 space-y-1 text-gray-600 dark:text-gray-400">
                       {importResult.futureDated.map(row => (
                         <li key={row.index}>
-                          {formatShortDate(row.date)} · {row.description} · {formatCurrency(row.amount)}
+                          {formatShortDate(row.date)} · {row.description} · {moneyOf(row.amount, selectedAccountId)}
                         </li>
                       ))}
                     </ul>

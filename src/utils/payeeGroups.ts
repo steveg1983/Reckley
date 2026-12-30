@@ -1,5 +1,6 @@
 import type { Category, Transaction } from '../types';
 import { toDecimal } from './decimal';
+import type { RowWorth } from './rowWorth';
 import { normalizePayee, FALLBACK_BANK_DESCRIPTION } from './payeeAutoCategorize';
 import { classifyFlow, buildCategoryKindLookup } from './incomeExpense';
 
@@ -29,6 +30,8 @@ export interface PayeeGroup {
   count: number;
   /** Total magnitude across the group. */
   total: number;
+  /** Rows in another currency with no rate, which `total` therefore leaves out. */
+  leftOut: number;
   earliest: Date;
   latest: Date;
   /** Accounts the group spans (names resolved by the caller). */
@@ -58,7 +61,9 @@ export interface PayeeGroup {
 
 export function buildPayeeGroups(
   transactions: Transaction[],
-  categories: Category[]
+  categories: Category[],
+  /** Each row in the reader's currency; null, with no rate, is left out and counted. */
+  worthOf: RowWorth = row => toDecimal(row.amount)
 ): PayeeGroup[] {
   const kinds = buildCategoryKindLookup(categories);
   const categoryIds = new Set(categories.map(c => c.id));
@@ -103,12 +108,14 @@ export function buildPayeeGroups(
     const direction: 'income' | 'expense' = t.amount >= 0 ? 'income' : 'expense';
     const key = `${payee}|${direction}`;
     const date = new Date(t.date);
+    const worth = worthOf(t)?.abs() ?? null;
 
     const existing = groups.get(key);
     if (existing) {
       existing.transactionIds.push(t.id);
       existing.count++;
-      existing.total = toDecimal(existing.total).plus(toDecimal(Math.abs(t.amount))).toNumber();
+      if (worth === null) existing.leftOut++;
+      else existing.total = toDecimal(existing.total).plus(worth).toNumber();
       if (date < existing.earliest) existing.earliest = date;
       if (date > existing.latest) existing.latest = date;
       if (!existing.accountIds.includes(t.accountId)) existing.accountIds.push(t.accountId);
@@ -138,7 +145,8 @@ export function buildPayeeGroups(
       direction,
       transactionIds: [t.id],
       count: 1,
-      total: Math.abs(t.amount),
+      total: worth?.toNumber() ?? 0,
+      leftOut: worth === null ? 1 : 0,
       earliest: date,
       latest: date,
       accountIds: [t.accountId],

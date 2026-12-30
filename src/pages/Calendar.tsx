@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useMemo } from 'react';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useRowMoney } from '../hooks/useRowMoney';
 import { preserveDemoParam } from '../utils/navigation';
 import { ChevronLeftIcon, ChevronRightIcon } from '../components/icons';
 import PageWrapper from '../components/PageWrapper';
@@ -67,6 +68,7 @@ function CalendarView() {
     if (suggestionDismissalsStatus === 'idle') void refreshSuggestionDismissals();
   }, [suggestionDismissalsStatus, refreshSuggestionDismissals]);
   const { formatCurrency } = useCurrencyDecimal();
+  const moneyOf = useRowMoney();
   // "Negatives in red" (owner, 14 Nov 2026). This page colours money in
   // and money out already; what the setting adds is the day view's
   // transfers and unfiled rows, which are deliberately neutral.
@@ -280,7 +282,7 @@ function CalendarView() {
 
   /** An expected figure in the app's convention, "about" inside it when it varies. */
   const dueFigure = (item: ExpectedItem): string => {
-    const figure = item.direction === 'out' ? formatCurrency(item.amount) : `+${formatCurrency(item.amount)}`;
+    const figure = item.direction === 'out' ? moneyOf(item.amount, item.accountId) : `+${moneyOf(item.amount, item.accountId)}`;
     return item.about ? aboutAmount(figure) : figure;
   };
 
@@ -1126,7 +1128,7 @@ function CalendarView() {
                                 ? negativeTone(row.amount, 'text-gray-600 dark:text-gray-300')
                                 : row.amount >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
                             }`}>
-                              {row.amount >= 0 ? `+${formatCurrency(row.amount)}` : formatCurrency(row.amount)}
+                              {row.amount >= 0 ? `+${moneyOf(row.amount, row.accountId)}` : moneyOf(row.amount, row.accountId)}
                             </span>
                           </button>
                         </li>
@@ -1272,7 +1274,7 @@ function CalendarView() {
                           <span className={`text-sm tabular-nums shrink-0 ${
                             row.amount >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
                           }`}>
-                            {row.amount >= 0 ? `+${formatCurrency(row.amount)}` : formatCurrency(row.amount)}
+                            {row.amount >= 0 ? `+${moneyOf(row.amount, row.accountId)}` : moneyOf(row.amount, row.accountId)}
                           </span>
                         </button>
                       </li>

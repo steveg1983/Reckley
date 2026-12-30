@@ -1637,7 +1637,7 @@ export default function PortfolioManager({
                             key={offer.id}
                             className="text-xs text-gray-500 dark:text-gray-400 tabular-nums"
                           >
-                            {offer.description} — {formatCurrency(Math.abs(offer.amount))},{' '}
+                            {offer.description} — {formatCurrency(Math.abs(offer.amount), currency)},{' '}
                             {formatShortDate(`${ledgerDayOf(offer.date)}T00:00:00`)}
                           </li>
                         ))}

@@ -66,6 +66,7 @@ vi.mock('../hooks/useCurrencyDecimal', () => ({
 }));
 
 vi.mock('../hooks/useAccountNames', () => ({
+  useAccountCurrencies: () => () => undefined,
   useAccountNames: () => (id: string) => NAMES[id] ?? id,
 }));
 

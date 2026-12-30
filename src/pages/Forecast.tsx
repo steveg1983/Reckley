@@ -4,6 +4,7 @@ import PageWrapper from '../components/PageWrapper';
 import MixedCurrencyDisclosure from '../components/MixedCurrencyDisclosure';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useRowMoney } from '../hooks/useRowMoney';
 import { toDecimal } from '../utils/decimal';
 import { getDateLocale } from '../utils/dateFormatter';
 import { buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
@@ -103,6 +104,7 @@ export default function Forecast(): React.JSX.Element {
 function ForecastStatement(): React.JSX.Element {
   const { accounts, categories, transactions } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
+  const moneyOf = useRowMoney();
   // "Negatives in red" (owner, 14 Nov 2026). The NET figures follow it: a
   // month that ran at a loss is a figure below zero. Expenditure lines are
   // printed in brackets by this statement's convention and are spending,
@@ -375,7 +377,7 @@ function ForecastStatement(): React.JSX.Element {
           <span className={`text-sm tabular-nums shrink-0 ${
             row.amount >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
           }`}>
-            {row.amount >= 0 ? `+${formatCurrency(row.amount)}` : formatCurrency(row.amount)}
+            {row.amount >= 0 ? `+${moneyOf(row.amount, row.accountId)}` : moneyOf(row.amount, row.accountId)}
           </span>
         </li>
       ))}

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useRowMoney } from '../hooks/useRowMoney';
 import { amountWithCurrencyCode } from '../utils/crossCurrencyLabel';
 import { ArrowRightLeftIcon } from './icons';
 import type { Transaction } from '../types';
@@ -50,7 +50,7 @@ export default function TransferMatchDialog({
   const backdropDismiss = useBackdropDismiss(onCancel);
 
 
-  const { formatCurrency } = useCurrencyDecimal();
+  const moneyOf = useRowMoney();
   // Seeded at mount, not just in the effect: the effect alone left a frame
   // where the dialog was visible with "Link as transfer" still disabled — a
   // click in that window (a fast user, or a slow CI runner) silently no-ops.
@@ -80,7 +80,7 @@ export default function TransferMatchDialog({
   // currency, and two amounts converted to a third would explain nothing.
   const magnitude = crossed
     ? amountWithCurrencyCode(source.amount, crossed.from)
-    : formatCurrency(Math.abs(source.amount));
+    : moneyOf(Math.abs(source.amount), source.accountId);
   const directionText = isOutgoing
     ? `${magnitude} from ${sourceAccountName} to ${targetAccountName}`
     : `${magnitude} from ${targetAccountName} to ${sourceAccountName}`;
@@ -157,7 +157,7 @@ export default function TransferMatchDialog({
                             figure whose denomination is the point. */}
                         {candidate.crossCurrency
                           ? amountWithCurrencyCode(t.amount, candidate.crossCurrency.to)
-                          : `${t.amount >= 0 ? '+' : '-'}${formatCurrency(Math.abs(t.amount))}`}
+                          : `${t.amount >= 0 ? '+' : '-'}${moneyOf(Math.abs(t.amount), t.accountId)}`}
                       </span>
                     </div>
                   </button>

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
+import { useHistoricalAccounts } from './useHistoricalAccounts';
 import { preferences } from '../services/preferencesService';
 import type { ReportAccountScope } from './useReportDataset';
 
@@ -74,7 +75,9 @@ function readStoredSelection(): Selection {
  * is opened.
  */
 export function useReportAccountSelection(): ReportAccountSelection {
-  const { accounts } = useApp();
+  const { accounts: openAccounts } = useApp();
+  // Closed ones too: a report over history has their rows in it.
+  const accounts = useHistoricalAccounts(openAccounts);
   const [selection, setSelection] = useState<Selection>(readStoredSelection);
 
   const accountIds = useMemo(() => accounts.map(account => account.id), [accounts]);

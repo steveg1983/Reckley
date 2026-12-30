@@ -797,6 +797,8 @@ export class CustomReportService {
     description: string;
     category: string;
     account: string;
+    /** The account's own, which the amount is printed in. */
+    currency: string | undefined;
     amount: number;
     type: Transaction['type'];
   }> {
@@ -812,6 +814,7 @@ export class CustomReportService {
         ? 'Split'
         : categories.find(c => c.id === t.category)?.name ?? '',
       account: accounts.find(a => a.id === t.accountId)?.name || 'Unknown',
+      currency: accounts.find(a => a.id === t.accountId)?.currency,
       amount: t.amount,
       type: t.type
     }));

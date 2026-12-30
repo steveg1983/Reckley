@@ -43,7 +43,8 @@ interface Props {
   dismissals: SuggestionDismissal[];
   transactionsById: Map<string, Transaction>;
   accountName: (id: string) => string;
-  formatCurrency: (amount: number) => string;
+  /** An amount in its account's own currency. */
+  moneyOf: (amount: number, accountId: string) => string;
   onRestore: (dismissal: SuggestionDismissal) => void;
   /** subjectKey of the row currently being restored, if any. */
   restoringKey: string | null;
@@ -54,7 +55,7 @@ export default function DismissedSuggestionsSection({
   dismissals,
   transactionsById,
   accountName,
-  formatCurrency,
+  moneyOf,
   onRestore,
   restoringKey,
   className = '',
@@ -82,7 +83,7 @@ export default function DismissedSuggestionsSection({
         <span className="text-gray-900 dark:text-white">{first.description}</span>
         <span className="text-gray-500 dark:text-gray-400">
           {' — '}
-          {formatCurrency(Math.abs(first.amount))}
+          {moneyOf(Math.abs(first.amount), first.accountId)}
           {', '}
           {accountName(first.accountId)}
           {', '}

@@ -35,7 +35,7 @@ const CUMULATIVE_KEY = 'reports.monthlyIncomeExpenses.cumulative.v1';
 
 export default function Reports({ picker }: ReportViewProps): React.JSX.Element {
   const selection = useReportAccountSelection();
-  const { accounts, everyAccount, categories, rows, flows, allTransactions, convert } = useReportDataset(picker, selection.scope);
+  const { everyAccount, categories, rows, flows, allTransactions, convert } = useReportDataset(picker, selection.scope);
   const [drill, setDrill] = useState<ReportDrillTarget | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   // Gains, losses & adjustments are net-worth movements, not day-to-day income
@@ -90,7 +90,7 @@ export default function Reports({ picker }: ReportViewProps): React.JSX.Element 
     <div className="max-w-[var(--report-max,1400px)] mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4">
-          <ReportAccountMultiSelect accounts={accounts} selection={selection} />
+          <ReportAccountMultiSelect accounts={everyAccount} selection={selection} />
           <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 cursor-pointer">
             <input
               type="checkbox"

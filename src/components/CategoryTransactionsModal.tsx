@@ -5,6 +5,10 @@ import { SearchIcon } from './icons/SearchIcon';
 import { XCircleIcon } from './icons/XCircleIcon';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useRowMoney, useRowWorth } from '../hooks/useRowMoney';
+import { useAccountNames } from '../hooks/useAccountNames';
+import { toDecimal } from '../utils/decimal';
+import { formatCount } from '../utils/localeFormat';
 import EditTransactionModal from './EditTransactionModal';
 import DatePicker from './common/DatePicker';
 import { expandSplitTransactions, type SplitExpandedTransaction } from '../utils/transactionSplits';
@@ -33,6 +37,9 @@ export default function CategoryTransactionsModal({
 
   const { transactions, transactionSplits, accounts } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
+  const moneyOf = useRowMoney();
+  const worthOf = useRowWorth();
+  const accountName = useAccountNames();
   
   // Filter states
   const [fromDate, setFromDate] = useState('');
@@ -101,8 +108,8 @@ export default function CategoryTransactionsModal({
           t.description,
           t.amount.toString(),
           Math.abs(t.amount).toString(),
-          formatCurrency(Math.abs(t.amount)),
-          account?.name || '',
+          moneyOf(Math.abs(t.amount), t.accountId),
+          accountName(t.accountId),
           account?.institution || '',
           t.type,
           t.categoryName || categoryName,
@@ -122,7 +129,7 @@ export default function CategoryTransactionsModal({
     
     // Sort by date (newest first)
     return filtered.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [categoryTransactions, fromDate, toDate, debouncedSearchQuery, transactionFilter, accounts, formatCurrency, categoryName]);
+  }, [categoryTransactions, fromDate, toDate, debouncedSearchQuery, transactionFilter, accounts, accountName, moneyOf, categoryName]);
   
   // Debounce search query for better performance
   useEffect(() => {
@@ -135,19 +142,23 @@ export default function CategoryTransactionsModal({
   
   // Calculate totals
   const totals = useMemo(() => {
-    let income = 0;
-    let expense = 0;
-    
+    let income = toDecimal(0);
+    let expense = toDecimal(0);
+    let leftOut = 0;
+
     filteredTransactions.forEach(t => {
-      if (t.type === 'income' || (t.type === 'transfer' && t.amount > 0)) {
-        income += t.amount;
+      const worth = worthOf(t);
+      if (worth === null) {
+        leftOut += 1;
+      } else if (t.type === 'income' || (t.type === 'transfer' && t.amount > 0)) {
+        income = income.plus(worth);
       } else if (t.type === 'expense' || (t.type === 'transfer' && t.amount < 0)) {
-        expense += Math.abs(t.amount);
+        expense = expense.plus(worth.abs());
       }
     });
-      
-    return { income, expense, net: income - expense };
-  }, [filteredTransactions]);
+
+    return { income: income.toNumber(), expense: expense.toNumber(), net: income.minus(expense).toNumber(), leftOut };
+  }, [filteredTransactions, worthOf]);
   
   // Set initial date range to show all transactions
   useEffect(() => {
@@ -325,6 +336,11 @@ export default function CategoryTransactionsModal({
               </span>
             </div>
           </div>
+          {totals.leftOut > 0 && (
+            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+              {formatCount(totals.leftOut)} in another currency not counted, because there is no exchange rate just now.
+            </p>
+          )}
         </div>
         
         {/* Transactions List */}
@@ -356,7 +372,6 @@ export default function CategoryTransactionsModal({
               )}
             <div className="space-y-2">
               {filteredTransactions.map(transaction => {
-                const account = accounts.find(a => a.id === transaction.accountId);
                 return (
                   <button
                     key={transaction.id}
@@ -394,7 +409,7 @@ export default function CategoryTransactionsModal({
                             )}
                           </span>
                           <span className="block text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                            {formatShortDate(transaction.date)} • {account?.name || 'Unknown Account'}
+                            {formatShortDate(transaction.date)} • {accountName(transaction.accountId)}
                           </span>
                         </div>
                         <div className="text-right ml-4">
@@ -404,7 +419,7 @@ export default function CategoryTransactionsModal({
                               : 'text-red-600 dark:text-red-400'
                           }`}>
                             {transaction.amount >= 0 ? '+' : '-'}
-                            {formatCurrency(Math.abs(transaction.amount))}
+                            {moneyOf(Math.abs(transaction.amount), transaction.accountId)}
                           </span>
                           <span className="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                             {transaction.type === 'transfer' ? `transfer (${transaction.amount > 0 ? 'in' : 'out'})` : transaction.type}

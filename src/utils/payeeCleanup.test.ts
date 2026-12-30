@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Transaction } from '../types';
+import { toDecimal } from './decimal';
 import {
   suggestMerchantKey,
   summarisePayees,
@@ -102,6 +103,15 @@ describe('summarisePayees', () => {
       txn({ id: 'b', description: 'X', amount: -0.2 }),
     ]);
     expect(drifty[0].total).toBe(0.3);
+  });
+
+  it('totals each row at what it is worth to the reader, and counts the ones with no rate', () => {
+    const [x] = summarisePayees([
+      txn({ id: 'a', description: 'X', amount: -10 }),
+      txn({ id: 'b', description: 'X', amount: -20, accountId: 'usd' }),
+      txn({ id: 'c', description: 'X', amount: -500, accountId: 'no-rate' }),
+    ], row => (row.accountId === 'no-rate' ? null : toDecimal(row.amount).times(row.accountId === 'usd' ? 0.8 : 1)));
+    expect([x.count, x.total, x.leftOut]).toEqual([3, 26, 1]);
   });
 
   it('reports the real date range of each payee', () => {

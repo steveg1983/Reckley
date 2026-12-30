@@ -74,6 +74,8 @@ export default defineConfig({
       // long as they can keep csv".
       // An SVG converter jsPDF would otherwise bring, for a method nothing calls.
       canvg: path.join(REPO, 'src', 'lib', 'canvgNotBuilt.ts'),
+      // For password-protected Access databases, which a Money file never is.
+      'fast-xml-parser': path.join(REPO, 'src', 'lib', 'xmlParserNotBuilt.ts'),
       '@spreadsheet': path.join(REPO, 'src', 'desktop', 'editions', 'spreadsheet'),
       '@app-types': path.join(REPO, 'src', 'types')
     }

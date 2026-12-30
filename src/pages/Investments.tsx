@@ -2471,7 +2471,7 @@ function InvestmentsView() {
                               )}
                             </span>
                             <span className="tabular-nums shrink-0 text-body text-gray-900 dark:text-white">
-                              {formatCurrency(row.amount)}
+                              {formatCurrency(row.amount, rowAccount?.currency)}
                             </span>
                           </p>
                         );

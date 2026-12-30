@@ -19,6 +19,7 @@ import ReportFilterPicker from './reports/ReportFilterPicker';
 import { accountChoices, categoryChoices, tagChoices } from './reports/reportFilterChoices';
 import { TABLE_ROWS_DEFAULT } from '../services/reports/componentSettings';
 import { useApp } from '../contexts/AppContextSupabase';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { useNotifications } from '../contexts/NotificationContext';
 
 /**
@@ -142,7 +143,8 @@ export default function CustomReportBuilder({
   onSave, 
   onCancel 
 }: CustomReportBuilderProps): React.JSX.Element {
-  const { accounts, categories, tags } = useApp();
+  const { accounts: openAccounts, categories, tags } = useApp();
+  const accounts = useHistoricalAccounts(openAccounts);
   const { addNotification } = useNotifications();
   
   const [reportName, setReportName] = useState(report?.name || '');

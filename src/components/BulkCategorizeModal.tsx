@@ -9,6 +9,7 @@ import type { SplitExpandedTransaction } from '../utils/transactionSplits';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useToast } from '../contexts/ToastContext';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useRowMoney, useRowWorth } from '../hooks/useRowMoney';
 import { buildPayeeGroups, type PayeeGroup } from '../utils/payeeGroups';
 import {
   planPayeeTransfers,
@@ -141,6 +142,8 @@ export default function BulkCategorizeModal({ isOpen, onClose }: Props): React.J
     }
   };
   const { formatCurrency } = useCurrencyDecimal();
+  const moneyOf = useRowMoney();
+  const worthOf = useRowWorth();
   const { showSuccess, showError } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -198,8 +201,8 @@ export default function BulkCategorizeModal({ isOpen, onClose }: Props): React.J
   }, [categories]);
 
   const groups = useMemo(
-    () => (isOpen ? buildPayeeGroups(transactions, categories) : []),
-    [isOpen, transactions, categories]
+    () => (isOpen ? buildPayeeGroups(transactions, categories, worthOf) : []),
+    [isOpen, transactions, categories, worthOf]
   );
 
   const keyOf = (g: PayeeGroup): string => `${g.payee}|${g.direction}`;
@@ -683,6 +686,9 @@ export default function BulkCategorizeModal({ isOpen, onClose }: Props): React.J
                             : 'text-green-600 dark:text-green-400'
                         }`}>
                           {formatCurrency(group.total)}
+                          {group.leftOut > 0 && (
+                            <span className="block text-xs text-gray-500 dark:text-gray-400">{formatCount(group.leftOut)} not counted: no exchange rate</span>
+                          )}
                         </td>
                         <td className="block sm:table-cell col-span-3 sm:col-auto pb-3 pt-0 sm:py-2">
                           <span className="flex items-center gap-1.5">
@@ -925,7 +931,7 @@ export default function BulkCategorizeModal({ isOpen, onClose }: Props): React.J
               and no balance moves. If it is a different payment,{' '}
               <strong>create the other side anyway</strong>: a new row is added to{' '}
               {accountName(currentQuestion.targetAccountId)} for{' '}
-              {formatCurrency(Math.abs(currentQuestion.transaction.amount))}, that account&rsquo;s
+              {moneyOf(Math.abs(currentQuestion.transaction.amount), currentQuestion.transaction.accountId)}, that account&rsquo;s
               balance moves by it, and the row already there is left exactly as it is.
               {currentQuestion.otherMatches > 0 && (
                 <>
@@ -956,7 +962,7 @@ export default function BulkCategorizeModal({ isOpen, onClose }: Props): React.J
                   <span className={`block text-lg font-bold tabular-nums ${
                     row.amount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'
                   }`}>
-                    {row.amount < 0 ? '−' : '+'}{formatCurrency(Math.abs(row.amount))}
+                    {row.amount < 0 ? '−' : '+'}{moneyOf(Math.abs(row.amount), row.accountId)}
                   </span>
                   <span className="mt-1 block text-sm text-gray-900 dark:text-white break-words">
                     {row.description}

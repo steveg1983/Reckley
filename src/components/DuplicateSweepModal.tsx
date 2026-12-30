@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Modal, ModalBody, ModalFooter } from './common/Modal';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useToast } from '../contexts/ToastContext';
-import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useRowMoney } from '../hooks/useRowMoney';
 import { useAccountNames } from '../hooks/useAccountNames';
 import {
   candidatesSharingRows,
@@ -141,7 +141,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
     suggestionDismissals, suggestionDismissalsStatus, refreshSuggestionDismissals,
     dismissSuggestion, restoreSuggestion,
   } = useApp();
-  const { formatCurrency } = useCurrencyDecimal();
+  const moneyOf = useRowMoney();
   const { showSuccess, showError } = useToast();
   const accountName = useAccountNames();
   const navigate = useNavigate();
@@ -372,7 +372,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
    * has to stop being counted twice.
    */
   const deleteConsequence = (transaction: Transaction): string => {
-    const money = formatCurrency(Math.abs(transaction.amount));
+    const money = moneyOf(Math.abs(transaction.amount), transaction.accountId);
     const where = accountName(transaction.accountId);
     const direction = transaction.amount < 0
       ? `${where}’s balance goes up by ${money}, because that ${money} was taken off twice.`
@@ -396,7 +396,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
     if (deleteRefusalFor(reviewing, chosen, confirmedSame) !== null) return;
     setDeleting(true);
     try {
-      const money = formatCurrency(Math.abs(chosen.amount));
+      const money = moneyOf(Math.abs(chosen.amount), chosen.accountId);
       const where = accountName(chosen.accountId);
       await deleteTransaction(chosen.id);
       showSuccess(
@@ -637,7 +637,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
                 demands beside it — +£100.00 / −£100.00 — because a hue alone
                 is unreadable to some eyes and unspoken by a screen reader. */}
             <span className={`block text-lg font-bold tabular-nums ${transaction.amount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
-              {transaction.amount < 0 ? '\u2212' : '+'}{formatCurrency(Math.abs(transaction.amount))}
+              {transaction.amount < 0 ? '\u2212' : '+'}{moneyOf(Math.abs(transaction.amount), transaction.accountId)}
             </span>
             <span className="mt-1 block text-sm text-gray-900 dark:text-white break-words">
               {transaction.description}
@@ -783,7 +783,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
                     candidate share a sign by construction: the scan matches
                     on the SIGNED amount. */}
                 <td className={`block sm:table-cell col-start-3 row-start-1 sm:py-2 text-sm font-medium text-right tabular-nums whitespace-nowrap ${candidate.a.amount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
-                  {candidate.a.amount < 0 ? '\u2212' : '+'}{formatCurrency(Math.abs(candidate.a.amount))}
+                  {candidate.a.amount < 0 ? '\u2212' : '+'}{moneyOf(Math.abs(candidate.a.amount), candidate.a.accountId)}
                 </td>
                 {/* The row itself opens the review — one meaning per click.
                     The second way out lives in this cell, which already stops
@@ -1049,7 +1049,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
           dismissals={duplicateDismissals}
           transactionsById={transactionsById}
           accountName={accountName}
-          formatCurrency={formatCurrency}
+          moneyOf={moneyOf}
           onRestore={dismissal => void handleRestore(dismissal)}
           restoringKey={restoringKey}
           className="mt-6 pt-5 border-t border-gray-200 dark:border-gray-700"

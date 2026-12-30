@@ -5,7 +5,7 @@ import AccountSelector, { type SelectableAccount } from './common/AccountSelecto
 import DatePicker from './common/DatePicker';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useToast } from '../contexts/ToastContext';
-import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useRowMoney } from '../hooks/useRowMoney';
 import { useAccountNames } from '../hooks/useAccountNames';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { getDateLocale } from '../utils/dateFormatter';
@@ -461,7 +461,7 @@ export default function FilterAndFileList({
   danglingSplitLines = 0,
 }: FilterAndFileListProps): React.JSX.Element {
   const { transactions, categories, accounts, updateTransaction } = useApp();
-  const { formatCurrency } = useCurrencyDecimal();
+  const moneyOf = useRowMoney();
   const { showSuccess, showError } = useToast();
   // Closed accounts included: most of a long history's re-filing is in
   // accounts that were shut years ago, and every one of them has a name.
@@ -1310,7 +1310,7 @@ export default function FilterAndFileList({
                               : 'text-green-600 dark:text-green-400'
                           }`}>
                             {transaction.amount < 0 ? '−' : '+'}
-                            {formatCurrency(Math.abs(transaction.amount))}
+                            {moneyOf(Math.abs(transaction.amount), transaction.accountId)}
                           </td>
                           {/* The register's own cell-sized picker, portaled:
                               the results sit in an `overflow-x-auto` scroller,

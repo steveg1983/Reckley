@@ -39,7 +39,7 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
   // pie slice.
   const ramp = useCategoricalRamp();
   const selection = useReportAccountSelection();
-  const { accounts, everyAccount, categories, rows, flows, convert } = useReportDataset(picker, selection.scope);
+  const { everyAccount, categories, rows, flows, convert } = useReportDataset(picker, selection.scope);
   const { formatCurrency } = useCurrencyDecimal();
   // Recharts' default tooltip is black-on-white whatever the mode.
   const chartTooltipStyle = useChartTooltipStyle();
@@ -94,7 +94,7 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
     <div className="max-w-[var(--report-max,1400px)] mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <ReportAccountMultiSelect accounts={accounts} selection={selection} />
+          <ReportAccountMultiSelect accounts={everyAccount} selection={selection} />
           <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-0.5">
             {([['expense', 'Spending'], ['income', 'Income']] as const).map(([value, label]) => (
               <button

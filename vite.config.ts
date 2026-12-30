@@ -95,6 +95,8 @@ export default defineConfig({
       // binary that embeds every chunk it builds. See docs/edition-gating.md.
       // An SVG converter jsPDF would otherwise bring, for a method nothing calls.
       canvg: path.resolve(__dirname, './src/lib/canvgNotBuilt.ts'),
+      // For password-protected Access databases, which a Money file never is.
+      'fast-xml-parser': path.resolve(__dirname, './src/lib/xmlParserNotBuilt.ts'),
       '@spreadsheet': path.resolve(__dirname, './src/editions/cloud/spreadsheet'),
       '@': path.resolve(__dirname, './src'),
       // Fix for recharts es-toolkit import issue

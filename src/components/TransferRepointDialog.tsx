@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useRowMoney } from '../hooks/useRowMoney';
 import { ArrowRightLeftIcon } from './icons';
 import type { Transaction, TransferDisplacedDisposition } from '../types';
 import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
@@ -56,7 +56,7 @@ export default function TransferRepointDialog({
   const backdropDismiss = useBackdropDismiss(onCancel);
 
 
-  const { formatCurrency } = useCurrencyDecimal();
+  const moneyOf = useRowMoney();
   const firstButtonRef = useRef<HTMLButtonElement>(null);
 
   // A question the user did not ask for gets the keyboard, so it can be
@@ -96,7 +96,7 @@ export default function TransferRepointDialog({
           This transfer is moving to {targetAccountName}. Its other half is a transaction{' '}
           {where}
           {counterpart
-            ? ` for ${counterpart.amount >= 0 ? '+' : ''}${formatCurrency(counterpart.amount)} on ${formatShortDate(counterpart.date)}`
+            ? ` for ${counterpart.amount >= 0 ? '+' : ''}${moneyOf(counterpart.amount, counterpart.accountId)} on ${formatShortDate(counterpart.date)}`
             : ''}
           , and it might be a real one rather than one this app created —{' '}
           {reasons[0] ?? 'nothing about it says where it came from'}. Moving a transaction that
