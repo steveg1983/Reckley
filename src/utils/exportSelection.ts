@@ -19,7 +19,13 @@ export type AccountsScope = 'all' | 'with-transactions';
 export interface ExportSelectionInput {
   transactions: Transaction[];
   transactionSplits: TransactionSplit[];
+  /** Open accounts: the listing. */
   accounts: Account[];
+  /**
+   * Open and closed. A closed account's rows are in the period too, and they
+   * need its name, its currency and, in QIF and OFX, its header.
+   */
+  everyAccount: Account[];
   categories: Category[];
   range: PeriodRange;
   includeTransactions: boolean;
@@ -57,6 +63,7 @@ export function selectExportData(input: ExportSelectionInput): ExportSelection {
     transactions,
     transactionSplits,
     accounts,
+    everyAccount,
     categories,
     range,
     includeTransactions,
@@ -71,7 +78,7 @@ export function selectExportData(input: ExportSelectionInput): ExportSelection {
   }
 
   const categoryName = buildCategoryNameLookup(categories);
-  const accountName = new Map(accounts.map(account => [account.id, account.name]));
+  const accountOf = new Map(everyAccount.map(account => [account.id, account]));
 
   const from = range.from ? range.from.getTime() : null;
   const to = range.to ? range.to.getTime() : null;
@@ -87,7 +94,8 @@ export function selectExportData(input: ExportSelectionInput): ExportSelection {
     .map(transaction => ({
       ...transaction,
       categoryLabel: categoryName(transaction.category),
-      accountLabel: accountName.get(transaction.accountId) ?? 'Unknown'
+      accountLabel: accountOf.get(transaction.accountId)?.name ?? 'Unknown',
+      accountCurrency: accountOf.get(transaction.accountId)?.currency ?? ''
     }))
     .sort((a, b) => {
       const difference = new Date(a.date).getTime() - new Date(b.date).getTime();
@@ -102,7 +110,7 @@ export function selectExportData(input: ExportSelectionInput): ExportSelection {
 
   if (accountsScope === 'with-transactions') {
     const used = new Set(rows.map(row => row.accountId));
-    return { transactions: rows, accounts: accounts.filter(account => used.has(account.id)) };
+    return { transactions: rows, accounts: everyAccount.filter(account => used.has(account.id)) };
   }
 
   return { transactions: rows, accounts };

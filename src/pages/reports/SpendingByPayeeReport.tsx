@@ -39,7 +39,7 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
   // pie slice.
   const ramp = useCategoricalRamp();
   const selection = useReportAccountSelection();
-  const { accounts, categories, rows, flows, convert } = useReportDataset(picker, selection.scope);
+  const { accounts, everyAccount, categories, rows, flows, convert } = useReportDataset(picker, selection.scope);
   const { formatCurrency } = useCurrencyDecimal();
   // Recharts' default tooltip is black-on-white whatever the mode.
   const chartTooltipStyle = useChartTooltipStyle();
@@ -119,7 +119,8 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
           rows={rows}
           flows={flows}
           categories={categories}
-          accounts={accounts}
+          accounts={everyAccount}
+          convert={convert}
           charts={[chartRef]}
         />
       </div>

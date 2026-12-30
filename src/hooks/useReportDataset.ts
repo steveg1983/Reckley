@@ -25,6 +25,8 @@ export type ReportAccountScope = string | ReadonlySet<string>;
  */
 export interface ReportDataset {
   accounts: Account[];
+  /** Closed ones too: their rows are in the report. */
+  everyAccount: Account[];
   categories: Category[];
   /** Unfiltered, unexpanded — for editors that need the real record. */
   allTransactions: Transaction[];
@@ -88,6 +90,7 @@ export function useReportDataset(picker: UsePeriodResult, scope: ReportAccountSc
 
   return {
     accounts,
+    everyAccount: historicalAccounts,
     categories,
     allTransactions: transactions,
     accountTransactions,

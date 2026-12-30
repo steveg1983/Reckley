@@ -48,6 +48,9 @@ import {
   downloadTextFile
 } from '../utils/csvExport';
 import { formatCount } from '../utils/localeFormat';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
+import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
 import { askToConfirm } from '../utils/askUser';
 
 // The advanced report builder (templated PDF/Excel/CSV) and the dedicated Excel
@@ -109,6 +112,9 @@ export default function ExportManager(): React.JSX.Element {
   const { transactions, transactionSplits, accounts, categories, capabilities } = useApp();
   const { showError, showSuccess } = useToast();
   const { displayCurrency } = useCurrencyDecimal();
+  const everyAccount = useHistoricalAccounts(accounts);
+  const convert = useFlowConvert(everyAccount);
+  const { rateFor } = useNetWorthConversion(everyAccount);
   // The app-wide period control, so "last month" here means what it means on
   // every report. Persisted per surface by the hook.
   const picker = usePeriod('exportPeriod');
@@ -154,13 +160,14 @@ export default function ExportManager(): React.JSX.Element {
       transactions,
       transactionSplits,
       accounts,
+      everyAccount,
       categories,
       range: picker.range,
       includeTransactions: wantsTransactions,
       includeAccounts: wantsAccounts,
       accountsScope
     }),
-    [transactions, transactionSplits, accounts, categories, picker.range, wantsTransactions, wantsAccounts, accountsScope]
+    [transactions, transactionSplits, accounts, everyAccount, categories, picker.range, wantsTransactions, wantsAccounts, accountsScope]
   );
 
   const rangeDescription = describeExportRange(picker.period, picker.range);
@@ -178,6 +185,8 @@ export default function ExportManager(): React.JSX.Element {
           title: 'Reckley export',
           dateRange: rangeDescription,
           currency: displayCurrency,
+          convert,
+          rateToday: rateFor,
           transactions: selection.transactions ?? undefined,
           accounts: selection.accounts ?? undefined,
           filename: `${stem}.pdf`
@@ -188,7 +197,7 @@ export default function ExportManager(): React.JSX.Element {
         // second header row that no spreadsheet can read.
         if (selection.transactions) {
           downloadCSV(
-            exportTransactionsToCSV(selection.transactions, accounts, categories),
+            exportTransactionsToCSV(selection.transactions, everyAccount, categories),
             `${stem}-transactions.csv`
           );
         }

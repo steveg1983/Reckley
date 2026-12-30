@@ -12,6 +12,7 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { PreferencesProvider } from '../contexts/PreferencesContext';
 import { ToastProvider } from '../contexts/ToastContext';
 import { __setAppContextValue, __resetAppContextValue } from '../test/mocks/AppContextSupabase';
+import { toDecimal } from '../utils/decimal';
 import type { Account, Budget, Category, Transaction } from '../types';
 
 const mockWriteFile = vi.fn();
@@ -26,6 +27,11 @@ vi.mock('xlsx', () => ({
     book_append_sheet: mockBookAppendSheet
   },
   writeFile: mockWriteFile
+}));
+
+// A dollar is 50p, on every day.
+vi.mock('../hooks/useFlowConvert', () => ({
+  useFlowConvert: () => (row: { accountId: string }) => (row.accountId === 'acc-usd' ? toDecimal(0.5) : null)
 }));
 
 const accounts: Account[] = [
@@ -169,7 +175,7 @@ describe('EnhancedExportManager', () => {
       const rows = await exportExcel();
       const header = rows.find(row => Array.isArray(row) && row[0] === 'Date');
 
-      expect(header).toEqual(['Date', 'Description', 'Category', 'Account', 'Amount', 'Type']);
+      expect(header).toEqual(['Date', 'Description', 'Category', 'Account', 'Amount', 'Type', 'Currency']);
     });
 
     it('totals the period in Decimal', async () => {
@@ -178,6 +184,50 @@ describe('EnhancedExportManager', () => {
 
       // Float addition of 0.1 and 0.2 gives 0.30000000000000004.
       expect(expensesRow?.[1]).toBe(0.3);
+    });
+  });
+
+  describe('what the figures count', () => {
+    const exportWith = async (over: Parameters<typeof __setAppContextValue>[0], template?: string): Promise<unknown[][]> => {
+      __setAppContextValue({ accounts, transactions, transactionSplits: [], budgets, categories, ...over });
+      open();
+      if (template) fireEvent.click(screen.getByText(template));
+      fireEvent.click(screen.getByText('Excel'));
+      fireEvent.click(screen.getByRole('button', { name: /^Export$/i }));
+      await waitFor(() => { expect(mockWriteFile).toHaveBeenCalled(); });
+      return mockAoaToSheet.mock.calls.map(call => call[0]).flat();
+    };
+    const row = (over: Partial<Transaction> & Pick<Transaction, 'id' | 'amount'>): Transaction => ({
+      date: new Date(), description: 'Row', category: 'cat-food', accountId: 'acc-1', type: 'expense', ...over
+    });
+    const cellBeside = (rows: unknown[][], label: string): unknown => rows.find(cells => cells[0] === label)?.[1];
+
+    it('leaves a transfer out of income and spending, and calls it one', async () => {
+      const rows = await exportWith({ transactions: [
+        row({ id: 'spend', amount: -20 }),
+        row({ id: 'out', amount: -500, type: 'transfer', category: '', description: 'To savings' }),
+        row({ id: 'in', amount: 500, type: 'transfer', category: '', description: 'From current' })
+      ] });
+      expect(cellBeside(rows, 'Total Income:')).toBe(0);
+      expect(cellBeside(rows, 'Total Expenses:')).toBe(20);
+      expect(rows.find(cells => cells[1] === 'To savings')?.[5]).toBe('Transfer');
+      expect(JSON.stringify(rows)).toContain('2 transfers between your accounts');
+    });
+
+    it('converts a dollar in the totals and prints it as a dollar', async () => {
+      const dollars: Account = { ...accounts[0], id: 'acc-usd', name: 'Dollars', currency: 'USD' };
+      const rows = await exportWith({
+        accounts: [...accounts, dollars],
+        transactions: [row({ id: 'a', amount: -20 }), row({ id: 'b', amount: -10, accountId: 'acc-usd', description: 'Abroad' })]
+      });
+      expect(cellBeside(rows, 'Total Expenses:')).toBe(25);
+      expect(rows.find(cells => cells[1] === 'Abroad')?.slice(4)).toEqual([-10, 'Expense', 'USD']);
+    });
+
+    it("sets a month's spending beside a month's share of a yearly budget, the categories beneath it included", async () => {
+      const yearly: Budget = { ...budgets[0], categoryId: 'cat-spending', amount: 1200, period: 'yearly' };
+      const rows = await exportWith({ budgets: [yearly], transactions: [row({ id: 'a', amount: -40 })] }, 'Budget Analysis');
+      expect(rows.find(cells => cells[0] === 'Spending')?.slice(1, 4)).toEqual([100, 40, 60]);
     });
   });
 
@@ -193,7 +243,7 @@ describe('EnhancedExportManager', () => {
 
       const [header, firstRow] = capturedDownloads[0].split('\n');
 
-      expect(header).toBe('"Date","Description","Category","Account","Amount","Type"');
+      expect(header).toBe('"Date","Description","Category","Account","Amount","Type","Currency"');
       // The account name contains a comma; it stays in one column.
       expect(firstRow).toContain('"Everyday, Account"');
       expect(firstRow).toContain('"Spending : Food"');

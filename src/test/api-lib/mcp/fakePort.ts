@@ -95,7 +95,7 @@ function matches(t: Transaction, filter: TransactionFilter): boolean {
   return true;
 }
 
-export function fakePort(over: Partial<{ accounts: PortAccount[]; transactions: Transaction[]; splits: TransactionSplit[]; budgets: Budget[] }> = {}): ReckleyPort {
+export function fakePort(over: Partial<{ accounts: PortAccount[]; transactions: Transaction[]; splits: TransactionSplit[]; budgets: Budget[]; preferences: Record<string, string> }> = {}): ReckleyPort {
   const rows = (over.transactions ?? transactions).map(t => ({ ...t }));
   const lines = over.splits ?? splits;
   const plans = over.budgets ?? budgets;
@@ -113,6 +113,7 @@ export function fakePort(over: Partial<{ accounts: PortAccount[]; transactions: 
 
   return {
     async listAccounts() { return ledgers; },
+    async preferenceValues() { return over.preferences ?? {}; },
     async searchTransactions(filter, page) {
       const all = rows
         .filter(t => matches(t, filter))

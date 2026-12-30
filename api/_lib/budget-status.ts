@@ -43,7 +43,7 @@ export function categoryPath(id: string | undefined, categories: Map<string, Cat
 }
 
 /** The app's own setting (contexts/PreferencesContext). */
-const DISPLAY_CURRENCY_KEY = 'money_management_currency';
+export const DISPLAY_CURRENCY_KEY = 'money_management_currency';
 
 const ID_SHAPED = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

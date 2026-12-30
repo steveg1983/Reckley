@@ -8,7 +8,7 @@ import { selectTopTransactions } from '../../utils/topTransactions';
 import { toDecimal } from '../../utils/decimal';
 import { createScopedLogger } from '../../loggers/scopedLogger';
 import type { Account, Category } from '../../types';
-import type { IncomeExpenseBreakdown } from '../../utils/incomeExpense';
+import type { FlowFactorResolver, IncomeExpenseBreakdown } from '../../utils/incomeExpense';
 import type { SplitExpandedTransaction } from '../../utils/transactionSplits';
 import { tellUser } from '../../utils/askUser';
 
@@ -26,6 +26,7 @@ export default function ReportExportBar({
   flows,
   categories,
   accounts,
+  convert,
   charts,
 }: {
   /** Title printed on the PDF. */
@@ -36,7 +37,10 @@ export default function ReportExportBar({
   rows: SplitExpandedTransaction[];
   flows: IncomeExpenseBreakdown;
   categories: Category[];
+  /** Open and closed: a closed account's rows are in the report too. */
   accounts: Account[];
+  /** The screen's own conversion, so the file cannot say another figure. */
+  convert?: FlowFactorResolver;
   charts?: Array<React.RefObject<HTMLDivElement | null>>;
 }): React.JSX.Element {
   const [isGenerating, setIsGenerating] = useState(false);
@@ -65,7 +69,7 @@ export default function ReportExportBar({
       // real and deliberate; generatePDFReport compares the two and prints the
       // same disclosure the screen shows, so neither figure is presented as
       // the other.
-      const netTotals = computeExpenseCategoryNetTotals(rows, categories);
+      const netTotals = computeExpenseCategoryNetTotals(rows, categories, convert);
       const totalExpenses = netTotals.reduce((sum, entry) => sum.plus(toDecimal(entry.value)), toDecimal(0));
       const netIncome = flows.income.minus(flows.expenses);
 
@@ -96,8 +100,12 @@ export default function ReportExportBar({
           // spending only — no transfer legs, no revaluations), so the printed
           // list and the screen can never disagree. categoryLabel: the PDF
           // prints names, never category ids.
-          topTransactions: selectTopTransactions(rows, categories)
-            .map(t => ({ ...t, categoryLabel: categoryName(t.category) })),
+          topTransactions: selectTopTransactions(rows, categories, convert)
+            .map(t => ({
+              ...t,
+              categoryLabel: categoryName(t.category),
+              accountCurrency: accounts.find(a => a.id === t.accountId)?.currency,
+            })),
           chartElements: chartElements.length > 0 ? chartElements : undefined,
         },
         accounts

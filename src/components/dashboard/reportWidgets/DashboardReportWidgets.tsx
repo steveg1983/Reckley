@@ -31,7 +31,7 @@ import { WIDGET_CHART_HEIGHT } from './widgetChrome';
 import { useReportDrill } from './useReportDrill';
 import { useHistoricalAccounts } from '../../../hooks/useHistoricalAccounts';
 import { useNetWorthConversion } from '../../../hooks/useNetWorthConversion';
-import { useFlowConvert } from '../../../hooks/useFlowConvert';
+import { useLedgerFlowConvert } from '../../../hooks/useLedgerFlowConvert';
 import { useNegativeTone } from '../../../contexts/NegativesInRedContext';
 
 /**
@@ -247,12 +247,12 @@ export function IncomeExpenseTrendWidget({ picker, pin }: {
   picker: UsePeriodResult;
   pin?: CardPeriodPin;
 }): React.JSX.Element {
-  const { transactions, transactionSplits, categories, accounts } = useApp();
+  const { transactions, transactionSplits, categories } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
   const openReport = useReportDrill();
   // The flows seam (ruling C): the same per-date resolver the report this
   // card opens uses, so the two cannot sum on different bases.
-  const convert = useFlowConvert(accounts);
+  const convert = useLedgerFlowConvert();
   // Recharts' default tooltip is black-on-white whatever the page's mode —
   // the themed style is the difference between a label and a glare in dark.
   const chartTooltipStyle = useChartTooltipStyle();
@@ -340,12 +340,12 @@ export function ExpenseCategoriesWidget({ picker, pin }: {
   picker: UsePeriodResult;
   pin?: CardPeriodPin;
 }): React.JSX.Element {
-  const { transactions, transactionSplits, categories, accounts } = useApp();
+  const { transactions, transactionSplits, categories } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
   const openReport = useReportDrill();
   // The flows seam (ruling C): the same per-date resolver the report this
   // card opens uses, so the two cannot sum on different bases.
-  const convert = useFlowConvert(accounts);
+  const convert = useLedgerFlowConvert();
   // Recharts' default tooltip is black-on-white whatever the page's mode —
   // the themed style is the difference between a label and a glare in dark.
   const chartTooltipStyle = useChartTooltipStyle();

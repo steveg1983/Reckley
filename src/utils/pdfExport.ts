@@ -4,7 +4,8 @@ let html2canvas: typeof import('html2canvas').default | null = null;
 import { Transaction, Account } from '../types';
 import { formatCurrency as formatCurrencyDecimal } from './currency-decimal';
 import { formatDecimal } from './decimal-format';
-import { toDecimal } from './decimal';
+import { toDecimal, type DecimalInstance } from './decimal';
+import type { FlowFactorResolver } from './incomeExpense';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { formatShortDate, formatTime } from '../utils/dateFormatter';
 import { drawPdfLockup } from './pdfBrand';
@@ -27,6 +28,8 @@ const ZEBRA_FILL: RGB = [249, 250, 251];
  */
 export interface ReportTransaction extends Transaction {
   categoryLabel?: string;
+  /** The account's own currency, which the amount is printed in. */
+  accountCurrency?: string;
 }
 
 interface ReportData {
@@ -387,7 +390,7 @@ export async function generatePDFReport(data: ReportData, _accounts: Account[]):
         x: 140,
         // Amounts are stored signed; derive the sign from the value so incoming
         // transfers show '+'
-        cell: t => `${t.amount < 0 ? '-' : '+'}${formatCurrency(Math.abs(t.amount))}`,
+        cell: t => `${t.amount < 0 ? '-' : '+'}${t.accountCurrency ? formatCurrencyDecimal(Math.abs(t.amount), t.accountCurrency) : formatCurrency(Math.abs(t.amount))}`,
         colour: t => (t.type === 'income' ? GREEN : RED)
       }
     ],
@@ -426,19 +429,47 @@ export function generateSimplePDFReport(data: ReportData, accounts: Account[]): 
 export interface DataExportTransaction extends Transaction {
   categoryLabel: string;
   accountLabel: string;
+  /** The account's own currency, which its amount is printed in; '' when not known. */
+  accountCurrency: string;
 }
 
 export interface DataExportPdfData {
   title: string;
   /** The period, in words, printed under the title. */
   dateRange: string;
-  /** The user's display currency — every figure in the file is in it. */
+  /** The user's display currency: the totals are in it, each row in its own. */
   currency: string;
+  /** A row's worth in `currency` on its own day; absent when there are no rates. */
+  convert?: FlowFactorResolver;
+  /** One unit of a currency in `currency` today, or null when there is no rate. */
+  rateToday?: (currency: string) => DecimalInstance | null;
   /** Absent when the user did not ask for transactions. */
   transactions?: DataExportTransaction[];
   /** Absent when the user did not ask for accounts. */
   accounts?: Account[];
   filename: string;
+}
+
+/**
+ * One total where every figure has a rate, and one for each currency where any
+ * has not: money in two currencies is never added up as though it were one.
+ */
+function totalInWords(
+  figures: ReadonlyArray<{ currency: string; amount: number; factor: DecimalInstance | null }>,
+  currency: string
+): { text: string; converted: boolean } {
+  const foreign = figures.filter(figure => figure.currency !== currency);
+  if (foreign.every(figure => figure.factor !== null)) {
+    const total = figures.reduce(
+      (sum, { currency: own, amount, factor }) =>
+        sum.plus(own === currency || factor === null ? toDecimal(amount) : toDecimal(amount).times(factor)),
+      toDecimal(0)
+    );
+    return { text: formatCurrencyDecimal(total, currency), converted: foreign.length > 0 };
+  }
+  const totals = new Map<string, DecimalInstance>();
+  for (const { currency: own, amount } of figures) totals.set(own, (totals.get(own) ?? toDecimal(0)).plus(toDecimal(amount)));
+  return { text: [...totals].map(([own, total]) => formatCurrencyDecimal(total, own)).join(' and '), converted: false };
 }
 
 /**
@@ -476,7 +507,7 @@ export async function generateDataExportPDF(data: DataExportPdfData): Promise<vo
         {
           header: 'Balance',
           x: 130,
-          cell: account => writer.money(account.balance),
+          cell: account => formatCurrencyDecimal(account.balance, account.currency || data.currency),
           colour: account => (account.balance < 0 ? RED : BLACK)
         }
       ],
@@ -484,26 +515,23 @@ export async function generateDataExportPDF(data: DataExportPdfData): Promise<vo
       rowFontSize: 9
     });
 
-    // Decimal: a total printed beside the figures it totals cannot be the one
-    // thing on the page that drifted.
-    const total = data.accounts.reduce((sum, account) => sum.plus(toDecimal(account.balance)), toDecimal(0));
+    const total = totalInWords(
+      data.accounts.map(account => ({
+        currency: account.currency || data.currency,
+        amount: account.balance,
+        factor: data.rateToday?.(account.currency || data.currency) ?? null
+      })),
+      data.currency
+    );
     writer.checkPageBreak(12);
     writer.y += 4;
     pdf.setFontSize(10);
     pdf.setTextColor(BLACK[0], BLACK[1], BLACK[2]);
-    pdf.text(`Total of ${data.accounts.length} accounts: ${writer.money(total.toNumber())}`, margin, writer.y);
+    pdf.text(`Total of ${data.accounts.length} accounts: ${total.text}`, margin, writer.y);
     writer.y += 6;
-    // Phase 0 (the disclosure ruling, 22 Aug §2): the Currency column above
-    // proves the rows can differ, and this total sums them unit-for-unit. A
-    // printed artefact outlives the app's caveats, so the artefact itself
-    // says so — until the exports' conversion phase.
-    if (data.accounts.some(a => (a.currency || data.currency) !== data.currency)) {
+    if (total.converted) {
       pdf.setFontSize(8);
-      pdf.text(
-        `This total mixes currencies: amounts in another currency are counted unit-for-unit, not converted into ${data.currency}.`,
-        margin,
-        writer.y
-      );
+      pdf.text(`Other currencies are converted into ${data.currency} at today's rates.`, margin, writer.y);
     }
     writer.y += 8;
   }
@@ -521,7 +549,7 @@ export async function generateDataExportPDF(data: DataExportPdfData): Promise<vo
           x: 148,
           // Stored signed, printed signed: an export that re-signs its own
           // numbers is an export nobody can reconcile against the register.
-          cell: t => `${t.amount < 0 ? '-' : '+'}${writer.money(Math.abs(t.amount))}`,
+          cell: t => `${t.amount < 0 ? '-' : '+'}${formatCurrencyDecimal(Math.abs(t.amount), t.accountCurrency || data.currency)}`,
           colour: t => (t.amount < 0 ? RED : GREEN)
         }
       ],
@@ -529,16 +557,24 @@ export async function generateDataExportPDF(data: DataExportPdfData): Promise<vo
       rowFontSize: 9
     });
 
-    const net = data.transactions.reduce((sum, t) => sum.plus(toDecimal(t.amount)), toDecimal(0));
+    const net = totalInWords(
+      data.transactions.map(t => ({
+        currency: t.accountCurrency || data.currency,
+        amount: t.amount,
+        factor: data.convert?.(t) ?? null
+      })),
+      data.currency
+    );
     writer.checkPageBreak(12);
     writer.y += 4;
     pdf.setFontSize(10);
     pdf.setTextColor(BLACK[0], BLACK[1], BLACK[2]);
-    pdf.text(
-      `${data.transactions.length} transactions, netting ${writer.money(net.toNumber())}`,
-      margin,
-      writer.y
-    );
+    pdf.text(`${data.transactions.length} transactions, netting ${net.text}`, margin, writer.y);
+    if (net.converted) {
+      writer.y += 6;
+      pdf.setFontSize(8);
+      pdf.text(`Other currencies are converted into ${data.currency} at each day's rate.`, margin, writer.y);
+    }
     writer.y += 12;
   }
 

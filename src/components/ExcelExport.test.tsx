@@ -536,6 +536,25 @@ describe('ExcelExport', () => {
     });
   });
 
+  describe('Budgets sheet', () => {
+    it("measures a yearly budget over its year, not over this month", async () => {
+      const now = new Date();
+      mockBudgets.push({ id: 'y', categoryId: 'cat-spending', amount: toDecimal(1200), period: 'yearly', isActive: true });
+      // The first of January is in this year and, but for January, not in this month.
+      mockTransactions.push({ id: 'jan', date: new Date(now.getFullYear(), 0, 1, 12), description: 'Early', amount: toDecimal(-300), type: 'expense', category: 'cat-food', accountId: 'acc1', cleared: true });
+      try {
+        render(<ExcelExport isOpen={true} onClose={mockOnClose} />);
+        fireEvent.click(screen.getByRole('button', { name: /Export to Excel/i }));
+        await waitFor(() => { expect(mockWriteFile).toHaveBeenCalled(); });
+        const rows = mockJsonToSheet.mock.calls.map(call => call[0]).flat() as Array<Record<string, unknown>>;
+        expect(rows.find(row => row['Budget Amount'] === 1200)).toMatchObject({ Category: 'Spending', Spent: 300, Remaining: 900 });
+      } finally {
+        mockBudgets.pop();
+        mockTransactions.pop();
+      }
+    });
+  });
+
   describe('Data Filtering', () => {
     it('filters transactions by date range', async () => {
       render(<ExcelExport isOpen={true} onClose={mockOnClose} />);

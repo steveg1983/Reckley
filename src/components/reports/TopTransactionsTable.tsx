@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDownIcon, ChevronUpIcon } from '../icons';
 import { useCurrencyDecimal } from '../../hooks/useCurrencyDecimal';
+import { toDecimal, type DecimalInstance } from '../../utils/decimal';
+import type { FlowFactorResolver } from '../../utils/incomeExpense';
 import { buildCategoryNameLookup } from '../../utils/categoryNames';
 import { selectTopTransactions } from '../../utils/topTransactions';
 import type { Category } from '../../types';
@@ -43,11 +45,14 @@ const COLUMNS: ReadonlyArray<readonly [SortKey, string]> = [
 export default function TopTransactionsTable({
   rows,
   categories,
+  convert,
   onOpenTransaction,
 }: {
   /** The report's period- and account-filtered rows, split-expanded. */
   rows: SplitExpandedTransaction[];
   categories: Category[];
+  /** A row's worth in the reader's own currency: what "biggest" is judged by. */
+  convert?: FlowFactorResolver;
   /** Opens the transaction (a split line passes its parent's id). */
   onOpenTransaction: (transactionId: string) => void;
 }): React.JSX.Element {
@@ -87,9 +92,10 @@ export default function TopTransactionsTable({
 
   const arrow = (key: SortKey): string => (sortKey === key ? (sortDir === 1 ? ' ↑' : ' ↓') : '');
 
-  const top = useMemo(() => selectTopTransactions(rows, categories), [rows, categories]);
+  const top = useMemo(() => selectTopTransactions(rows, categories, convert), [rows, categories, convert]);
 
   const sorted = useMemo(() => {
+    const worth = (row: SplitExpandedTransaction): DecimalInstance => toDecimal(row.amount).times(convert?.(row) ?? 1).abs();
     // Array#sort is stable, so rows equal on the chosen column keep the
     // selection order — biggest first, which is the right tie-break here.
     return [...top].sort((a, b) => {
@@ -99,12 +105,12 @@ export default function TopTransactionsTable({
         case 'category':
           return sortDir * compareNames(categoryName(a.category), categoryName(b.category));
         case 'amount':
-          return sortDir * (Math.abs(a.amount) - Math.abs(b.amount));
+          return sortDir * worth(a).comparedTo(worth(b));
         default:
           return sortDir * (new Date(a.date).getTime() - new Date(b.date).getTime());
       }
     });
-  }, [top, sortKey, sortDir, categoryName]);
+  }, [top, sortKey, sortDir, categoryName, convert]);
 
   const open = (transaction: SplitExpandedTransaction): void => {
     onOpenTransaction(transaction.splitParentId ?? transaction.id);

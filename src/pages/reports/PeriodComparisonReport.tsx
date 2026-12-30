@@ -57,7 +57,7 @@ const formatWindow = (window: { from: Date; to: Date }): string => {
 
 export default function PeriodComparisonReport({ picker }: ReportViewProps): React.JSX.Element {
   const selection = useReportAccountSelection();
-  const { accounts, categories, accountTransactions, transactionSplits, rows, flows, convert } =
+  const { accounts, everyAccount, categories, accountTransactions, transactionSplits, rows, flows, convert } =
     useReportDataset(picker, selection.scope);
   const { formatCurrency } = useCurrencyDecimal();
   // Recharts' default tooltip is black-on-white whatever the mode.
@@ -344,7 +344,8 @@ export default function PeriodComparisonReport({ picker }: ReportViewProps): Rea
           rows={rows}
           flows={flows}
           categories={categories}
-          accounts={accounts}
+          accounts={everyAccount}
+          convert={convert}
           charts={[chartRef]}
         />
       </div>

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { toDecimal } from './decimal';
 import { selectTopTransactions } from './topTransactions';
 import type { Category, Transaction } from '../types';
 
@@ -79,6 +80,13 @@ describe('selectTopTransactions', () => {
   it('honours an explicit limit', () => {
     const rows = [txn({ id: 'a', amount: -5 }), txn({ id: 'b', amount: -50 })];
 
-    expect(selectTopTransactions(rows, CATEGORIES, 1).map(t => t.id)).toEqual(['b']);
+    expect(selectTopTransactions(rows, CATEGORIES, undefined, 1).map(t => t.id)).toEqual(['b']);
+  });
+
+  it('ranks a row in another currency by what it is worth in the reader\'s own', () => {
+    const rows = [txn({ id: 'yen', amount: -900, accountId: 'yen-account' }), txn({ id: 'pounds', amount: -50 })];
+    const convert = (row: { accountId: string }) => (row.accountId === 'yen-account' ? toDecimal(0.005) : null);
+
+    expect(selectTopTransactions(rows, CATEGORIES, convert).map(t => t.id)).toEqual(['pounds', 'yen']);
   });
 });

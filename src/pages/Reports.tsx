@@ -35,7 +35,7 @@ const CUMULATIVE_KEY = 'reports.monthlyIncomeExpenses.cumulative.v1';
 
 export default function Reports({ picker }: ReportViewProps): React.JSX.Element {
   const selection = useReportAccountSelection();
-  const { accounts, categories, rows, flows, allTransactions, convert } = useReportDataset(picker, selection.scope);
+  const { accounts, everyAccount, categories, rows, flows, allTransactions, convert } = useReportDataset(picker, selection.scope);
   const [drill, setDrill] = useState<ReportDrillTarget | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   // Gains, losses & adjustments are net-worth movements, not day-to-day income
@@ -108,7 +108,8 @@ export default function Reports({ picker }: ReportViewProps): React.JSX.Element 
           rows={rows}
           flows={flows}
           categories={categories}
-          accounts={accounts}
+          accounts={everyAccount}
+          convert={convert}
         />
       </div>
 
@@ -123,7 +124,7 @@ export default function Reports({ picker }: ReportViewProps): React.JSX.Element 
 
       {/* The biggest REAL movements of the period — transfers and
           revaluations are neither income nor spending, so they never appear. */}
-      <TopTransactionsTable rows={rows} categories={categories} onOpenTransaction={setEditingId} />
+      <TopTransactionsTable rows={rows} categories={categories} convert={convert} onOpenTransaction={setEditingId} />
 
       <ReportDrillModal target={drill} onClose={() => setDrill(null)} categories={categories} />
 
