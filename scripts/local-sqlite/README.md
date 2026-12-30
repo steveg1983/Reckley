@@ -1776,9 +1776,7 @@ That is what closed means. Here is what it does not.
   `src/utils/futureDate.ts` on 2 Dec 2026, where the no-future-dated-transaction
   rule reads it; it is still not ported.)
 
-And two half-ports, both recorded in `scripts/port-coverage/manifest.json` as
-`pending` **with a note** rather than flipped: `transferMatch.ts` (TS-I8 is
-ported, the transfer-sweep ranking is not) and `accountNumberInput.ts` (the
+And two half-ports: `transferMatch.ts` (TS-I8 is ported, the transfer-sweep ranking is not) and `accountNumberInput.ts` (the
 reading rules are ported, the storage boundary belongs with account write verbs
 that do not exist yet).
 

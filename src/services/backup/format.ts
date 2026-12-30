@@ -30,8 +30,8 @@
  * a document in the DESKTOP shell (slice 27) must supply an implementation that
  * does not itself reach a Supabase client. Today that means lifting the pure
  * format half out of `backupService.ts` into a module of its own, which is a
- * FILE MOVE — and a file move is a `scripts/port-coverage` manifest change, so
- * it belongs to the commit that has a desktop bundle to measure."* This is that
+ * FILE MOVE, so it belongs to the commit that has a desktop bundle to
+ * measure."* This is that
  * commit and this is that module.
  *
  * ── IT IS A MOVE, NOT A FORK ────────────────────────────────────────────────
