@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from './useCurrencyDecimal';
-import { dataPort } from '@data';
-import type { Account } from '../types';
+import { useClosedAccounts } from './useClosedAccounts';
 
 /**
  * Whether ANY account — open or closed — is held in something other than
@@ -12,15 +11,7 @@ import type { Account } from '../types';
 export function useLedgerSpansCurrencies(): boolean {
   const { accounts } = useApp();
   const { displayCurrency } = useCurrencyDecimal();
-  const [closed, setClosed] = useState<Account[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    dataPort.listClosedAccounts()
-      .then(list => { if (!cancelled) setClosed(list); })
-      .catch(() => { /* the open accounts still answer; nothing breaks */ });
-    return () => { cancelled = true; };
-  }, []);
+  const closed = useClosedAccounts();
 
   return useMemo(
     () =>

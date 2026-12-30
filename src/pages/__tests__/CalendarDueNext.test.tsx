@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Calendar from '../Calendar';
@@ -26,12 +26,14 @@ const history = () => {
   }));
 };
 
+const OPEN = [{ id: 'acc1', name: 'Synthetic Current', type: 'current', balance: 0, openingBalance: 0 }];
+const held = vi.hoisted(() => ({ accounts: [] as object[] }));
+beforeEach(() => { held.accounts = OPEN; });
+
 vi.mock('../../contexts/AppContextSupabase', () => ({
   useApp: () => ({
     transactions: history(),
-    accounts: [
-      { id: 'acc1', name: 'Synthetic Current', type: 'current', balance: 0, openingBalance: 0 },
-    ],
+    accounts: held.accounts,
     // The Income/Expenditure tiles run computeIncomeExpense, which needs both.
     transactionSplits: [],
     categories: [],
@@ -77,5 +79,17 @@ describe('Calendar — confirmed patterns feed the forward panel', () => {
     expect(within(panel as HTMLElement).getByText('(£7.99)')).toBeInTheDocument();
     expect(within(panel as HTMLElement).getByText('Synthetic Current')).toBeInTheDocument();
     expect(within(panel as HTMLElement).queryByText(/Nothing confirmed yet/)).not.toBeInTheDocument();
+  });
+
+  it('lists nothing as due in an account that has been closed', () => {
+    held.accounts = [{ ...OPEN[0], id: 'acc2', name: 'Still Open' }];
+    render(
+      <MemoryRouter>
+        <Calendar />
+      </MemoryRouter>
+    );
+
+    const panel = screen.getByText('Due in the next 30 days').closest('section');
+    expect(within(panel as HTMLElement).queryByText('FLIXWATCH.COM')).not.toBeInTheDocument();
   });
 });

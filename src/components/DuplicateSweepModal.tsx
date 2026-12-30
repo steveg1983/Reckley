@@ -5,6 +5,7 @@ import { useApp } from '../contexts/AppContextSupabase';
 import { useToast } from '../contexts/ToastContext';
 import { useRowMoney } from '../hooks/useRowMoney';
 import { useAccountNames } from '../hooks/useAccountNames';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import {
   candidatesSharingRows,
   deleteBlockOf,
@@ -144,6 +145,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
   const moneyOf = useRowMoney();
   const { showSuccess, showError } = useToast();
   const accountName = useAccountNames();
+  const everyAccount = useHistoricalAccounts(accounts);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -221,8 +223,8 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
    * resolver everywhere is what stops it being told a third time.
    */
   const categoryLabel = useMemo(
-    () => createCategoryLabeller(categories, accounts),
-    [categories, accounts]
+    () => createCategoryLabeller(categories, everyAccount),
+    [categories, everyAccount]
   );
 
   // Memoised because the return trip's "reopen the review I was in" reads it:

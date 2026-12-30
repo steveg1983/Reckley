@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-30',
     area: 'App',
+    title: 'Payments in accounts you have closed are shown in full',
+    body: 'Find, the Calendar and the Forecast page name the closed account a payment was in, and a transfer to a closed account says which account it went to. Opening one of those payments shows its account and currency. Before, the account was missing or read "Unknown". Closing an account also no longer takes its payments out of your reports until the page is reloaded. The Calendar no longer lists payments as due in an account that is closed.',
+  },
+  {
+    date: '2026-12-30',
+    area: 'App',
     title: 'Keyboard shortcuts with Alt work on a Mac',
     body: 'On a Mac, Option with N opens the form for a new transaction from any page, and Option with B, R and the other letters go to their pages. Before, those shortcuts did nothing there.',
   },

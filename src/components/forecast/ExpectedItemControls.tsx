@@ -1,6 +1,7 @@
 import React, { useId, useState } from 'react';
 import { useApp } from '../../contexts/AppContextSupabase';
 import { useToast } from '../../contexts/ToastContext';
+import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
 import MoneyInput from '../common/MoneyInput';
 import DatePicker from '../common/DatePicker';
 import ExpectedItemModal from './ExpectedItemModal';
@@ -47,6 +48,8 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
     // (utils/expectedEntry).
     accounts, categories, addTransaction, linkTransferPair, deleteTransaction,
   } = useApp();
+  // An expected transfer may be with an account closed since.
+  const everyAccount = useHistoricalAccounts(accounts);
   const { showError, showSuccess } = useToast();
   const panelId = useId();
   const [open, setOpen] = useState(false);
@@ -68,8 +71,8 @@ export default function ExpectedItemControls({ item }: ExpectedItemControlsProps
   // has a figure of its own, and both are asked for wherever one is written.
   const crossed = item.counterpartAccountId === null
     ? null
-    : crossedCurrencies(accounts, item.accountId, item.counterpartAccountId);
-  const nameOf = (id: string | null): string => accounts.find(account => account.id === id)?.name ?? 'the other account';
+    : crossedCurrencies(everyAccount, item.accountId, item.counterpartAccountId);
+  const nameOf = (id: string | null): string => everyAccount.find(account => account.id === id)?.name ?? 'the other account';
   const amountLabel = crossed ? `${nameOf(item.accountId)} (${crossed.from})` : null;
   const otherLabel = crossed ? `${nameOf(item.counterpartAccountId)} (${crossed.to})` : null;
   // A pattern's two sides are spoken about one at a time, each in its account.

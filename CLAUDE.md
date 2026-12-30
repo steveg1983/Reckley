@@ -1146,6 +1146,20 @@ is which, check every line, save the ones that are ready.
   loads it only for password-protected Access databases. ⚠️ It throws when used, not when loaded.
   Web JS total 1,586.7 to 1,566.4 KB.
 
+### A closed account is named wherever its payments are (2026‑12‑30)
+
+- **`hooks/useClosedAccounts` is the one asker**, and `useHistoricalAccounts`, `useAccountNames` and
+  `useAccountCurrencies` read through it. Everything drawn together shares one question; a later screen asks
+  again, or an account closed in between would be missing.
+- ⚠️ **`createCategoryLabeller` needs closed accounts too**, or a transfer to one reads "Transfer > Unknown".
+  The register asks for them only when a row there needs one: an ordinary register costs no extra request.
+- The row editor offers a closed row's own account beside the open ones, and no other closed account.
+- **Closing an account keeps its transactions in memory.** They used to be dropped until the next load, so every
+  report and budget lost them for that visit.
+- The Calendar lists nothing as due in a closed account: no money can move in it.
+- A category's search finds an amount as it is printed (`matchesFindText`). A file is named, and a new budget
+  starts, by the person's own day (`todayIsoDay`), not London's winter one.
+
 ### The backup before a Microsoft Money import is a real one (2026‑12‑30)
 
 - ⚠️ **It could not be restored.** It was the app's loaded state with no `format` on it, named

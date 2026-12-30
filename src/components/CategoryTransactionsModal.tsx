@@ -7,6 +7,8 @@ import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { useRowMoney, useRowWorth } from '../hooks/useRowMoney';
 import { useAccountNames } from '../hooks/useAccountNames';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
+import { matchesFindText } from '../utils/findTransactions';
 import { ledgerDayOf } from '../utils/dayKey';
 import { toDecimal } from '../utils/decimal';
 import { formatCount } from '../utils/localeFormat';
@@ -41,6 +43,7 @@ export default function CategoryTransactionsModal({
   const moneyOf = useRowMoney();
   const worthOf = useRowWorth();
   const accountName = useAccountNames();
+  const everyAccount = useHistoricalAccounts(accounts);
   
   // Filter states
   const [fromDate, setFromDate] = useState('');
@@ -92,13 +95,16 @@ export default function CategoryTransactionsModal({
       const queryWords = query.split(/\s+/); // Split by whitespace for multi-word search
       
       filtered = filtered.filter(t => {
-        const account = accounts.find(a => a.id === t.accountId);
+        const account = everyAccount.find(a => a.id === t.accountId);
         
         // First check description directly for better performance
         const descriptionLower = t.description.toLowerCase();
         if (queryWords.every(word => descriptionLower.includes(word))) {
           return true;
         }
+
+        // An amount typed as it is printed, pence and commas included.
+        if (matchesFindText(t, query)) return true;
         
         // If not found in description, check all fields
         const searchableFields = [
@@ -126,7 +132,7 @@ export default function CategoryTransactionsModal({
     
     // Sort by date (newest first)
     return filtered.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [categoryTransactions, fromDate, toDate, debouncedSearchQuery, transactionFilter, accounts, accountName, moneyOf, categoryName]);
+  }, [categoryTransactions, fromDate, toDate, debouncedSearchQuery, transactionFilter, everyAccount, accountName, moneyOf, categoryName]);
   
   // Debounce search query for better performance
   useEffect(() => {
