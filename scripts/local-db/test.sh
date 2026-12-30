@@ -35,12 +35,31 @@ for t in "$here"/*.test.sql; do
     sed 's/^/     /' "$out"
     rc=1
   fi
+
+  # A check that reads false, or NULL (an empty cell), stops nothing, so psql
+  # still exits 0. Each one is named here and fails the run.
+  wrong="$(awk '
+    /^-+(\+-+)*$/ { n = split(before, name, "|"); inside = 1; next }
+    /^\([0-9]+ rows?\)/ { inside = 0 }
+    inside {
+      split($0, value, "|")
+      for (i = 1; i <= n; i++) {
+        k = name[i]; v = value[i]; gsub(/ /, "", k); gsub(/ /, "", v)
+        if (k ~ /_(match|preserved|restored|intact|resolves|mutual|correct|rewritten|untouched|empty|present)$/ && (v == "f" || v == "")) print k
+      }
+    }
+    { before = $0 }' "$out")"
+  if [ -n "$wrong" ]; then
+    echo "   ✗ FAILED — these checks are not true:"
+    echo "$wrong" | sed 's/^/     /'
+    rc=1
+  fi
   rm -f "$out"
 done
 
 if [ "$rc" -eq 0 ]; then
-  echo "── all files ran to the end"
+  echo "── all files ran to the end, every check true"
 else
-  echo "── FAILED: at least one file did not run to the end"
+  echo "── FAILED: at least one file stopped early or holds a check that is not true"
 fi
 exit $rc

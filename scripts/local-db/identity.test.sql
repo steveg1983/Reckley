@@ -236,12 +236,13 @@ SELECT
 -- ════════════════════════════════════════════════════════════════════════════
 -- CREATE OR REPLACE resets every attribute the new statement does not restate,
 -- so "same function, one expression different" has to be measured rather than
--- assumed. anon is deliberate — 20260725120000 §2b.
+-- assumed. anon is deliberate — 20260725120000 §2b. The search_path was unset
+-- until 20260916161455 pinned it on purpose, along with every other function.
 SELECT
   l.lanname = 'sql'                                       AS i_language_correct,
   p.provolatile = 's'                                     AS i_still_stable_correct,
   NOT p.prosecdef                                         AS i_still_security_invoker_correct,
-  p.proconfig IS NULL                                     AS i_still_no_pinned_search_path_correct,
+  p.proconfig = ARRAY['search_path=public, pg_temp']      AS i_search_path_is_pinned_correct,
   p.prorettype = 'text'::regtype                          AS i_still_returns_text_correct,
   p.pronargs = 0                                          AS i_still_takes_no_argument_correct
 FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang

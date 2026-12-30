@@ -119,6 +119,23 @@ describe('AddHoldingsModal', () => {
     expect(mockRecordPrice.mock.calls[0][0]).toMatchObject({ symbol: 'ABC.L', price: '11', currency: 'GBP' });
   });
 
+  it('asks once for a currency several ticker lines are missing, and a line can still differ', async () => {
+    await review('Alphabet Soup\tABC.L\t100\t1000\t2020-04-03\t11\nDollar Stew\tXYZ\t10\t160\t2020-04-03\t20', false);
+    expect(screen.getAllByText('Choose the currency it is priced in.')).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText('Priced in, for tickers with no currency'), { target: { value: 'GBP' } });
+    expect(screen.queryByText('Choose the currency it is priced in.')).not.toBeInTheDocument();
+    fireEvent.change(screen.getAllByLabelText('Priced in')[1], { target: { value: 'USD' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add 2 holdings' }));
+    await screen.findByText('2 holdings added.');
+    expect(onSave.mock.calls.map(([values]) => values.currency)).toEqual(['GBP', 'USD']);
+  });
+
+  it('does not ask for a shared currency when the exchange has said', async () => {
+    await review('Alphabet Soup\tABC.L\t100\t1000\t2020-04-03\t11\nDollar Stew\tXYZ\t10\t160\t2020-04-03\t20');
+    await screen.findByRole('button', { name: 'Add 2 holdings' });
+    expect(screen.queryByLabelText('Priced in, for tickers with no currency')).not.toBeInTheDocument();
+  });
+
   it('takes the cost from the portfolio’s cash when asked', async () => {
     await review('Alphabet Soup\tABC.L\t100\t1000\t2020-04-03\t');
     fireEvent.change(screen.getByLabelText('Paid from'), { target: { value: 'cash' } });
