@@ -45,6 +45,8 @@ describe('resolvePeriod', () => {
     expect(from?.getMonth()).toBe(9);
     expect(from?.getDate()).toBe(15);
     expect(to).toBeNull();
+    // Inclusive of its first day: a payment that day is stamped at midnight UTC.
+    expect(new Date('2025-10-15T00:00:00.000Z').getTime()).toBeGreaterThanOrEqual(from?.getTime() ?? NaN);
   });
 
   it('UK tax year starts 6 April — after the boundary', () => {

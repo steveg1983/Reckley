@@ -82,9 +82,9 @@ export function resolvePeriod(
       return { from, to };
     }
     case 'last-12-months': {
-      // Rolling: this date a year ago, to now.
-      const from = new Date(now);
-      from.setFullYear(from.getFullYear() - 1);
+      // Rolling: this date a year ago, to now. From the START of that day: at
+      // this time of day it left out everything dated on it.
+      const from = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
       return { from, to: null };
     }
     case 'all':

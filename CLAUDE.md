@@ -1165,6 +1165,16 @@ is which, check every line, save the ones that are ready.
   own account's currency, closed accounts included. The register and the reconcile list ask
   `matchesFindText`, Find's own rule; a search of payments elsewhere must too.
 
+### Shortcuts on a Mac, and the first day of a window (2026‑12‑30)
+
+- ⚠️ **A shortcut with Alt asks `shortcutKey(event)`, never `event.key`.** Option changes what a Mac key
+  types, so none of them had ever worked there. In a text box only a key that typed the letter counts:
+  Option+N there is an ñ.
+- **"Rolling 12 months" and an account page's presets start at the beginning of their first day.** They
+  started at this time of day and lost that day's rows. Lists compare days (`ledgerDayOf`), not moments.
+- ⚠️ **Not fixed: west of the UK every date reads a day early.** A ledger day is a Date at UTC midnight
+  and screens read its local day, so in New York 1 March is shown, and counted, as 28 February.
+
 ### Tags are kept (2026‑12‑28)
 
 - **A tag's colour and description are an account setting** (`tags.defined.v1`,

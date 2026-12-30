@@ -56,6 +56,7 @@ import FilteredEmptyState from '../components/FilteredEmptyState';
 import { compareChronological, compareTransactions, type TransactionSortField } from '../utils/transactionSort';
 import { createCategoryLabeller } from '../utils/categoryLabel';
 import { orderColumnKeys, moveColumnKey } from '../utils/columnLayout';
+import { ledgerDayOf } from '../utils/dayKey';
 import { computeArchiveWindow, ARCHIVE_PRESETS, type ArchiveRange } from '../utils/archiveRange';
 import { effectiveOpeningDate, findSiblingAccount } from '../utils/openingDates';
 import { describeDeleteStranding, resolveTransferOtherSide } from '../utils/transferOtherSide';
@@ -1008,12 +1009,14 @@ export default function AccountTransactions() {
         if (typeFilter !== 'all' && t.type !== typeFilter) return false;
 
         // Date range filter (Search & filters)
-        if (dateFrom && new Date(t.date) < new Date(dateFrom)) return false;
-        if (dateTo && new Date(t.date) > new Date(dateTo)) return false;
+        // Days, never moments: a row with a time on it is still on its day.
+        const day = ledgerDayOf(t.date);
+        if (dateFrom && day < dateFrom) return false;
+        if (dateTo && day > dateTo) return false;
 
         // Archive window (View dropdown "Show" presets)
-        if (archiveWindow.from && new Date(t.date) < archiveWindow.from) return false;
-        if (archiveWindow.to && new Date(t.date) > archiveWindow.to) return false;
+        if (archiveWindow.from && day < archiveWindow.from) return false;
+        if (archiveWindow.to && day > archiveWindow.to) return false;
 
         // Search filter
         if (!searchTerm) return true;

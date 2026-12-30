@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { useTopBannerHeight } from './DemoModeIndicator';
+import { useTopBannerHeight } from '../hooks/useTopBannerHeight';
 import PaymentFailedBanner from './PaymentFailedBanner';
 import PlanEndedBanner from './PlanEndedBanner';
 import { sidePadding } from './layout/chromeOffsets';

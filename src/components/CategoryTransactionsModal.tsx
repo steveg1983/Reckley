@@ -7,6 +7,7 @@ import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { useRowMoney, useRowWorth } from '../hooks/useRowMoney';
 import { useAccountNames } from '../hooks/useAccountNames';
+import { ledgerDayOf } from '../utils/dayKey';
 import { toDecimal } from '../utils/decimal';
 import { formatCount } from '../utils/localeFormat';
 import EditTransactionModal from './EditTransactionModal';
@@ -78,15 +79,11 @@ export default function CategoryTransactionsModal({
     
     // Date filtering
     if (fromDate) {
-      const from = new Date(fromDate);
-      from.setHours(0, 0, 0, 0);
-      filtered = filtered.filter(t => new Date(t.date) >= from);
+      filtered = filtered.filter(t => ledgerDayOf(t.date) >= fromDate);
     }
     
     if (toDate) {
-      const to = new Date(toDate);
-      to.setHours(23, 59, 59, 999);
-      filtered = filtered.filter(t => new Date(t.date) <= to);
+      filtered = filtered.filter(t => ledgerDayOf(t.date) <= toDate);
     }
     
     // Search filtering - Enhanced search with multiple field support
