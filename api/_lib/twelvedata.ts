@@ -264,32 +264,13 @@ export async function searchSymbolsTwelveData(
 }
 
 /**
- * A PRICE from Twelve Data, for symbols that carry no exchange suffix.
+ * A PRICE from Twelve Data, with its unit as the provider STATED it.
  *
- * ─ WHY ONLY UNSUFFIXED SYMBOLS ─────────────────────────────────────────────
- *
- * Yahoo reports LSE equities in PENCE and labels them `GBp`, and `fetchQuote`
- * divides by a hundred on that label. Whether Twelve Data does the same — and
- * more importantly whether it LABELS pence as pence — cannot be established
- * from the documentation, and a provider that returns 3277.5 while calling it
- * `GBP` would make every UK holding a hundred times too valuable, silently, in
- * a ledger measured in millions.
- *
- * So this handles the case where that question does not arise: a bare `AAPL`
- * with no suffix, priced in USD. Everything with a suffix — `.L`, `.DE`, `.TO`
- * — stays on Yahoo, which this app has already reconciled against real
- * statements.
- *
- * That is not a permanent answer, it is the honest one until somebody prices a
- * known UK share through both and compares. When that is done, the guard is one
- * condition in `fetchQuoteVia`.
- *
- * ─ THE UNIT IS STILL READ FROM THE RESPONSE ────────────────────────────────
- *
- * Not assumed to be major. The caller passes what this returns through the
- * same `MINOR_UNIT_CURRENCIES` table Yahoo's answers go through, so a provider
- * that does say `GBp` is handled correctly the moment the suffix guard is
- * lifted.
+ * Nothing is converted here. The caller passes the answer through the same
+ * `MINOR_UNIT_CURRENCIES` table Yahoo's answers go through, because London
+ * shares are quoted in pence and labelled `GBp`. London FUNDS carry that label
+ * too and are quoted in pounds, so the caller settles those another way
+ * (fundPrice.ts).
  */
 export interface TwelveDataQuote {
   symbol: string;
@@ -313,33 +294,28 @@ export function isUnsuffixedSymbol(symbol: string): boolean {
 }
 
 /**
- * Yahoo suffix → the `exchange` parameter Twelve Data prices it under.
+ * Yahoo suffix → how Twelve Data is told which exchange is meant.
  *
- * ONE entry, deliberately. The owner upgraded to the Grow plan on 16 August
- * and verified LSE by hand: `symbol=VOD&exchange=LSE` answered with
- * `"currency":"GBp"` — pence, correctly labelled, so the existing
- * MINOR_UNIT_CURRENCIES table converts it with no special case. That curl is
- * the ONLY exchange that has been exercised, so it is the only one routed;
- * every other suffix stays on Yahoo until someone prices a known share
- * through both the same way. A wrong entry here is a symbol priced on the
- * wrong exchange, which can look plausible for weeks.
+ * A SHORT list, deliberately: a wrong entry is a symbol priced on the wrong
+ * exchange, which can look plausible for weeks. Each one is on the plan the
+ * key belongs to (Grow); Copenhagen is not, so `.CO` stays on Yahoo.
+ *
+ * London goes by name, as the owner verified it on 16 August. The others go by
+ * MARKET CODE, because "Euronext" is six exchanges, and an answer from any
+ * other market is refused below.
  */
-const SUFFIX_TO_EXCHANGE: Readonly<Record<string, string>> = {
-  '.L': 'LSE',
+const SUFFIX_TO_MARKET: Readonly<Record<string, { exchange: string } | { micCode: string }>> = {
+  '.L': { exchange: 'LSE' },
+  '.AS': { micCode: 'XAMS' },
+  '.TO': { micCode: 'XTSE' }
 };
 
-/**
- * A fund named by its Morningstar code, `0P0000AAAA`.
- *
- * NEVER ROUTED. Twelve Data labels a London-listed fund `GBp` and quotes it in
- * POUNDS, so the pence table divides a right price by a hundred. Found on 26
- * December, when UK funds came back at a hundredth of the price Yahoo
- * and the fund manager both gave; its own symbol list carries the same label.
- * London shares and ETFs are labelled correctly and stay routed. Yahoo's label
- * on these is right, and a fund it will not answer for is a price missing,
- * which is better than a price wrong.
- */
-const FUND_CODE = /^0P[0-9A-Z]{8}$/;
+/** What to ask Twelve Data for: a ticker, and the market when the symbol names one. */
+export interface TwelveDataQuoteRequest {
+  symbol: string;
+  exchange?: string;
+  micCode?: string;
+}
 
 /**
  * The request Twelve Data needs for a Yahoo-dialect symbol, or null when this
@@ -351,14 +327,13 @@ const FUND_CODE = /^0P[0-9A-Z]{8}$/;
  */
 export function toTwelveDataQuoteRequest(
   yahooSymbol: string
-): { symbol: string; exchange?: string } | null {
+): TwelveDataQuoteRequest | null {
   if (isUnsuffixedSymbol(yahooSymbol)) return { symbol: toTwelveDataTicker(yahooSymbol) };
   const dot = yahooSymbol.lastIndexOf('.');
-  const exchange = SUFFIX_TO_EXCHANGE[yahooSymbol.slice(dot)];
-  if (exchange === undefined) return null;
+  const market = SUFFIX_TO_MARKET[yahooSymbol.slice(dot)];
   const base = yahooSymbol.slice(0, dot);
-  if (base === '' || FUND_CODE.test(base)) return null;
-  return { symbol: toTwelveDataTicker(base), exchange };
+  if (market === undefined || base === '') return null;
+  return { symbol: toTwelveDataTicker(base), ...market };
 }
 
 export async function fetchQuoteTwelveData(
@@ -373,7 +348,8 @@ export async function fetchQuoteTwelveData(
   const request = toTwelveDataQuoteRequest(symbol);
   if (request === null) return null;
   const url = `https://api.twelvedata.com/quote?symbol=${encodeURIComponent(request.symbol)}`
-    + (request.exchange === undefined ? '' : `&exchange=${encodeURIComponent(request.exchange)}`);
+    + (request.exchange === undefined ? '' : `&exchange=${encodeURIComponent(request.exchange)}`)
+    + (request.micCode === undefined ? '' : `&mic_code=${encodeURIComponent(request.micCode)}`);
 
   const response = await doFetch(url, {
     headers: { Authorization: `apikey ${options.apiKey}`, Accept: 'application/json' },
@@ -396,6 +372,7 @@ export async function fetchQuoteTwelveData(
   const row = body as {
     code?: unknown; message?: unknown; symbol?: unknown; name?: unknown;
     close?: unknown; previous_close?: unknown; currency?: unknown; datetime?: unknown;
+    mic_code?: unknown;
   };
   if (typeof row.code === 'number' && row.code >= 400) {
     const failure = new Error(
@@ -404,6 +381,9 @@ export async function fetchQuoteTwelveData(
     failure.upstreamStatus = row.code;
     throw failure;
   }
+
+  // The same ticker on another exchange is another price in another currency.
+  if (request.micCode !== undefined && asString(row.mic_code) !== request.micCode) return null;
 
   const price = asNumericString(row.close);
   const currency = asString(row.currency);

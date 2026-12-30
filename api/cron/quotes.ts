@@ -3,6 +3,7 @@ import { getServiceRoleSupabase } from '../_lib/supabase.js';
 import { getRequiredEnv } from '../_lib/env.js';
 import { captureServerError, withSentry } from '../_lib/sentry.js';
 import { timingSafeStringEqual } from '../_lib/timing-safe.js';
+import { lastKnownFundPrices } from '../_lib/fundPrice.js';
 import { dedupeSymbols, fetchQuotes, isQuoteFailure } from '../_lib/quotes.js';
 
 /**
@@ -28,10 +29,9 @@ import { dedupeSymbols, fetchQuotes, isQuoteFailure } from '../_lib/quotes.js';
  * price for the same day, nor puts an older price over a newer one.
  *
  * ── THE LATER RUNS (`?missed=1`) ────────────────────────────────────────────
- * Funds and most overseas shares are priced by Yahoo alone, which refuses by
- * address, and ours is shared: on 29 Dec 2026 the whole of that group was
- * missed at once. So two later runs, still before Europe opens, ask again for
- * whatever has no price from yesterday or since.
+ * Two later runs, still before Europe opens, ask again for whatever has no
+ * price from yesterday or since. They catch a passing fault. They are no
+ * remedy for Yahoo's refusals, which on 30 Dec 2026 met both runs in full.
  *
  * ── THE NORMALISATION IS THE SAME CODE ──────────────────────────────────────
  * It imports api/_lib/quotes.js, the module /api/quotes uses. Two copies of the
@@ -109,7 +109,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
 
   const { data, error } = await supabase
     .from('investments')
-    .select('symbol, last_updated')
+    .select('symbol, last_updated, current_price')
     .limit(MAX_ROWS_PER_RUN);
   if (error) {
     console.error('[quotes-cron] Could not read holdings', { code: error.code, message: error.message });
@@ -131,6 +131,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
   const held = rows.filter(isHeldRow);
   const wanted = req.query.missed === '1' ? missedOnly(held, new Date()) : held;
   const allSymbols = dedupeSymbols(wanted.map((row) => row.symbol));
+  const lastKnown = lastKnownFundPrices(rows);
   const truncated = allSymbols.length > MAX_SYMBOLS_PER_RUN;
   const symbols = truncated ? allSymbols.slice(0, MAX_SYMBOLS_PER_RUN) : allSymbols;
 
@@ -141,7 +142,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
 
   for (let i = 0; i < symbols.length; i += CHUNK_SIZE) {
     const chunk = symbols.slice(i, i + CHUNK_SIZE);
-    const results = await fetchQuotes(chunk);
+    const results = await fetchQuotes(chunk, undefined, lastKnown);
     const history: Array<Record<string, string>> = [];
 
     for (const result of results) {
@@ -149,7 +150,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
         failed += 1;
         // Not an alert: a delisted ticker in someone's history fails every
         // night and is not a fault in this job. The count is the signal.
-        console.warn('[quotes-cron] symbol failed', { symbol: result.symbol });
+        console.warn('[quotes-cron] symbol failed', { symbol: result.symbol, error: result.error });
         continue;
       }
       priced += 1;
