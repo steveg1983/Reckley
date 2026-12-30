@@ -15,6 +15,8 @@ import {
   type RecurringCadence,
   type RecurringDetection,
 } from '../../utils/recurringDetection';
+import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
+import { sumInOneCurrency, useRatesTo } from '../../hooks/useRatesTo';
 import { compareNames, compareText } from '../../utils/localeFormat';
 import { addDays, patternFigures, selectExpectedItems } from '../../utils/expectedItems';
 import { useExpectedInputs } from '../../hooks/useExpectedItems';
@@ -171,13 +173,19 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
     if (suggestionDismissalsStatus === 'idle') void refreshSuggestionDismissals();
   }, [suggestionDismissalsStatus, refreshSuggestionDismissals]);
 
+  // Closed accounts too: a payment that stopped may have left from one.
+  const everyAccount = useHistoricalAccounts(accounts);
   const accountName = useMemo(
-    () => new Map(accounts.map(a => [a.id, a.name])),
-    [accounts]
+    () => new Map(everyAccount.map(a => [a.id, a.name])),
+    [everyAccount]
   );
   const accountInstitution = useMemo(
-    () => new Map(accounts.map(a => [a.id, a.institution?.trim() || null])),
-    [accounts]
+    () => new Map(everyAccount.map(a => [a.id, a.institution?.trim() || null])),
+    [everyAccount]
+  );
+  const accountCurrency = useMemo(
+    () => new Map(everyAccount.map(a => [a.id, a.currency || displayCurrency])),
+    [everyAccount, displayCurrency]
   );
 
   /**
@@ -260,9 +268,19 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
     d.amountsVary && !d.amount.isZero()
       ? d.annualEquivalent.dividedBy(d.amount).times(figureOf(d)).toDecimalPlaces(2)
       : d.annualEquivalent;
+  /**
+   * EACH PAYMENT IN ITS OWN MONEY, THE TOTALS IN ONE (30 Dec 2026). A dollar
+   * subscription was printed as pounds and added up as pounds.
+   */
+  const currencyOf = (d: RecurringDetection): string => accountCurrency.get(d.accountId) ?? displayCurrency;
+  const { loading: ratesLoading, rateOf, basis: ratesBasis } = useRatesTo(detections.map(currencyOf), displayCurrency);
+  const comparable = (d: RecurringDetection, figure: DecimalInstance): DecimalInstance =>
+    figure.times(rateOf(currencyOf(d)) ?? toDecimal(1));
+  const annualSum = (rows: readonly RecurringDetection[]): ReturnType<typeof sumInOneCurrency> =>
+    sumInOneCurrency(rows.map(d => ({ currency: currencyOf(d), amount: annualOf(d) })), rateOf);
   /** The per-payment figure as words: "about" inside it when the amounts vary. */
   const paymentText = (d: RecurringDetection): string => {
-    const figure = formatCurrency(figureOf(d), displayCurrency);
+    const figure = formatCurrency(figureOf(d), currencyOf(d));
     return d.amountsVary ? aboutAmount(figure) : figure;
   };
 
@@ -384,9 +402,9 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
       case 'az':
         return compareNames(a.description, b.description);
       case 'payment':
-        return figureOf(b).minus(figureOf(a)).toNumber();
+        return comparable(b, figureOf(b)).comparedTo(comparable(a, figureOf(a)));
       case 'largest':
-        return annualOf(b).minus(annualOf(a)).toNumber();
+        return comparable(b, annualOf(b)).comparedTo(comparable(a, annualOf(a)));
     }
   };
 
@@ -419,16 +437,11 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
         })();
 
   // Decimal throughout — these are money sums read against each other.
-  const annualTotal = active.reduce(
-    (sum, d) => sum.plus(annualOf(d)), toDecimal(0)
-  );
+  const committed = annualSum(active);
   // Its own figure for its own question, never netted against the above.
-  const incomeAnnualTotal = incomeActive.reduce(
-    (sum, d) => sum.plus(annualOf(d)), toDecimal(0)
-  );
-
-  const bandTotal = (band: RecurringDetection[]): DecimalInstance =>
-    band.reduce((sum, d) => sum.plus(annualOf(d)), toDecimal(0));
+  const regularIncome = annualSum(incomeActive);
+  const withoutRate = [...new Set([...committed.missing, ...regularIncome.missing])];
+  const spansCurrencies = [...active, ...incomeActive].some(d => currencyOf(d) !== displayCurrency);
 
   /** One detection, with its evidence in its resting state. */
   const DetectionRow = ({ detection }: { detection: RecurringDetection }): React.JSX.Element => {
@@ -497,8 +510,8 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
                follows in words that name it as a consequence ("£159.24 a
                year"). Same numbers, in an order that explains itself. */
             <p className="text-dense text-gray-500 dark:text-gray-400">
-              {formatCurrency(detection.priceChange.from, displayCurrency)} →{' '}
-              {formatCurrency(detection.priceChange.to, displayCurrency)} in{' '}
+              {formatCurrency(detection.priceChange.from, currencyOf(detection))} →{' '}
+              {formatCurrency(detection.priceChange.to, currencyOf(detection))} in{' '}
               {monthYear(detection.priceChange.when)} ·{' '}
               {/* The DELTA is a direction and wears the hue — costlier is
                   red, cheaper is green. The magnitudes around it stay
@@ -508,13 +521,13 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
                 : 'text-green-600 dark:text-green-400'}>
                 {formatCurrency(
                   detection.priceChange.to.minus(detection.priceChange.from).abs(),
-                  displayCurrency
+                  currencyOf(detection)
                 )}{' '}
                 {perPaymentUnit(detection.cadence)}{' '}
                 {detection.priceChange.annualDelta.greaterThan(0) ? 'more' : 'less'}
               </span>
               {' — '}
-              {formatCurrency(detection.priceChange.annualDelta.abs(), displayCurrency)} a year
+              {formatCurrency(detection.priceChange.annualDelta.abs(), currencyOf(detection))} a year
             </p>
           )}
         </div>
@@ -529,7 +542,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
           ) : (
             <>
               <p className="text-body font-semibold tabular-nums text-gray-900 dark:text-white">
-                {formatCurrency(annualOf(detection), displayCurrency)} a year
+                {formatCurrency(annualOf(detection), currencyOf(detection))} a year
               </p>
               <p className="text-dense tabular-nums text-gray-500 dark:text-gray-400">
                 {paymentText(detection)} {detection.cadenceLabel}
@@ -605,7 +618,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
         {/* The page's one earned total: "how much of my year is already
             spoken for?" is a question people genuinely ask (§3). */}
         <p className="text-page font-bold mt-1 tabular-nums text-gray-900 dark:text-white">
-          {formatCurrency(annualTotal, displayCurrency)}
+          {formatCurrency(committed.total, displayCurrency)}
         </p>
         <p className="text-dense text-gray-500 dark:text-gray-400 mt-1">
           {active.length === 1 ? '1 recurring payment' : `${active.length} recurring payments`}
@@ -613,6 +626,13 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
           These are patterns the app has noticed, not entries you made: each one
           shows the payments it rests on.
         </p>
+        {spansCurrencies && !ratesLoading && (
+          <p className="text-dense text-gray-500 dark:text-gray-400 mt-1" data-testid="recurring-currency-note">
+            {withoutRate.length > 0
+              ? `Payments in ${withoutRate.join(' and ')} are left out of the totals, because there is no exchange rate for them just now.`
+              : `≈ Payments in other currencies are added to the totals ${ratesBasis}.`}
+          </p>
+        )}
       </div>
 
       {activeAll.length + stopped.length > 0 && (
@@ -733,7 +753,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
                   </span>
                 </h2>
                 <span className="text-body font-semibold tabular-nums text-gray-900 dark:text-white">
-                  {formatCurrency(bandTotal(band.rows), displayCurrency)} a year
+                  {formatCurrency(annualSum(band.rows).total, displayCurrency)} a year
                 </span>
               </div>
               <ul>
@@ -763,7 +783,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
                     Regular income each year
                   </span>
                   <span className="block text-body font-semibold tabular-nums text-gray-900 dark:text-white" data-testid="income-each-year">
-                    {formatCurrency(incomeAnnualTotal, displayCurrency)}
+                    {formatCurrency(regularIncome.total, displayCurrency)}
                   </span>
                 </span>
               </div>
@@ -835,7 +855,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
                       </p>
                     </div>
                     <p className="text-dense tabular-nums text-gray-500 dark:text-gray-400 shrink-0">
-                      was {formatCurrency(d.amount, displayCurrency)} {d.cadenceLabel}
+                      was {formatCurrency(d.amount, currencyOf(d))} {d.cadenceLabel}
                     </p>
                   </li>
                 ))}

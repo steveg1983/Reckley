@@ -1,5 +1,6 @@
 import type { Category } from '../types';
-import { buildCategoryKindLookup, classifyFlow } from './incomeExpense';
+import { toDecimal } from './decimal';
+import { buildCategoryKindLookup, classifyFlow, type FlowFactorResolver } from './incomeExpense';
 import type { SplitExpandedTransaction } from './transactionSplits';
 
 /**
@@ -27,6 +28,8 @@ const TOP_TRANSACTIONS_LIMIT = 10;
 export function selectTopTransactions(
   rows: readonly SplitExpandedTransaction[],
   categories: Category[],
+  /** Ranks a row in another currency by its worth in the reader's own. */
+  convert?: FlowFactorResolver,
   limit: number = TOP_TRANSACTIONS_LIMIT
 ): SplitExpandedTransaction[] {
   const kinds = buildCategoryKindLookup(categories);
@@ -37,6 +40,8 @@ export function selectTopTransactions(
       const kind = classifyFlow(row, kinds);
       return kind !== 'transfer' && kind !== 'revaluation';
     })
-    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+    .map(row => ({ row, worth: toDecimal(row.amount).times(convert?.(row) ?? 1).abs() }))
+    .sort((a, b) => b.worth.comparedTo(a.worth))
+    .map(({ row }) => row)
     .slice(0, limit);
 }

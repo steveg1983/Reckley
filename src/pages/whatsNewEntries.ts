@@ -40,6 +40,18 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-30',
+    area: 'Reports',
+    title: 'Exports and Recurring Payments keep each currency',
+    body: 'A payment from a dollar account is now shown in dollars on Recurring Payments and in every file you export, and the totals convert it into your own currency. Exports also name your closed accounts, leave transfers between your own accounts out of income and spending, and set each budget beside its own period.',
+  },
+  {
+    date: '2026-12-30',
+    area: 'Claude',
+    title: 'Spending answers convert other currencies',
+    body: 'When you ask Claude what you spent, by category, by month or by payee, spending in other currencies is now converted at the rate of the day it was spent, and the answer says so.',
+  },
+  {
+    date: '2026-12-30',
     area: 'App',
     title: 'Choose which period your budget warnings are about',
     body: 'In Settings, under Budget Alerts, you can now be warned about this month, the year so far or the whole year, whichever way the Budget page is set to read. Each warning says which one it means, such as "You have overspent on Food this month".',

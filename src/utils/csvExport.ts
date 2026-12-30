@@ -46,7 +46,7 @@ export function exportTransactionsToCSV(
   accounts: Account[] | DecimalAccount[],
   categories?: Category[]
 ): string {
-  const headers = ['Date', 'Description', 'Category', 'Type', 'Amount', 'Account', 'Tags', 'Notes', 'Cleared'];
+  const headers = ['Date', 'Description', 'Category', 'Type', 'Amount', 'Account', 'Tags', 'Notes', 'Cleared', 'Currency'];
   const categoryName = categories ? buildCategoryNameLookup(categories) : null;
 
   const rows = transactions.map(t => {
@@ -62,7 +62,9 @@ export function exportTransactionsToCSV(
       account?.name || 'Unknown',
       t.tags?.join(';') || '', // Semicolon-separated tags
       t.notes || '',
-      t.cleared ? 'Y' : 'N'
+      t.cleared ? 'Y' : 'N',
+      // Last, so a sheet built on the older columns still lines up.
+      account?.currency || ''
     ];
   });
 

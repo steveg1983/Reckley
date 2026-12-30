@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { generatePDFReport, generateSimplePDFReport, generateDataExportPDF } from '../pdfExport';
+import { toDecimal } from '../decimal';
 import type { DataExportTransaction } from '../pdfExport';
 import type { Transaction, Account } from '../../types';
 
@@ -555,6 +556,7 @@ describe('pdfExport', () => {
       category: 'cat-uuid-not-for-printing',
       categoryLabel: 'Food : Groceries',
       accountLabel: 'Everyday Account',
+      accountCurrency: 'GBP',
       accountId: 'acc-1',
       ...overrides
     });
@@ -642,6 +644,35 @@ describe('pdfExport', () => {
 
       // 0.1 + 0.2 is 0.30000000000000004 in float, and £0.30 in money.
       expect(printedText()).toContain('Total of 2 accounts: £0.30');
+    });
+
+    it('prints a dollar as a dollar, and totals it converted', async () => {
+      const accounts: Account[] = [
+        { id: 'a', name: 'Current', type: 'current', balance: 100, currency: 'GBP', lastUpdated: new Date('2025-03-01') },
+        { id: 'b', name: 'Dollars', type: 'current', balance: 200, currency: 'USD', lastUpdated: new Date('2025-03-01') }
+      ];
+      const half = toDecimal(0.5);
+      await generateDataExportPDF({
+        ...baseData,
+        accounts,
+        transactions: [makeRow(1, { amount: -10 }), makeRow(2, { amount: -40, accountId: 'b', accountCurrency: 'USD' })],
+        convert: row => (row.accountId === 'b' ? half : null),
+        rateToday: currency => (currency === 'USD' ? half : null)
+      });
+
+      expect(printedText()).toContain('$200.00');
+      expect(printedText()).toContain('-$40.00');
+      expect(printedText()).toContain('Total of 2 accounts: £200.00');
+      expect(printedText()).toContain('2 transactions, netting (£30.00)');
+    });
+
+    it('gives each currency its own total when there is no rate', async () => {
+      await generateDataExportPDF({
+        ...baseData,
+        transactions: [makeRow(1, { amount: 10 }), makeRow(2, { amount: 40, accountCurrency: 'USD' })]
+      });
+
+      expect(printedText()).toContain('2 transactions, netting £10.00 and $40.00');
     });
 
     it('omits a section the user did not ask for', async () => {

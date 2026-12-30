@@ -39,7 +39,7 @@
 
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
-import type { Category, Transaction } from '../../../src/types/index.js';
+import type { Category, Transaction, TransactionSplit } from '../../../src/types/index.js';
 import { computeIncomeExpense } from '../../../src/utils/incomeExpense.js';
 import { bucketByCategoryDirection } from '../../../src/utils/categoryNetting.js';
 import { expandSplitTransactions } from '../../../src/utils/transactionSplits.js';
@@ -50,7 +50,9 @@ import { toDecimal } from '../../../src/utils/decimal.js';
 import { BUDGET_VIEW_KEY, measureBudget, parseBudgetView } from '../../../src/utils/budgetView.js';
 import { isAfterToday, isoDayIn, SERVER_TIME_ZONE } from '../../../src/utils/futureDate.js';
 import { PortRefusal, type PortAccount, type ReckleyPort, type ReviewFilter, type TransactionPatch } from './port.js';
-import { budgetLabel, categoryPath, evaluateRunningBudgets, localDay } from '../budget-status.js';
+import { budgetLabel, categoryPath, DISPLAY_CURRENCY_KEY, evaluateRunningBudgets, localDay } from '../budget-status.js';
+import { flowConvertFor, type LoadRates } from '../flow-rates.js';
+import { foreignCurrencyAccountIds } from '../../../src/utils/budgetSpending.js';
 import { balancesAt, netWorthSeriesByCurrency, type SeriesAccount } from './netWorthSeries.js';
 
 export const READ_SCOPE = 'reckley:read';
@@ -121,6 +123,8 @@ export interface ReckleyServerOptions {
   scopes: readonly string[];
   /** The evaluation instant, injectable so a spec can hold the calendar still. */
   now?: () => Date;
+  /** Published exchange rates; tests hand in their own. */
+  loadRates?: LoadRates;
 }
 
 const ResponseFormat = {
@@ -208,6 +212,23 @@ function describeRow(row: Transaction, lookups: Lookups) {
   };
 }
 
+interface OwnCurrencyRows {
+  rows: Transaction[];
+  currency: string;
+  other_currencies: 'none' | 'converted' | 'left_out';
+  leftOut: number;
+}
+
+/** What a total made of several currencies has to say about itself. */
+function ownCurrencyLine(own: OwnCurrencyRows): string[] {
+  if (own.other_currencies === 'none') return [];
+  return own.other_currencies === 'converted'
+    ? [`Other currencies are converted into ${own.currency} at each day's rate.`]
+    : [`${own.leftOut} rows in another currency are left out, there being no rate for them, so these totals are short.`];
+}
+
+const IN_ONE_CURRENCY = 'Totals are in the currency the person reads the app in (or the account\'s own, with account_id). Rows in another currency are converted at each day\'s rate, and `other_currencies` says so; "left_out" means there was no rate and the totals are short.';
+
 type DescribedRow = ReturnType<typeof describeRow>;
 
 function rowLine(row: DescribedRow): string {
@@ -237,6 +258,44 @@ export function createReckleyServer(options: ReckleyServerOptions): McpServer {
       accounts: new Map(accounts.map(account => [account.id, account])),
       categories: new Map(categories.map(category => [category.id, category])),
     };
+  };
+
+  /**
+   * The rows a spending total is made of, split lines apart, each worth what it
+   * was in one currency on its own day: the account's own when one is asked
+   * about, else the one the person reads the app in. Until 30 Dec 2026 a dollar
+   * was added in as a pound. A row with no rate is left out and counted.
+   */
+  const inOwnCurrency = async (
+    range: { rows: Transaction[]; splits: TransactionSplit[] },
+    look: Lookups,
+    accountId: string | undefined,
+    from: string,
+    to: string
+  ): Promise<OwnCurrencyRows> => {
+    const expanded = expandSplitTransactions(
+      accountId ? range.rows.filter(row => row.accountId === accountId) : range.rows,
+      range.splits
+    );
+    if (accountId) {
+      return { rows: expanded, currency: look.accounts.get(accountId)?.currency ?? 'GBP', other_currencies: 'none', leftOut: 0 };
+    }
+    const currency = (await port.preferenceValues?.())?.[DISPLAY_CURRENCY_KEY] || 'GBP';
+    const accounts = Array.from(look.accounts.values());
+    const foreign = foreignCurrencyAccountIds(accounts, currency);
+    if (!expanded.some(row => foreign.has(row.accountId))) {
+      return { rows: expanded, currency, other_currencies: 'none', leftOut: 0 };
+    }
+    const convert = await flowConvertFor(accounts, currency, localDate(from), localDate(to), options.loadRates);
+    const rows: Transaction[] = [];
+    let leftOut = 0;
+    for (const row of expanded) {
+      if (!foreign.has(row.accountId)) { rows.push(row); continue; }
+      const factor = convert?.(row) ?? null;
+      if (factor === null) leftOut += 1;
+      else rows.push({ ...row, amount: toDecimal(row.amount).times(factor).toNumber() });
+    }
+    return { rows, currency, other_currencies: leftOut > 0 ? 'left_out' : 'converted', leftOut };
   };
 
   // ── Read tools: every listing ────────────────────────────────────────────
@@ -495,6 +554,8 @@ Use reckley_get_transaction for one row's full detail, and reckley_spending_by_c
 
 Uses the same arithmetic as the app's reports: refunds filed to a category reduce its spend, transfers between the person's own accounts are not spending, and rows with no category are counted separately and reported as such.
 
+${IN_ONE_CURRENCY}
+
 Give from and to as YYYY-MM-DD, inclusive. For individual rows use reckley_search_transactions.`,
       inputSchema: z.strictObject({
         from: isoDay,
@@ -514,11 +575,9 @@ Give from and to as YYYY-MM-DD, inclusive. For individual rows use reckley_searc
         lookups(),
         port.listCategories(),
       ]);
-      const rows = account_id ? range.rows.filter(row => row.accountId === account_id) : range.rows;
-      const flows = computeIncomeExpense(rows, range.splits, categories);
-      const currency = account_id
-        ? (look.accounts.get(account_id)?.currency ?? 'GBP')
-        : (look.accounts.values().next().value?.currency ?? 'GBP');
+      const own = await inOwnCurrency(range, look, account_id, from, to);
+      const { currency } = own;
+      const flows = computeIncomeExpense(own.rows, [], categories);
 
       const totals = new Map<string, ReturnType<typeof toDecimal>>();
       for (const row of flows.expenseRows) {
@@ -547,6 +606,7 @@ Give from and to as YYYY-MM-DD, inclusive. For individual rows use reckley_searc
           spent: money(entry.spent.toNumber(), currency),
           share: expenses.isZero() ? 0 : Number(entry.spent.dividedBy(expenses).times(100).toFixed(1)),
         })),
+        ...(own.other_currencies === 'none' ? {} : { other_currencies: own.other_currencies, ...(own.leftOut > 0 ? { left_out_rows: own.leftOut } : {}) }),
         ...(range.capped ? { partial: `Only the first ${AGGREGATE_ROW_CAP} rows in the range were read; narrow the dates for exact totals.` } : {}),
       };
       if (response_format === ResponseFormat.JSON) {
@@ -556,6 +616,7 @@ Give from and to as YYYY-MM-DD, inclusive. For individual rows use reckley_searc
         `# Spending ${from} to ${to}`,
         `Income ${body.income} · Spending ${body.expenses} · Net ${body.net}` +
           (body.uncategorised_rows > 0 ? ` · ${body.uncategorised_rows} rows with no category are not in these totals` : ''),
+        ...ownCurrencyLine(own),
         '',
       ];
       lines.push(...body.categories.map(entry => `- ${entry.category}: ${entry.spent} (${entry.share}%)`));
@@ -572,6 +633,8 @@ Give from and to as YYYY-MM-DD, inclusive. For individual rows use reckley_searc
       description: `Income, spending and the net for each calendar month in a date range, plus the totals.
 
 The same rule as the app's Income vs Expenses chart: a row counts by its category's direction, so a refund filed to a spending category reduces that month's spending; transfers between the person's own accounts and revaluations are not counted; rows with no category are left out of the totals and counted separately.
+
+${IN_ONE_CURRENCY}
 
 Give from and to as YYYY-MM-DD, inclusive. For the categories behind a month use reckley_spending_by_category; for the rows use reckley_search_transactions.`,
       inputSchema: z.strictObject({
@@ -590,16 +653,11 @@ Give from and to as YYYY-MM-DD, inclusive. For the categories behind a month use
         port.transactionsBetween(from, to, AGGREGATE_ROW_CAP),
         lookups(),
       ]);
-      const rows = expandSplitTransactions(
-        account_id ? range.rows.filter(row => row.accountId === account_id) : range.rows,
-        range.splits
-      );
-      const currency = account_id
-        ? (look.accounts.get(account_id)?.currency ?? 'GBP')
-        : (look.accounts.values().next().value?.currency ?? 'GBP');
+      const own = await inOwnCurrency(range, look, account_id, from, to);
+      const { currency } = own;
       const byMonth = new Map<string, { income: ReturnType<typeof toDecimal>; expenses: ReturnType<typeof toDecimal> }>();
       let uncategorised = 0;
-      for (const row of rows) {
+      for (const row of own.rows) {
         const bucket = bucketByCategoryDirection(row, look.categories);
         if (bucket === 'uncategorized') { uncategorised += 1; continue; }
         if (bucket !== 'income' && bucket !== 'expense') continue;
@@ -626,6 +684,7 @@ Give from and to as YYYY-MM-DD, inclusive. For the categories behind a month use
         expenses: money(totalExpenses.toNumber(), currency),
         net: money(totalIncome.minus(totalExpenses).toNumber(), currency),
         uncategorised_rows: uncategorised,
+        ...(own.other_currencies === 'none' ? {} : { other_currencies: own.other_currencies, ...(own.leftOut > 0 ? { left_out_rows: own.leftOut } : {}) }),
         ...(range.capped ? { partial: `Only the first ${AGGREGATE_ROW_CAP} rows in the range were read; narrow the dates for exact totals.` } : {}),
       };
       if (response_format === ResponseFormat.JSON) {
@@ -635,6 +694,7 @@ Give from and to as YYYY-MM-DD, inclusive. For the categories behind a month use
         `# Income vs expenses ${from} to ${to}`,
         `Income ${body.income} · Spending ${body.expenses} · Net ${body.net}` +
           (uncategorised > 0 ? ` · ${uncategorised} rows with no category are not in these totals` : ''),
+        ...ownCurrencyLine(own),
         '',
       ];
       lines.push(...months.map(m => `- ${m.month}: income ${m.income}, spending ${m.expenses}, net ${m.net}`));
@@ -651,6 +711,8 @@ Give from and to as YYYY-MM-DD, inclusive. For the categories behind a month use
       description: `Who the person paid over a date range, biggest first: each payee's net spend, how many rows, the first and last dates, and the category most of its rows carry.
 
 A payee is the description as the bank wrote it, so "NORTHGATE MARKET" and "NORTHGATE MARKET REFUND" are two payees — the refund appears as a negative spend of its own, exactly as the app's Spending by Payee report shows it. Transfers and rows with no category are not spending and are left out. With category_id, only rows filed there are counted, so "who took the holiday money" is one call.
+
+${IN_ONE_CURRENCY}
 
 Give from and to as YYYY-MM-DD, inclusive.`,
       inputSchema: z.strictObject({
@@ -672,14 +734,12 @@ Give from and to as YYYY-MM-DD, inclusive.`,
         lookups(),
         port.listCategories(),
       ]);
-      const rows = account_id ? range.rows.filter(row => row.accountId === account_id) : range.rows;
-      const flows = computeIncomeExpense(rows, range.splits, categories);
+      const own = await inOwnCurrency(range, look, account_id, from, to);
+      const { currency } = own;
+      const flows = computeIncomeExpense(own.rows, [], categories);
       // Within one category the total is the sum of what is counted, so a
       // split line filed elsewhere does not swell it.
       const counted = category_id ? flows.expenseRows.filter(row => row.category === category_id) : flows.expenseRows;
-      const currency = account_id
-        ? (look.accounts.get(account_id)?.currency ?? 'GBP')
-        : (look.accounts.values().next().value?.currency ?? 'GBP');
       interface PayeeGroup { name: string; spent: ReturnType<typeof toDecimal>; count: number; earliest: string; latest: string; categories: Map<string, number> }
       const groups = new Map<string, PayeeGroup>();
       for (const row of counted) {
@@ -721,12 +781,13 @@ Give from and to as YYYY-MM-DD, inclusive.`,
         ...(category_id ? { category: categoryPath(category_id, look.categories) ?? category_id } : {}),
         expenses: money(total.toNumber(), currency),
         payees: listed,
+        ...(own.other_currencies === 'none' ? {} : { other_currencies: own.other_currencies, ...(own.leftOut > 0 ? { left_out_rows: own.leftOut } : {}) }),
         ...(range.capped ? { partial: `Only the first ${AGGREGATE_ROW_CAP} rows in the range were read; narrow the dates for exact totals.` } : {}),
       };
       if (response_format === ResponseFormat.JSON) {
         return { content: [{ type: 'text', text: JSON.stringify(body, null, 2) }], structuredContent: body };
       }
-      const lines = [`# Spending by payee ${from} to ${to}`, `Spending ${body.expenses}`, ''];
+      const lines = [`# Spending by payee ${from} to ${to}`, `Spending ${body.expenses}`, ...ownCurrencyLine(own), ''];
       lines.push(...listed.map(p => `- ${p.payee}: ${p.spent} over ${p.rows} rows (${p.share}%)${p.usual_category ? `, usually ${p.usual_category}` : ''}`));
       if (listed.length === 0) lines.push('No spending in this range.');
       if (body.partial) lines.push('', body.partial);
@@ -1005,9 +1066,10 @@ text is matched against the description as the bank wrote it (any case); each di
       interface History { payee: string; currency: string; rows: number; first: string; last: string; total: ReturnType<typeof toDecimal>; runs: Run[] }
       const byPayee = new Map<string, History>();
       for (const row of rows) {
-        const key = payeeKey(row.description) ?? '(no payee)';
         const day = dayOf(row.date);
         const currency = look.accounts.get(row.accountId)?.currency ?? 'GBP';
+        // One history for each currency a payee is paid in: they do not add up.
+        const key = `${payeeKey(row.description) ?? '(no payee)'}|${currency}`;
         const history = byPayee.get(key) ?? { payee: row.description.trim(), currency, rows: 0, first: day, last: day, total: toDecimal(0), runs: [] };
         history.rows += 1;
         history.last = day;
@@ -1113,7 +1175,7 @@ Use reckley_search_transactions with review='awaiting' and an account_id for the
       // Which budgets are running, how wide the read is and the evaluation
       // itself are api/_lib/budget-status — shared with the home-screen
       // widget, so the two cannot quote different figures.
-      const { activeCount, evaluated, currency, categories } = await evaluateRunningBudgets(port, now(), AGGREGATE_ROW_CAP);
+      const { activeCount, evaluated, currency, categories } = await evaluateRunningBudgets(port, now(), AGGREGATE_ROW_CAP, options.loadRates);
       if (evaluated.length === 0) {
         const body = { count: 0, budgets: [] as never[] };
         const text = activeCount === 0

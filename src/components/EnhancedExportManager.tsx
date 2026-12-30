@@ -3,7 +3,15 @@ import { FileTextIcon, DownloadIcon, CalendarIcon, FileSpreadsheetIcon, FilePlus
 import DatePicker from './common/DatePicker';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useToast } from '../contexts/ToastContext';
-import { expandSplitTransactions } from '../utils/transactionSplits';
+import { expandSplitTransactions, type SplitExpandedTransaction } from '../utils/transactionSplits';
+import { buildCategoryKindLookup, classifyFlow, computeIncomeExpense } from '../utils/incomeExpense';
+import { formatDateTime, formatShortDate } from '../utils/dateFormatter';
+import { formatCount } from '../utils/localeFormat';
+import { budgetsForPeriod } from '../services/reports/budgetsForPeriod';
+import type { ReportRangeType } from '../services/reports/reportPeriods';
+import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
+import type { Transaction } from '../types';
 import { format, startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths } from 'date-fns';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { formatDecimal } from '../utils/decimal-format';
@@ -48,8 +56,6 @@ interface ExportOptions {
   dateRange: 'all' | 'thisMonth' | 'lastMonth' | 'thisYear' | 'lastYear' | 'custom';
   startDate?: string;
   endDate?: string;
-  accounts: string[];
-  categories: string[];
   customTitle?: string;
   paperSize: 'a4' | 'letter' | 'legal';
   orientation: 'portrait' | 'landscape';
@@ -63,6 +69,16 @@ const DATE_RANGE_OPTIONS: ExportOptions['dateRange'][] = [
   'all',
   'custom'
 ];
+
+/** What a budget is shared out over. Any other stretch has no honest share, so none is shown. */
+const BUDGET_RANGE: Record<ExportOptions['dateRange'], ReportRangeType> = {
+  thisMonth: 'month',
+  lastMonth: 'month',
+  thisYear: 'year',
+  lastYear: 'year',
+  all: 'custom',
+  custom: 'custom'
+};
 
 const PAPER_SIZE_OPTIONS: ExportOptions['paperSize'][] = ['a4', 'letter', 'legal'];
 const PAPER_SIZE_LABELS: Record<ExportOptions['paperSize'], string> = {
@@ -112,7 +128,12 @@ export default function EnhancedExportManager(): React.JSX.Element {
   // Transactions and budgets both store category IDS. A UUID is not a category
   // name, and must not reach a page, a cell or a CSV column.
   const categoryName = useMemo(() => buildCategoryNameLookup(categories), [categories]);
-  const { formatCurrency } = useCurrencyDecimal();
+  const { formatCurrency, displayCurrency } = useCurrencyDecimal();
+  // Closed accounts too: their rows are in the period.
+  const everyAccount = useHistoricalAccounts(accounts);
+  const accountOf = useMemo(() => new Map(everyAccount.map(account => [account.id, account])), [everyAccount]);
+  const convert = useFlowConvert(everyAccount);
+  const currencyOf = (t: Pick<Transaction, 'accountId'>): string => accountOf.get(t.accountId)?.currency || displayCurrency;
   const [isOpen, setIsOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
@@ -121,8 +142,6 @@ export default function EnhancedExportManager(): React.JSX.Element {
     format: 'pdf',
     reportType: 'transactions',
     dateRange: 'thisMonth',
-    accounts: accounts.map(a => a.id),
-    categories: [],
     paperSize: 'a4',
     orientation: 'portrait'
   });
@@ -169,26 +188,57 @@ export default function EnhancedExportManager(): React.JSX.Element {
     return transactions.filter(t => {
       const transactionDate = new Date(t.date);
       return transactionDate >= dateRange.start &&
-             transactionDate <= dateRange.end &&
-             (options.accounts.length === 0 || options.accounts.includes(t.accountId)) &&
-             (options.categories.length === 0 || options.categories.includes(t.category));
+             transactionDate <= dateRange.end;
     });
   };
 
   /**
-   * Period totals, in Decimal. These are money: a float sum of a few thousand
-   * signed amounts drifts, and a report whose Net does not equal its Income
-   * minus its Expenses is a report nobody can use.
+   * Period totals, as the reports count them: by category, transfers between
+   * your own accounts in neither, each row at its own day's rate. They used to
+   * go by sign alone, so moving money between two accounts was both income and
+   * spending.
    */
   const summarise = (rows: ReturnType<typeof getFilteredTransactions>) => {
-    let income = toDecimal(0);
-    let expenses = toDecimal(0);
-    for (const t of rows) {
-      const amount = toDecimal(t.amount);
-      if (amount.greaterThan(0)) income = income.plus(amount);
-      else expenses = expenses.plus(amount.negated());
+    const flows = computeIncomeExpense(rows, [], categories, { convert });
+    const income = flows.income.toDecimalPlaces(2);
+    const expenses = flows.expenses.toDecimalPlaces(2);
+    const uncategorizedRows = flows.uncategorizedRows;
+    const transfers = rows.filter(t => t.type === 'transfer').length;
+    const leftOut = [
+      transfers > 0 ? `${formatCount(transfers)} ${transfers === 1 ? 'transfer' : 'transfers'} between your accounts` : '',
+      uncategorizedRows.length > 0 ? `${formatCount(uncategorizedRows.length)} with no category` : ''
+    ].filter(part => part !== '');
+    const notes: string[] = [];
+    if (leftOut.length > 0) notes.push(`Not in these totals: ${leftOut.join(', ')}.`);
+    if (rows.some(t => currencyOf(t) !== displayCurrency)) {
+      notes.push(convert
+        ? `Totals are in ${displayCurrency}. Other currencies are converted at each day's rate.`
+        : 'Totals mix currencies: there are no exchange rates to convert them with just now.');
     }
-    return { income, expenses, net: income.minus(expenses) };
+    return { income, expenses, net: income.minus(expenses), notes };
+  };
+
+  const kinds = useMemo(() => buildCategoryKindLookup(categories), [categories]);
+  /** What a row is, in the Type column. One with no category goes by its sign. */
+  const typeOf = (t: SplitExpandedTransaction): string => {
+    if (t.type === 'transfer') return 'Transfer';
+    const kind = classifyFlow(t, kinds);
+    if (kind === 'revaluation') return 'Revaluation';
+    if (kind === 'income' || kind === 'expense') return kind === 'income' ? 'Income' : 'Expense';
+    return t.amount > 0 ? 'Income' : 'Expense';
+  };
+
+  /** Each budget's share of the period beside what was spent in it, as the custom reports set them. */
+  const budgetRows = (rows: SplitExpandedTransaction[]) => {
+    const { start, end } = getDateRange();
+    return budgetsForPeriod(rows, categories, budgets, BUDGET_RANGE[options.dateRange], { startDate: start, endDate: end }, convert)
+      .budgeted.map(({ budget, spent, allowance }) => ({
+        category: categoryName(budget.categoryId),
+        allowance,
+        spent: spent.toDecimalPlaces(2),
+        remaining: allowance?.minus(spent).toDecimalPlaces(2) ?? null,
+        percentage: allowance?.greaterThan(0) ? spent.dividedBy(allowance).times(100) : null
+      }));
   };
 
   const generatePDF = async () => {
@@ -216,7 +266,7 @@ export default function EnhancedExportManager(): React.JSX.Element {
     pdf.setTextColor(100);
     const dateRange = getDateRange();
     pdf.text(
-      `Period: ${format(dateRange.start, 'MMM d, yyyy')} - ${format(dateRange.end, 'MMM d, yyyy')}`,
+      `Period: ${formatShortDate(dateRange.start)} - ${formatShortDate(dateRange.end)}`,
       20,
       30
     );
@@ -228,29 +278,31 @@ export default function EnhancedExportManager(): React.JSX.Element {
     pdf.setTextColor(0);
     pdf.text('Summary', 20, 45);
 
-    const { income, expenses, net } = summarise(filteredTransactions);
+    const { income, expenses, net, notes } = summarise(filteredTransactions);
 
     pdf.setFontSize(10);
     pdf.text(`Total Income: ${formatCurrency(income)}`, 20, 55);
     pdf.text(`Total Expenses: ${formatCurrency(expenses)}`, 20, 62);
     pdf.text(`Net: ${formatCurrency(net)}`, 20, 69);
     pdf.text(`Transactions: ${filteredTransactions.length}`, 20, 76);
+    pdf.setFontSize(8);
+    notes.forEach((note, index) => pdf.text(note, 20, 83 + index * 5));
 
     // Add transactions table
     if (options.reportType === 'transactions') {
       const tableData = filteredTransactions.map(t => [
-        format(new Date(t.date), 'MMM d, yyyy'),
+        formatShortDate(t.date),
         t.description,
         categoryName(t.category),
-        accounts.find(a => a.id === t.accountId)?.name || 'Unknown',
-        formatCurrency(toDecimal(t.amount).abs()),
-        t.amount > 0 ? 'Income' : 'Expense'
+        accountOf.get(t.accountId)?.name || 'Unknown',
+        formatCurrency(toDecimal(t.amount), currencyOf(t)),
+        typeOf(t)
       ]);
 
       autoTable(pdf, {
         head: [['Date', 'Description', 'Category', 'Account', 'Amount', 'Type']],
         body: tableData,
-        startY: 85,
+        startY: 88 + notes.length * 5,
         styles: { fontSize: 8 },
         headStyles: { fillColor: [41, 128, 185] },
         alternateRowStyles: { fillColor: [245, 245, 245] }
@@ -263,21 +315,13 @@ export default function EnhancedExportManager(): React.JSX.Element {
       pdf.setFontSize(16);
       pdf.text('Budget Analysis', 20, 20);
 
-      const budgetData = budgets.map(b => {
-        const budgeted = toDecimal(b.amount);
-        const spent = filteredTransactions
-          .filter(t => t.category === b.categoryId && t.amount < 0)
-          .reduce((sum, t) => sum.plus(toDecimal(t.amount).negated()), toDecimal(0));
-        const percentage = budgeted.greaterThan(0) ? spent.dividedBy(budgeted).times(100) : toDecimal(0);
-
-        return [
-          categoryName(b.categoryId),
-          formatCurrency(budgeted),
-          formatCurrency(spent),
-          formatCurrency(budgeted.minus(spent)),
-          `${formatDecimal(percentage, 1)}%`
-        ];
-      });
+      const budgetData = budgetRows(filteredTransactions).map(row => [
+        row.category,
+        row.allowance ? formatCurrency(row.allowance) : '',
+        formatCurrency(row.spent),
+        row.remaining ? formatCurrency(row.remaining) : '',
+        row.percentage ? `${formatDecimal(row.percentage, 1)}%` : ''
+      ]);
 
       autoTable(pdf, {
         head: [['Category', 'Budgeted', 'Spent', 'Remaining', '% Used']],
@@ -298,7 +342,7 @@ export default function EnhancedExportManager(): React.JSX.Element {
       pdf.setFontSize(8);
       pdf.setTextColor(150);
       pdf.text(
-        `Page ${i} of ${pageCount} | Generated by Reckley on ${format(new Date(), 'MMM d, yyyy')}`,
+        `Page ${i} of ${pageCount} | Generated by Reckley on ${formatShortDate(new Date())}`,
         pdf.internal.pageSize.width / 2,
         pdf.internal.pageSize.height - 10,
         { align: 'center' }
@@ -321,21 +365,22 @@ export default function EnhancedExportManager(): React.JSX.Element {
     const sheets: SpreadsheetSheet[] = [];
     const dateRange = getDateRange();
     const filteredTransactions = getFilteredTransactions();
-    const { income, expenses, net } = summarise(filteredTransactions);
+    const { income, expenses, net, notes } = summarise(filteredTransactions);
 
     // Summary Sheet
     const summaryData = [
       ['Reckley Export Report'],
       [''],
       ['Report Type:', getReportTitle()],
-      ['Date Range:', `${format(dateRange.start, 'MMM d, yyyy')} - ${format(dateRange.end, 'MMM d, yyyy')}`],
-      ['Generated:', format(new Date(), 'MMM d, yyyy HH:mm')],
+      ['Date Range:', `${formatShortDate(dateRange.start)} - ${formatShortDate(dateRange.end)}`],
+      ['Generated:', formatDateTime(new Date())],
       [''],
       ['Summary Statistics'],
       ['Total Income:', income.toNumber()],
       ['Total Expenses:', expenses.toNumber()],
       ['Net Amount:', net.toNumber()],
-      ['Transaction Count:', filteredTransactions.length]
+      ['Transaction Count:', filteredTransactions.length],
+      ...notes.map(note => [note])
     ];
 
     sheets.push({ name: 'Summary', rows: summaryData });
@@ -348,14 +393,15 @@ export default function EnhancedExportManager(): React.JSX.Element {
     // no column, because a reader has no way to tell it is not their balance.
     if (filteredTransactions.length > 0) {
       const transactionData = [
-        ['Date', 'Description', 'Category', 'Account', 'Amount', 'Type'],
+        ['Date', 'Description', 'Category', 'Account', 'Amount', 'Type', 'Currency'],
         ...filteredTransactions.map(t => [
           format(new Date(t.date), 'yyyy-MM-dd'),
           t.description,
           categoryName(t.category),
-          accounts.find(a => a.id === t.accountId)?.name || 'Unknown',
+          accountOf.get(t.accountId)?.name || 'Unknown',
           t.amount,
-          t.amount > 0 ? 'Income' : 'Expense'
+          typeOf(t),
+          currencyOf(t)
         ])
       ];
 
@@ -369,23 +415,14 @@ export default function EnhancedExportManager(): React.JSX.Element {
     if (options.reportType === 'budget' && budgets.length > 0) {
       const budgetData = [
         ['Category', 'Budgeted', 'Spent', 'Remaining', '% Used', 'Status'],
-        ...budgets.map(b => {
-          const budgeted = toDecimal(b.amount);
-          const spent = filteredTransactions
-            .filter(t => t.category === b.categoryId && t.amount < 0)
-            .reduce((sum, t) => sum.plus(toDecimal(t.amount).negated()), toDecimal(0));
-          const remaining = budgeted.minus(spent);
-          const percentage = budgeted.greaterThan(0) ? spent.dividedBy(budgeted).times(100) : toDecimal(0);
-
-          return [
-            categoryName(b.categoryId),
-            budgeted.toNumber(),
-            spent.toNumber(),
-            remaining.toNumber(),
-            percentage.toNumber(),
-            percentage.greaterThan(100) ? 'Over Budget' : percentage.greaterThan(80) ? 'Warning' : 'On Track'
-          ];
-        })
+        ...budgetRows(filteredTransactions).map(row => [
+          row.category,
+          row.allowance?.toNumber() ?? '',
+          row.spent.toNumber(),
+          row.remaining?.toNumber() ?? '',
+          row.percentage?.toNumber() ?? '',
+          row.percentage === null ? '' : row.percentage.greaterThan(100) ? 'Over Budget' : row.percentage.greaterThan(80) ? 'Warning' : 'On Track'
+        ])
       ];
 
       sheets.push({ name: 'Budget Analysis', rows: budgetData });
@@ -396,14 +433,14 @@ export default function EnhancedExportManager(): React.JSX.Element {
     filteredTransactions.forEach(t => {
       const key = t.category;
       const current = categoryTotals.get(key) ?? { total: toDecimal(0), count: 0 };
-      categoryTotals.set(key, { total: current.total.plus(toDecimal(t.amount)), count: current.count + 1 });
+      categoryTotals.set(key, { total: current.total.plus(toDecimal(t.amount).times(convert?.(t) ?? 1)), count: current.count + 1 });
     });
 
     const categoryData = [
       ['Category', 'Total Amount', 'Transaction Count', 'Average'],
       ...Array.from(categoryTotals.entries()).map(([category, { total, count }]) => [
         categoryName(category),
-        total.toNumber(),
+        total.toDecimalPlaces(2).toNumber(),
         count,
         count > 0 ? total.dividedBy(count).toNumber() : 0
       ])
@@ -455,14 +492,15 @@ export default function EnhancedExportManager(): React.JSX.Element {
     // used to be, so a comma in a category or an account name silently shifted
     // every column after it.
     return csvDocument([
-      ['Date', 'Description', 'Category', 'Account', 'Amount', 'Type'],
+      ['Date', 'Description', 'Category', 'Account', 'Amount', 'Type', 'Currency'],
       ...filteredTransactions.map(t => [
         format(new Date(t.date), 'yyyy-MM-dd'),
         t.description,
         categoryName(t.category),
-        accounts.find(a => a.id === t.accountId)?.name || 'Unknown',
+        accountOf.get(t.accountId)?.name || 'Unknown',
         formatDecimal(toDecimal(t.amount), 2),
-        t.amount > 0 ? 'Income' : 'Expense'
+        typeOf(t),
+        currencyOf(t)
       ])
     ]);
   };

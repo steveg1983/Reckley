@@ -87,10 +87,10 @@ describe('CSV Export', () => {
       
       // EVERY field is quoted (RFC 4180) — see csvField for why the
       // "only when it needs it" version had to go.
-      expect(lines[0]).toBe('"Date","Description","Category","Type","Amount","Account","Tags","Notes","Cleared"');
-      expect(lines[1]).toBe('"2024-01-15","Grocery Store","groceries","expense","45.50","Checking Account","food;essential","Weekly shopping","Y"');
-      expect(lines[2]).toBe('"2024-01-16","Salary","income","income","2500.00","Savings, High Interest","","","N"');
-      expect(lines[3]).toBe('"2024-01-17","Coffee, Main Street","dining","expense","4.25","Checking Account","coffee","Morning ""coffee""","Y"');
+      expect(lines[0]).toBe('"Date","Description","Category","Type","Amount","Account","Tags","Notes","Cleared","Currency"');
+      expect(lines[1]).toBe('"2024-01-15","Grocery Store","groceries","expense","45.50","Checking Account","food;essential","Weekly shopping","Y","GBP"');
+      expect(lines[2]).toBe('"2024-01-16","Salary","income","income","2500.00","Savings, High Interest","","","N","USD"');
+      expect(lines[3]).toBe('"2024-01-17","Coffee, Main Street","dining","expense","4.25","Checking Account","coffee","Morning ""coffee""","Y","GBP"');
     });
 
     /**
@@ -194,7 +194,7 @@ describe('CSV Export', () => {
       const lines = csv.split('\n');
       
       expect(lines.length).toBe(1); // Only headers
-      expect(lines[0]).toBe('"Date","Description","Category","Type","Amount","Account","Tags","Notes","Cleared"');
+      expect(lines[0]).toBe('"Date","Description","Category","Type","Amount","Account","Tags","Notes","Cleared","Currency"');
     });
 
     it('handles transactions with no optional fields', () => {
@@ -212,7 +212,7 @@ describe('CSV Export', () => {
       const csv = exportTransactionsToCSV([minimalTransaction], mockAccounts);
       const lines = csv.split('\n');
       
-      expect(lines[1]).toBe('"2024-01-15","Minimal Transaction","other","expense","50.00","Checking Account","","","N"');
+      expect(lines[1]).toBe('"2024-01-15","Minimal Transaction","other","expense","50.00","Checking Account","","","N","GBP"');
     });
 
     it('escapes CSV special characters correctly', () => {

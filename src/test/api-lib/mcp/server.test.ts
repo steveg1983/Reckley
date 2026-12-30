@@ -20,6 +20,7 @@ import {
   createReckleyServer,
 } from '../../../../api/_lib/mcp/server';
 import type { ReckleyPort } from '../../../../api/_lib/mcp/port';
+import type { LoadRates } from '../../../../api/_lib/flow-rates';
 import { accounts, fakePort, transactions } from './fakePort';
 
 const NOW = new Date(2026, 9, 15, 12, 0, 0); // 15 October 2026
@@ -27,8 +28,8 @@ const NOW = new Date(2026, 9, 15, 12, 0, 0); // 15 October 2026
 let handler: McpHttpHandler;
 let client: Client;
 
-async function connect(port: ReckleyPort = fakePort(), scopes: string[] = [READ_SCOPE]): Promise<Client> {
-  handler = createMcpHandler(() => createReckleyServer({ port, scopes, now: () => NOW }));
+async function connect(port: ReckleyPort = fakePort(), scopes: string[] = [READ_SCOPE], loadRates?: LoadRates): Promise<Client> {
+  handler = createMcpHandler(() => createReckleyServer({ port, scopes, now: () => NOW, loadRates }));
   const transport = new StreamableHTTPClientTransport(new URL('http://test.local/api/mcp'), {
     fetch: (url, init) => handler.fetch(new Request(url, init)),
   });
@@ -255,6 +256,51 @@ describe('reckley_spending_by_category', () => {
   it('refuses a backwards range', async () => {
     const result = await call('reckley_spending_by_category', { from: '2026-10-31', to: '2026-10-01' });
     expect(result.isError).toBe(true);
+  });
+});
+
+describe('spending totals over more than one currency', () => {
+  const october = { from: '2026-10-01', to: '2026-10-31', response_format: 'json' };
+  const dollars = { ...accounts[1], id: 'acc-usd', name: 'Dollars', currency: 'USD' };
+  const spent: Transaction = { ...transactions[0], id: 'usd', accountId: 'acc-usd', amount: -20, description: 'ABROAD' };
+  // Dollars first: the totals used to take the first account's currency.
+  const port = (): ReckleyPort => fakePort({ accounts: [dollars, ...accounts], transactions: [...transactions, spent] });
+  const twoDollarsToThePound: LoadRates = async () => (_day, currency) => (currency === 'GBP' ? 1 : 2);
+  const reconnect = async (rates: LoadRates): Promise<void> => {
+    await client.close();
+    await handler.close();
+    await connect(port(), [READ_SCOPE], rates);
+  };
+
+  it('adds a dollar in at its rate, in all three answers', async () => {
+    await reconnect(twoDollarsToThePound);
+    for (const tool of ['reckley_spending_by_category', 'reckley_income_vs_expenses', 'reckley_spending_by_payee']) {
+      expect((await call(tool, october)).structuredContent).toMatchObject({ expenses: '172.50 GBP', other_currencies: 'converted' });
+    }
+    const byPayee = (await call('reckley_spending_by_payee', october)).structuredContent as { payees: { payee: string; spent: string }[] };
+    expect(byPayee.payees.find(p => p.payee === 'ABROAD')?.spent).toBe('10.00 GBP');
+  });
+
+  it('leaves it out and says so when there is no rate', async () => {
+    await reconnect(async () => null);
+    const result = await call('reckley_spending_by_category', october);
+    expect(result.structuredContent).toMatchObject({ expenses: '162.50 GBP', other_currencies: 'left_out', left_out_rows: 1 });
+    expect(textOf(await call('reckley_spending_by_category', { from: october.from, to: october.to }))).toContain('left out');
+  });
+
+  it('gives a payee paid in two currencies a history in each', async () => {
+    const pounds: Transaction = { ...spent, id: 'gbp', accountId: 'acc-current', amount: -7 };
+    await client.close();
+    await handler.close();
+    await connect(fakePort({ accounts: [dollars, ...accounts], transactions: [spent, pounds] }));
+    const body = (await call('reckley_payee_history', { text: 'ABROAD', response_format: 'json' })).structuredContent as { payees: { net: string }[] };
+    expect(body.payees.map(p => p.net).sort()).toEqual(['-20.00 USD', '-7.00 GBP']);
+  });
+
+  it("answers about one account in that account's own money", async () => {
+    await reconnect(async () => null);
+    const result = await call('reckley_spending_by_category', { ...october, account_id: 'acc-usd' });
+    expect(result.structuredContent).toMatchObject({ expenses: '20.00 USD' });
   });
 });
 

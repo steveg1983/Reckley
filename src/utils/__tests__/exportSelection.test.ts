@@ -44,6 +44,7 @@ describe('selectExportData', () => {
       ],
       transactionSplits: [],
       accounts,
+      everyAccount: accounts,
       categories,
       range: march,
       includeTransactions: true,
@@ -62,6 +63,7 @@ describe('selectExportData', () => {
       ],
       transactionSplits: [],
       accounts,
+      everyAccount: accounts,
       categories,
       range: { from: null, to: null },
       includeTransactions: true,
@@ -87,6 +89,7 @@ describe('selectExportData', () => {
       transactions: [transaction({ id: 'parent', date: new Date(2025, 2, 10), amount: -50, isSplit: true })],
       transactionSplits: splits,
       accounts,
+      everyAccount: accounts,
       categories,
       range: march,
       includeTransactions: true,
@@ -105,6 +108,7 @@ describe('selectExportData', () => {
       transactions: [transaction({ id: 't1', date: new Date(2025, 2, 10), amount: -5 })],
       transactionSplits: [],
       accounts,
+      everyAccount: accounts,
       categories,
       range: march,
       includeTransactions: true,
@@ -127,6 +131,7 @@ describe('selectExportData', () => {
       transactions: rows,
       transactionSplits: [],
       accounts,
+      everyAccount: accounts,
       categories,
       range: march,
       includeTransactions: true,
@@ -137,6 +142,7 @@ describe('selectExportData', () => {
       transactions: [...rows].reverse(),
       transactionSplits: [],
       accounts,
+      everyAccount: accounts,
       categories,
       range: march,
       includeTransactions: true,
@@ -153,6 +159,7 @@ describe('selectExportData', () => {
       transactions: [transaction({ id: 't1', date: new Date(2025, 2, 10), amount: -5 })],
       transactionSplits: [],
       accounts,
+      everyAccount: accounts,
       categories,
       range: march,
       includeTransactions: false,
@@ -174,6 +181,7 @@ describe('selectExportData', () => {
       transactions: [transaction({ id: 't1', date: new Date(2025, 2, 10), amount: -5, accountId: 'acc-1' })],
       transactionSplits: [],
       accounts,
+      everyAccount: accounts,
       categories,
       range: march,
       includeTransactions: true,
@@ -189,6 +197,7 @@ describe('selectExportData', () => {
       transactions: [transaction({ id: 't1', date: new Date(2025, 2, 10), amount: -5, accountId: 'acc-1' })],
       transactionSplits: [],
       accounts,
+      everyAccount: accounts,
       categories,
       range: march,
       includeTransactions: true,
@@ -197,6 +206,26 @@ describe('selectExportData', () => {
     });
 
     expect(selection.accounts?.map(a => a.id)).toEqual(['acc-1', 'acc-2']);
+  });
+
+  it('names a closed account, and gives it a header in the interchange formats', () => {
+    const closed: Account = { id: 'acc-old', name: 'Old Dollars', type: 'current', balance: 0, currency: 'USD', lastUpdated: new Date('2025-03-01'), isActive: false };
+    const input = {
+      transactions: [transaction({ id: 't1', date: new Date(2025, 2, 10), amount: -5, accountId: 'acc-old' })],
+      transactionSplits: [],
+      accounts,
+      everyAccount: [...accounts, closed],
+      categories,
+      range: march,
+      includeTransactions: true,
+      includeAccounts: true
+    };
+
+    const selection = selectExportData({ ...input, accountsScope: 'with-transactions' });
+    expect(selection.transactions?.[0]).toMatchObject({ accountLabel: 'Old Dollars', accountCurrency: 'USD' });
+    expect(selection.accounts?.map(a => a.id)).toEqual(['acc-old']);
+    // The listing is still of the accounts you hold.
+    expect(selectExportData({ ...input, accountsScope: 'all' }).accounts?.map(a => a.id)).toEqual(['acc-1', 'acc-2']);
   });
 
   /**
@@ -214,6 +243,7 @@ describe('selectExportData', () => {
       transactions: rows,
       transactionSplits: [],
       accounts,
+      everyAccount: accounts,
       categories,
       range: march,
       includeTransactions: true,

@@ -38,7 +38,7 @@ export default function SpendingByCategoryReport({ picker, focus }: ReportViewPr
   // category; its row in the ranked table below is highlighted and scrolled to,
   // where the share, the count and the way into its transactions all are.
   const categoryFocus = useArrivalRowFocus(focus);
-  const { accounts, categories, rows, flows, convert } = useReportDataset(picker, selection.scope);
+  const { accounts, everyAccount, categories, rows, flows, convert } = useReportDataset(picker, selection.scope);
   const { formatCurrency } = useCurrencyDecimal();
   // Recharts' default tooltip is black-on-white whatever the mode.
   const chartTooltipStyle = useChartTooltipStyle();
@@ -141,7 +141,8 @@ export default function SpendingByCategoryReport({ picker, focus }: ReportViewPr
           rows={rows}
           flows={flows}
           categories={categories}
-          accounts={accounts}
+          accounts={everyAccount}
+          convert={convert}
           charts={[chartRef]}
         />
       </div>

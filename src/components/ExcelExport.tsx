@@ -19,7 +19,12 @@ import {
 // Dynamic import of XLSX to reduce bundle size
 let XLSX: typeof import('xlsx') | null = null;
 import { toDecimal } from '../utils/decimal';
-import { buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
+import { computeIncomeExpense } from '../utils/incomeExpense';
+import { evaluateBudgets } from '../utils/budgetEvaluation';
+import { foreignCurrencyAccountIds } from '../utils/budgetSpending';
+import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import type { Transaction } from '../types';
 import { formatDecimal } from '../utils/decimal-format';
 import { compareText } from '../utils/localeFormat';
@@ -73,20 +78,22 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
   // through the one shared naming rule.
   const categoryName = useMemo(() => buildCategoryNameLookup(categories), [categories]);
 
-  // Income/expense by CATEGORY semantics (utils/incomeExpense): a refund
-  // filed under an expense category nets spending down instead of counting
-  // as income. Decimal accumulation throughout — exports are financial
-  // documents.
-  const categoryKinds = useMemo(() => buildCategoryKindLookup(categories), [categories]);
-  const flowTotals = (rows: Transaction[]): { income: number; expenses: number } => {
-    let income = toDecimal(0);
-    let expenses = toDecimal(0);
-    for (const t of rows) {
-      const kind = classifyFlow(t, categoryKinds);
-      if (kind === 'income') income = income.plus(toDecimal(t.amount));
-      else if (kind === 'expense') expenses = expenses.plus(toDecimal(t.amount).negated());
-    }
-    return { income: income.toNumber(), expenses: expenses.toNumber() };
+  // Closed accounts too: their rows are in the file.
+  const everyAccount = useHistoricalAccounts(accounts);
+  const accountOf = useMemo(() => new Map(everyAccount.map(account => [account.id, account])), [everyAccount]);
+  const convert = useFlowConvert(everyAccount);
+  const { displayCurrency } = useCurrencyDecimal();
+  const currencyOf = (t: Transaction): string => accountOf.get(t.accountId)?.currency || displayCurrency;
+
+  // Income and spending by CATEGORY, as the reports count them: a refund filed
+  // to a spending category reduces it, and transfers are neither. In one
+  // currency, or with `native` in the rows' own.
+  const flowTotals = (rows: Transaction[], native = false): { income: number; expenses: number } => {
+    const flows = computeIncomeExpense(rows, [], categories, { convert: native ? undefined : convert });
+    return {
+      income: flows.income.toDecimalPlaces(2).toNumber(),
+      expenses: flows.expenses.toDecimalPlaces(2).toNumber()
+    };
   };
   const [isExporting, setIsExporting] = useState(false);
   
@@ -141,12 +148,6 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
       Institution: acc.institution || ''
     }));
 
-    // Phase 0 (the disclosure ruling, 22 Aug §2): the file's own Currency
-    // column proves the accounts can differ, and every total above sums them
-    // unit-for-unit. A spreadsheet outlives the app's caveats, so the sheet
-    // itself says so — until the exports' conversion phase. Nothing for a
-    // single-currency ledger.
-    const currencies = new Set(accounts.map(acc => acc.currency).filter(Boolean));
     const overview: Array<{ Metric: string; Value: number | string }> = [
       { Metric: 'Total Income', Value: income },
       { Metric: 'Total Expenses', Value: expenses },
@@ -160,10 +161,12 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
       // preserve. A blank half says the half is missing, which is the truth.
       { Metric: 'Date Range', Value: `${formatShortDate(options.dateRange.start)} - ${formatShortDate(options.dateRange.end)}` }
     ];
-    if (currencies.size > 1) {
+    if (filtered.some(t => currencyOf(t) !== displayCurrency)) {
       overview.push({
         Metric: 'Note',
-        Value: 'Totals mix currencies: amounts in another currency are counted unit-for-unit, not converted.',
+        Value: convert
+          ? `Totals are in ${displayCurrency}. Other currencies are converted at each day's rate.`
+          : 'Totals mix currencies: amounts in another currency are counted unit-for-unit, not converted.',
       });
     }
 
@@ -206,6 +209,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
         Category: string;
         Type: string;
         Amount: number | string;
+        Currency: string;
         Account: string;
         Tags?: string;
         Notes?: string;
@@ -222,7 +226,8 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
           Category: categoryName(t.category),
           Type: t.type,
           Amount: toDecimal(t.amount).toNumber(),
-          Account: accounts.find(a => a.id === t.accountId)?.name || 'Unknown',
+          Currency: currencyOf(t),
+          Account: accountOf.get(t.accountId)?.name || 'Unknown',
           Tags: t.tags?.join(', ') || '',
           Notes: t.notes || '',
           Cleared: t.cleared ? 'Yes' : 'No'
@@ -230,9 +235,19 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
       };
       // Subtotals in Decimal: these are the figures a reader adds up by eye
       // against the rows above them.
-      const subtotal = (rows: Transaction[]): number =>
-        rows.reduce((sum, t) => sum.plus(toDecimal(t.amount)), toDecimal(0)).toNumber();
-      const blankRow: TransactionRow = { Date: '', Description: '', Category: '', Type: '', Amount: '', Account: '' };
+      // In the rows' own currency when they share one, converted when they do
+      // not, and left empty when there is no rate to convert them with.
+      const subtotal = (rows: Transaction[]): Pick<TransactionRow, 'Amount' | 'Currency'> => {
+        const currencies = new Set(rows.map(currencyOf));
+        const shared = currencies.size === 1 ? [...currencies][0] : null;
+        if (shared === null && !convert) return { Amount: '', Currency: 'Mixed' };
+        const total = rows.reduce((sum, t) => {
+          const factor = shared === null ? (convert?.(t) ?? null) : null;
+          return sum.plus(factor === null ? toDecimal(t.amount) : toDecimal(t.amount).times(factor));
+        }, toDecimal(0));
+        return { Amount: total.toDecimalPlaces(2).toNumber(), Currency: shared ?? displayCurrency };
+      };
+      const blankRow: TransactionRow = { Date: '', Description: '', Category: '', Type: '', Amount: '', Currency: '', Account: '' };
 
       let transactionData: TransactionRow[] = [];
 
@@ -249,7 +264,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
         Object.entries(grouped).sort().forEach(([month, trans]) => {
           transactionData.push({ ...blankRow, Date: month, Description: 'MONTH TOTAL' });
           trans.forEach(t => transactionData.push(toRow(t)));
-          transactionData.push({ ...blankRow, Description: 'Subtotal', Amount: subtotal(trans) });
+          transactionData.push({ ...blankRow, Description: 'Subtotal', ...subtotal(trans) });
           transactionData.push(blankRow);
         });
       } else if (options.groupBy === 'category') {
@@ -266,7 +281,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
           .forEach(([category, trans]) => {
             transactionData.push({ ...blankRow, Description: `CATEGORY: ${categoryName(category)}` });
             trans.forEach(t => transactionData.push(toRow(t)));
-            transactionData.push({ ...blankRow, Description: 'Subtotal', Amount: subtotal(trans) });
+            transactionData.push({ ...blankRow, Description: 'Subtotal', ...subtotal(trans) });
             transactionData.push(blankRow);
           });
       } else {
@@ -283,6 +298,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
         { wch: 15 }, // Category
         { wch: 10 }, // Type
         { wch: 12 }, // Amount
+        { wch: 10 }, // Currency
         { wch: 20 }, // Account
         { wch: 20 }, // Tags
         { wch: 30 }, // Notes
@@ -290,7 +306,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
       ];
       
       if (options.formatting.autoFilter && transactionData.length > 0) {
-        ws['!autofilter'] = { ref: `A1:I${transactionData.length}` };
+        ws['!autofilter'] = { ref: `A1:J${transactionData.length}` };
       }
       
       XLSX.utils.book_append_sheet(wb, ws, 'Transactions');
@@ -300,7 +316,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
     if (options.accounts) {
       const accountData = accounts.map(acc => {
         const accTransactions = transactions.filter(t => t.accountId === acc.id);
-        const { income, expenses } = flowTotals(accTransactions);
+        const { income, expenses } = flowTotals(accTransactions, true);
 
         return {
           Name: acc.name,
@@ -339,41 +355,36 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
     
     // Budgets Sheet
     if (options.budgets) {
-      const budgetData = budgets.map(budget => {
-        const now = new Date();
-        // Money-style netting: a refund filed to the budget's category
-        // reduces spend (never a type filter — refunds arrive as income-typed
-        // rows). Clamped at zero if refunds exceed spending this month.
-        const netSpent = transactions
-          .filter(t => {
-            const tDate = t.date instanceof Date ? t.date : new Date(t.date);
-            return t.type !== 'transfer' &&
-              t.category === budget.categoryId &&
-              tDate.getMonth() === now.getMonth() &&
-              tDate.getFullYear() === now.getFullYear();
-          })
-          .reduce((sum, t) => sum.minus(toDecimal(t.amount)), toDecimal(0));
-        const spent = netSpent.isNegative() ? toDecimal(0) : netSpent;
-
-        const budgetAmount = toDecimal(budget.amount);
-        const remaining = budgetAmount.minus(spent);
-        const percentUsed = budgetAmount.greaterThan(0)
-          ? spent.dividedBy(budgetAmount).times(100).toNumber()
-          : 0;
-
-        return {
-          Category: categoryName(budget.categoryId),
-          'Budget Amount': budgetAmount.toNumber(),
-          Spent: spent.toNumber(),
-          Remaining: remaining.toNumber(),
-          '% Used': `${formatDecimal(percentUsed, 1)}%`,
-          Status: remaining.isNegative() ? 'Over Budget' : percentUsed > 80 ? 'Warning' : 'On Track'
-        };
-      });
+      // The Budget page's own evaluation, over each budget's whole period. This
+      // sheet used to set one calendar month's spending, in the budget's own
+      // category alone, against the amount whatever its period: a yearly budget
+      // read as a twelfth spent.
+      const active = budgets.filter(budget => budget.isActive);
+      const budgetData = evaluateBudgets(active, {
+        transactions: rawTransactions,
+        transactionSplits,
+        categories,
+        budgets: active,
+        foreignAccountIds: foreignCurrencyAccountIds(everyAccount, displayCurrency),
+        convert,
+      }).map(entry => ({
+        Category: categoryName(entry.categoryId),
+        Period: entry.window.label,
+        From: formatShortDate(entry.window.start),
+        To: formatShortDate(entry.window.end),
+        'Budget Amount': entry.effectiveAmount.toNumber(),
+        Spent: entry.spent.toDecimalPlaces(2).toNumber(),
+        Remaining: entry.remaining.toDecimalPlaces(2).toNumber(),
+        '% Used': `${formatDecimal(entry.percentage, 1)}%`,
+        Status: entry.remaining.isNegative() ? 'Over Budget' : entry.percentage > 80 ? 'Warning' : 'On Track'
+      }));
       
       const ws = XLSX.utils.json_to_sheet(budgetData);
       ws['!cols'] = [
         { wch: 20 }, // Category
+        { wch: 12 }, // Period
+        { wch: 12 }, // From
+        { wch: 12 }, // To
         { wch: 15 }, // Budget Amount
         { wch: 15 }, // Spent
         { wch: 15 }, // Remaining
@@ -382,7 +393,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
       ];
       
       if (options.formatting.autoFilter) {
-        ws['!autofilter'] = { ref: `A1:F${budgetData.length}` };
+        ws['!autofilter'] = { ref: `A1:I${budgetData.length}` };
       }
       
       XLSX.utils.book_append_sheet(wb, ws, 'Budgets');
@@ -395,8 +406,6 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
         const catTransactions = transactions.filter(t => t.category === cat.id);
         const { income, expenses } = flowTotals(catTransactions);
 
-        const budget = budgets.find(b => b.categoryId === cat.id);
-
         return {
           Name: cat.name,
           Icon: cat.icon,
@@ -404,9 +413,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
           'Total Income': income,
           'Total Expenses': expenses,
           'Net Amount': toDecimal(income).minus(toDecimal(expenses)).toNumber(),
-          'Transaction Count': catTransactions.length,
-          'Budget Amount': budget ? toDecimal(budget.amount).toNumber() : 0,
-          'Budget vs Actual': budget ? toDecimal(expenses).minus(toDecimal(budget.amount)).toNumber() : 0
+          'Transaction Count': catTransactions.length
         };
       });
       

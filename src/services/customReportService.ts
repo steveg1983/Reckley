@@ -59,9 +59,10 @@ import { toDecimal } from '../utils/decimal';
 import { dayOf } from '../utils/dayKey';
 import { formatDate, formatShortDate } from '../utils/dateFormatter';
 import { expandSplitTransactions, type SplitExpandedTransaction } from '../utils/transactionSplits';
-import { buildCategoryChildIndex, collectBudgetCategoryIds } from '../utils/budgetSpending';
 import { chartSeries, rowLimit, setsBesideBudgets, summaryFigures, TABLE_ROWS_DEFAULT, tableOrder, type ChartSeriesChoice, type SummaryFigure } from './reports/componentSettings';
-import { budgetForRange, chartBuckets, chartsByDay, comparisonRanges, runsWithin, type ComparisonRanges, type ReportRangeType } from './reports/reportPeriods';
+import { buildCategoryChildIndex, collectBudgetCategoryIds } from '../utils/budgetSpending';
+import { budgetsForPeriod } from './reports/budgetsForPeriod';
+import { chartBuckets, chartsByDay, comparisonRanges, type ComparisonRanges, type ReportRangeType } from './reports/reportPeriods';
 import { buildCategoryKindLookup, classifyFlow, type FlowKind, type FlowFactorResolver } from '../utils/incomeExpense';
 import { startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, subMonths, parseISO } from 'date-fns';
 
@@ -667,7 +668,7 @@ export class CustomReportService {
         return { content: component.config.content || '' };
       
       case 'category-breakdown':
-        return this.generateCategoryBreakdown(transactions, categories, setsBesideBudgets(component.config) ? budgets : [], context.rangeType, dateRange, kinds);
+        return this.generateCategoryBreakdown(transactions, categories, setsBesideBudgets(component.config) ? budgets : [], context.rangeType, dateRange);
 
       case 'date-comparison':
         return this.generateDateComparison(transactions, context.previousTransactions, context.comparison, kinds);
@@ -826,47 +827,24 @@ export class CustomReportService {
     categories: Category[],
     budgets: Budget[],
     rangeType: ReportRangeType,
-    dateRange: { startDate: Date; endDate: Date },
-    kinds: Map<string, FlowKind | null>
+    dateRange: { startDate: Date; endDate: Date }
   ): CategoryBreakdownRow[] {
-    // Net signed spend, so a refund filed to the category reduces it.
-    const spentIn = new Map<string, typeof Decimal.prototype>();
-    for (const t of transactions) {
-      if (classifyFlow(t, kinds) !== 'expense') continue;
-      spentIn.set(t.category, (spentIn.get(t.category) ?? new Decimal(0)).minus(t.amount));
-    }
-
-    const nameOf = (id: string): string => categories.find(c => c.id === id)?.name ?? 'Unknown category';
-    const childIndex = buildCategoryChildIndex(categories);
-    const covered = new Set<string>();
-
-    const budgeted = budgets
-      .filter(budget => budget.isActive && runsWithin(budget, dateRange))
-      .map((budget): CategoryBreakdownRow => {
-        let actual = new Decimal(0);
-        for (const id of collectBudgetCategoryIds(budget.categoryId, childIndex)) {
-          covered.add(id);
-          actual = actual.plus(spentIn.get(id) ?? 0);
-        }
-        const allowance = budgetForRange(budget, rangeType);
-        return {
-          category: budget.name || nameOf(budget.categoryId),
-          actual: actual.toNumber(),
-          budget: allowance?.toNumber() ?? null,
-          left: allowance?.minus(actual).toNumber() ?? null
-        };
-      });
-
-    const unbudgeted = [...spentIn.entries()]
-      .filter(([id]) => !covered.has(id))
-      .map(([id, actual]): CategoryBreakdownRow => ({
-        category: nameOf(id),
-        actual: actual.toNumber(),
+    const { budgeted, unbudgeted } = budgetsForPeriod(transactions, categories, budgets, rangeType, dateRange);
+    const rows: CategoryBreakdownRow[] = [
+      ...budgeted.map(({ name, spent, allowance }) => ({
+        category: name,
+        actual: spent.toNumber(),
+        budget: allowance?.toNumber() ?? null,
+        left: allowance?.minus(spent).toNumber() ?? null
+      })),
+      ...unbudgeted.map(({ categoryId, spent }) => ({
+        category: categories.find(c => c.id === categoryId)?.name ?? 'Unknown category',
+        actual: spent.toNumber(),
         budget: null,
         left: null
-      }));
-
-    return [...budgeted, ...unbudgeted].sort((a, b) => b.actual - a.actual);
+      }))
+    ];
+    return rows.sort((a, b) => b.actual - a.actual);
   }
 
   private generateDateComparison(
