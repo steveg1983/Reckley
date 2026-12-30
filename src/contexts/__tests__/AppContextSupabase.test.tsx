@@ -864,7 +864,8 @@ describe('merging a category', () => {
     vi.spyOn(importRulesService, 'hydrate').mockImplementation(async () => { calls.push('load'); });
     vi.spyOn(importRulesService, 'remapCategory').mockImplementation((a, b) => { calls.push(`${a}>${b}`); return 0; });
     vi.spyOn(DataService, 'mergeCategories').mockResolvedValue({
-      sourceId: from.id, targetId: to.id, transactions: 0, splitLines: 0, splitTransactions: 0, budgets: 0, recurring: 0
+      sourceId: from.id, targetId: to.id, transactions: 0, splitLines: 0, splitTransactions: 0, budgets: 0, recurring: 0,
+      expectedItems: 0, forecastFigures: 0
     });
     await act(async () => {
       await result.current.mergeCategories(from.id, to.id);
@@ -873,6 +874,35 @@ describe('merging a category', () => {
     // Loaded before re-pointing: the other order left the account's rules behind.
     expect(calls).toEqual(['load', `${from.id}>${to.id}`]);
     expect(result.current.customReports[0].filters.categories).toEqual([to.id]);
+  });
+
+  it('a merged group takes its rules, reports and budgets with it, and what moved across is under the other group', async () => {
+    const { result } = await renderApp();
+    const make = async (name: string, level: 'sub' | 'detail', parentId?: string): Promise<string> => {
+      await act(async () => { await result.current.addCategory({ name, type: 'expense', level, parentId }); });
+      const made = result.current.categories.find(c => c.name === name);
+      if (!made) throw new Error(`${name} was not made`);
+      return made.id;
+    };
+    const food = await make('Group merge food', 'sub', 'type-expense');
+    const house = await make('Group merge house', 'sub', 'type-expense');
+    const fruit = await make('Group merge fruit', 'detail', food);
+    const snacks = await make('Group merge snacks', 'detail', food);
+    const veg = await make('Group merge veg', 'detail', house);
+    vi.spyOn(importRulesService, 'hydrate').mockResolvedValue();
+    const remap = vi.spyOn(importRulesService, 'remapCategory').mockReturnValue(0);
+
+    await act(async () => {
+      await result.current.mergeCategoryGroup(food, house, {
+        children: [{ id: fruit, joinId: veg }, { id: snacks, joinId: null }], dropBudgetIds: []
+      });
+    });
+
+    const ids = result.current.categories.map(c => c.id);
+    expect(ids).not.toContain(food);
+    expect(ids).not.toContain(fruit);
+    expect(result.current.categories.find(c => c.id === snacks)?.parentId).toBe(house);
+    expect(remap.mock.calls).toEqual([[food, house], [fruit, veg]]);
   });
 });
 

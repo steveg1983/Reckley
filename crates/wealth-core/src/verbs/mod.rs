@@ -389,6 +389,7 @@
 //! | [`repair_claimed_transfer`] | no | no |
 //! | [`link_split_line_transfer`] | no | no, and proven so |
 //! | [`merge_categories`] | no — the CASE keeps a split parent's category blank | **conditionally** — it re-files split lines |
+//! | [`merge_category_group`] | no | **conditionally** — through the merges it runs |
 //! | [`apply_category_to_uncategorized`] | **no, and it must not** — see below | no |
 //! | [`confirm_transaction_categories`] | no, and structurally so | no |
 //! | [`user_financial_data_is_empty`] | no — it opens no transaction and writes nothing | no |
@@ -656,6 +657,7 @@ mod link_split_line_transfer;
 mod link_transfer_pair;
 mod load_boot;
 mod merge_categories;
+mod merge_category_group;
 mod preferences;
 pub mod reads;
 mod repair_claimed_transfer;
@@ -862,6 +864,9 @@ pub use link_transfer_pair::{link_transfer_pair, LinkTransferPair, LinkTransferP
 // would be a second place for somebody to add a filter to.
 pub use load_boot::{load_boot, Boot};
 pub use merge_categories::{merge_categories, MergeCategories, MergeCategoriesResult};
+pub use merge_category_group::{
+    merge_category_group, GroupMergeAnswer, GroupPlan, MergeCategoryGroup, MergeCategoryGroupResult, PlannedChild,
+};
 // The read family. Re-exported like every other verb so a call site reads the
 // same whether it is asking or writing; the module stays `pub` as well, because
 // its documentation is where the ordering and the query plans live.

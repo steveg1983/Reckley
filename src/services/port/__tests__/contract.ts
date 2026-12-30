@@ -55,6 +55,7 @@ import type {
   ExpectedPlanItemDraft,
   Budget,
   Category,
+  CategoryGroupMergePlan,
   CustomReport,
   Goal,
   SuggestionDismissal,
@@ -245,6 +246,7 @@ export const DATA_PORT_OPERATIONS: readonly (keyof DataPort)[] = [
   'deleteCategory',
   'deleteUnusedCategories',
   'mergeCategories',
+  'mergeCategoryGroup',
   // Report writes
   'createCustomReport',
   'updateCustomReport',
@@ -4191,6 +4193,74 @@ export function runDataPortContract(name: string, harness: DataPortContractHarne
           .rejects.toThrow(/cannot be merged into itself/i);
 
         expect(asComparable(await read())).toBe(before);
+      });
+    });
+
+    describe('category group merge', () => {
+      const inGroup = (id: string, name: string, parentId: string): Category => aCategory(id, name, { level: 'detail', parentId });
+      const aBudget = (id: string, categoryId: string, amount: number): Budget => ({
+        id, categoryId, amount, period: 'monthly', isActive: true, spent: 0,
+        createdAt: AT('2025-01-01'), updatedAt: AT('2025-01-01')
+      });
+      const groupFixture = (): PortFixture => ({
+        accounts: threeAccounts(),
+        categories: [
+          aCategory('cat-food', 'Food', { level: 'sub' }),
+          aCategory('cat-household', 'Household', { level: 'sub' }),
+          inGroup('cat-food-fruit', 'Fruit', 'cat-food'),
+          inGroup('cat-food-snacks', 'Snacks', 'cat-food'),
+          inGroup('cat-house-fruit', 'Fruit', 'cat-household')
+        ],
+        transactions: [
+          aTransaction('txn-group', { category: 'cat-food' }),
+          aTransaction('txn-fruit', { category: 'cat-food-fruit' }),
+          aTransaction('txn-snacks', { category: 'cat-food-snacks' })
+        ],
+        budgets: [aBudget('budget-food', 'cat-food-fruit', 30), aBudget('budget-house', 'cat-house-fruit', 40)]
+      });
+      const plan: CategoryGroupMergePlan = {
+        children: [{ id: 'cat-food-fruit', joinId: 'cat-house-fruit' }, { id: 'cat-food-snacks', joinId: null }],
+        dropBudgetIds: ['budget-house']
+      };
+
+      rule(['mergeCategoryGroup'], 'joins what is paired, moves the rest, and removes the empty group', async () => {
+        const { port, read } = await harness.create(groupFixture());
+
+        await expect(port.mergeCategoryGroup('cat-food', 'cat-household', plan)).resolves.toMatchObject({
+          categoriesJoined: 1, categoriesMoved: 1, budgetsDropped: 1, transactions: 2, budgets: 1
+        });
+
+        const state = await read();
+        expect(state.categories.some(c => c.id === 'cat-food' || c.id === 'cat-food-fruit')).toBe(false);
+        expect(state.categories.find(c => c.id === 'cat-food-snacks')?.parentId).toBe('cat-household');
+        expect(transactionOf(state, 'txn-group')?.category).toBe('cat-household');
+        expect(transactionOf(state, 'txn-fruit')?.category).toBe('cat-house-fruit');
+        expect(transactionOf(state, 'txn-snacks')?.category).toBe('cat-food-snacks');
+        expect(state.budgets.map(b => [b.id, b.categoryId])).toEqual([['budget-food', 'cat-house-fruit']]);
+      });
+
+      rule(['mergeCategoryGroup'], 'refuses a plan that no longer names everything inside, and changes nothing', async () => {
+        const { port, read } = await harness.create(groupFixture());
+        const before = asComparable(await read());
+
+        await expect(port.mergeCategoryGroup('cat-food', 'cat-household', { ...plan, children: plan.children.slice(0, 1) }))
+          .rejects.toThrow(/changed since this merge was laid out/i);
+        await expect(port.mergeCategoryGroup('cat-food', 'cat-household', {
+          ...plan, children: plan.children.map(child => ({ ...child, joinId: null }))
+        })).rejects.toThrow(/already has a category called "Fruit"/i);
+
+        expect(asComparable(await read())).toBe(before);
+      });
+
+      rule(['mergeCategories', 'createExpectedItem', 'listExpectedItems'], 'an expected item follows the category it names', async () => {
+        const { port } = await harness.create(groupFixture());
+        await port.createExpectedItem({
+          accountId: ACCOUNT_A, counterpartAccountId: null, description: 'Fruit box', amountMinor: 900,
+          direction: 'out', categoryId: 'cat-food-fruit', firstDate: '2030-01-01', repeats: 'none', endsOn: null
+        });
+
+        await expect(port.mergeCategories('cat-food-fruit', 'cat-house-fruit')).resolves.toMatchObject({ expectedItems: 1 });
+        expect((await port.listExpectedItems()).map(item => item.categoryId)).toEqual(['cat-house-fruit']);
       });
     });
 

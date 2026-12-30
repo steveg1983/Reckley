@@ -93,7 +93,8 @@ import type * as DeviceBackupService from '../localBackupService';
 // two-pass transfer linking, the chunked writer — and exactly the people who
 // press Import once ever should be the people who download it.
 import type * as MsMoneyImportService from '../import/msMoney/msMoneyImport';
-import type { Account, AccountUpdate, Transaction, TransactionSplit, TransactionSplitInput, SplitWriteResult, Budget, CustomReport, ForecastAdjustment, Goal, Category, CategoryMergeResult, DismissalKind, SuggestionDismissal, ExpectedPlanItem, ExpectedPlanItemDraft, ExpectedSay, ExpectedSayKind, ExpectedSayTarget, TransferDisplacedDisposition, TransferDisplacedOutcome, TransferRepointResult } from '../../types';
+import type { CategoryShelf } from '../categories/browserCategoryMerge';
+import type { Account, AccountUpdate, Transaction, TransactionSplit, TransactionSplitInput, SplitWriteResult, Budget, CustomReport, ForecastAdjustment, Goal, Category, CategoryGroupMergePlan, CategoryGroupMergeResult, CategoryMergeResult, DismissalKind, SuggestionDismissal, ExpectedPlanItem, ExpectedPlanItemDraft, ExpectedSay, ExpectedSayKind, ExpectedSayTarget, TransferDisplacedDisposition, TransferDisplacedOutcome, TransferRepointResult } from '../../types';
 // The crossover rule a linked pair is filed by — each side's To/From category
 // names the OTHER account. Written down once so the browser-storage mirror and
 // repoint_transfer cannot drift apart on the one thing that is easy to get
@@ -151,7 +152,7 @@ type TransactionServiceLike = Pick<typeof TransactionService,
  * changes there cannot silently drift from what is called here.
  */
 type PlanningServiceLike = Pick<typeof PlanningService,
-  'mergeCategories' | 'createBudget' | 'updateBudget' | 'deleteBudget'
+  'mergeCategories' | 'mergeCategoryGroup' | 'createBudget' | 'updateBudget' | 'deleteBudget'
   | 'createGoal' | 'updateGoal' | 'deleteGoal'
   | 'createCustomReport' | 'updateCustomReport' | 'deleteCustomReport'
   | 'setForecastAdjustment' | 'clearForecastAdjustment'
@@ -2596,112 +2597,51 @@ class DataServiceImpl implements DataPort {
     }
     this.guardCloudWrite();
 
-    if (!sourceId || !targetId) {
-      throw new Error('A merge needs the category to merge away and the category to merge it into');
-    }
-    if (sourceId === targetId) {
-      throw new Error('A category cannot be merged into itself');
-    }
+    const { mergeStoredCategories } = await import('../categories/browserCategoryMerge');
+    const { shelf, counts } = mergeStoredCategories(await this.readCategoryShelf(), sourceId, targetId, this.nowProvider());
+    await this.persistCategoryShelf(shelf);
+    return { sourceId, targetId, ...counts };
+  }
 
-    const categories = await this.readCollection<Category>(STORAGE_KEYS.CATEGORIES);
-    const source = categories.find(c => c.id === sourceId);
-    const target = categories.find(c => c.id === targetId);
-    if (!source || !target) {
-      throw new Error('Category not found');
+  async mergeCategoryGroup(
+    sourceId: string,
+    targetId: string,
+    plan: CategoryGroupMergePlan
+  ): Promise<CategoryGroupMergeResult> {
+    const userId = this.userIdService.getCurrentDatabaseUserId();
+    if (userId && this.supabaseChecker()) {
+      return this.planningService.mergeCategoryGroup(userId, sourceId, targetId, plan);
     }
+    this.guardCloudWrite();
 
-    // The source guards, in the RPC's order and wording.
-    if (source.level === 'type') {
-      throw new Error(`"${source.name}" is a top-level heading, not a category things are filed under`);
-    }
-    if (source.isTransferCategory === true) {
-      throw new Error('Transfer categories are managed automatically from their account — close the account instead');
-    }
-    if (source.isRevaluationCategory === true || source.isSystem === true) {
-      throw new Error(`"${source.name}" is a built-in category the app files transactions under automatically, so it cannot be merged away`);
-    }
-    if (source.isUnassignedBucket === true) {
-      throw new Error(`Rows in "${source.name}" are not categorised at all — file them from the review band rather than merging the whole bucket into a real category`);
-    }
-    if (categories.some(c => c.parentId === sourceId)) {
-      throw new Error(`"${source.name}" has categories under it — merging a whole group is not supported yet; merge its detail categories one at a time`);
-    }
+    const { mergeStoredCategoryGroup } = await import('../categories/browserCategoryMerge');
+    const { shelf, result } = mergeStoredCategoryGroup(await this.readCategoryShelf(), sourceId, targetId, plan, this.nowProvider());
+    await this.persistCategoryShelf(shelf);
+    return result;
+  }
 
-    // The target guards.
-    if (target.level === 'type') {
-      throw new Error(`"${target.name}" is a top-level heading — nothing is filed against one`);
-    }
-    if (target.isTransferCategory === true) {
-      throw new Error(`"${target.name}" belongs to an account's transfer bookkeeping — filing ordinary transactions there would invent transfers that never happened`);
-    }
-    if (target.isUnassignedBucket === true) {
-      throw new Error(`"${target.name}" means "not categorised" — merging into it would un-file transactions that are already filed`);
-    }
-    if (target.isActive === false) {
-      throw new Error(`"${target.name}" is hidden, so nothing can be filed under it — pick a category that is in use`);
-    }
-    if (categories.some(c => c.parentId === targetId)) {
-      throw new Error(`"${target.name}" is a group, and transactions belong to a category inside it — pick one of its detail categories`);
-    }
+  /** Everything in browser storage that names a category. */
+  private async readCategoryShelf(): Promise<CategoryShelf> {
+    const [categories, transactions, splits, budgets, expectedItems] = await Promise.all([
+      this.readCollection<Category>(STORAGE_KEYS.CATEGORIES),
+      this.readLocalTransactions(),
+      this.readCollection<TransactionSplit>(STORAGE_KEYS.TRANSACTION_SPLITS),
+      this.readCollection<Budget>(STORAGE_KEYS.BUDGETS),
+      this.readCollection<Record<string, unknown>>(STORAGE_KEYS.EXPECTED_ITEMS)
+    ]);
+    return { categories, transactions, splits, budgets, expectedItems };
+  }
 
-    // Direction: a 'both' target takes either, because it carries no direction
-    // of its own; nothing else crosses.
-    if (target.type !== 'both' && target.type !== source.type) {
-      throw new Error(
-        `"${source.name}" is an ${source.type} category and "${target.name}" is an ${target.type} one — merging across the two would file money on the wrong side of every report`
-      );
-    }
-
-    const transactions = await this.readLocalTransactions();
-    const splits = await this.readCollection<TransactionSplit>(STORAGE_KEYS.TRANSACTION_SPLITS);
-    const budgets = await this.readCollection<Budget>(STORAGE_KEYS.BUDGETS);
-
-    let movedTransactions = 0;
-    const nextTransactions = transactions.map(t => {
-      if (t.category !== sourceId) return t;
-      movedTransactions += 1;
-      return { ...t, category: targetId };
-    });
-
-    // Split lines keep their amounts and memos: two lines of one transaction
-    // landing on the same target stay two lines, because adding them together
-    // would destroy the user's own breakdown.
-    let movedSplitLines = 0;
-    const touchedParents = new Set<string>();
-    const nextSplits = splits.map(s => {
-      if (s.category !== sourceId) return s;
-      movedSplitLines += 1;
-      touchedParents.add(s.transactionId);
-      return { ...s, category: targetId };
-    });
-
-    let movedBudgets = 0;
-    const nextBudgets = budgets.map(b => {
-      if (b.categoryId !== sourceId) return b;
-      movedBudgets += 1;
-      return { ...b, categoryId: targetId, updatedAt: this.nowProvider() };
-    });
-
-    // Every check has passed, so the writes go together. Categories LAST: if a
-    // write fails part way, references pointing at a category that still exists
-    // is a recoverable state, and the reverse is not.
-    await this.persistCollection(STORAGE_KEYS.TRANSACTIONS, nextTransactions);
-    await this.persistCollection(STORAGE_KEYS.TRANSACTION_SPLITS, nextSplits);
-    await this.persistCollection(STORAGE_KEYS.BUDGETS, nextBudgets);
-    await this.persistCollection(
-      STORAGE_KEYS.CATEGORIES,
-      categories.filter(c => c.id !== sourceId)
-    );
-
-    return {
-      sourceId,
-      targetId,
-      transactions: movedTransactions,
-      splitLines: movedSplitLines,
-      splitTransactions: touchedParents.size,
-      budgets: movedBudgets,
-      recurring: 0
-    };
+  /**
+   * Categories LAST: if a write fails part way, references pointing at a
+   * category that still exists is a recoverable state, and the reverse is not.
+   */
+  private async persistCategoryShelf(shelf: CategoryShelf): Promise<void> {
+    await this.persistCollection(STORAGE_KEYS.TRANSACTIONS, shelf.transactions);
+    await this.persistCollection(STORAGE_KEYS.TRANSACTION_SPLITS, shelf.splits);
+    await this.persistCollection(STORAGE_KEYS.BUDGETS, shelf.budgets);
+    await this.persistCollection(STORAGE_KEYS.EXPECTED_ITEMS, shelf.expectedItems);
+    await this.persistCollection(STORAGE_KEYS.CATEGORIES, shelf.categories);
   }
 
   /**
@@ -4168,6 +4108,14 @@ export class DataService {
 
   static mergeCategories(sourceId: string, targetId: string): Promise<CategoryMergeResult> {
     return this.service.mergeCategories(sourceId, targetId);
+  }
+
+  static mergeCategoryGroup(
+    sourceId: string,
+    targetId: string,
+    plan: CategoryGroupMergePlan
+  ): Promise<CategoryGroupMergeResult> {
+    return this.service.mergeCategoryGroup(sourceId, targetId, plan);
   }
 
   static listSuggestionDismissals(): Promise<SuggestionDismissal[]> {

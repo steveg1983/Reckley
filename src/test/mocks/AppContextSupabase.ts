@@ -174,6 +174,23 @@ const baseValue = {
     splitTransactions: 0,
     budgets: 0,
     recurring: 0,
+    expectedItems: 0,
+    forecastFigures: 0
+  }),
+
+  mergeCategoryGroup: async (sourceId: string, targetId: string) => ({
+    sourceId,
+    targetId,
+    transactions: 0,
+    splitLines: 0,
+    splitTransactions: 0,
+    budgets: 0,
+    recurring: 0,
+    expectedItems: 0,
+    forecastFigures: 0,
+    categoriesJoined: 0,
+    categoriesMoved: 0,
+    budgetsDropped: 0
   }),
   // Async, like the real context: callers chain .catch() on these, and a
   // double that hands back `undefined` crashes the very code it is meant to

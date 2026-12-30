@@ -39,6 +39,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    date: '2026-12-30',
+    area: 'App',
+    title: 'Merge one category group into another',
+    body: 'In Settings, Categories, a whole group can now be merged into another. You see what will happen to every category inside it first: ones with the same name are joined, the rest move across, and you can change any of them. If a category would end up with two budgets, you choose which to keep.',
+  },
+  {
     date: '2026-12-29',
     area: 'App',
     title: 'Expected transfers between currencies',

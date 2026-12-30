@@ -349,6 +349,7 @@ vi.mock('../../services/port', () => {
     deleteCategory: refuse('deleteCategory'),
     deleteUnusedCategories: refuse('deleteUnusedCategories'),
     mergeCategories: refuse('mergeCategories'),
+    mergeCategoryGroup: refuse('mergeCategoryGroup'),
     dismissSuggestion: refuse('dismissSuggestion'),
     restoreSuggestion: refuse('restoreSuggestion'),
     // Backup and restore are not a boot either — the export page and the

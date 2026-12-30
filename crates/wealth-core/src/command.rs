@@ -96,7 +96,7 @@ use crate::verbs::{
     list_investments,
     list_forecast_adjustments,
     list_suggestion_dismissals,
-    list_transaction_splits, list_transactions, load_boot, merge_categories, read_preferences,
+    list_transaction_splits, list_transactions, load_boot, merge_categories, merge_category_group, read_preferences,
     repair_claimed_transfer, repoint_transfer, restore_backup, restore_suggestion,
     restore_user_chunk, seed_categories,
     set_forecast_adjustment,
@@ -119,7 +119,7 @@ use crate::verbs::{
     DeleteInvestment, DeleteTransaction,
     DeleteUnusedCategories, DismissSuggestion, FinalizeReconciliation, FinalizeUserRestore,
     ImportBankTransactions, ImportTransactions, LinkBankAccountSnap, LinkSplitLineTransfer,
-    LinkTransferPair, MergeCategories, OwnedRead, ReadPreferences, RepairClaimedTransfer,
+    LinkTransferPair, MergeCategories, MergeCategoryGroup, OwnedRead, ReadPreferences, RepairClaimedTransfer,
     RepointTransfer,
     RestoreBackup, RestoreSuggestion,
     RestoreUserChunk,
@@ -234,6 +234,8 @@ pub enum Command {
     // three definitions across three migrations and only the newest counts).
     /// [`crate::verbs::merge_categories`].
     MergeCategories(Box<MergeCategories>),
+    /// [`crate::verbs::merge_category_group`].
+    MergeCategoryGroup(Box<MergeCategoryGroup>),
     /// [`crate::verbs::apply_category_to_uncategorized`].
     ApplyCategoryToUncategorized(Box<ApplyCategoryToUncategorized>),
     /// [`crate::verbs::suggest_category_to_uncategorized`] — the fan-out's own
@@ -760,6 +762,9 @@ pub fn dispatch(
         }
         Command::MergeCategories(payload) => {
             merge_categories(connection, *payload).and_then(as_json)
+        }
+        Command::MergeCategoryGroup(payload) => {
+            merge_category_group(connection, *payload).and_then(as_json)
         }
         Command::ApplyCategoryToUncategorized(payload) => {
             apply_category_to_uncategorized(connection, *payload).and_then(as_json)

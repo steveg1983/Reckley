@@ -178,6 +178,10 @@ type Database = {
         Args: { p_source_id: string; p_target_id: string; p_user_id: string };
         Returns: Record<string, unknown>;
       };
+      merge_category_group: {
+        Args: { p_source_id: string; p_target_id: string; p_plan: Record<string, unknown>; p_user_id: string };
+        Returns: Record<string, unknown>;
+      };
       migrate_categories_atomic: {
         Args: { p_user_id: string; p_categories: Record<string, unknown>[] };
         Returns: Record<string, unknown>[];

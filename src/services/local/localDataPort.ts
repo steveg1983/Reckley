@@ -144,11 +144,14 @@
  * live here rather than in the crate.
  */
 
+import { groupPlanToWire, groupResultFromWire } from '../../utils/categoryGroupMergeWire';
 import type {
   Account,
   AccountUpdate,
   Budget,
   Category,
+  CategoryGroupMergePlan,
+  CategoryGroupMergeResult,
   CategoryMergeResult,
   CustomReport,
   ExpectedPlanItem,
@@ -2217,8 +2220,24 @@ export class LocalDataPort implements DataPort {
       splitLines: named('split_lines'),
       splitTransactions: named('split_transactions'),
       budgets: named('budgets'),
-      recurring: named('recurring')
+      recurring: named('recurring'),
+      expectedItems: named('expected_items'),
+      forecastFigures: named('forecast_adjustments')
     };
+  }
+
+  /** Join one category group to another, in one file transaction. */
+  async mergeCategoryGroup(
+    sourceId: string,
+    targetId: string,
+    plan: CategoryGroupMergePlan
+  ): Promise<CategoryGroupMergeResult> {
+    const answer = await this.#ask('merge_category_group', {
+      source_id: sourceId,
+      target_id: targetId,
+      plan: groupPlanToWire(plan)
+    });
+    return groupResultFromWire(sourceId, targetId, rowOf(answer, 'merge_category_group', 'answer'));
   }
 
   // ── Emptying it ───────────────────────────────────────────────────────────

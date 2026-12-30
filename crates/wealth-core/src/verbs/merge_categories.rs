@@ -205,6 +205,10 @@ pub struct MergeCategoriesResult {
     pub budgets: i64,
     /// Recurring templates re-pointed.
     pub recurring: i64,
+    /// Hand-made expected items re-filed.
+    pub expected_items: i64,
+    /// Forecast figures moved: one, or none.
+    pub forecast_adjustments: i64,
     /// Dense sequence number of the LAST audit row written — always the
     /// category delete, because that is the last thing this verb does.
     pub audit_seq: i64,
@@ -245,8 +249,74 @@ pub fn merge_categories(
     let now = db::now(&write)?;
     let owner = command.user_id.as_deref();
 
-    let source = read_side(&write, source_id, owner, "away")?;
-    let target = read_side(&write, target_id, owner, "into")?;
+    let done = merge_within(&write, source_id, target_id, owner, &now)?;
+
+    write.commit()?;
+
+    Ok(MergeCategoriesResult {
+        transaction: done.first_moved,
+        source_id: source_id.clone(),
+        target_id: target_id.clone(),
+        transactions: done.counts.transactions,
+        split_lines: done.counts.split_lines,
+        split_transactions: done.counts.split_transactions,
+        budgets: done.counts.budgets,
+        recurring: done.counts.recurring,
+        expected_items: done.counts.expected_items,
+        forecast_adjustments: done.counts.forecast_adjustments,
+        audit_seq: done.entry.seq,
+        audit_row_hash: done.entry.row_hash,
+    })
+}
+
+/// How much of each kind of reference moved.
+#[derive(Debug, Default, Clone, Copy)]
+pub(super) struct Counts {
+    pub transactions: i64,
+    pub split_lines: i64,
+    pub split_transactions: i64,
+    pub budgets: i64,
+    pub recurring: i64,
+    pub expected_items: i64,
+    pub forecast_adjustments: i64,
+}
+
+impl Counts {
+    /// One merge's counts added to a running total.
+    pub(super) fn add(&mut self, other: Self) {
+        self.transactions = self.transactions.saturating_add(other.transactions);
+        self.split_lines = self.split_lines.saturating_add(other.split_lines);
+        self.split_transactions = self
+            .split_transactions
+            .saturating_add(other.split_transactions);
+        self.budgets = self.budgets.saturating_add(other.budgets);
+        self.recurring = self.recurring.saturating_add(other.recurring);
+        self.expected_items = self.expected_items.saturating_add(other.expected_items);
+        self.forecast_adjustments = self
+            .forecast_adjustments
+            .saturating_add(other.forecast_adjustments);
+    }
+}
+
+/// What [`absorb`] did.
+pub(super) struct Absorbed {
+    pub first_moved: Option<WrittenTransaction>,
+    pub counts: Counts,
+    pub entry: audit::AuditEntry,
+}
+
+/// The whole of a leaf-to-leaf merge, inside a transaction somebody else opened.
+///
+/// [`super::merge_category_group`] runs one of these for every pair in its plan.
+pub(super) fn merge_within(
+    write: &rusqlite::Transaction<'_>,
+    source_id: &str,
+    target_id: &str,
+    owner: Option<&str>,
+    now: &str,
+) -> CoreResult<Absorbed> {
+    let source = read_side(write, source_id, owner, "away")?;
+    let target = read_side(write, target_id, owner, "into")?;
 
     let owner_id = source.user_id.clone();
     if target.user_id != owner_id {
@@ -258,8 +328,8 @@ pub fn merge_categories(
         ));
     }
 
-    refuse_bad_source(&write, &source)?;
-    refuse_bad_target(&write, &target)?;
+    refuse_bad_source(write, &source)?;
+    refuse_bad_target(write, &target)?;
 
     // Direction. A `both` target takes either side because it carries no
     // direction of its own; a `both` SOURCE cannot go to a directional target,
@@ -275,16 +345,32 @@ pub fn merge_categories(
         ));
     }
 
-    let moved_transactions = move_transactions(&write, &owner_id, &source, &target, &now)?;
-    let (split_lines, split_parents) = move_split_lines(&write, &owner_id, &source, &target, &now)?;
-    let budgets = move_budgets(&write, &owner_id, &source, &target, &now)?;
-    let recurring = move_recurring(&write, &owner_id, &source, &target, &now)?;
+    absorb(write, &owner_id, &source, &target, now)
+}
+
+/// Move every reference, prove nothing is left, remove the source, audit it.
+///
+/// Judges nothing about whether the two SHOULD be joined: its callers do. Ported
+/// from `absorb_category` (20261229180000).
+pub(super) fn absorb(
+    write: &rusqlite::Transaction<'_>,
+    owner_id: &str,
+    source: &CategoryRow,
+    target: &CategoryRow,
+    now: &str,
+) -> CoreResult<Absorbed> {
+    let moved_transactions = move_transactions(write, owner_id, source, target, now)?;
+    let (split_lines, split_parents) = move_split_lines(write, owner_id, source, target, now)?;
+    let budgets = move_budgets(write, owner_id, source, target, now)?;
+    let recurring = move_recurring(write, owner_id, source, target, now)?;
+    let expected_items = move_expected_items(write, owner_id, source, target, now)?;
+    let forecast_adjustments = move_forecast_figure(write, owner_id, source, target, now)?;
 
     // 17. The invariant that makes the delete safe, CHECKED rather than assumed:
     // a reference surface added later without teaching this verb about it fails
     // loudly here, and the refusal rolls every move above back with it, so
     // "nothing has been changed" is literally true.
-    if still_referenced(&write, &owner_id, &source.id)? {
+    if still_referenced(write, owner_id, &source.id)? {
         return Err(CoreError::refuse(
             "merge_left_references",
             &format!(
@@ -316,40 +402,79 @@ pub fn merge_categories(
     }
 
     let entry = audit::write(
-        &write,
-        &owner_id,
+        write,
+        owner_id,
         "category",
         &source.id,
         Action::Delete,
-        Some(&super::json_of(&source)?),
+        Some(&super::json_of(source)?),
         // U-6: a delete has no `after`.
         None,
-        &now,
+        now,
     )?;
 
-    // The result projection, taken before the commit and beside the audit
-    // rather than instead of it: every `json_of` above still serialises the
-    // audit projection, and these add the one column an answer needs.
+    // Taken beside the audit rather than instead of it: every `json_of` above
+    // serialises the audit projection, and this adds the one column an answer needs.
     let first_moved = moved_transactions
         .first()
         .cloned()
-        .map(|row| transaction_row::written(&write, row))
+        .map(|row| transaction_row::written(write, row))
         .transpose()?;
 
-    write.commit()?;
-
-    Ok(MergeCategoriesResult {
-        transaction: first_moved,
-        source_id: source.id,
-        target_id: target.id,
-        transactions: super::count(moved_transactions.len())?,
-        split_lines,
-        split_transactions: split_parents,
-        budgets,
-        recurring,
-        audit_seq: entry.seq,
-        audit_row_hash: entry.row_hash,
+    Ok(Absorbed {
+        first_moved,
+        counts: Counts {
+            transactions: super::count(moved_transactions.len())?,
+            split_lines,
+            split_transactions: split_parents,
+            budgets,
+            recurring,
+            expected_items,
+            forecast_adjustments,
+        },
+        entry,
     })
+}
+
+/// Hand-made expected items. Not audited, as no write to them is: a prediction
+/// is not the ledger. Until 20261229180000 the foreign key blanked them.
+fn move_expected_items(
+    write: &rusqlite::Transaction<'_>,
+    owner: &str,
+    source: &CategoryRow,
+    target: &CategoryRow,
+    now: &str,
+) -> CoreResult<i64> {
+    let changed = write.execute(
+        "UPDATE expected_items SET category_id = ?1, updated_at = ?2
+          WHERE user_id = ?3 AND category_id = ?4",
+        params![target.id, now, owner, source.id],
+    )?;
+    super::count(changed)
+}
+
+/// The forecast figure. A category holds one at most, so the one that stays
+/// keeps its own and the source's goes; when only the source has one, it moves.
+fn move_forecast_figure(
+    write: &rusqlite::Transaction<'_>,
+    owner: &str,
+    source: &CategoryRow,
+    target: &CategoryRow,
+    now: &str,
+) -> CoreResult<i64> {
+    write.execute(
+        "DELETE FROM forecast_adjustments
+          WHERE user_id = ?1 AND category_id = ?2
+            AND EXISTS (SELECT 1 FROM forecast_adjustments
+                         WHERE user_id = ?1 AND category_id = ?3)",
+        params![owner, source.id, target.id],
+    )?;
+    let changed = write.execute(
+        "UPDATE forecast_adjustments SET category_id = ?1, updated_at = ?2
+          WHERE user_id = ?3 AND category_id = ?4",
+        params![target.id, now, owner, source.id],
+    )?;
+    super::count(changed)
 }
 
 /// One side of the merge, or the refusal that names which side went missing.
@@ -418,15 +543,14 @@ fn refuse_bad_source(write: &rusqlite::Transaction<'_>, source: &CategoryRow) ->
             ),
         ));
     }
-    // v1 is leaf-to-leaf. Merging a GROUP means re-parenting its children as
-    // well — a different operation, with its own consequences to explain.
+    // A GROUP goes through `merge_category_group`, because what is inside it has
+    // to be answered for as well.
     if category::has_children(write, &source.id)? {
         return Err(CoreError::refuse(
             "merge_source_has_children",
             &format!(
-                "merge_source_has_children: \"{}\" has categories under it — merging a whole \
-                 group is not supported yet; merge its detail categories one at a time, or \
-                 move them first",
+                "merge_source_has_children: \"{}\" has categories inside it. Merge it into \
+                 another group, or merge the categories inside it one at a time",
                 source.name
             ),
         ));
@@ -691,9 +815,8 @@ fn move_recurring(
     target: &CategoryRow,
     now: &str,
 ) -> CoreResult<i64> {
-    let mut statement = write.prepare(
-        "SELECT id FROM recurring_transactions WHERE category = ?1 ORDER BY id",
-    )?;
+    let mut statement =
+        write.prepare("SELECT id FROM recurring_transactions WHERE category = ?1 ORDER BY id")?;
     let mut ids = Vec::new();
     for id in statement.query_map(params![source.id], |record| record.get::<_, String>(0))? {
         ids.push(id?);
@@ -728,7 +851,7 @@ fn move_recurring(
     Ok(moved)
 }
 
-/// Refusal 17's question, as one statement — the five surfaces in the RPC's own
+/// Refusal 17's question, as one statement — the seven surfaces in the RPC's own
 /// order.
 fn still_referenced(
     write: &rusqlite::Transaction<'_>,
@@ -744,6 +867,8 @@ fn still_referenced(
         OR EXISTS (SELECT 1 FROM budgets
                     WHERE user_id = ?1 AND (category = ?2 OR category_id = ?2))
         OR EXISTS (SELECT 1 FROM recurring_transactions WHERE category = ?2)
+        OR EXISTS (SELECT 1 FROM expected_items WHERE category_id = ?2)
+        OR EXISTS (SELECT 1 FROM forecast_adjustments WHERE category_id = ?2)
         OR EXISTS (SELECT 1 FROM categories WHERE parent_id = ?2)",
         params![owner, source_id],
         |record| record.get(0),

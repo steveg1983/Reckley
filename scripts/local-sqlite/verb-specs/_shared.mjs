@@ -462,6 +462,76 @@ export const mergeablePair = {
       ('${MERGE_TARGET}', '${USER}', 'Groceries',     'expense', 'detail', '${OUTGOINGS}');`,
 };
 
+/**
+ * Two groups under Outgoings. Food holds Fruit, Snacks and Takeaway; Household
+ * holds Fruit and Eating out. The Corner shop row is filed on Food ITSELF.
+ */
+export const GROUP_FOOD = 'c0000000-0000-0000-0000-0000000000b1';
+export const GROUP_HOUSEHOLD = 'c0000000-0000-0000-0000-0000000000b2';
+export const FOOD_FRUIT = 'c0000000-0000-0000-0000-0000000000b3';
+export const FOOD_SNACKS = 'c0000000-0000-0000-0000-0000000000b4';
+export const FOOD_TAKEAWAY = 'c0000000-0000-0000-0000-0000000000b5';
+export const HOUSEHOLD_FRUIT = 'c0000000-0000-0000-0000-0000000000b6';
+export const HOUSEHOLD_EATING_OUT = 'c0000000-0000-0000-0000-0000000000b7';
+export const FOOD_FRUIT_BUDGET = 'b0000000-0000-0000-0000-0000000000b3';
+export const HOUSEHOLD_FRUIT_BUDGET = 'b0000000-0000-0000-0000-0000000000b6';
+
+const groupCategories = `
+      ('${GROUP_FOOD}', '${USER}', 'Food', 'expense', 'sub', '${OUTGOINGS}'),
+      ('${GROUP_HOUSEHOLD}', '${USER}', 'Household', 'expense', 'sub', '${OUTGOINGS}'),
+      ('${FOOD_FRUIT}', '${USER}', 'Fruit', 'expense', 'detail', '${GROUP_FOOD}'),
+      ('${FOOD_SNACKS}', '${USER}', 'Snacks', 'expense', 'detail', '${GROUP_FOOD}'),
+      ('${FOOD_TAKEAWAY}', '${USER}', 'Takeaway', 'expense', 'detail', '${GROUP_FOOD}'),
+      ('${HOUSEHOLD_FRUIT}', '${USER}', 'Fruit', 'expense', 'detail', '${GROUP_HOUSEHOLD}'),
+      ('${HOUSEHOLD_EATING_OUT}', '${USER}', 'Eating out', 'expense', 'detail', '${GROUP_HOUSEHOLD}')`;
+
+export const twoGroups = {
+  sqlite: `
+    INSERT INTO categories (id, user_id, name, type, level, parent_id) VALUES ${groupCategories};
+    UPDATE transactions SET category = '${GROUP_FOOD}', category_id = '${GROUP_FOOD}' WHERE id = '${CORNER_SHOP}';
+    INSERT INTO budgets (id, user_id, name, amount_minor, period, category, category_id, start_date) VALUES
+      ('${FOOD_FRUIT_BUDGET}', '${USER}', 'Fruit', 3000, 'monthly', '${FOOD_FRUIT}', '${FOOD_FRUIT}', '2024-01-01'),
+      ('${HOUSEHOLD_FRUIT_BUDGET}', '${USER}', 'Fruit', 4000, 'monthly', '${HOUSEHOLD_FRUIT}', '${HOUSEHOLD_FRUIT}', '2024-01-01');`,
+  postgres: `
+    INSERT INTO public.categories (id, user_id, name, type, level, parent_id) VALUES ${groupCategories};
+    UPDATE public.transactions SET category = '${GROUP_FOOD}', category_id = '${GROUP_FOOD}'::uuid WHERE id = '${CORNER_SHOP}';
+    INSERT INTO public.budgets (id, user_id, name, amount, period, category, category_id, start_date) VALUES
+      ('${FOOD_FRUIT_BUDGET}', '${USER}', 'Fruit', 30.00, 'monthly', '${FOOD_FRUIT}', '${FOOD_FRUIT}'::uuid, '2024-01-01'),
+      ('${HOUSEHOLD_FRUIT_BUDGET}', '${USER}', 'Fruit', 40.00, 'monthly', '${HOUSEHOLD_FRUIT}', '${HOUSEHOLD_FRUIT}'::uuid, '2024-01-01');`,
+};
+
+/** Fruit joins Fruit, Takeaway joins Eating out, Snacks moves across. */
+export const groupPlan = (overrides = {}) => ({
+  children: [
+    { id: FOOD_FRUIT, join_id: HOUSEHOLD_FRUIT },
+    { id: FOOD_SNACKS, join_id: null },
+    { id: FOOD_TAKEAWAY, join_id: HOUSEHOLD_EATING_OUT },
+  ],
+  drop_budget_ids: [HOUSEHOLD_FRUIT_BUDGET],
+  ...overrides,
+});
+
+/** An expected item and a forecast figure on the merge source. */
+export const EXPECTED = 'e1000000-0000-0000-0000-000000000001';
+export const expectedAndForecastOnTheSource = {
+  sqlite: `
+    INSERT INTO expected_items (id, user_id, account_id, description, amount_minor, direction, category_id, first_date, repeats)
+      VALUES ('${EXPECTED}', '${USER}', '${EVERYDAY}', 'Milk', 500, 'out', '${MERGE_SOURCE}', '2030-01-01', 'none');
+    INSERT INTO forecast_adjustments (id, user_id, category_id, monthly_minor)
+      VALUES ('e1000000-0000-0000-0000-000000000002', '${USER}', '${MERGE_SOURCE}', 1500);`,
+  postgres: `
+    INSERT INTO public.expected_items (id, user_id, account_id, description, amount_minor, direction, category_id, first_date, repeats)
+      VALUES ('${EXPECTED}', '${USER}', '${EVERYDAY}', 'Milk', 500, 'out', '${MERGE_SOURCE}', '2030-01-01', 'none');
+    INSERT INTO public.forecast_adjustments (id, user_id, category_id, monthly_minor)
+      VALUES ('e1000000-0000-0000-0000-000000000002', '${USER}', '${MERGE_SOURCE}', 1500);`,
+};
+export const forecastOnTheTarget = {
+  sqlite: `INSERT INTO forecast_adjustments (id, user_id, category_id, monthly_minor)
+    VALUES ('e1000000-0000-0000-0000-000000000003', '${USER}', '${MERGE_TARGET}', 9900);`,
+  postgres: `INSERT INTO public.forecast_adjustments (id, user_id, category_id, monthly_minor)
+    VALUES ('e1000000-0000-0000-0000-000000000003', '${USER}', '${MERGE_TARGET}', 9900);`,
+};
+
 /** A category of the STRANGER's, so the two owner refusals have a subject. */
 export const THEIR_CATEGORY = 'c0000000-0000-0000-0000-0000000000d1';
 
