@@ -59,7 +59,6 @@ import {
   toDecimalAccount,
 } from '../utils/decimal-converters';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
-import { normalizeTransactionDates } from '../utils/dateBoundary';
 import {
   isMarkedAwaitingFinalize,
   isReconciled,
@@ -235,8 +234,6 @@ export interface AppContextType extends AppState {
   getAllUsedTags: () => string[];
   
   // Other operations
-  importData: (data: Partial<AppState>) => void;
-  exportData: () => string;
   resetLoadedData: () => Promise<void>;
   getDecimalTransactions: () => DecimalTransaction[];
   getDecimalAccounts: () => DecimalAccount[];
@@ -2366,49 +2363,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return Array.from(tagSet);
   }, [transactions]);
 
-  // Import/Export operations
-  const importData = useCallback((data: Partial<AppState>) => {
-    if (data.accounts) setAccounts(data.accounts);
-    // A restored backup arrives via JSON.parse, so every `date` is the string
-    // it was serialised to — the last way rows can enter state still stringly.
-    if (data.transactions) setTransactions(normalizeTransactionDates(data.transactions));
-    if (data.budgets) setBudgets(data.budgets);
-    if (data.goals) setGoals(data.goals);
-    if (data.categories) setCategories(data.categories);
-    if (data.tags) saveTagDefinitions(data.tags);
-    if (data.recurringTransactions) setRecurringTransactions(data.recurringTransactions);
-  }, []);
-
-  /**
-   * The snapshot the Money migration offers to download before it replaces
-   * everything. Data only.
-   *
-   * DECLARED FORMAT CHANGE: two keys have gone from the file — `isSyncing`,
-   * which was always false, and `isUsingSupabase`, which was hardcoded TRUE and
-   * therefore a lie in every browser-storage session that ever downloaded one.
-   * Neither described the data beside it, and `importData` reads neither (it
-   * takes accounts, transactions, budgets, goals, categories, tags and
-   * recurring templates and ignores the rest), so an older file with the keys
-   * still restores exactly as it did. What is gone is a file claiming to know
-   * where its rows came from while getting it wrong.
-   *
-   * `isLoading: false` stays: it is honest — a snapshot is by definition taken
-   * once the data is loaded — and it is part of the shape older tooling reads.
-   */
-  const exportData = useCallback((): string => {
-    const data = {
-      accounts,
-      transactions,
-      budgets,
-      goals,
-      categories,
-      tags,
-      recurringTransactions,
-      isLoading: false
-    };
-    return JSON.stringify(data, null, 2);
-  }, [accounts, transactions, budgets, goals, categories, tags, recurringTransactions]);
-
   const getDecimalTransactions = useCallback((): DecimalTransaction[] => {
     // Convert all transactions to decimal format for precise calculations
     return transactions.map(toDecimalTransaction);
@@ -2686,8 +2640,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     getAllUsedTags,
     
     // Other operations
-    importData,
-    exportData,
     resetLoadedData,
     getDecimalTransactions,
     getDecimalAccounts,

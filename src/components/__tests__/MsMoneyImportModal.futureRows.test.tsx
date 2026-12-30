@@ -71,7 +71,7 @@ describe('MsMoneyImportModal: rows dated after today', () => {
     mockFile = TRANSFER;
     const onExecute = vi.fn(async () => {});
     render(
-      <MsMoneyImportModal isOpen onClose={vi.fn()} onBackup={vi.fn()} onExecute={onExecute} onImported={vi.fn()} />
+      <MsMoneyImportModal isOpen onClose={vi.fn()} onBackup={vi.fn(async () => {})} onExecute={onExecute} onImported={vi.fn()} />
     );
     chooseFile();
 
@@ -86,7 +86,7 @@ describe('MsMoneyImportModal: rows dated after today', () => {
     mockFile = SYNTHETIC;
     const onExecute = vi.fn(async () => {});
     render(
-      <MsMoneyImportModal isOpen onClose={vi.fn()} onBackup={vi.fn()} onExecute={onExecute} onImported={vi.fn()} />
+      <MsMoneyImportModal isOpen onClose={vi.fn()} onBackup={vi.fn(async () => {})} onExecute={onExecute} onImported={vi.fn()} />
     );
 
     const input = document.querySelector('input[type=file]');
@@ -95,6 +95,8 @@ describe('MsMoneyImportModal: rows dated after today', () => {
     Object.defineProperty(file, 'arrayBuffer', { value: () => Promise.resolve(new ArrayBuffer(3)) });
     fireEvent.change(input, { target: { files: [file] } });
 
+    // Said before the word is typed: what the backup does not bring back.
+    expect(await screen.findByText(/Banks you have connected stay connected/)).toHaveTextContent(/Files attached to transactions are deleted too/);
     const list = await screen.findByRole('region', { name: 'Left out: dated after today' });
     expect(within(list).getByText('1 transaction is dated after today')).toBeInTheDocument();
     expect(within(list).getByText(FUTURE_ROWS_LEFT_OUT)).toBeInTheDocument();
@@ -103,6 +105,7 @@ describe('MsMoneyImportModal: rows dated after today', () => {
     expect(screen.getByText('Transactions').parentElement).toHaveTextContent(/^Transactions1/);
 
     fireEvent.click(screen.getByRole('button', { name: /Download a backup/ }));
+    await screen.findByText('Backup downloaded');
     fireEvent.change(screen.getByPlaceholderText('DELETE'), { target: { value: 'DELETE' } });
     fireEvent.click(screen.getByRole('button', { name: /Delete everything/ }));
 
@@ -111,5 +114,26 @@ describe('MsMoneyImportModal: rows dated after today', () => {
     expect(handed[0].transactions.map(t => t.id)).toEqual(['mny-txn-1']);
     expect(handed[0].accounts[0].balance).toBe(90);
     expect(screen.getByRole('region', { name: 'Left out: dated after today' })).toBeInTheDocument();
+  });
+
+  it('keeps the import shut when the backup could not be made, and says why', async () => {
+    mockFile = SYNTHETIC;
+    const onExecute = vi.fn(async () => {});
+    render(
+      <MsMoneyImportModal
+        isOpen
+        onClose={vi.fn()}
+        onBackup={vi.fn(async () => { throw new Error('The connection dropped.'); })}
+        onExecute={onExecute}
+        onImported={vi.fn()}
+      />
+    );
+    chooseFile();
+    fireEvent.click(await screen.findByRole('button', { name: /Download a backup/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The connection dropped.');
+    fireEvent.change(screen.getByPlaceholderText('DELETE'), { target: { value: 'DELETE' } });
+    expect(screen.getByRole('button', { name: /Delete everything/ })).toBeDisabled();
+    expect(screen.queryByText('Backup downloaded')).not.toBeInTheDocument();
   });
 });

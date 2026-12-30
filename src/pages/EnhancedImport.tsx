@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { lazyWithRecovery } from '../utils/lazyWithRecovery';
-import { useApp } from '../contexts/AppContextSupabase';
+import { downloadBackupBundle } from '../services/backup/format';
 import { importRulesService } from '../services/importRulesService';
 import PageWrapper from '../components/PageWrapper';
 import PageTip from '../components/PageTip';
@@ -46,8 +46,6 @@ const bankFormats = [
 ];
 
 export default function EnhancedImport(): React.JSX.Element {
-  const { exportData } = useApp();
-
   const [showBatchImport, setShowBatchImport] = useState(false);
   const [showRulesManager, setShowRulesManager] = useState(false);
   const [showMsMoneyImport, setShowMsMoneyImport] = useState(false);
@@ -73,20 +71,14 @@ export default function EnhancedImport(): React.JSX.Element {
   const activeRules = importRulesService.getRules().filter(rule => rule.enabled);
   void rulesLoaded; // re-render trigger: the count above is read from memory
 
-  // The MS Money migration REPLACES everything, so the modal offers a one-click
-  // JSON snapshot first. Same payload as the Export page's full-data export.
-  const handleBackup = useCallback(() => {
-    const dataStr = exportData();
-    const blob = new Blob([dataStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `money-tracker-export-${new Date().toISOString().split('T')[0]}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }, [exportData]);
+  // The MS Money migration REPLACES everything, so the modal takes a backup
+  // first: the real one, whole rows read from the store, which Restore from a
+  // backup accepts. It used to be the app's loaded state written to a file with
+  // no format on it. Restore refused that file, and it left out every closed
+  // account (30 Dec 2026). A failure is thrown, so the modal keeps its gate shut.
+  const handleBackup = useCallback(async (): Promise<void> => {
+    downloadBackupBundle(await dataPort.collectBackup());
+  }, []);
 
   // Run the destructive MS Money import. WHICH store it lands in is no longer
   // this page's question: it used to hold a Postgres client and read

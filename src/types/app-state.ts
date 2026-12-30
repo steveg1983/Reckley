@@ -48,7 +48,6 @@ export interface AppState {
    * then call this so the stale snapshot goes with it.
    */
   resetLoadedData: () => Promise<void>;
-  exportData: () => string;
   /**
    * Create the sample dataset in whichever store this session is backed by,
    * through the ordinary service layer. Resolves with what was actually

@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-30',
+    area: 'Import',
+    title: 'The backup taken before a Microsoft Money import can be restored',
+    body: 'A Microsoft Money import replaces everything, so it asks you to download a backup first. That file is now a full backup, which Restore accepts, and the import stays off until it has been made. Files it saved before, named money-tracker-export, cannot be restored.',
+  },
+  {
+    date: '2026-12-30',
     area: 'App',
     title: 'Searching finds an amount as it is written',
     body: 'Typing 42.50 or 1,042.50 now finds that payment in the search box at the top, on an account’s page and while reconciling. In the search box, each result is shown in its own account’s currency, and choosing an account opens it.',
