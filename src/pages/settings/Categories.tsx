@@ -19,7 +19,7 @@ import { useAttentionLadder } from '../../hooks/useAttentionLadder';
 import IncomeExpenseBreakdownModal from '../../components/IncomeExpenseBreakdownModal';
 import EditTransactionModal from '../../components/EditTransactionModal';
 import { computeCategoryHealth } from '../../utils/categoryHealth';
-import { useFlowConvert } from '../../hooks/useFlowConvert';
+import { useTotalsConvert } from '../../hooks/useFlowConvert';
 import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
 import ReportCurrencyNote from '../../components/reports/ReportCurrencyNote';
 import { findMismatchedTransferFilings } from '../../utils/transferCoherence';
@@ -297,7 +297,7 @@ export default function CategoriesSettings() {
   // through the same seam — closed accounts included, because that is where
   // most of the backlog is (see the note on that page).
   const historicalAccounts = useHistoricalAccounts(accounts);
-  const flowConvert = useFlowConvert(historicalAccounts);
+  const flowConvert = useTotalsConvert(historicalAccounts);
 
   const categoryHealth = useMemo(
     () => computeCategoryHealth(transactions, transactionSplits, categories, { convert: flowConvert }),

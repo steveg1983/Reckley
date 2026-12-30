@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useRatesVersion } from './useRatesVersion';
 import { Decimal, toDecimal } from '../utils/decimal';
 import type { DecimalInstance } from '../utils/decimal';
 import {
@@ -146,6 +147,7 @@ export function useConvertedNetWorth(
    */
   groups: ReadonlyMap<string, readonly AccountBalanceEntry[]> = NO_GROUPS
 ): ConvertedNetWorth {
+  const ratesVersion = useRatesVersion();
   const { assets, liabilities } = useMemo(() => split(entries), [entries]);
 
   /**
@@ -245,8 +247,10 @@ export function useConvertedNetWorth(
 
       // One list may be empty (a ledger with no debts), and an empty list
       // reports no provenance — so the disclosure comes from whichever side
-      // actually used rates.
-      const provenance = assetResult.provenance ?? liabilityResult.provenance;
+      // actually used rates, and from the approximate one if the two differ.
+      const provenance = liabilityResult.provenance?.source === 'fallback'
+        ? liabilityResult.provenance
+        : assetResult.provenance ?? liabilityResult.provenance;
       const unconverted = [
         ...new Set([...assetResult.unconverted, ...liabilityResult.unconverted]),
       ];
@@ -281,7 +285,7 @@ export function useConvertedNetWorth(
     return () => {
       cancelled = true;
     };
-  }, [assets, liabilities, displayCurrency, isSingleCurrency, groups, groupShapes]);
+  }, [assets, liabilities, displayCurrency, isSingleCurrency, groups, groupShapes, ratesVersion]);
 
   if (isSingleCurrency) return synchronous;
 

@@ -31,8 +31,9 @@ vi.mock('xlsx', () => ({
 
 // A dollar is 50p, on every day.
 vi.mock('../hooks/useFlowConvert', () => ({
-  useFlowConvert: () => (row: { accountId: string }) => (row.accountId === 'acc-usd' ? toDecimal(0.5) : null)
+  useTotalsConvert: () => (row: { accountId: string }) => (row.accountId === 'acc-usd' ? toDecimal(0.5) : null)
 }));
+vi.mock('../hooks/useNetWorthConversion', () => ({ useNetWorthConversion: () => ({ undated: [] }) }));
 
 const accounts: Account[] = [
   {

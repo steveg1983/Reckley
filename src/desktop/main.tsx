@@ -39,6 +39,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DesktopApp } from './DesktopApp';
 import { tauriInvoke } from './tauriShell';
+import { shellRateSource } from './shellRates';
+import { installRateSource } from '../services/fx/rateSource';
 // The app's OWN stylesheets, exactly as src/main.tsx imports them — the
 // mounted pages are built of Tailwind classes, and a class with no
 // stylesheet is invisible to every jsdom test and glaring in a real
@@ -73,6 +75,7 @@ if (root === null) {
     </StrictMode>
   );
 } else {
+  installRateSource(shellRateSource(invoke));
   createRoot(root).render(
     <StrictMode>
       <DesktopApp invoke={invoke} />

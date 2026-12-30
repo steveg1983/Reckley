@@ -9,7 +9,9 @@ import { formatDateTime, formatShortDate } from '../utils/dateFormatter';
 import { formatCount } from '../utils/localeFormat';
 import { budgetsForPeriod } from '../services/reports/budgetsForPeriod';
 import type { ReportRangeType } from '../services/reports/reportPeriods';
-import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useTotalsConvert } from '../hooks/useFlowConvert';
+import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
+import { leftOutOfTotals } from '../utils/ratesWords';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import type { Transaction } from '../types';
 import { format, startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths } from 'date-fns';
@@ -132,7 +134,9 @@ export default function EnhancedExportManager(): React.JSX.Element {
   // Closed accounts too: their rows are in the period.
   const everyAccount = useHistoricalAccounts(accounts);
   const accountOf = useMemo(() => new Map(everyAccount.map(account => [account.id, account])), [everyAccount]);
-  const convert = useFlowConvert(everyAccount);
+  // A payment with no rate is in no total, and the notes name its currency.
+  const convert = useTotalsConvert(everyAccount);
+  const { undated } = useNetWorthConversion(everyAccount, { range: { from: null, to: null } });
   const currencyOf = (t: Pick<Transaction, 'accountId'>): string => accountOf.get(t.accountId)?.currency || displayCurrency;
   const [isOpen, setIsOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
@@ -211,9 +215,9 @@ export default function EnhancedExportManager(): React.JSX.Element {
     const notes: string[] = [];
     if (leftOut.length > 0) notes.push(`Not in these totals: ${leftOut.join(', ')}.`);
     if (rows.some(t => currencyOf(t) !== displayCurrency)) {
-      notes.push(convert
-        ? `Totals are in ${displayCurrency}. Other currencies are converted at each day's rate.`
-        : 'Totals mix currencies: there are no exchange rates to convert them with just now.');
+      notes.push(`Totals are in ${displayCurrency}. Other currencies are converted at each day's rate.`);
+      const noRate = undated.filter(currency => rows.some(t => currencyOf(t) === currency));
+      if (noRate.length > 0) notes.push(leftOutOfTotals(noRate, false));
     }
     return { income, expenses, net: income.minus(expenses), notes };
   };

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useRatesVersion } from './useRatesVersion';
 import { getHistoricalRates, type HistoricalRates } from '../services/historicalRatesService';
 import { ratesNeeded, type DayRates } from '../services/investments/priceConversion';
 import type { SymbolPricePoint } from '../services/investments/investmentValuation';
@@ -17,6 +18,7 @@ export function usePriceRates(
   positions: ReadonlyArray<{ symbol: string | null; currency: string }>,
   prices: readonly SymbolPricePoint[]
 ): DayRates | null {
+  const ratesVersion = useRatesVersion();
   const needed = useMemo(() => ratesNeeded(positions, prices), [positions, prices]);
   // A primitive, so a fresh object with the same answer asks for nothing.
   const wanted = needed === null ? null : `${needed.from}|${needed.currencies.join(',')}`;
@@ -38,7 +40,7 @@ export function usePriceRates(
     return () => {
       cancelled = true;
     };
-  }, [wanted]);
+  }, [wanted, ratesVersion]);
 
   return useMemo(() => {
     if (loaded === null || loaded.wanted !== wanted) return null;

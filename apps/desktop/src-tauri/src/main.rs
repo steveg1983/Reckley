@@ -72,6 +72,7 @@
 mod document;
 mod license;
 mod lock;
+mod rates;
 mod update;
 
 use std::sync::Mutex;
@@ -84,10 +85,11 @@ use wealth_core::error::{CoreError, Refusal};
 
 use document::{Document, OpenLedger};
 use license::{Licensing, Status};
+use rates::{RatesAsked, RatesLink};
 
 /// Everything the shell holds between calls.
 ///
-/// Two fields. The first was alone until licensing arrived, and the second is
+/// Three fields. The first was alone until licensing arrived, and the second is
 /// not an exception to the rule stated here — a shell with a cache, a session or
 /// a copy of anything the ledger already knows is a second place for the truth
 /// to live. A licence is not something the ledger knows: it is a property of the
@@ -99,6 +101,9 @@ struct Shell {
     open: Mutex<Option<Document>>,
     /// Whether this window may write, and who it belongs to. See `license.rs`.
     licensing: Licensing,
+    /// Whether this Mac may fetch exchange rates. The installation's for the
+    /// same reason a licence is. See `rates.rs`.
+    rates: RatesLink,
 }
 
 /// The verbs a window may ask when it is not licensed, because they WRITE
@@ -536,34 +541,66 @@ fn license_apply(key: String, shell: State<'_, Shell>) -> Result<Status, Fault> 
     shell.licensing.apply(&key)
 }
 
+/// Whether this Mac may fetch published exchange rates.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn rates_link(shell: State<'_, Shell>) -> bool {
+    shell.rates.is_on()
+}
+
+/// Switch the fetching of exchange rates on or off.
+///
+/// # Errors
+/// A sentence, when the answer could not be kept on this Mac.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn rates_link_set(on: bool, shell: State<'_, Shell>) -> Result<bool, Fault> {
+    shell.rates.set(on)
+}
+
+/// Fetch published exchange rates, or answer nothing. Refused by `rates.rs`
+/// while the link is off, whatever the window asks.
+///
+/// # Errors
+/// Never; the signature is what an async command that borrows state must have.
+#[tauri::command]
+async fn rates_fetch(
+    asked: RatesAsked,
+    shell: State<'_, Shell>,
+) -> Result<Option<serde_json::Value>, Fault> {
+    Ok(shell.rates.fetch(&asked).await)
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            // The APP'S CONFIG DIRECTORY, not the ledger's directory and not
+            // the ledger itself: what is kept here belongs to the installation.
+            // A licence kept inside a ledger file would be copied with the
+            // ledger, so sending somebody a backup would send them a licence.
+            //
+            // A path resolver that cannot answer is survivable and must not
+            // stop the window; see `update.rs` on what a failed check may
+            // cost. The fallback is a directory beside the process, which means
+            // both are forgotten between launches; that is annoying and it is
+            // not somebody's accounts.
+            let home = match app.path().app_config_dir() {
+                Ok(dir) => dir,
+                Err(error) => {
+                    eprintln!(
+                        "reckley-desktop: this machine has no readable config \
+                         directory, so a licence will not be remembered between launches: \
+                         {error}"
+                    );
+                    std::env::temp_dir().join("wealthtracker-licence")
+                }
+            };
             app.manage(Shell {
                 open: Mutex::new(None),
-                // The APP'S CONFIG DIRECTORY, not the ledger's directory and not
-                // the ledger itself. A licence belongs to the installation: one
-                // kept inside a ledger file would be copied with the ledger, so
-                // sending somebody a backup would send them a licence.
-                //
-                // A path resolver that cannot answer is survivable and must not
-                // stop the window — see `update.rs` on what a failed check may
-                // cost. The fallback is a directory beside the process, which
-                // means the licence is forgotten between launches; that is
-                // annoying and it is not somebody's accounts.
-                licensing: Licensing::open(match app.path().app_config_dir() {
-                    Ok(dir) => dir,
-                    Err(error) => {
-                        eprintln!(
-                            "reckley-desktop: this machine has no readable config \
-                             directory, so a licence will not be remembered between launches: \
-                             {error}"
-                        );
-                        std::env::temp_dir().join("wealthtracker-licence")
-                    }
-                }),
+                licensing: Licensing::open(home.clone()),
+                rates: RatesLink::open(home),
             });
             // Returns at once; the look happens on the async runtime and can
             // only ever cost the update. See `update.rs`.
@@ -578,7 +615,10 @@ fn main() {
             close_ledger,
             shell_build,
             license_status,
-            license_apply
+            license_apply,
+            rates_link,
+            rates_link_set,
+            rates_fetch
         ])
         .run(tauri::generate_context!())
         // The one place this program may not carry on. There is no window, so

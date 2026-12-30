@@ -21,6 +21,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getCSPDirectives } from '../csp';
+import { BROAD_ORIGIN } from '../../services/fx/rateSource';
 import { PROVIDER_ORIGIN as HISTORICAL_RATES_ORIGIN } from '../../services/historicalRatesService';
 
 const ORIGINS_THE_CODE_FETCHES: ReadonlyArray<{ origin: string; fetchedBy: string }> = [
@@ -30,13 +31,26 @@ const ORIGINS_THE_CODE_FETCHES: ReadonlyArray<{ origin: string; fetchedBy: strin
     fetchedBy: 'src/services/historicalRatesService.ts (backdated ECB rates)',
   },
   {
-    // Hardcoded in the fetch call — src/utils/currency.ts:95 and
-    // currency-decimal.ts. If the display-rates provider moves, this line
-    // and both policies move with it.
-    origin: 'https://api.exchangerate-api.com',
-    fetchedBy: "src/utils/currency.ts (today's display rates)",
+    // Imported from the one module that asks for rates.
+    origin: BROAD_ORIGIN,
+    fetchedBy: "src/services/fx/rateSource.ts (today's display rates)",
   },
 ];
+
+/**
+ * The desktop's window may fetch nothing from outside: its shell does, from the
+ * same two services, when the person has said it may.
+ */
+describe('the desktop edition', () => {
+  it('asks the services the code names, and lets its window reach neither', () => {
+    const shell = readFileSync(resolve(process.cwd(), 'apps/desktop/src-tauri/src/rates.rs'), 'utf8');
+    const config = readFileSync(resolve(process.cwd(), 'apps/desktop/src-tauri/tauri.conf.json'), 'utf8');
+    for (const { origin } of ORIGINS_THE_CODE_FETCHES) {
+      expect(shell).toContain(`"${origin}/`);
+      expect(config).not.toContain(origin);
+    }
+  });
+});
 
 /** One directive from the vercel.json header production actually sends. */
 function vercelDirective(name: 'connect-src' | 'script-src'): string {

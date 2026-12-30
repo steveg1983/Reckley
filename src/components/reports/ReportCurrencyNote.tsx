@@ -4,6 +4,7 @@ import { useNetWorthConversion } from '../../hooks/useNetWorthConversion';
 import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
 import { useLedgerSpansCurrencies } from '../../hooks/useLedgerSpansCurrencies';
 import MixedCurrencyDisclosure from '../MixedCurrencyDisclosure';
+import { datedRatesBasis } from '../../utils/ratesWords';
 import HistoricRatesRestatementNotice from '../HistoricRatesRestatementNotice';
 
 /**
@@ -24,7 +25,7 @@ import HistoricRatesRestatementNotice from '../HistoricRatesRestatementNotice';
 export default function ReportCurrencyNote(): React.JSX.Element | null {
   const { accounts, transactions } = useApp();
   const spans = useLedgerSpansCurrencies();
-  const { historical } = useNetWorthConversion(useHistoricalAccounts(accounts), { range: { from: null, to: null } });
+  const { historical, keptRates } = useNetWorthConversion(useHistoricalAccounts(accounts), { range: { from: null, to: null } });
 
   // The third clause is real only when a transaction predates the series.
   const reachesPreEpoch = useMemo(() => {
@@ -53,10 +54,10 @@ export default function ReportCurrencyNote(): React.JSX.Element | null {
         previously. Your recorded transactions are unchanged.
       </HistoricRatesRestatementNotice>
       <p className="text-dense text-gray-500 dark:text-gray-400" data-testid="report-currency-basis">
-        ≈ Converted at each day&rsquo;s ECB reference rate. Weekends and holidays carry
-        the previous business day&rsquo;s rate.
-        {reachesPreEpoch ? <> Amounts before 4 Jan 1999 use the earliest rate available.</> : null}
+        {datedRatesBasis(keptRates)}
+        {reachesPreEpoch && !keptRates ? <> Amounts before 4 Jan 1999 use the earliest rate available.</> : null}
       </p>
+      <MixedCurrencyDisclosure />
     </>
   );
 }

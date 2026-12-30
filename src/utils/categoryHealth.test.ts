@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { computeCategoryHealth } from './categoryHealth';
+import { toDecimal } from './decimal';
 import type { Category, Transaction, TransactionSplit } from '../types';
 
 // Synthetic tree: two real detail categories, the importer's bucket, plus the
@@ -368,7 +369,7 @@ describe('computeCategoryHealth — the flows seam (Design §5, 25 Aug)', () => 
 
   it('the money figures convert when a resolver hands back a factor', () => {
     const health = computeCategoryHealth([FOREIGN], [], CATEGORIES, {
-      convert: row => (row.accountId === 'acc-usd' ? 2 : null),
+      convert: row => (row.accountId === 'acc-usd' ? toDecimal(2) : null),
     });
     expect(health.uncategorizedIn).toBe(200);
     expect(health.uncategorizedCount).toBe(1);
@@ -376,7 +377,7 @@ describe('computeCategoryHealth — the flows seam (Design §5, 25 Aug)', () => 
 
   it('holdsForeign gates the ≈: true only when a factor was actually applied', () => {
     const converted = computeCategoryHealth([FOREIGN], [], CATEGORIES, {
-      convert: row => (row.accountId === 'acc-usd' ? 2 : null),
+      convert: row => (row.accountId === 'acc-usd' ? toDecimal(2) : null),
     });
     expect(converted.holdsForeign).toBe(true);
 
@@ -405,7 +406,7 @@ describe('computeCategoryHealth — the flows seam (Design §5, 25 Aug)', () => 
       [FOREIGN, txn({ id: 't2', category: '', type: 'income', amount: 50, accountId: 'acc-closed' })],
       [],
       CATEGORIES,
-      { convert: row => (row.accountId === 'acc-usd' ? 2 : null) }
+      { convert: row => (row.accountId === 'acc-usd' ? toDecimal(2) : null) }
     );
     // 200 converted + 50 left native — the arithmetic the ≈ is admitting to.
     expect(health.uncategorizedIn).toBe(250);

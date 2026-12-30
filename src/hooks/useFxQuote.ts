@@ -4,8 +4,10 @@ import { RATE_DP } from '../utils/fx';
 import {
   RATES_PROVIDER,
   getExchangeRatesWithProvenance,
+  provenanceFor,
   type RatesSource,
 } from '../utils/currency-decimal';
+import { useRatesVersion } from './useRatesVersion';
 import { getHistoricalRates } from '../services/historicalRatesService';
 import { todayIsoDay } from '../utils/futureDate';
 import { createScopedLogger } from '../loggers/scopedLogger';
@@ -75,6 +77,7 @@ export type FxQuote =
  */
 export function useFxQuote(from: string | null, to: string | null, day?: string): FxQuote {
   const pastDay = day !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(day) && day < todayIsoDay() ? day : null;
+  const ratesVersion = useRatesVersion();
   const [quote, setQuote] = useState<FxQuote>({ status: 'loading' });
 
   useEffect(() => {
@@ -99,14 +102,14 @@ export function useFxQuote(from: string | null, to: string | null, day?: string)
           const { rates, provenance } = await getExchangeRatesWithProvenance();
           fromRate = rates[from];
           toRate = rates[to];
-          ({ source, asOf } = provenance);
+          ({ source, asOf } = provenanceFor(provenance, [from, to]));
           provider = RATES_PROVIDER;
         } else {
           asOf = new Date(`${pastDay}T12:00:00`);
           const history = await getHistoricalRates([from, to], asOf, asOf);
           fromRate = history.rateOn(asOf, from);
           toRate = history.rateOn(asOf, to);
-          source = 'api';
+          source = history.provenance?.source === 'kept' ? 'kept' : 'api';
           provider = 'the European Central Bank';
         }
         if (!live) return;
@@ -150,7 +153,7 @@ export function useFxQuote(from: string | null, to: string | null, day?: string)
     return () => {
       live = false;
     };
-  }, [from, to, pastDay]);
+  }, [from, to, pastDay, ratesVersion]);
 
   return quote;
 }

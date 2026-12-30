@@ -66,8 +66,9 @@ import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsCont
 import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRedContext';
 import ToggleSwitch from '../components/ui/ToggleSwitch';
 import { buildPortfolioSummary, buildPortfolioHistory } from '../utils/portfolioSummary';
+import { dayRateName } from '../utils/ratesWords';
 import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
-import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useTotalsConvert } from '../hooks/useFlowConvert';
 import HistoricRatesRestatementNotice from '../components/HistoricRatesRestatementNotice';
 import MixedCurrencyDisclosure from '../components/MixedCurrencyDisclosure';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
@@ -1449,11 +1450,13 @@ function InvestmentsView() {
   const {
     seriesConversion: scopeConversion,
     historical: scopeHistorical,
+    keptRates,
+    provenance: ratesProvenance,
     conversion,
     conversionAt,
     rateFor,
   } = useNetWorthConversion(historicalAccounts, { range: { from: null, to: null } });
-  const flowConvert = useFlowConvert(historicalAccounts);
+  const flowConvert = useTotalsConvert(historicalAccounts);
   /**
    * The valuation term (slice 3b): the SAME buildInvestmentValuation every
    * net-worth surface reads, so this page's headline cannot value a position
@@ -2004,24 +2007,23 @@ function InvestmentsView() {
       {/* THE PAGE'S ONE RATE-BASIS LINE (ruling §6.2), now that the chain
           converts (23 Aug): two bases, both said — balances are worth what
           they are worth TODAY, flows moved on their own days. While the
-          history is absent the flows stay native and the line says that
-          instead; with no rates at all the Phase 0 disclosure stands.
+          history is absent the flows are left out, by currency.
           Nothing for a single-currency ledger. */}
       {conversion !== null && (
         conversion.factors.size === 0 ? (
           <MixedCurrencyDisclosure className="mb-3" />
         ) : scopeHistorical ? (
           <p className="mb-3 text-dense text-gray-500 dark:text-gray-400" data-testid="investments-rates-basis">
-            ≈ Balances converted at today’s rates; money in and out at each
-            day’s ECB reference rate.
+            ≈ Balances converted at {keptRates ? 'the newest rates kept here' : 'today’s rates'}; money in and out at{' '}
+            {dayRateName(keptRates)}.
           </p>
         ) : (
           <p className="mb-3 text-dense text-gray-500 dark:text-gray-400" data-testid="investments-rates-basis">
-            ≈ Balances converted at today’s rates. Money in and out is counted
-            unit-for-unit until the rate history loads.
+            ≈ Balances converted at {ratesProvenance?.source === 'fallback' ? 'approximate' : 'today’s'} rates.
           </p>
         )
       )}
+      {conversion !== null && conversion.factors.size > 0 && <MixedCurrencyDisclosure className="mb-3" />}
       {/* Navigation Tabs */}
       <div className="flex space-x-1 bg-gray-100 dark:bg-gray-700 p-1 rounded-lg mb-6">
         <button

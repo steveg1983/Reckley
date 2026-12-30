@@ -1,6 +1,8 @@
 import { Decimal, toDecimal } from './decimal';
 import type { DecimalInstance } from './decimal';
 import { formatDecimal } from './decimal-format';
+import { keptRates } from '../services/historicalRatesService';
+import { rateSource, ratesVersion } from '../services/fx/rateSource';
 
 const currencyLogger = typeof console !== 'undefined' ? console : { log: () => {}, warn: () => {}, error: () => {} };
 
@@ -28,13 +30,37 @@ export type RatesSource =
   | 'ecb'
   /** A live quote from the provider named in {@link RATES_PROVIDER}. */
   | 'api'
-  /** The hardcoded approximations below. The provider could not be reached. */
+  /** Held here already: entered by hand, or fetched on an earlier day. */
+  | 'kept'
+  /** The hardcoded approximations below: nothing fetched, and nothing held. */
   | 'fallback';
 
 export interface RatesProvenance {
   source: RatesSource;
-  /** When these rates were obtained. */
+  /** When these rates were obtained, or the day they are for when they were held. */
   asOf: Date;
+  /** With 'kept' rates: the day each held one is for. The rest are approximations. */
+  keptDays?: ReadonlyMap<string, string>;
+  /** The person has the fetching of rates switched off (the desktop edition). */
+  linkOff?: boolean;
+}
+
+/**
+ * What to say of these rates for these currencies. A table that was held rather
+ * than fetched is only as good as its worst entry in use: one currency with no
+ * rate of its own makes the figure approximate, and the oldest day is its date.
+ */
+export function provenanceFor(provenance: RatesProvenance, currencies: Iterable<string>): RatesProvenance {
+  const { keptDays, source, linkOff, asOf } = provenance;
+  if (source !== 'kept' || keptDays === undefined) return provenance;
+  let oldest: string | null = null;
+  for (const currency of currencies) {
+    if (currency === 'GBP') continue;
+    const day = keptDays.get(currency);
+    if (day === undefined) return { source: 'fallback', asOf, linkOff };
+    if (oldest === null || day < oldest) oldest = day;
+  }
+  return oldest === null ? provenance : { ...provenance, asOf: new Date(`${oldest}T12:00:00`) };
 }
 
 /** Named, because a converted figure should be able to say who quoted it. */
@@ -44,7 +70,9 @@ export const RATES_PROVIDER = 'exchangerate-api.com';
 let ratesCache: {
   rates: ExchangeRates;
   timestamp: number;
-  source: RatesSource;
+  provenance: RatesProvenance;
+  /** `ratesVersion()` when these were read: a changed rate makes them stale at once. */
+  version: number;
 } | null = null;
 
 const CACHE_DURATION = 60 * 60 * 1000; // 1 hour in milliseconds
@@ -310,55 +338,57 @@ export function formatCurrencyWhole(
   return isNegative ? `(${body})` : body;
 }
 
-// Fetch exchange rates from a free API
-async function fetchExchangeRates(): Promise<{ rates: ExchangeRates; source: RatesSource }> {
-  // exchangerate-api gives BREADTH (~160 currencies); the ECB reference rates
-  // give the one authoritative figure per day for the majors — and they are
-  // the provider every backdated figure already converts at
-  // (historicalRatesService). So the ECB's latest OVERLAYS the api record
-  // wherever the ECB publishes: for any given currency, "today" and "each
-  // day" can never quote two different providers (Design, 24 Aug §1 — the
-  // chart's last point and the closing snapshot were £106 apart on the same
-  // day). The origin is already in both content security policies —
-  // connectSrcCoversFetchOrigins.test.ts guards it.
-  let rates: ExchangeRates | null = null;
-  let source: RatesSource = 'fallback';
-  try {
-    // Using exchangerate-api.com free tier
-    const response = await fetch('https://api.exchangerate-api.com/v4/latest/GBP');
-    if (!response.ok) {
-      throw new Error('Failed to fetch exchange rates');
+/**
+ * Today's rates, from the first of these there is.
+ *
+ * exchangerate-api gives BREADTH (~160 currencies); the ECB reference rates
+ * give the one authoritative figure per day for the majors, and they are the
+ * provider every backdated figure already converts at. So the ECB's latest
+ * OVERLAYS the api record wherever the ECB publishes: for any given currency,
+ * "today" and "each day" can never quote two different providers (Design,
+ * 24 Aug §1 — the chart's last point and the closing snapshot were £106 apart
+ * on the same day). Both origins are in both content security policies;
+ * connectSrcCoversFetchOrigins.test.ts guards it.
+ */
+async function readTodaysRates(): Promise<{ rates: ExchangeRates; provenance: RatesProvenance }> {
+  const now = new Date();
+  const source = rateSource();
+  const linked = await source.isLinked();
+  if (linked) {
+    const broad = await source.latest().catch((error: unknown) => {
+      currencyLogger.error('Error fetching exchange rates:', error);
+      return null;
+    });
+    const reference = await source.latestReference().catch((error: unknown) => {
+      currencyLogger.error('Error fetching ECB reference rates:', error);
+      return null;
+    });
+    if (reference !== null) {
+      // With the api down, the ECB majors overlay the stored approximations —
+      // live for the currencies the ECB covers, which is near-certainly every
+      // currency a ledger here holds.
+      return {
+        rates: { ...(broad ?? FALLBACK_RATES), ...reference, GBP: 1 },
+        provenance: { source: 'ecb', asOf: now },
+      };
     }
-    const data = await response.json();
-    rates = data.rates;
-    source = 'api';
-  } catch (error) {
-    currencyLogger.error('Error fetching exchange rates:', error);
-  }
-  try {
-    const response = await fetch('https://api.frankfurter.dev/v1/latest?base=GBP');
-    if (response.ok) {
-      const body = (await response.json()) as { rates?: Record<string, number> };
-      if (body.rates && Object.keys(body.rates).length > 0) {
-        // With the api down, the ECB majors overlay the stored
-        // approximations — live for the currencies the ECB covers, which is
-        // near-certainly every currency a ledger here holds.
-        rates = { ...(rates ?? { ...FALLBACK_RATES }), ...body.rates, GBP: 1 };
-        source = 'ecb';
-      }
-    }
-  } catch (error) {
-    currencyLogger.error('Error fetching ECB reference rates:', error);
+    if (broad !== null) return { rates: broad, provenance: { source: 'api', asOf: now } };
   }
 
-  if (rates === null) {
-    // Fallback to approximate rates if both providers fail. The caller is
-    // TOLD it is a fallback — this is the one branch that used to be silent,
-    // and a total built on a guess that cannot say so is the thing this
-    // reports.
-    return { rates: { ...FALLBACK_RATES }, source: 'fallback' };
-  }
-  return { rates, source };
+  // Nothing fetched, so what is already here, over the approximations. The
+  // caller is TOLD which: a total built on a guess must be able to say so.
+  const kept = await keptRates(now);
+  const rates: ExchangeRates = { ...FALLBACK_RATES };
+  for (const [currency, { rate }] of kept) rates[currency] = rate;
+  return {
+    rates: { ...rates, GBP: 1 },
+    provenance: {
+      source: kept.size > 0 ? 'kept' : 'fallback',
+      asOf: now,
+      keptDays: new Map([...kept].map(([currency, { day }]) => [currency, day])),
+      ...(linked ? {} : { linkOff: true }),
+    },
+  };
 }
 
 // Get cached or fresh exchange rates
@@ -378,30 +408,19 @@ export async function getExchangeRatesWithProvenance(): Promise<{
   provenance: RatesProvenance;
 }> {
   const now = Date.now();
+  const version = ratesVersion();
 
-  // A fallback is held for minutes, a live quote for an hour: see
-  // FALLBACK_CACHE_DURATION for why the two differ.
-  if (ratesCache) {
-    // A LIVE quote (ecb or api) holds for the hour; only a fallback retries
-    // sooner.
-    const ttl = ratesCache.source === 'fallback' ? FALLBACK_CACHE_DURATION : CACHE_DURATION;
-    if ((now - ratesCache.timestamp) < ttl) {
-      return {
-        rates: ratesCache.rates,
-        provenance: { source: ratesCache.source, asOf: new Date(ratesCache.timestamp) },
-      };
-    }
+  // A LIVE quote (ecb or api) holds for the hour; anything else asks again
+  // sooner. See FALLBACK_CACHE_DURATION.
+  if (ratesCache && ratesCache.version === version) {
+    const { source } = ratesCache.provenance;
+    const ttl = source === 'ecb' || source === 'api' ? CACHE_DURATION : FALLBACK_CACHE_DURATION;
+    if (now - ratesCache.timestamp < ttl) return { rates: ratesCache.rates, provenance: ratesCache.provenance };
   }
 
-  // Fetch fresh rates
-  const { rates, source } = await fetchExchangeRates();
-  ratesCache = {
-    rates,
-    timestamp: now,
-    source,
-  };
-
-  return { rates, provenance: { source, asOf: new Date(now) } };
+  const fresh = await readTodaysRates();
+  ratesCache = { ...fresh, timestamp: now, version };
+  return fresh;
 }
 
 /**
@@ -412,8 +431,7 @@ export async function getExchangeRatesWithProvenance(): Promise<{
  * provenance to show because it has used no rates.
  */
 export function getRatesProvenance(): RatesProvenance | null {
-  if (!ratesCache) return null;
-  return { source: ratesCache.source, asOf: new Date(ratesCache.timestamp) };
+  return ratesCache?.provenance ?? null;
 }
 
 // Convert amount from one currency to another using Decimal
@@ -559,7 +577,11 @@ export async function convertMultipleCurrenciesWithProvenance(
       total = total.plus(converted);
     }
 
-    return { total, provenance, unconverted: [...unconverted] };
+    return {
+      total,
+      provenance: provenanceFor(provenance, [toCurrency, ...amounts.map(({ currency }) => currency)]),
+      unconverted: [...unconverted],
+    };
   } catch (error) {
     currencyLogger.error('Currency conversion error:', error);
     // Fallback: just sum amounts without conversion. Every foreign currency in

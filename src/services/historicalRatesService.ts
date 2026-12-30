@@ -35,7 +35,9 @@
  * never for rewriting recorded transfers.
  */
 
-import { fetchRange, fxDayKey, rateLookup, SERIES_EPOCH, type RateOn } from './fx/referenceRates';
+import { fxDayKey, rateLookup, SERIES_EPOCH, type RateOn } from './fx/referenceRates';
+import { enteredRates, rateSource } from './fx/rateSource';
+import { enteredByCurrency } from '../utils/enteredRates';
 
 /** Exported from here too, for the content-security guard and the callers that key by day. */
 export { fxDayKey, PROVIDER_ORIGIN } from './fx/referenceRates';
@@ -45,7 +47,8 @@ const STORE = 'rates';
 const OPEN_TIMEOUT_MS = 10_000;
 
 export interface HistoricalRatesProvenance {
-  source: 'ecb-history';
+  /** Published, or, with the link off, whatever is kept here: entered by hand, or fetched before. */
+  source: 'ecb-history' | 'kept';
   /** The newest rate date the table holds — how fresh the history is. */
   asOf: Date;
 }
@@ -140,6 +143,39 @@ async function writeHistory(history: CurrencyHistory): Promise<void> {
   });
 }
 
+async function readEveryHistory(): Promise<CurrencyHistory[]> {
+  const db = await openDb();
+  if (!db) return [...memoryStore.values()];
+  return new Promise(resolve => {
+    try {
+      const request = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
+      request.onsuccess = () => resolve(request.result as CurrencyHistory[]);
+      request.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
+/**
+ * The newest rate held here for each currency, on or before today, and the day
+ * it is for. No request is made. One entered by hand stands over a published
+ * one for the same day: it is what the person chose to say.
+ */
+export async function keptRates(today: Date): Promise<Map<string, { rate: number; day: string }>> {
+  const byCurrency = new Map((await readEveryHistory()).map(held => [held.currency, held.rates]));
+  for (const [currency, rates] of enteredByCurrency(enteredRates())) {
+    byCurrency.set(currency, { ...byCurrency.get(currency), ...rates });
+  }
+  const todayKey = fxDayKey(today);
+  const kept = new Map<string, { rate: number; day: string }>();
+  for (const [currency, rates] of byCurrency) {
+    const day = Object.keys(rates).filter(key => key <= todayKey).sort().at(-1);
+    if (day !== undefined) kept.set(currency, { rate: rates[day], day });
+  }
+  return kept;
+}
+
 /* ───────────────────────── fetching ───────────────────────── */
 
 const addDays = (key: string, days: number): string => {
@@ -169,7 +205,9 @@ export async function getHistoricalRates(
   const wanted = [...new Set(currencies.filter(c => c && c !== 'GBP'))].sort();
   const fromKey = maxKey(fxDayKey(from), SERIES_EPOCH);
   const toKey = maxKey(fxDayKey(to), fromKey);
-  const flightKey = `${wanted.join(',')}|${fromKey}|${toKey}`;
+  const linked = await rateSource().isLinked();
+  const entered = enteredRates();
+  const flightKey = `${wanted.join(',')}|${fromKey}|${toKey}|${linked}|${JSON.stringify(entered)}`;
   const standing = inFlight.get(flightKey);
   if (standing) return standing;
 
@@ -180,7 +218,11 @@ export async function getHistoricalRates(
 
     for (const currency of wanted) {
       const held = await readHistory(currency);
-      if (!held || held.from > fromKey) {
+      if (!linked) {
+        // Nothing may be asked for. What was fetched while it was allowed is
+        // still true of the days it covers.
+        if (held) histories.set(currency, held);
+      } else if (!held || held.from > fromKey) {
         // Nothing, or a hole before what we hold: refetch the whole span
         // (the payload is small enough that backfilling-in-place is not
         // worth the bookkeeping).
@@ -192,7 +234,7 @@ export async function getHistoricalRates(
     }
 
     if (toFetchWhole.length > 0) {
-      const fetched = await fetchRange(toFetchWhole, fromKey, toKey);
+      const fetched = await rateSource().history(toFetchWhole, fromKey, toKey);
       if (fetched) {
         for (const currency of toFetchWhole) {
           const rates: Record<string, number> = {};
@@ -211,7 +253,7 @@ export async function getHistoricalRates(
     for (const { currency, fromKey: extendFrom } of toExtend) {
       const held = histories.get(currency);
       if (!held) continue;
-      const fetched = await fetchRange([currency], extendFrom, toKey);
+      const fetched = await rateSource().history([currency], extendFrom, toKey);
       if (fetched) {
         for (const [day, byCurrency] of Object.entries(fetched)) {
           if (byCurrency[currency] !== undefined) held.rates[day] = byCurrency[currency];
@@ -224,15 +266,24 @@ export async function getHistoricalRates(
       await writeHistory(held);
     }
 
-    const unavailable = wanted.filter(c => !histories.has(c));
+    // What was entered by hand answers for a currency nobody publishes, and,
+    // with the link off, for the days after the last one fetched too. While the
+    // published rates are being fetched they are not mixed with typed ones.
+    const byCurrency = new Map([...histories].map(([currency, history]) => [currency, history.rates]));
+    for (const [currency, rates] of enteredByCurrency(entered)) {
+      if (!wanted.includes(currency) || (linked && byCurrency.has(currency))) continue;
+      byCurrency.set(currency, { ...byCurrency.get(currency), ...rates });
+    }
+
+    const unavailable = wanted.filter(c => !byCurrency.has(c));
     let newest: string | null = null;
-    for (const history of histories.values()) {
-      for (const day of Object.keys(history.rates)) {
+    for (const rates of byCurrency.values()) {
+      for (const day of Object.keys(rates)) {
         if (newest === null || day > newest) newest = day;
       }
     }
 
-    const rateOn = rateLookup(new Map([...histories].map(([currency, history]) => [currency, history.rates])));
+    const rateOn = rateLookup(byCurrency);
 
     return {
       rateOn,
@@ -240,7 +291,7 @@ export async function getHistoricalRates(
         ? null
         : (() => {
             const [y, m, d] = newest.split('-').map(Number);
-            return { source: 'ecb-history' as const, asOf: new Date(y, m - 1, d) };
+            return { source: linked ? 'ecb-history' as const : 'kept' as const, asOf: new Date(y, m - 1, d) };
           })(),
       unavailable,
     };

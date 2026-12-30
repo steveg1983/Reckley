@@ -27,6 +27,7 @@
  *     /settings          SignOutPanel                   auth      ← added later
  *     /settings/app      PhoneNotificationSettings      banking   ← added 11 Sep
  *     /settings/app      WidgetSettings                 auth      ← added 10 Nov
+ *     /settings/app      ExchangeRatesSettings          the DEVICE's alone ← added 30 Dec
  *
  * The tenth is a push notification's switchboard, and it is `banking` rather
  * than a region of its own because every push the server sends is about a

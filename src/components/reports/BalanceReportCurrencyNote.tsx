@@ -4,6 +4,7 @@ import { useNetWorthConversion } from '../../hooks/useNetWorthConversion';
 import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
 import { useLedgerSpansCurrencies } from '../../hooks/useLedgerSpansCurrencies';
 import MixedCurrencyDisclosure from '../MixedCurrencyDisclosure';
+import { dayRateName } from '../../utils/ratesWords';
 import HistoricRatesRestatementNotice from '../HistoricRatesRestatementNotice';
 import { getDateLocale } from '../../utils/dateFormatter';
 
@@ -29,7 +30,7 @@ import { getDateLocale } from '../../utils/dateFormatter';
 export default function BalanceReportCurrencyNote({ asOf }: { asOf: Date }): React.JSX.Element | null {
   const { accounts, transactions } = useApp();
   const spans = useLedgerSpansCurrencies();
-  const { historical, provenance } = useNetWorthConversion(useHistoricalAccounts(accounts), { range: { from: null, to: null } });
+  const { historical, keptRates, provenance } = useNetWorthConversion(useHistoricalAccounts(accounts), { range: { from: null, to: null } });
 
   const reachesPreEpoch = useMemo(() => {
     if (!historical) return false;
@@ -45,8 +46,8 @@ export default function BalanceReportCurrencyNote({ asOf }: { asOf: Date }): Rea
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   const balancesBasis = asOf.getTime() < startOfToday.getTime()
-    ? `the ECB reference rate for ${asOf.toLocaleDateString(getDateLocale(), { day: 'numeric', month: 'long', year: 'numeric' })}`
-    : 'today’s rates';
+    ? `the ${keptRates ? 'rate kept here' : 'ECB reference rate'} for ${asOf.toLocaleDateString(getDateLocale(), { day: 'numeric', month: 'long', year: 'numeric' })}`
+    : provenance.source === 'kept' ? 'the newest rates kept here' : provenance.source === 'fallback' ? 'approximate rates' : 'today’s rates';
 
   if (!historical) {
     // Balances already convert (today's rates); the movements cannot until
@@ -54,8 +55,7 @@ export default function BalanceReportCurrencyNote({ asOf }: { asOf: Date }): Rea
     // sentence, which would deny the conversion the balances carry.
     return (
       <p className="text-dense text-gray-500 dark:text-gray-400" data-testid="report-currency-basis">
-        ≈ Balances converted at today&rsquo;s rates. Movements in other currencies are
-        counted unit-for-unit until the rate history loads.
+        ≈ Balances and movements in other currencies are converted at {balancesBasis}.
       </p>
     );
   }
@@ -74,10 +74,9 @@ export default function BalanceReportCurrencyNote({ asOf }: { asOf: Date }): Rea
         previously. Your recorded transactions are unchanged.
       </HistoricRatesRestatementNotice>
       <p className="text-dense text-gray-500 dark:text-gray-400" data-testid="report-currency-basis">
-        ≈ Balances converted at {balancesBasis}; the period&rsquo;s movements at each
-        day&rsquo;s ECB reference rate. Weekends and holidays carry the previous
-        business day&rsquo;s rate.
-        {reachesPreEpoch ? <> Amounts before 4 Jan 1999 use the earliest rate available.</> : null}
+        ≈ Balances converted at {balancesBasis}; the period&rsquo;s movements at {dayRateName(keptRates)}.
+        {keptRates ? null : <> Weekends and holidays carry the previous business day&rsquo;s rate.</>}
+        {reachesPreEpoch && !keptRates ? <> Amounts before 4 Jan 1999 use the earliest rate available.</> : null}
       </p>
     </>
   );

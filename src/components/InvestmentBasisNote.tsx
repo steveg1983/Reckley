@@ -26,7 +26,7 @@ export default function InvestmentBasisNote({
     <p className="text-dense text-gray-500 dark:text-gray-400" data-testid="investment-basis">
       Investments are valued at the last recorded price on or before each date.
       {valuation.convertedPositions > 0 && (
-        <> Prices in another currency are converted at the ECB reference rate for the day of the price.</>
+        <> Prices in another currency are converted at the exchange rate for the day of the price.</>
       )}
       {atCost > 0 && (
         <>

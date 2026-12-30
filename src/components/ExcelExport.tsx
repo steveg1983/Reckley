@@ -23,7 +23,9 @@ import { computeIncomeExpense } from '../utils/incomeExpense';
 import { evaluateBudgets } from '../utils/budgetEvaluation';
 import { foreignCurrencyAccountIds } from '../utils/budgetSpending';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
-import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useFlowConvert, useTotalsConvert } from '../hooks/useFlowConvert';
+import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
+import { leftOutOfTotals } from '../utils/ratesWords';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import type { Transaction } from '../types';
 import { formatDecimal } from '../utils/decimal-format';
@@ -81,7 +83,11 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
   // Closed accounts too: their rows are in the file.
   const everyAccount = useHistoricalAccounts(accounts);
   const accountOf = useMemo(() => new Map(everyAccount.map(account => [account.id, account])), [everyAccount]);
-  const convert = useFlowConvert(everyAccount);
+  // The Budgets sheet leaves a payment with no rate out by itself.
+  const budgetConvert = useFlowConvert(everyAccount);
+  // Everywhere else it is in no total, and the notes name its currency.
+  const convert = useTotalsConvert(everyAccount);
+  const { undated } = useNetWorthConversion(everyAccount, { range: { from: null, to: null } });
   const { displayCurrency } = useCurrencyDecimal();
   const currencyOf = (t: Transaction): string => accountOf.get(t.accountId)?.currency || displayCurrency;
 
@@ -164,10 +170,10 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
     if (filtered.some(t => currencyOf(t) !== displayCurrency)) {
       overview.push({
         Metric: 'Note',
-        Value: convert
-          ? `Totals are in ${displayCurrency}. Other currencies are converted at each day's rate.`
-          : 'Totals mix currencies: amounts in another currency are counted unit-for-unit, not converted.',
+        Value: `Totals are in ${displayCurrency}. Other currencies are converted at each day's rate.`,
       });
+      const noRate = undated.filter(currency => filtered.some(t => currencyOf(t) === currency));
+      if (noRate.length > 0) overview.push({ Metric: 'Note', Value: leftOutOfTotals(noRate, false) });
     }
 
     return {
@@ -240,7 +246,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
       const subtotal = (rows: Transaction[]): Pick<TransactionRow, 'Amount' | 'Currency'> => {
         const currencies = new Set(rows.map(currencyOf));
         const shared = currencies.size === 1 ? [...currencies][0] : null;
-        if (shared === null && !convert) return { Amount: '', Currency: 'Mixed' };
+        if (shared === null && undated.some(currency => currencies.has(currency))) return { Amount: '', Currency: 'Mixed' };
         const total = rows.reduce((sum, t) => {
           const factor = shared === null ? (convert?.(t) ?? null) : null;
           return sum.plus(factor === null ? toDecimal(t.amount) : toDecimal(t.amount).times(factor));
@@ -366,7 +372,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
         categories,
         budgets: active,
         foreignAccountIds: foreignCurrencyAccountIds(everyAccount, displayCurrency),
-        convert,
+        convert: budgetConvert,
       }).map(entry => ({
         Category: categoryName(entry.categoryId),
         Period: entry.window.label,

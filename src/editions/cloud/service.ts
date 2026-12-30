@@ -68,6 +68,9 @@ export const PhoneNotificationSettings: ServicePanel = settingsPanel('PhoneNotif
 /** The home-screen widgets' key and how they draw, on /settings/app — only in a shell that has them. */
 export const WidgetSettings: ServicePanel = settingsPanel('WidgetSettings');
 
+/** A browser always fetches exchange rates, so there is nothing to choose. */
+export const ExchangeRatesSettings: ServicePanel = () => null;
+
 /** Delete the whole account — Stripe, rows, and the Clerk identity. */
 export const DangerZone: ServicePanel = settingsPanel('DangerZone');
 

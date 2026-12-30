@@ -2679,7 +2679,9 @@ version = "0.1.12"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
+ "reqwest",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",

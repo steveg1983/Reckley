@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-30',
     area: 'App',
+    title: 'A payment with no exchange rate is left out of a total, and said to be',
+    body: 'When there is no exchange rate for a payment’s day, totals of income and spending now leave it out and name its currency. Before, it was added in as if it were pounds.',
+  },
+  {
+    date: '2026-12-30',
+    area: 'App',
     title: 'Every list of payments shows each one in its own currency',
     body: 'The lists for matching transfers, finding duplicates, filing by payee, the Calendar and the Forecast now show a payment from a dollar account in dollars, and convert it only where they add up. Reports and custom reports can also be narrowed to an account you have closed.',
   },

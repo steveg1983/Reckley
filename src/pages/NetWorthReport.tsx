@@ -26,6 +26,7 @@ import { buildReportDrillPath } from '../utils/reportDrillLink';
 import { withProvenance } from '../utils/navigationProvenance';
 import ConvertedTotalNote from '../components/ConvertedTotalNote';
 import HistoricRatesRestatementNotice from '../components/HistoricRatesRestatementNotice';
+import { currencyNames, datedRatesBasis } from '../utils/ratesWords';
 import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
 import { useInvestmentValuation } from '../hooks/useInvestmentValuation';
 import InvestmentBasisNote from '../components/InvestmentBasisNote';
@@ -179,6 +180,8 @@ export default function NetWorthReport({ picker, focus }: ReportViewProps): Reac
     seriesConversion,
     conversionAt,
     historical,
+    keptRates,
+    undated,
     provenance: ratesProvenance,
   } = useNetWorthConversion(accounts, { range: picker.range });
 
@@ -471,9 +474,11 @@ export default function NetWorthReport({ picker, focus }: ReportViewProps): Reac
             single-currency majority, per the data-health rule. */}
         {historical && conversion && (
           <p className="text-dense text-gray-500 dark:text-gray-400" data-testid="historic-rates-basis">
-            ≈ Converted at each day&rsquo;s ECB reference rate. Weekends and holidays
-            carry the previous business day&rsquo;s rate.
-            {earliest && earliest.date < new Date(1999, 0, 4)
+            {datedRatesBasis(keptRates)}
+            {undated.length > 0 && (
+              <> Balances in {currencyNames(undated)} are converted at today&rsquo;s rates, because there is no rate for each day.</>
+            )}
+            {!keptRates && earliest && earliest.date < new Date(1999, 0, 4)
               ? <> Balances before 4 Jan 1999 use the earliest rate available.</>
               : null}
           </p>
@@ -930,13 +935,16 @@ export default function NetWorthReport({ picker, focus }: ReportViewProps): Reac
               {drillHoldsForeign && (
                 <p className="pt-2 text-dense text-gray-500 dark:text-gray-400">
                   {historical
-                    ? <>≈ marks totals holding another currency, converted at this
-                      day&rsquo;s ECB reference rate. Weekends and holidays carry the
-                      previous business day&rsquo;s rate. Each account&rsquo;s own
+                    ? <>≈ marks totals holding another currency, converted at {keptRates
+                        ? <>the rate kept here for this day.</>
+                        : <>this day&rsquo;s ECB reference rate. Weekends and holidays carry the
+                          previous business day&rsquo;s rate.</>}{' '}Each account&rsquo;s own
                       figure is shown in its own currency.</>
                     : <>≈ marks totals holding another currency, converted at{' '}
                       {ratesProvenance
-                        ? <>today&rsquo;s rates (as of {formatTime(ratesProvenance.asOf)})</>
+                        ? ratesProvenance.source === 'kept' ? <>the newest rates kept here</>
+                          : ratesProvenance.source === 'fallback' ? <>approximate rates</>
+                          : <>today&rsquo;s rates (as of {formatTime(ratesProvenance.asOf)})</>
                         : 'no available rate — those amounts are counted unconverted'}
                       {' '}applied to that day&rsquo;s balances. Each account&rsquo;s own
                       figure is shown in its own currency.</>}

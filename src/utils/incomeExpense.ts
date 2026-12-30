@@ -132,7 +132,8 @@ export interface IncomeExpenseBreakdown {
  * (the disclosure ruling, 22 Aug §7 phase 1). Null means "count native":
  * the row is already in the display currency, or no rate could be had and
  * the CALLER is responsible for saying so. The resolver owns the rate
- * policy (the report dataset resolves at each transaction's own date from
+ * policy, and a zero from it is a payment left out for want of a rate
+ * (`useTotalsConvert`; the report dataset resolves at each transaction's own date from
  * the ECB history); this module only applies what it is handed, exactly as
  * the net-worth walk does.
  */
@@ -178,7 +179,8 @@ export function computeIncomeExpense(
     // native where it does not — the rows themselves stay untouched, so a
     // row-level display keeps speaking its account's own currency.
     const factor = opts.convert?.(row) ?? null;
-    if (factor !== null) holdsForeign = true;
+    // Nothing at all is a payment left out for want of a rate, not one converted.
+    if (factor !== null && !factor.isZero()) holdsForeign = true;
     const rowAmount = factor !== null ? toDecimal(row.amount).times(factor) : toDecimal(row.amount);
     if (kind === 'income') {
       income = income.plus(rowAmount);

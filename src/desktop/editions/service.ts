@@ -65,6 +65,7 @@
  *   WidgetSettings                the home-screen widgets' read-only key.
  *                                 There is no server to mint one and no
  *                                 home screen to draw on.
+ *   (ExchangeRatesSettings is the other way round: the web's draws nothing.)
  *   BankingCriticalIncidentBadge  "the bank feed is having an incident". There
  *                                 is no feed and no service to have one.
  *   BankConnections               the modal that lists a person's bank logins.
@@ -109,6 +110,7 @@
  * asserting a message no user can see.
  */
 
+import { ExchangeRatesSettings as ExchangeRatesCard } from '../ExchangeRatesSettings';
 import type { BankConnection } from '../../services/bankConnectionService';
 import type {
   ServiceBankConnections,
@@ -148,6 +150,12 @@ export const PhoneNotificationSettings: ServicePanel = () => null;
 
 /** No server to mint a widget's key, and no home screen to draw one on. */
 export const WidgetSettings: ServicePanel = () => null;
+
+/**
+ * The one card only this edition has: whether exchange rates may be fetched,
+ * and the ones entered by hand (owner, 30 Dec 2026).
+ */
+export const ExchangeRatesSettings: ServicePanel = ExchangeRatesCard;
 
 /** No account with anybody to close. See the header for where the wipe lives. */
 export const DangerZone: ServicePanel = () => null;
