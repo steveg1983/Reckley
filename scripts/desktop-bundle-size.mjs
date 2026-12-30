@@ -633,16 +633,21 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * A move DOWN (26 Dec 2026), the net of the month's investment work and of
  * taking out the SVG drawing library jsPDF loaded and nothing here calls. The
  * budgets followed on the owner's word: 3870 / 1195, about 1 % above measured.
+ *
+ *     + merge a whole group   3841.4 KiB raw   1196.4 KiB gzip     +7.8 /  +3.5
+ *
+ * Intended (30 Dec 2026): one category group merged into another. The gzip
+ * budget was raised on the owner's word, 1195 to 1210; the raw one stands.
  */
-const BASELINE_TOTAL_RAW_KIB = 3833.6;
-const BASELINE_TOTAL_GZIP_KIB = 1192.9;
+const BASELINE_TOTAL_RAW_KIB = 3841.4;
+const BASELINE_TOTAL_GZIP_KIB = 1196.4;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that
 // slack deliberately rather than banking it, so this is tight ON PURPOSE and
 // intended growth is expected to raise it in the commit that causes it.
 const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 3870);
-const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1195);
+const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1210);
 
 const isReport = process.argv.includes('--report');
 
