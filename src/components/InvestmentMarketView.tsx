@@ -40,7 +40,8 @@ import { formatCount } from '../utils/localeFormat';
  * move (26 Dec 2026), and a grey date said so too quietly. A live price more
  * than a week old is named above the table and on its row. A holding with no
  * ticker has no live price: it says the person sets it, and Update quotes
- * never asks for it. services/investments/livePrice holds both rules.
+ * never asks for it. Where no prices are fetched at all (the desktop edition)
+ * that is every holding, so none is called old. services/investments/livePrice holds both rules.
  */
 
 interface InvestmentMarketViewProps {
@@ -104,6 +105,7 @@ export default function InvestmentMarketView({
   onOpenRegister
 }: InvestmentMarketViewProps): React.JSX.Element | null {
   const { formatCurrency, displayCurrency } = useCurrencyDecimal();
+  const pricesAreFetched = onUpdateQuotes !== undefined;
 
   /**
    * Totals are grouped BY CURRENCY first, each one a figure anybody can check.
@@ -148,9 +150,13 @@ export default function InvestmentMarketView({
     return dates.length > 0 ? new Date(Math.min(...dates)) : null;
   }, [holdings]);
 
+  /** With no prices to fetch, every price here is one the person sets, ticker or not. */
+  const isFetched = (symbol: string): boolean => pricesAreFetched && hasLivePrice(symbol);
+
   /** Live prices older than a week, by holding id: the figures here most likely to be wrong. */
   const outOfDate = useMemo(() => {
     const byId = new Map<string, number>();
+    if (!pricesAreFetched) return byId;
     for (const holding of holdings) {
       const days = holding.quantity.isZero()
         ? null
@@ -158,16 +164,14 @@ export default function InvestmentMarketView({
       if (days !== null) byId.set(holding.id, days);
     }
     return byId;
-  }, [holdings]);
+  }, [holdings, pricesAreFetched]);
   const outOfDateSymbols = inLabelOrder(holdings).filter((h) => outOfDate.has(h.id)).map((h) => holdingLabel(h).title);
 
   /** Nothing to press for when every holding here is one the person prices. */
-  const canUpdateQuotes = onUpdateQuotes !== undefined && holdings.some((holding) => hasLivePrice(holding.symbol));
+  const canUpdateQuotes = holdings.some((holding) => isFetched(holding.symbol));
 
   /** What puts an old price right: only what this page can actually do. */
-  const remedy = onUpdateQuotes
-    ? ` Press Update quotes${onOpenRegister ? ', or open the holding and set its price yourself' : ''}.`
-    : onOpenRegister ? ' Open the holding to set its price.' : '';
+  const remedy = ` Press Update quotes${onOpenRegister ? ', or open the holding and set its price yourself' : ''}.`;
 
   if (holdings.length === 0) {
     // The panel below is already saying this, and saying it better — with the
@@ -373,7 +377,7 @@ export default function InvestmentMarketView({
                             {formatCount(daysOld)} days old
                           </span>
                         )}
-                        {!hasLivePrice(holding.symbol) && (
+                        {!isFetched(holding.symbol) && (
                           <span className="block text-xs text-gray-500 dark:text-gray-400">
                             You set this price
                           </span>

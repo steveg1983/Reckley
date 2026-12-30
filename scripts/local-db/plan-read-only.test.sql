@@ -96,6 +96,8 @@ GRANT EXECUTE ON FUNCTION public.zz_plan_spec_try(text) TO authenticated, servic
 -- here for the tables this file touches and taken back at the end, so no
 -- other file inherits them (widget-keys.test.sql asserts a role CANNOT read).
 GRANT USAGE ON SCHEMA public TO authenticated, service_role;
+-- As in production. The wipe's category trigger reads it as the person erasing.
+GRANT SELECT ON public.users TO authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.accounts, public.transactions, public.transaction_splits, public.categories, public.budgets, public.goals, public.goal_contributions, public.recurring_transactions, public.investments, public.investment_transactions, public.investment_events, public.investment_prices, public.import_rules, public.custom_reports, public.forecast_adjustments, public.user_preferences, public.suggestion_dismissals, public.dashboard_layouts, public.widget_preferences, public.notifications, public.deleted_feed_transactions
   TO authenticated, service_role;
 

@@ -760,10 +760,10 @@ together.
   `READ_VERBS` lists the three reads. Eleven undo rules in the shared contract
   suite run against the browser store and the real crate. Declared
   differences: attached files and the feed's tombstone exist only in the cloud.
-- ⚠️ **The proof runner counts only files that stop early.** A check that
-  comes back NULL prints an empty cell and used to pass: one did
-  (`trash.test.sql`, the both-sides case, found by the desktop port). Ask with
-  `IS NOT DISTINCT FROM` where a value may be NULL.
+- **The proof runner fails on a check that is false or NULL** (30 Dec 2026),
+  not only on a file that stops early, for any column whose name ends the way
+  `test.sh` lists (`_correct`, `_match` and so on). A check named otherwise is
+  not judged. Ask with `IS NOT DISTINCT FROM` where a value may be NULL.
 - Proof: `scripts/local-db/trash.test.sql` (71 checks, as the `authenticated`
   role). **The owner applies the migration**: `npm run db:migrate` from the
   worktree. It is safe before the code (the delete keeps its signature).
@@ -884,7 +884,8 @@ share splits, as Money offers them.
   away from zero, as Postgres does.
 - **"Add several" is in the desktop edition since 29 Dec 2026**, inside the same
   budgets (1,192.9 KiB gzipped against 1195). It has no share search or live
-  price there: tickers, currencies and prices are typed (`canLookUpShares`).
+  price there: tickers, currencies and prices are typed (`canLookUpShares`), and
+  a currency several lines are missing is asked for once, above them.
 - A backup file moves both ways between the editions whole:
   `capabilities().cannotKeep` is empty on a desktop.
 
@@ -897,7 +898,7 @@ share splits, as Money offers them.
   the rule, and `api/_lib/quotes` reads the same pattern before it asks.
   `updateQuotes` never asks for the rest, and the row says "You set this price".
 - **A live price over 7 days old is a warning**, above the table and on its row.
-  A price the person sets is never called old.
+  A price the person sets is never called old, which on a desktop is every price.
 - **The desktop edition has no live prices to ask for** (`CHROME_HAS_LIVE_PRICES`,
   27 Dec 2026): it draws no Update quotes and asks for nothing after a buy. A
   price there is set by hand. Nor has it the Watchlist, which is nothing but live

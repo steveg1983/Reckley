@@ -90,7 +90,7 @@ describe('InvestmentMarketView prices', () => {
     expect(screen.queryByRole('button', { name: /update quotes/i })).not.toBeInTheDocument();
   });
 
-  it('offers no Update quotes where prices cannot be fetched, and names the remedy that works', () => {
+  it('calls no price old where none are fetched, because the person sets them all', () => {
     render(
       <InvestmentMarketView
         holdings={[holding({ symbol: 'OLD.AS', lastUpdated: new Date(2026, 11, 6) })]}
@@ -100,9 +100,8 @@ describe('InvestmentMarketView prices', () => {
       />
     );
     expect(screen.queryByRole('button', { name: /update quotes/i })).not.toBeInTheDocument();
-    const warning = screen.getByText('1 price is out of date').closest('p');
-    expect(warning).toHaveTextContent(/Open the holding to set its price\.$/);
-    expect(warning).not.toHaveTextContent(/Update quotes/);
+    expect(screen.queryByText(/out of date|days old/)).not.toBeInTheDocument();
+    expect(screen.getByText('You set this price')).toBeInTheDocument();
     expect(screen.queryByText(/last fetched price/)).not.toBeInTheDocument();
   });
 

@@ -115,6 +115,8 @@ export default function AddHoldingsModal({
   const [rows, setRows] = useState<ReviewRow[]>([]);
   const [leftOut, setLeftOut] = useState<string[]>([]);
   const [sharedDate, setSharedDate] = useState(todayIsoDay());
+  /** For ticker lines nothing gives a currency for. '' until chosen: it is asked, never assumed. */
+  const [sharedCurrency, setSharedCurrency] = useState('');
   const [pricesOn, setPricesOn] = useState(todayIsoDay());
   const [fundingId, setFundingId] = useState('');
   const [onlyUnready, setOnlyUnready] = useState(false);
@@ -200,11 +202,10 @@ export default function AddHoldingsModal({
     () =>
       rows.map((row) => {
         const quote = quotes.get(row.ticker.trim().toUpperCase());
-        return quote === undefined
-          ? row
-          : { ...row, currency: quote.currency, name: row.name || (quote.name ?? '') };
+        if (quote !== undefined) return { ...row, currency: quote.currency, name: row.name || (quote.name ?? '') };
+        return row.currency === '' && row.ticker.trim() !== '' ? { ...row, currency: sharedCurrency } : row;
       }),
-    [rows, quotes]
+    [rows, quotes, sharedCurrency]
   );
 
   // The published rate for the day each foreign holding was bought, offered
@@ -260,9 +261,9 @@ export default function AddHoldingsModal({
     const lookupFailure = quote === undefined ? quoteErrors.get(ticker) : undefined;
     const offeredRate =
       row.currency !== '' && row.currency !== account.currency ? publishedRate(row) : '';
-    const checking =
+    const isChecking =
       canLookUpShares && ticker !== '' && hasLivePrice(ticker) && quote === undefined && lookupFailure === undefined;
-    const check: BulkCheck = checking
+    const check: BulkCheck = isChecking
       ? { ok: false, problem: 'Looking up the ticker…' }
       : checkBulkRow(
           { ...row, rate: row.rate || offeredRate },
@@ -273,7 +274,7 @@ export default function AddHoldingsModal({
       quote !== undefined && stated !== null && stated > 0 && pricesDisagree(toDecimal(stated), quote.price)
         ? `Your table says ${formatUnitPrice(toDecimal(stated), quote.currency)} and the live price is ${formatUnitPrice(quote.price, quote.currency)}. Check this is the right one.`
         : null;
-    return { row, quote, lookupFailure, offeredRate, check, priceWarning };
+    return { row, quote, lookupFailure, offeredRate, check, isChecking, priceWarning };
   });
 
   const ready = checked.flatMap(({ row, quote, offeredRate, check }) =>
@@ -282,6 +283,9 @@ export default function AddHoldingsModal({
   const readyCost = ready.reduce((sum, { holding }) => sum.plus(holding.cost), toDecimal(0));
   const funding = fundingAccounts.find((candidate) => candidate.id === fundingId) ?? null;
   const shown = onlyUnready ? checked.filter(({ check, row }) => !check.ok || failures.has(row.id)) : checked;
+  /** Two or more lines waiting on the same answer are asked for it once, above them. */
+  const asksSharedCurrency = sharedCurrency !== '' || checked.filter(({ row, isChecking }) =>
+    !isChecking && row.ticker.trim() !== '' && row.currency === '').length > 1;
   const anyStatedPrice = rows.some((row) => row.price !== '');
 
   const purchaseOf = (holding: BulkHolding, rateIsPublished: boolean): PurchaseDetails => ({
@@ -477,6 +481,17 @@ export default function AddHoldingsModal({
                       <label className={labelClass} htmlFor="bulk-prices-on">The prices are from</label>
                       <DatePicker id="bulk-prices-on" value={pricesOn} onChange={setPricesOn} max={todayIsoDay()} usePortal className={dateClass} />
                     </div>
+                  )}
+                  {asksSharedCurrency && (
+                    <label className="block">
+                      <span className={labelClass}>Priced in, for tickers with no currency</span>
+                      <select value={sharedCurrency} onChange={(event) => setSharedCurrency(event.target.value)} className={inputClass}>
+                        <option value="">Choose a currency</option>
+                        {supportedCurrencies.map((option) => (
+                          <option key={option.code} value={option.code}>{option.code}: {option.name}</option>
+                        ))}
+                      </select>
+                    </label>
                   )}
                   {fundingAccounts.length > 0 && (
                     <label className="block">

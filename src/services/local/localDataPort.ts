@@ -370,9 +370,8 @@ import {
  * It read: *"whoever opens a document in the DESKTOP shell (slice 27) must
  * supply an implementation that does not itself reach a Supabase client. Today
  * that means lifting the pure format half out of `backupService.ts` into a
- * module of its own, which is a FILE MOVE — and a file move is a
- * `scripts/port-coverage` manifest change, so it belongs to the commit that has
- * a desktop bundle to measure."*
+ * module of its own, which is a FILE MOVE, so it belongs to the
+ * commit that has a desktop bundle to measure."*
  *
  * Slice 27 is that commit. `services/backup/format.ts` is the lifted module and
  * `services/preferences/document.ts` is the one it dragged with it (the remapper

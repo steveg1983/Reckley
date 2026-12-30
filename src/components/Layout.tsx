@@ -1017,8 +1017,7 @@ export default function Layout(): React.JSX.Element {
           no write path ever queued, nothing ever dispatched a conflict —
           and was retired with it on 1 Sep 2026. If a real offline queue is
           ever built, it arrives with the cloud↔local sync design, whose
-          merge policy is reserved in services/conflictResolutionService.ts
-          (see port-coverage manifest: preserved, not ported). */}
+          merge policy is reserved in services/conflictResolutionService.ts. */}
       <OfflineIndicator />
 
       {/* No "Update Available" prompt: there is no service worker to hold a
