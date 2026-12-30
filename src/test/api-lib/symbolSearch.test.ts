@@ -233,28 +233,32 @@ describe('prices: which provider, and in what unit', () => {
    * calling it `GBP` would make a UK holding a hundred times too valuable,
    * silently, in a ledger measured in millions.
    */
-  it('routes bare symbols AND the verified .L, and nothing else', () => {
-    /*
-     * The guard, widened by exactly one entry on 16 August: the owner
-     * upgraded to Grow and priced Vodafone by hand — `symbol=VOD&exchange=LSE`
-     * answered `"currency":"GBp"`, pence correctly labelled — so `.L` has a
-     * verified translation. `.DE` and `.TO` have not been exercised the same
-     * way and stay on Yahoo, because a symbol priced on the wrong exchange
-     * can look plausible for weeks.
-     */
+  it('routes bare symbols and the markets on our plan, and nothing else', () => {
+    // A symbol priced on the wrong exchange can look plausible for weeks, so
+    // a suffix nobody has checked stays on Yahoo.
     expect(isUnsuffixedSymbol('AAPL')).toBe(true);
     expect(toTwelveDataQuoteRequest('AAPL')).toEqual({ symbol: 'AAPL' });
     expect(toTwelveDataQuoteRequest('VOD.L')).toEqual({ symbol: 'VOD', exchange: 'LSE' });
+    expect(toTwelveDataQuoteRequest('ABC.AS')).toEqual({ symbol: 'ABC', micCode: 'XAMS' });
+    expect(toTwelveDataQuoteRequest('ABC-B.TO')).toEqual({ symbol: 'ABC.B', micCode: 'XTSE' });
+    expect(toTwelveDataQuoteRequest('0P0000AAAA.L')).toEqual({ symbol: '0P0000AAAA', exchange: 'LSE' });
     expect(toTwelveDataQuoteRequest('APC.DE')).toBeNull();
-    expect(toTwelveDataQuoteRequest('AAPL.TO')).toBeNull();
+    expect(toTwelveDataQuoteRequest('ABC.CO')).toBeNull();
     expect(toTwelveDataQuoteRequest('.L')).toBeNull();
   });
 
-  it('never routes a London fund code, whose pounds the provider labels as pence', () => {
-    expect(toTwelveDataQuoteRequest('0P0000AAAA.L')).toBeNull();
-    expect(toTwelveDataQuoteRequest('0P0001BBBB.L')).toBeNull();
-    // An LSE share whose ticker starts with a nought is not a fund code.
-    expect(toTwelveDataQuoteRequest('0HCI.L')).toEqual({ symbol: '0HCI', exchange: 'LSE' });
+  it('refuses an answer from any market but the one it asked for', async () => {
+    const answer = { symbol: 'ABC', close: '48', currency: 'CAD', datetime: '2026-08-14' };
+    const ask = (mic_code?: string) => {
+      const fetchImpl = stub({ ...answer, mic_code });
+      return { fetchImpl, quote: fetchQuoteTwelveData('ABC.TO', { apiKey: 'k', fetchImpl }) };
+    };
+    const right = ask('XTSE');
+    expect(await right.quote).toMatchObject({ symbol: 'ABC.TO', price: '48', currency: 'CAD' });
+    const [url] = (right.fetchImpl as unknown as { mock: { calls: [string][] } }).mock.calls[0];
+    expect(url).toContain('symbol=ABC&mic_code=XTSE');
+    expect(await ask('XNGS').quote).toBeNull();
+    expect(await ask().quote).toBeNull();
   });
 
   it('asks for a share class in the provider\'s spelling, and leaves a pair alone', () => {

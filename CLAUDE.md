@@ -1052,9 +1052,13 @@ is which, check every line, save the ones that are ready.
 
 - **`api/cron/quotes` files each price in `investment_prices`**, as "Update quotes" does. It
   wrote only the holding row before, so a price nobody pressed for never reached the history.
-- ⚠️ **Yahoo refuses by address, and ours is shared.** Fund codes and most overseas shares
-  have no other source, and on 29 Dec all of them were missed at once. Two later runs
-  (`?missed=1`, 05:20 and 06:20) ask again for what has no price from yesterday or since.
+- ⚠️ **Yahoo refuses, and asking again does not help.** On 30 Dec both later runs
+  (`?missed=1`, 05:20 and 06:20, for what has no price from yesterday or since) were refused
+  in full, and so was a home connection. Amsterdam, Toronto and London fund codes therefore go
+  to Twelve Data, as US and London shares do. Copenhagen is not on its Grow plan.
+- ⚠️ **Twelve Data labels a London fund as pence and quotes pounds.** `api/_lib/fundPrice` settles
+  the unit from the last price held, and gives no price when that does not fit. A fund with no
+  price held is left to Yahoo.
 - It never replaces a price set by hand for that day, or puts an older one over a newer.
 - **A custom report chart is by day until its period reaches a third month**
   (`reportPeriods.chartsByDay`), and draws the quiet days and months too.

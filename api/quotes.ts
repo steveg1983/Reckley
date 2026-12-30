@@ -1,9 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { isFundSymbol, lastKnownFundPrices, type LastKnownPrices } from './_lib/fundPrice.js';
 import { AuthError, requireAuth } from './_lib/auth.js';
 import { setCorsHeaders } from './_lib/cors.js';
 import { createErrorResponse } from './_lib/http-error.js';
 import { applyRateLimit } from './_lib/rate-limit.js';
 import { withSentry } from './_lib/sentry.js';
+import { getServiceRoleSupabase } from './_lib/supabase.js';
 import { fetchQuotes, parseSymbolsPayload, type QuoteResult } from './_lib/quotes.js';
 
 /**
@@ -29,6 +31,26 @@ interface QuotesResponse {
   quotes: QuoteResult[];
 }
 
+/**
+ * What this person's own funds were last priced at, which is what tells pounds
+ * from pence (fundPrice.ts). A read that fails leaves those funds to Yahoo and
+ * is no reason to refuse the rest of the batch.
+ */
+async function fundPricesHeld(userId: string, symbols: readonly string[]): Promise<LastKnownPrices> {
+  const funds = symbols.filter(isFundSymbol);
+  if (funds.length === 0) return new Map();
+  const { data, error } = await getServiceRoleSupabase()
+    .from('investments')
+    .select('symbol, current_price')
+    .eq('user_id', userId)
+    .in('symbol', funds);
+  if (error) {
+    console.error('[quotes] Could not read the fund prices held', { code: error.code, message: error.message });
+    return new Map();
+  }
+  return lastKnownFundPrices(data ?? []);
+}
+
 async function handler(req: VercelRequest, res: VercelResponse) {
   if (setCorsHeaders(req, res)) {
     return;
@@ -46,7 +68,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    await requireAuth(req);
+    const auth = await requireAuth(req);
 
     const body: unknown = req.body ?? {};
     const symbolsField = typeof body === 'object' && body !== null && 'symbols' in body
@@ -58,7 +80,11 @@ async function handler(req: VercelRequest, res: VercelResponse) {
       return createErrorResponse(res, 400, parsed.error, 'invalid_request');
     }
 
-    const quotes = await fetchQuotes(parsed.symbols);
+    const quotes = await fetchQuotes(
+      parsed.symbols,
+      undefined,
+      await fundPricesHeld(auth.userId, parsed.symbols)
+    );
 
     // Daily-close grade data (the product is Microsoft Money's model: one close
     // a day plus a manual refresh), so a shared 15-minute edge cache costs

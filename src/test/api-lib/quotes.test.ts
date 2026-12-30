@@ -69,9 +69,9 @@ describe('GBp → GBP normalisation (the 100x trap)', () => {
     expect(quote.currency).toBe('GBP');
   });
 
-  it('prices a UK fund from Yahoo even with a Twelve Data key set', async () => {
-    // Twelve Data answers this fund in pounds and labels it pence. Asked, it
-    // would turn £12.34 into 12p; so it is not asked.
+  it('prices a UK fund from Yahoo when no price is held to check another against', async () => {
+    // Twelve Data answers this fund in pounds and labels it pence, and with no
+    // price held nothing says which it is; so it is not asked.
     vi.stubEnv('TWELVE_DATA_API_KEY', 'k');
     const asked: string[] = [];
     const fetchImpl: FetchLike = async (input) => {

@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { fundPriceDivisor, isFundSymbol, type LastKnownPrices } from './fundPrice.js';
 import { MINOR_UNIT_CURRENCIES } from './minorUnits.js';
 import { hasLivePrice } from '../../src/services/investments/livePrice.js';
 import { fetchQuoteTwelveData, toTwelveDataQuoteRequest, type TwelveDataQuote } from './twelvedata.js';
@@ -179,25 +180,19 @@ export const parseSymbolsPayload = (
 };
 
 /**
- * Yahoo's `meta` block as one normalised quote.
- *
- * Throws when the block cannot produce a price — the caller turns that into a
- * per-symbol failure entry rather than dropping the symbol.
+ * A Twelve Data quote in this module's own shape. The unit is READ from the
+ * response, through the same table as Yahoo's answers, except for a fund,
+ * whose label is wrong: there the prices already held settle it, and null
+ * means they could not.
  */
-/**
- * A Twelve Data quote in this module's own shape, with the unit READ from the
- * response rather than assumed.
- *
- * The same `MINOR_UNIT_CURRENCIES` table Yahoo's answers go through, so a
- * provider that reports `GBp` is handled identically the day the unsuffixed-
- * only guard in `fetchQuote` is lifted. Decimal, not `/ 100`, for the reason
- * stated below: this is money.
- */
-const normaliseQuote = (quote: TwelveDataQuote): QuoteSuccess => {
+const normaliseQuote = (quote: TwelveDataQuote, held: readonly string[]): QuoteSuccess | null => {
   const minor = MINOR_UNIT_CURRENCIES[quote.currency];
   const currency = minor ? minor.major : quote.currency.toUpperCase();
-  const toMajor = (value: string): string =>
-    minor ? new Decimal(value).dividedBy(minor.perMajor).toString() : new Decimal(value).toString();
+  const divisor = isFundSymbol(quote.symbol)
+    ? fundPriceDivisor(quote.price, quote.currency, held)
+    : minor?.perMajor ?? 1;
+  if (divisor === null) return null;
+  const toMajor = (value: string): string => new Decimal(value).dividedBy(divisor).toString();
 
   return {
     symbol: quote.symbol,
@@ -209,6 +204,12 @@ const normaliseQuote = (quote: TwelveDataQuote): QuoteSuccess => {
   };
 };
 
+/**
+ * Yahoo's `meta` block as one normalised quote.
+ *
+ * Throws when the block cannot produce a price — the caller turns that into a
+ * per-symbol failure entry rather than dropping the symbol.
+ */
 const normalizeChartMeta = (symbol: string, meta: Record<string, unknown>): QuoteSuccess => {
   const rawPrice = readFiniteNumber(meta, 'regularMarketPrice');
   if (rawPrice === null) {
@@ -297,41 +298,33 @@ const describeRefusal = (status: number): string =>
  * A 404 is NOT retried on the second host: it means the symbol does not exist,
  * and asking twice only doubles the latency of the user's typo.
  */
-export const fetchQuote = async (symbol: string, fetchImpl?: FetchLike): Promise<QuoteResult> => {
+export const fetchQuote = async (
+  symbol: string,
+  fetchImpl?: FetchLike,
+  lastKnown?: LastKnownPrices
+): Promise<QuoteResult> => {
   const doFetch = getFetch(fetchImpl);
   let lastMessage = 'no response';
 
   /*
-   * TWELVE DATA FIRST, for the symbols where it is safe to.
+   * TWELVE DATA FIRST, for the symbols it has a translation for.
    *
-   * Yahoo rate-limits by IP and a Vercel function shares its egress address, so
-   * the 429s this app hit were a limit it did not spend. A key attaches quota
-   * to us — but only UNSUFFIXED symbols are routed, because Yahoo reports LSE
-   * in pence (`GBp`) and whether Twelve Data both uses and LABELS pence cannot
-   * be established from the docs. A provider returning 3277.5 while calling it
-   * `GBP` would make a UK holding a hundred times too valuable, silently.
+   * Yahoo refuses with 429 whether or not we have asked for much: on 30
+   * December 2026 it refused a home connection's first request of the day too,
+   * so asking it again later is no remedy. A key attaches quota to us. Yahoo
+   * remains the fallback, so a failure here costs a round trip and not a price.
    *
-   * Yahoo remains the fallback for everything, so a failure here costs a round
-   * trip rather than a price. See twelvedata.ts for the whole argument.
-   */
-  /*
-   * Routed when Twelve Data can price it: bare US symbols, and — since the
-   * Grow upgrade of 16 August — the suffixes `toTwelveDataQuoteRequest` has a
-   * VERIFIED translation for (today: `.L` alone; the owner priced Vodafone by
-   * hand and the answer was `GBp`, pence correctly labelled, so the same
-   * minor-unit table converts both providers). Everything else stays on
-   * Yahoo, and Yahoo remains the fallback even for what is routed. FUND CODES
-   * (`0P….L`) are not routed: Twelve Data labels those `GBp` and quotes
-   * pounds, so the table made them a hundred times too small.
+   * A fund is asked about only when a price is already held, because nothing
+   * else can say whether the answer is pounds or pence (fundPrice.ts).
    */
   const apiKey = (process.env.TWELVE_DATA_API_KEY ?? '').trim();
-  if (apiKey !== '' && toTwelveDataQuoteRequest(symbol) !== null) {
+  const held = lastKnown?.get(symbol) ?? [];
+  const canAsk = toTwelveDataQuoteRequest(symbol) !== null && (!isFundSymbol(symbol) || held.length > 0);
+  if (apiKey !== '' && canAsk) {
     try {
       const quote = await fetchQuoteTwelveData(symbol, { apiKey, fetchImpl: doFetch as typeof fetch });
-      // The SAME normalisation Yahoo's answers go through — the unit is read
-      // from the response, never assumed, so lifting the suffix guard later
-      // needs no change here.
-      if (quote) return normaliseQuote(quote);
+      const normalised = quote === null ? null : normaliseQuote(quote, held);
+      if (normalised !== null) return normalised;
     } catch (error) {
       lastMessage = error instanceof Error ? error.message : 'request failed';
     }
@@ -365,7 +358,8 @@ export const fetchQuote = async (symbol: string, fetchImpl?: FetchLike): Promise
  */
 export const fetchQuotes = async (
   symbols: readonly string[],
-  fetchImpl?: FetchLike
+  fetchImpl?: FetchLike,
+  lastKnown?: LastKnownPrices
 ): Promise<QuoteResult[]> => {
   const unique = dedupeSymbols(symbols);
   const results: QuoteResult[] = [];
@@ -373,7 +367,7 @@ export const fetchQuotes = async (
     const batch = unique.slice(i, i + CONCURRENCY);
     // allSettled is belt-and-braces: fetchQuote already returns failures rather
     // than throwing, so one bad symbol can never reject the whole batch.
-    const settled = await Promise.allSettled(batch.map((symbol) => fetchQuote(symbol, fetchImpl)));
+    const settled = await Promise.allSettled(batch.map((symbol) => fetchQuote(symbol, fetchImpl, lastKnown)));
     settled.forEach((outcome, index) => {
       results.push(
         outcome.status === 'fulfilled'

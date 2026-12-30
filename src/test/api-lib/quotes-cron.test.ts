@@ -10,14 +10,16 @@ const db = vi.hoisted(() => ({
   updated: [] as Row[],
   updates: [] as Array<{ values: Row; filters: unknown[][] }>,
   filed: [] as Row[],
-  asked: [] as string[]
+  asked: [] as string[],
+  lastKnown: new Map<string, readonly string[]>()
 }));
 
 vi.mock('../../../api/_lib/env.js', () => ({ getRequiredEnv: () => 'cron-test' }));
 vi.mock('../../../api/_lib/sentry.js', () => ({ captureServerError: vi.fn(), withSentry: (h: unknown) => h }));
 vi.mock('../../../api/_lib/quotes.js', async (original) => ({
   ...await original<typeof import('../../../api/_lib/quotes')>(),
-  fetchQuotes: async (symbols: string[]) => {
+  fetchQuotes: async (symbols: string[], _fetch: unknown, lastKnown: Map<string, readonly string[]>) => {
+    db.lastKnown = lastKnown;
     db.asked.push(...symbols);
     return symbols.map((symbol) => symbol === 'GONE'
       ? { symbol, error: 'refused' }
@@ -98,5 +100,16 @@ describe('the overnight price job', () => {
     ];
     expect(await run({ missed: '1' })).toMatchObject({ priced: 2, failed: 1 });
     expect(db.asked).toEqual(['LATE.TO', 'NEVER.CO', 'GONE']);
+  });
+
+  it('hands over what every holder last had a fund priced at, and nothing about shares', async () => {
+    db.held = [
+      { symbol: '0P0000AAAA.L', last_updated: null, current_price: 2.5 },
+      { symbol: '0P0000AAAA.L', last_updated: null, current_price: '2.6' },
+      { symbol: '0P0000BBBB.L', last_updated: null, current_price: null },
+      { symbol: 'ABC.AS', last_updated: null, current_price: '9' }
+    ];
+    await run();
+    expect([...db.lastKnown]).toEqual([['0P0000AAAA.L', ['2.5', '2.6']]]);
   });
 });
