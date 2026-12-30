@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { matchesFindText } from '../../utils/findTransactions';
 import { SearchIcon, PlusIcon } from '../icons';
 import { useCurrencyDecimal } from '../../hooks/useCurrencyDecimal';
 import { isMarkedAwaitingFinalize, isReconciled } from '../../utils/transactionReconciliation';
@@ -177,8 +178,8 @@ export default function ReconciliationTransactionList({
     if (searchTerm) {
       const lower = searchTerm.toLowerCase();
       list = list.filter(t =>
-        t.description.toLowerCase().includes(lower) ||
-        t.amount.toString().includes(lower) ||
+        // Find's rule, so an amount is found as the statement prints it.
+        matchesFindText(t, searchTerm) ||
         getCategoryName(t.category).toLowerCase().includes(lower)
       );
     }

@@ -328,6 +328,14 @@ describe('ReconciliationTransactionList — the working filter', () => {
     expect(onVisibleOrderChange).toHaveBeenLastCalledWith(['tx-unmarked', 'tx-marked']);
   });
 
+  it('finds an amount as the statement prints it', () => {
+    renderList(transactions);
+    fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: '£25.50' } });
+
+    expect(screen.getByText('Corner Cafe')).toBeInTheDocument();
+    expect(screen.queryByText('Monthly Pay')).not.toBeInTheDocument();
+  });
+
   it('the Marked view is still a strict narrowing of the work', () => {
     renderList([...transactions, aReconciledRow()]);
     fireEvent.click(screen.getByText('Marked'));

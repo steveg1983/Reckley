@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback, useId, Suspense } from 'react';
+import { matchesFindText } from '../utils/findTransactions';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 // Through `@identity`, not through Clerk. The only thing the register wanted a
 // session for is a KEY to namespace a stored setting by — see
@@ -1018,8 +1019,8 @@ export default function AccountTransactions() {
         if (!searchTerm) return true;
         const search = searchTerm.toLowerCase();
         return (
-          t.description.toLowerCase().includes(search) ||
-          t.amount.toString().includes(search) ||
+          // Find's rule, so an amount is found as it is printed: 42.50, £1,250.
+          matchesFindText(t, searchTerm) ||
           // The SAME label the Category column shows and the Category sort
           // orders by — so searching finds what the column reads. It used to
           // match the leaf name alone, which meant typing "Bills" found nothing

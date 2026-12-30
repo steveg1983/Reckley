@@ -363,6 +363,31 @@ describe('the desktop window, with a ledger open', () => {
     expect(screen.getAllByText('£8,300.00').length).toBeGreaterThan(0);
   });
 
+  it('searches the open file from the bar, and opens the row it finds', async () => {
+    await openTheLedger('#/dashboard');
+    const [box] = await screen.findAllByPlaceholderText('Search...', {}, PAGE);
+    await userEvent.type(box, 'bramley');
+    await userEvent.click(await screen.findByRole('button', { name: /Bramley Market/ }, PAGE));
+    await waitFor(() => expect(window.location.hash).toContain(`#/accounts/${CURRENT}?`));
+  });
+
+  it('has a bell, and no Subscription in its menus', async () => {
+    await openTheLedger('#/dashboard');
+    expect((await screen.findAllByRole('button', { name: /notification/i }, PAGE)).length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    const menu = document.getElementById('mobile-menu');
+    expect(menu).not.toBeNull();
+    expect(menu?.querySelector('a[href*="subscription"]')).toBeNull();
+    await userEvent.click(screen.getAllByRole('button', { name: /^Settings/ })[0]);
+    expect(await screen.findAllByText('App Settings')).not.toHaveLength(0);
+    expect(screen.queryByText('Subscription')).toBeNull();
+  });
+
+  it('opens the add-a-transaction form from anywhere', async () => {
+    await openTheLedger('#/dashboard?action=add-transaction');
+    expect(await screen.findByRole('dialog', { name: /add.*transaction/i }, PAGE)).toBeInTheDocument();
+  });
+
   it('renders ACCOUNTS, with both of the file’s accounts', async () => {
     await openTheLedger('#/accounts');
 

@@ -3,7 +3,6 @@ import { usePreferences } from '../contexts/PreferencesContext';
 import { useWholePoundsDisplay } from '../contexts/WholePoundsContext';
 import { 
   convertCurrency, 
-  convertMultipleCurrencies, 
   formatCurrency as formatCurrencyDecimal,
   getCurrencySymbol 
 } from '../utils/currency-decimal';
@@ -15,7 +14,6 @@ export function useCurrencyDecimal(): {
   formatCurrency: (amount: DecimalInstance | number, originalCurrency?: string) => string;
   convertAndFormat: (amount: DecimalInstance | number, fromCurrency: string) => Promise<string>;
   convert: (amount: DecimalInstance | number, fromCurrency: string) => Promise<DecimalInstance>;
-  convertAndSum: (amounts: Array<{ amount: DecimalInstance | number; currency: string }>) => Promise<DecimalInstance>;
   displayCurrency: string;
   getCurrencySymbol: (currency: string) => string;
 } {
@@ -60,24 +58,11 @@ export function useCurrencyDecimal(): {
     }
   }, [displayCurrency, logger]);
 
-  // Convert multiple amounts to display currency and sum them
-  const convertAndSum = useCallback(async (amounts: Array<{ amount: DecimalInstance | number; currency: string }>): Promise<DecimalInstance> => {
-    try {
-      const total = await convertMultipleCurrencies(amounts, displayCurrency);
-      return total;
-    } catch (error) {
-      logger.error?.('Currency conversion error', error);
-      // Fallback: just sum amounts without conversion
-      return amounts.reduce((sum, item) => sum.plus(item.amount), toDecimal(0));
-    }
-  }, [displayCurrency, logger]);
-
   return useMemo(() => ({
     formatCurrency,
     convertAndFormat,
     convert,
-    convertAndSum,
     displayCurrency,
     getCurrencySymbol
-  }), [formatCurrency, convertAndFormat, convert, convertAndSum, displayCurrency]);
+  }), [formatCurrency, convertAndFormat, convert, displayCurrency]);
 }

@@ -3,27 +3,24 @@ import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
 
 // THE FRAME'S EDITION-VARYING FURNITURE, through a specifier that names no
 // edition. Everything here used to be imported by path — a Clerk button, a bank
-// feed's scheduler, a demo banner, and four surfaces that reach the web's state
-// layer — and between them they were five of the six cloud roots a walk from
-// this file used to find. `editions/chrome.ts` declares what each one is;
+// feed's scheduler, a demo banner. `editions/chrome.ts` declares what each one is;
 // `docs/edition-gating.md` explains why the choice is the build's rather than a
 // runtime branch's.
 import {
   AskButton,
   BackgroundWork,
   DemoBanner,
-  GlobalSearch,
   IdentityMenu,
   MobileBreadcrumb,
-  NotificationBell,
-  QuickAddTransaction,
   RealtimeDot,
   CHROME_HAS_ATTACHMENTS,
   CHROME_HAS_BANK_FEEDS,
   CHROME_HAS_HOSTED_PAGES,
-  type GlobalSearchHandle,
 } from '@chrome';
 import { HomeIcon, CreditCardIcon, WalletIcon, TrendingUpIcon, SettingsIcon, MenuIcon, XIcon, ArrowRightLeftIcon, BarChart3Icon, ChevronRightIcon, ClockIcon, DatabaseIcon, TagIcon, Settings2Icon, TargetIcon, HashIcon, SearchIcon, PieChartIcon, ShieldIcon, UploadIcon, DownloadIcon, FolderIcon, BankIcon, CalendarIcon, UsersIcon, InfoIcon, MailIcon, UndoIcon, DeleteIcon } from '../components/icons';
+import { lazyWithRecovery } from '../utils/lazyWithRecovery';
+import GlobalSearch, { type GlobalSearchHandle } from './GlobalSearch';
+import EnhancedNotificationBell from './EnhancedNotificationBell';
 import { SidebarLink, TopNavItem, TopNavDropdown } from './layout/NavComponents';
 import { PageTransition, NavigationProgress } from './layout/SimplePageTransition';
 import { EnhancedSkipLinks, FocusIndicator, RouteAnnouncer } from './layout/AccessibilityImprovements';
@@ -49,6 +46,9 @@ import {
   SIDE_INSET_RIGHT,
   sidePadding,
 } from './layout/chromeOffsets';
+
+/** Alt+N, the phone's `+`, and `?action=add-transaction` on any page. */
+const AddTransactionModal = lazyWithRecovery(() => import('./AddTransactionModal'));
 
 /*
  * The top-of-window offsets live in `layout/chromeOffsets.ts` rather than here.
@@ -469,7 +469,9 @@ export default function Layout(): React.JSX.Element {
                 { to: '/settings/app', icon: Settings2Icon, label: 'App Settings' },
                 { to: '/settings/data', icon: DatabaseIcon, label: 'Data Management' },
                 { to: '/settings/security', icon: ShieldIcon, label: 'Security' },
-                { to: '/subscription', icon: CreditCardIcon, label: 'Subscription' },
+                ...(CHROME_HAS_HOSTED_PAGES
+                  ? [{ to: '/subscription', icon: CreditCardIcon, label: 'Subscription' }]
+                  : []),
               ]}
               activePaths={['/settings', '/subscription']}
               // The pages Manage took from under /settings — its own
@@ -496,7 +498,7 @@ export default function Layout(): React.JSX.Element {
               </div>
             </div>
             <AskButton />
-            <NotificationBell />
+            <EnhancedNotificationBell />
             <RealtimeDot />
             <div className="relative">
               <button
@@ -642,7 +644,7 @@ export default function Layout(): React.JSX.Element {
           
           <div className="flex items-center gap-2">
             <AskButton />
-            <NotificationBell />
+            <EnhancedNotificationBell />
             <button
               onClick={() => {
                 if (isMobileSearchVisible) {
@@ -931,7 +933,9 @@ export default function Layout(): React.JSX.Element {
                       <SidebarLink to="/settings/app" icon={Settings2Icon} label="App Settings" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
                       <SidebarLink to="/settings/data" icon={DatabaseIcon} label="Data Management" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
                       <SidebarLink to="/settings/security" icon={ShieldIcon} label="Security" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
-                      <SidebarLink to="/subscription" icon={CreditCardIcon} label="Subscription" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
+                      {CHROME_HAS_HOSTED_PAGES && (
+                        <SidebarLink to="/subscription" icon={CreditCardIcon} label="Subscription" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
+                      )}
                     </div>
                   )}
                 </div>
@@ -1037,7 +1041,7 @@ export default function Layout(): React.JSX.Element {
       {/* Global Add Transaction Modal (Alt+N from any page) */}
       {showGlobalAddTransaction && (
         <Suspense fallback={null}>
-          <QuickAddTransaction
+          <AddTransactionModal
             isOpen={showGlobalAddTransaction}
             onClose={() => setShowGlobalAddTransaction(false)}
           />

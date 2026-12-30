@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-30',
     area: 'App',
+    title: 'Searching finds an amount as it is written',
+    body: 'Typing 42.50 or 1,042.50 now finds that payment in the search box at the top, on an account’s page and while reconciling. In the search box, each result is shown in its own account’s currency, and choosing an account opens it.',
+  },
+  {
+    date: '2026-12-30',
+    area: 'App',
     title: 'A payment with no exchange rate is left out of a total, and said to be',
     body: 'When there is no exchange rate for a payment’s day, totals of income and spending now leave it out and name its currency. Before, it was added in as if it were pounds.',
   },

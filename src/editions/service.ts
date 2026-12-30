@@ -194,8 +194,7 @@ export interface ServiceBankConnectionsProps {
 /**
  * The modal that lists a person's bank logins and lets them add one.
  *
- * Typed as a plain component even though the web's is lazy, for the reason
- * `editions/chrome.ts` gives about `ChromeQuickAddTransaction`: both call sites
+ * Typed as a plain component even though the web's is lazy: both call sites
  * already wrap it in a `<Suspense>`, and an edition whose answer is NOT worth a
  * chunk of its own should not have to pretend otherwise.
  *

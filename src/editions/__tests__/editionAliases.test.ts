@@ -226,7 +226,8 @@ describe('the edition seams', () => {
 
   it('would notice — the comparison is over real and non-trivial lists', () => {
     // The equalities above are vacuously true of two empty files. `@chrome` is
-    // the big one: eight pieces of furniture from the mount's first half.
+    // the big one: furniture from the mount's first half (the search box, the
+    // bell and quick add left on 30 Dec 2026, being the same in both).
     // (For a while it was ten — the BUNDLE GREP had added a PWA offline
     // queue's indicator and quick-add in the second half, but that queue
     // turned out to be keeping writes for a server that does not exist and
@@ -242,14 +243,14 @@ describe('the edition seams', () => {
     // to Documents, which the device edition does not mount yet. And a fourth
     // (27 Dec 2026), CHROME_HAS_LIVE_PRICES: whether share prices can be asked for.
     const chrome = valueExportsOf('src/editions/cloud/chrome.tsx');
-    expect(chrome.length).toBe(13);
+    expect(chrome.length).toBe(10);
     expect(chrome).toContain('CHROME_HAS_ATTACHMENTS');
     expect(chrome).toContain('CHROME_HAS_HOSTED_PAGES');
     expect(chrome).toContain('AskButton');
     expect(chrome).toContain('RealtimeDot');
     expect(chrome).toContain('CHROME_HAS_BANK_FEEDS');
     expect(chrome).toContain('CHROME_HAS_LIVE_PRICES');
-    expect(typeExportsOf('src/editions/cloud/chrome.tsx')).toContain('GlobalSearchHandle');
+    expect(typeExportsOf('src/editions/cloud/chrome.tsx')).toContain('ChromeOrnament');
     expect(valueExportsOf('src/desktop/editions/telemetry.ts')).toEqual([
       'captureException',
       'captureMessage'

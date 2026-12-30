@@ -19,6 +19,14 @@ const mockAccounts: Account[] = [
     currency: 'GBP',
     institution: 'Test Bank',
     lastUpdated: new Date()
+  },
+  {
+    id: 'acc-usd',
+    name: 'Dollars',
+    type: 'current',
+    balance: 0,
+    currency: 'USD',
+    lastUpdated: new Date()
   }
 ];
 
@@ -30,6 +38,16 @@ const mockTransactions: Transaction[] = [
     type: 'expense',
     category: 'cat1',
     accountId: 'acc1',
+    date: new Date(),
+    cleared: true
+  },
+  {
+    id: 'tx-usd',
+    description: 'Overseas Hotel',
+    amount: 1042.5,
+    type: 'expense',
+    category: 'cat1',
+    accountId: 'acc-usd',
     date: new Date(),
     cleared: true
   }
@@ -193,6 +211,26 @@ describe('useGlobalSearch', () => {
       expect(result.current.results).toEqual([]);
       expect(result.current.hasResults).toBe(false);
       expect(result.current.resultCount).toBe(0);
+    });
+
+    it('finds an amount as it is printed, pence and commas included', () => {
+      for (const typed of ['42.50', '1,042.50', '$1,042.50']) {
+        const { result } = renderHook(() => useGlobalSearch(typed), { wrapper: AllProviders });
+        expect(result.current.results.map(r => r.id)).toContain('tx-usd');
+      }
+    });
+
+    it('prints a payment in its own account\u2019s currency', () => {
+      const { result } = renderHook(() => useGlobalSearch('overseas'), { wrapper: AllProviders });
+      const row = result.current.results.find(r => r.id === 'tx-usd');
+      expect(row?.description).toContain('$1,042.50');
+      expect(row?.description).not.toContain('£');
+    });
+
+    it('does not call a missing bank name Unknown', () => {
+      const { result } = renderHook(() => useGlobalSearch('dollars'), { wrapper: AllProviders });
+      const row = result.current.results.find(r => r.id === 'acc-usd');
+      expect(row?.description).not.toContain('Unknown');
     });
 
     it('handles query with only spaces', () => {

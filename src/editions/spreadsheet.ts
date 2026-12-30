@@ -75,8 +75,7 @@ export interface SpreadsheetExportProps {
 /**
  * The dedicated Excel exporter, as a modal.
  *
- * Typed as a plain component even though the web's is `React.lazy`, exactly as
- * `ChromeQuickAddTransaction` is and for the same reason: the caller renders it
+ * Typed as a plain component even though the web's is `React.lazy`: the caller renders it
  * inside a `<Suspense>` either way, and an edition whose answer is *nothing*
  * should not have to pretend to be worth a chunk.
  */

@@ -2,17 +2,9 @@
  * `@chrome`, in a browser: the furniture as it has always been.
  *
  * The cloud half of the seam `editions/chrome.ts` declares, and the twin of
- * `desktop/editions/chrome.tsx`. Eight members: six typed re-bindings, one lazy
- * import and one three-line wrapper — no logic beyond that, for
- * `services/port/index.ts`'s reason: the CHOICE is the file.
- *
- * ── EVERY LINE HERE IS A LINE THAT USED TO BE IN Layout ─────────────────────
- *
- * Including the lazy one. `AddTransactionModal` was declared at the top of
- * `Layout.tsx` as `lazyWithRecovery(() => import('./AddTransactionModal'))` and
- * the declaration moved here whole, chunk and all, because a dynamic import is
- * an import: leaving it in Layout would have left `AppContextSupabase` reachable
- * from the frame in the one way that looks like it is not there.
+ * `desktop/editions/chrome.tsx`. Typed re-bindings and small wrappers, with no
+ * logic beyond that, for `services/port/index.ts`'s reason: the CHOICE is the
+ * file.
  *
  * ── THE ANNOTATIONS ARE THE CHECK ───────────────────────────────────────────
  *
@@ -22,14 +14,11 @@
  * to give it — which is the question a second frame would never have been asked.
  */
 
-import { lazyWithRecovery } from '../../utils/lazyWithRecovery';
 import { UserButton } from '@clerk/clerk-react';
 import AskAssistant from '../../components/assistant/AskAssistant';
 import DemoModeIndicator from '../../components/DemoModeIndicator';
 import AccountBanner from '../../components/NewFeedbackBanner';
 import { isDemoMode } from '../../utils/demoMode';
-import EnhancedNotificationBell from '../../components/EnhancedNotificationBell';
-import GlobalSearchComponent from '../../components/GlobalSearch';
 import { MobileBreadcrumb as MobileBreadcrumbComponent } from '../../components/layout/Breadcrumbs';
 import { RealtimeStatusDot } from '../../components/RealtimeStatusIndicator';
 import { useAutoBankSync } from '../../hooks/useAutoBankSync';
@@ -39,25 +28,15 @@ import type {
   ChromeHasAttachments,
   ChromeHasHostedPages,
   ChromeHasLivePrices,
-  ChromeGlobalSearch,
-  ChromeOrnament,
-  ChromeQuickAddTransaction
+  ChromeOrnament
 } from '../chrome';
 
-// ONE SPECIFIER, VALUES AND TYPES TOGETHER — the rule `services/port/index.ts`
-// states for `@data`. Layout holds a `useRef<GlobalSearchHandle>`, and a frame
-// that had to import its furniture from one door and the shape of that
-// furniture from another would be a frame that knows there are two editions.
+// The contract's types, from the same specifier as its values.
 // `editions/__tests__/editionAliases.test.ts` requires both halves to answer
 // for the same list.
 export type {
   ChromeHasBankFeeds,
-  ChromeGlobalSearch,
-  ChromeOrnament,
-  ChromeQuickAddTransaction,
-  GlobalSearchHandle,
-  GlobalSearchProps,
-  QuickAddTransactionProps
+  ChromeOrnament
 } from '../chrome';
 
 /**
@@ -107,9 +86,6 @@ export const DemoBanner: ChromeOrnament = () => (isDemoMode() ? <DemoModeIndicat
 /** The phone's back link, which names the account when the path is one. */
 export const MobileBreadcrumb: ChromeOrnament = MobileBreadcrumbComponent;
 
-/** The bell, and the count on it. */
-export const NotificationBell: ChromeOrnament = EnhancedNotificationBell;
-
 /**
  * The in-app assistant's button and panel (14 Nov 2026). It draws nothing
  * unless the server says Ask is switched on for this account.
@@ -118,14 +94,6 @@ export const AskButton: ChromeOrnament = AskAssistant;
 
 /** Whether this tab is hearing about changes made somewhere else. */
 export const RealtimeDot: ChromeOrnament = RealtimeStatusDot;
-
-/** The search box in the header, and its twin in the phone's drop-down. */
-export const GlobalSearch: ChromeGlobalSearch = GlobalSearchComponent;
-
-/** Alt+N, the phone's `+`, and `?action=add-transaction` on any page. */
-export const QuickAddTransaction: ChromeQuickAddTransaction = lazyWithRecovery(
-  () => import('../../components/AddTransactionModal')
-);
 
 /* The offline-queue pair (OfflineQueueIndicator, OfflineQuickAdd) left this
    contract on 1 Sep 2026: no write path ever fed the queue they fronted, so
