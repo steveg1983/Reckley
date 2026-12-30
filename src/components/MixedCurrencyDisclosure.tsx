@@ -1,43 +1,40 @@
 import React from 'react';
-import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
-import { useLedgerSpansCurrencies } from '../hooks/useLedgerSpansCurrencies';
+import { useApp } from '../contexts/AppContextSupabase';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
+import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
+import { leftOutOfTotals } from '../utils/ratesWords';
 
 /**
- * PHASE 0 of the currency programme (the disclosure ruling, 22 Aug §2):
- * a surface whose totals still sum native units says so, until its
- * conversion phase arrives.
+ * Names the currencies this page's totals leave out, for want of a rate.
  *
- * The ruling's four-state table — convert-and-mark, exclude-and-say,
- * sum-native-AND-SAY, sum-native-silently — has exactly one unacceptable
- * row, and it is the one every P2–P5 surface was in. This line moves a
- * surface to the third row for the cost of a sentence: "quietly wrong"
- * becomes "honestly limited", and each later phase upgrades a stated
- * limitation into a conversion instead of breaking a silence.
+ * It used to say that totals counted other currencies unit for unit, which was
+ * honest about a wrong number: a dollar went in as a pound. Since 30 December
+ * 2026 such a payment is left out instead (`useTotalsConvert`), and this says
+ * which ones and what to do.
  *
- * Renders NOTHING for a single-currency ledger (the data-health rule: the
- * overwhelmingly common case has no limitation to state). The check spans
- * CLOSED accounts, because the totals this qualifies span their history.
- * One line per page, under the page's primary total — when a surface
- * converts, its mount of this line is deleted in the same commit.
+ * Renders NOTHING when every currency has a rate, and so nothing at all for a
+ * single-currency ledger. The check spans CLOSED accounts, because the totals
+ * it qualifies span their history. One line per page, under the page's primary
+ * total.
  */
-
 export default function MixedCurrencyDisclosure({
   className = '',
 }: {
   className?: string;
 }): React.JSX.Element | null {
-  const spans = useLedgerSpansCurrencies();
-  const { displayCurrency } = useCurrencyDecimal();
+  const { accounts } = useApp();
+  const { undated, provenance } = useNetWorthConversion(useHistoricalAccounts(accounts), {
+    range: { from: null, to: null },
+  });
 
-  if (!spans) return null;
+  if (undated.length === 0) return null;
 
   return (
     <p
       className={`text-dense text-gray-500 dark:text-gray-400 ${className}`.trim()}
       data-testid="mixed-currency-disclosure"
     >
-      Totals here mix currencies: amounts in another currency are counted
-      unit-for-unit, not converted into {displayCurrency}.
+      {leftOutOfTotals(undated, provenance?.linkOff === true)}
     </p>
   );
 }

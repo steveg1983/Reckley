@@ -15,6 +15,7 @@ apps/desktop
         ├── main.rs            the ONE ledger command, the licence gate, the mutex
         ├── document.rs        open, create, and whose rows a file holds
         ├── lock.rs            the second of the two locks
+        ├── rates.rs           exchange rates, fetched only when the person has switched it on
         ├── license.rs         verify a signed licence, offline, and remember the clock
         └── update.rs          ask about a newer release, and never interrupt
 

@@ -20,8 +20,9 @@ import { useCalendarShowsTransfers } from '../hooks/useCalendarShowsTransfers';
 import { useViewSwitch } from '../hooks/useViewChoice';
 import { CALENDAR_NET_WORTH } from '../utils/viewChoices';
 import { computeIncomeExpense, buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
-import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useTotalsConvert } from '../hooks/useFlowConvert';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
+import { datedRatesBasis } from '../utils/ratesWords';
 import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
 import { dailyFactorLookup } from '../utils/netWorthSeries';
 import { Modal, ModalBody } from '../components/common/Modal';
@@ -80,8 +81,8 @@ function CalendarView() {
   // Closed accounts too: their transactions are here, so the running balance
   // needs their opening balances and their rates.
   const historicalAccounts = useHistoricalAccounts(accounts);
-  const convert = useFlowConvert(historicalAccounts);
-  const { conversionAt, historical: flowsHistorical } = useNetWorthConversion(historicalAccounts, { range: { from: null, to: null } });
+  const convert = useTotalsConvert(historicalAccounts);
+  const { conversion, conversionAt, historical: flowsHistorical, keptRates } = useNetWorthConversion(historicalAccounts, { range: { from: null, to: null } });
   const navigate = useNavigate();
   const location = useLocation();
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -114,7 +115,7 @@ function CalendarView() {
       const dateKey = toDateKey(t.date);
       const existing = txByDate.get(dateKey) || { income: 0, expense: 0, count: 0 };
       existing.count++;
-      // Each movement at its own day's rate (native when no factor).
+      // Each movement at its own day's rate (nothing when there is none).
       const factor = convert?.(t) ?? null;
       const amount = factor !== null ? toDecimal(t.amount).times(factor) : toDecimal(t.amount);
       if (t.amount >= 0) {
@@ -133,7 +134,8 @@ function CalendarView() {
     const allSorted = [...transactions].sort((a, b) =>
       new Date(a.date).getTime() - new Date(b.date).getTime()
     );
-    const factorFor = dailyFactorLookup(conversionAt ?? undefined);
+    // With no rate for each day a balance is valued at today's.
+    const factorFor = dailyFactorLookup(conversionAt ?? (conversion === null ? undefined : () => conversion));
     const natives = new Map<string, ReturnType<typeof toDecimal>>();
     historicalAccounts.forEach(acc => natives.set(acc.id, toDecimal(acc.openingBalance ?? 0)));
     const valueOn = (dateKey: string): number => {
@@ -215,7 +217,7 @@ function CalendarView() {
     }
 
     return days;
-  }, [transactions, year, month, historicalAccounts, convert, conversionAt]);
+  }, [transactions, year, month, historicalAccounts, convert, conversionAt, conversion]);
 
   /**
    * THE FORWARD HALF (Design handover 17 Aug, §1 and §8 step 3): what is
@@ -618,16 +620,14 @@ function CalendarView() {
       {/* The ladder (the long tail's conversion, 23 Aug): with the history
           in force each movement converts at its own day and the running
           balance values each day at that day's rate — the line says so;
-          while it is absent the totals stay native and the Phase 0
-          disclosure stands. Nothing for a single-currency ledger. */}
-      {flowsHistorical ? (
+          a currency with no rate is left out of the totals, by name.
+          Nothing for a single-currency ledger. */}
+      {flowsHistorical && (
         <p className="mb-3 text-dense text-gray-500 dark:text-gray-400" data-testid="calendar-rates-basis">
-          ≈ Converted at each day’s ECB reference rate. Weekends and holidays carry
-          the previous business day’s rate.
+          {datedRatesBasis(keptRates)}
         </p>
-      ) : (
-        <MixedCurrencyDisclosure className="mb-3" />
       )}
+      <MixedCurrencyDisclosure className="mb-3" />
       {/* Month summary bar — each figure tile is a DRILL into what made it
           up, the same popup the day cells open (owner, 19 Aug: "the
           'Income' / 'Expenditure' / 'Net' should be clickable"). */}

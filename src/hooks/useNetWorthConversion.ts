@@ -6,7 +6,8 @@ import {
   type NetWorthConversion,
   type NetWorthConversionByDate,
 } from '../utils/netWorthSeries';
-import { getExchangeRatesWithProvenance, type RatesProvenance } from '../utils/currency-decimal';
+import { useRatesVersion } from './useRatesVersion';
+import { getExchangeRatesWithProvenance, provenanceFor, type RatesProvenance } from '../utils/currency-decimal';
 import { getHistoricalRates, fxDayKey, type HistoricalRates } from '../services/historicalRatesService';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import { useCurrencyDecimal } from './useCurrencyDecimal';
@@ -56,10 +57,15 @@ export function useNetWorthConversion(
   rateFor: (currency: string) => DecimalInstance | null;
   /** True when per-date reference rates are in force for the series. */
   historical: boolean;
+  /** Those per-date rates are held here, not published: entered by hand, or fetched before. */
+  keptRates: boolean;
+  /** Currencies in use with no rate for each day. Every one, while there is no history. */
+  undated: readonly string[];
   provenance: RatesProvenance | null;
   displayCurrency: string;
 } {
   const { displayCurrency } = useCurrencyDecimal();
+  const ratesVersion = useRatesVersion();
   const [ratesState, setRatesState] = useState<{ rates: Record<string, number>; provenance: RatesProvenance } | null>(null);
   const [historyState, setHistoryState] = useState<HistoricalRates | null>(null);
 
@@ -90,7 +96,7 @@ export function useNetWorthConversion(
       }
     })();
     return () => { live = false; };
-  }, []);
+  }, [ratesVersion]);
 
   useEffect(() => {
     if (!wantsHistory) {
@@ -121,7 +127,7 @@ export function useNetWorthConversion(
     // foreignCurrencies is derived and array-fresh each render; its JOIN is
     // the stable identity of what is actually wanted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wantsHistory, historyFromKey, historyToKey, displayCurrency, foreignCurrencies.join(',')]);
+  }, [wantsHistory, historyFromKey, historyToKey, displayCurrency, foreignCurrencies.join(','), ratesVersion]);
 
   const conversion = useMemo((): NetWorthConversion | null => {
     if (foreignCurrencies.length === 0) return null;
@@ -137,35 +143,48 @@ export function useNetWorthConversion(
   const dated = useMemo((): {
     byDate: NetWorthConversionByDate;
     at: (date: Date) => NetWorthConversion | null;
+    undated: string[];
   } | null => {
     if (!wantsHistory || historyState === null) return null;
     const unavailable = new Set(historyState.unavailable);
     // The display currency's own series missing means NO factor can be built:
     // degrade to the live-rates basis rather than half-convert.
     if (displayCurrency !== 'GBP' && unavailable.has(displayCurrency)) return null;
-    const unconverted = foreignCurrencies.filter(c => unavailable.has(c));
+    const undated = foreignCurrencies.filter(c => unavailable.has(c));
+    const todays = undated.length > 0 && ratesState
+      ? buildNetWorthConversion(accounts, ratesState.rates, displayCurrency)
+      : null;
+    const unconverted = undated.filter(c => todays === null || todays.unconverted.includes(c));
     const byDay = new Map<string, NetWorthConversion>();
     const at = (date: Date): NetWorthConversion | null => {
       const key = fxDayKey(date);
       const held = byDay.get(key);
       if (held) return held;
       const factors = new Map<string, DecimalInstance>();
+      const atTodaysRate = new Set<string>();
       const displayRate = historyState.rateOn(date, displayCurrency);
       for (const account of accounts) {
         const currency = account.currency || displayCurrency;
         if (currency === displayCurrency) continue;
         const accountRate = historyState.rateOn(date, currency);
-        if (accountRate === null || displayRate === null) continue;
+        if (accountRate === null || displayRate === null) {
+          const factor = todays?.factors.get(account.id);
+          if (factor !== undefined) {
+            factors.set(account.id, factor);
+            atTodaysRate.add(account.id);
+          }
+          continue;
+        }
         // Units-per-GBP both sides, GBP the pivot: A→display is
         // rate(display)/rate(A) — the app's one conversion arithmetic.
         factors.set(account.id, toDecimal(displayRate).dividedBy(toDecimal(accountRate)));
       }
-      const built: NetWorthConversion = { factors, unconverted };
+      const built: NetWorthConversion = { factors, unconverted, atTodaysRate };
       byDay.set(key, built);
       return built;
     };
-    return { byDate: { at, unconverted }, at };
-  }, [wantsHistory, historyState, accounts, displayCurrency, foreignCurrencies]);
+    return { byDate: { at, unconverted }, at, undated };
+  }, [wantsHistory, historyState, ratesState, accounts, displayCurrency, foreignCurrencies]);
 
   const rateFor = useCallback((currency: string): DecimalInstance | null => {
     if (!ratesState || currency === displayCurrency) return currency === displayCurrency ? toDecimal(1) : null;
@@ -176,12 +195,21 @@ export function useNetWorthConversion(
     return toDecimal(displayRate).dividedBy(toDecimal(currencyRate));
   }, [ratesState, displayCurrency]);
 
+  // Across every currency in play, so the word for the rates is the word for
+  // the weakest of them.
+  const provenance = useMemo(
+    () => ratesState && provenanceFor(ratesState.provenance, [displayCurrency, ...foreignCurrencies]),
+    [ratesState, displayCurrency, foreignCurrencies]
+  );
+
   return {
     conversion,
     seriesConversion: dated?.byDate ?? conversion,
     conversionAt: dated?.at ?? null,
     historical: dated !== null,
-    provenance: ratesState?.provenance ?? null,
+    keptRates: historyState?.provenance?.source === 'kept',
+    undated: dated?.undated ?? foreignCurrencies,
+    provenance,
     displayCurrency,
     rateFor,
   };

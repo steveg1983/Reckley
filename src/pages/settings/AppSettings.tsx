@@ -9,7 +9,7 @@ import ShowTipsAgain from '../../components/settings/ShowTipsAgain';
 import DisplayDiagnostics from '../../components/DisplayDiagnostics';
 // Through the seam: a refresh schedule is a thing a SERVER keeps, and so is
 // a push — a phone registers with one. See src/editions/service.ts.
-import { BankFeedRefreshSettings, PhoneNotificationSettings, WidgetSettings } from '@service';
+import { BankFeedRefreshSettings, ExchangeRatesSettings, PhoneNotificationSettings, WidgetSettings } from '@service';
 // Directly, no seam: a balance reminder is the app talking to its own owner —
 // no bank, no server, both editions alike.
 import BalanceReminderSettings from '../../components/settings/BalanceReminderSettings';
@@ -100,6 +100,9 @@ export default function AppSettings() {
           Your net worth and every conversion are stated in this currency.
         </p>
       </LocaleSelector>
+
+      {/* Desktop only: a browser fetches its rates and has nothing to ask. */}
+      <ExchangeRatesSettings />
 
       {/* Appearance */}
       <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">

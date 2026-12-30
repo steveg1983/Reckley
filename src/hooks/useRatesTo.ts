@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getExchangeRatesWithProvenance } from '../utils/currency-decimal';
+import { getExchangeRatesWithProvenance, provenanceFor } from '../utils/currency-decimal';
+import { useRatesVersion } from './useRatesVersion';
 import { getHistoricalRates } from '../services/historicalRatesService';
 import { todayIsoDay } from '../utils/futureDate';
 import { formatShortDate } from '../utils/dateFormatter';
@@ -24,6 +25,7 @@ export interface RatesTo {
 const ONE = toDecimal(1);
 
 export function useRatesTo(currencies: readonly string[], to: string, day?: string): RatesTo {
+  const ratesVersion = useRatesVersion();
   const foreign = [...new Set(currencies)].filter((currency) => currency !== to).sort();
   const pastDay = day !== undefined && day < todayIsoDay() ? day : '';
   // A primitive, so a fresh list with the same answer asks for nothing.
@@ -46,9 +48,12 @@ export function useRatesTo(currencies: readonly string[], to: string, day?: stri
         if (onDay === '') {
           const { rates, provenance } = await getExchangeRatesWithProvenance();
           for (const currency of asked) if (rates[currency]) perPound.set(currency, rates[currency]);
-          basis = provenance.source === 'fallback'
-            ? 'at stored rates, because today’s could not be fetched'
-            : 'at today’s rates';
+          const { source, linkOff, asOf } = provenanceFor(provenance, asked);
+          if (source === 'kept') basis = `at rates last updated ${formatShortDate(asOf)}`;
+          else if (source !== 'fallback') basis = 'at today’s rates';
+          else basis = linkOff
+            ? 'at approximate rates, because none have been entered'
+            : 'at stored rates, because today’s could not be fetched';
         } else {
           const date = new Date(`${onDay}T12:00:00`);
           // To today, not to the day: asking for less would shorten what the device holds.
@@ -68,7 +73,7 @@ export function useRatesTo(currencies: readonly string[], to: string, day?: stri
     return () => {
       live = false;
     };
-  }, [wanted]);
+  }, [wanted, ratesVersion]);
 
   const current = loaded !== null && loaded.wanted === wanted ? loaded : null;
   const rateOf = useCallback(

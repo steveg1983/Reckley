@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
+import { countOnlyWhatConverts, datedFactors } from './useFlowConvert';
 import { computeIncomeExpense, type FlowFactorResolver, type IncomeExpenseBreakdown } from '../utils/incomeExpense';
 import { expandSplitTransactions, type SplitExpandedTransaction } from '../utils/transactionSplits';
 import { useNetWorthConversion } from './useNetWorthConversion';
@@ -73,17 +74,16 @@ export function useReportDataset(picker: UsePeriodResult, scope: ReportAccountSc
   // cached request) rather than the picker's window, because comparison
   // reports reach for rows before the window and a factor resolved outside
   // the fetched span would carry the wrong rate.
-  // Closed accounts too: their rows are in the report, and with no rate they
-  // would be added in as they stand.
+  // Closed accounts too: their rows are in the report like any other.
   const historicalAccounts = useHistoricalAccounts(accounts);
-  const { conversionAt, historical } = useNetWorthConversion(historicalAccounts, {
+  const { conversionAt, historical, displayCurrency } = useNetWorthConversion(historicalAccounts, {
     range: { from: null, to: picker.range.to ?? null },
   });
 
   const convert = useMemo<FlowFactorResolver | undefined>(() => {
-    if (!historical || conversionAt === null) return undefined;
-    return row => conversionAt(new Date(row.date))?.factors.get(row.accountId) ?? null;
-  }, [historical, conversionAt]);
+    const dated = historical && conversionAt !== null ? datedFactors(conversionAt) : undefined;
+    return countOnlyWhatConverts(dated, historicalAccounts, displayCurrency);
+  }, [historical, conversionAt, historicalAccounts, displayCurrency]);
 
   // Already expanded, so splits are passed empty — no double expansion.
   const flows = useMemo(() => computeIncomeExpense(rows, [], categories, { convert }), [rows, categories, convert]);

@@ -22,7 +22,7 @@ import { useConvertedNetWorth, type AccountBalanceEntry } from '../../hooks/useC
 import { useInvestmentValuation } from '../../hooks/useInvestmentValuation';
 import { netWorthPointToken } from '../../utils/netWorthSeries';
 import { useNetWorthConversion } from '../../hooks/useNetWorthConversion';
-import { useFlowConvert } from '../../hooks/useFlowConvert';
+import { useFlowConvert, useTotalsConvert } from '../../hooks/useFlowConvert';
 import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
 import MixedCurrencyDisclosure from '../MixedCurrencyDisclosure';
 import { preserveDemoParam } from '../../utils/navigation';
@@ -404,6 +404,7 @@ export function ImprovedDashboard() {
   // Closed accounts too: their transactions are among those the cards add up.
   const historicalAccounts = useHistoricalAccounts(accounts);
   const flowConvert = useFlowConvert(historicalAccounts);
+  const totalsConvert = useTotalsConvert(historicalAccounts);
 
   // Calculate key metrics — all money sums use Decimal arithmetic (float math
   // is banned on currency values; IEEE-754 drifts on long sums).
@@ -590,7 +591,7 @@ export function ImprovedDashboard() {
     const flows = computeIncomeExpense(transactions, transactionSplits, categories, {
       from: from ?? undefined,
       to: to ?? undefined,
-      convert: flowConvert,
+      convert: totalsConvert,
     });
     return {
       income: flows.income.toNumber(),
@@ -599,7 +600,7 @@ export function ImprovedDashboard() {
       expenseRows: flows.expenseRows,
       holdsForeign: flows.holdsForeign,
     };
-  }, [transactions, transactionSplits, categories, performancePeriod.range, flowConvert]);
+  }, [transactions, transactionSplits, categories, performancePeriod.range, totalsConvert]);
 
   // Generate net worth data for chart - ONLY REAL DATA
   const netWorthData = useMemo(() => {
@@ -1038,13 +1039,8 @@ export function ImprovedDashboard() {
           />
         </div>
 
-        {/* The Phase 0 disclosure now mounts ONLY while the flows seam is
-            degraded (no rate history yet): the figures below convert through
-            the same per-date resolver the reports use, and this note
-            survived that conversion commit — a converted card telling the
-            reader it was unconverted, 200px under a header claiming the
-            opposite (Design, 24 Aug §2). Converted figures wear ≈ instead. */}
-        {flowConvert === undefined && <MixedCurrencyDisclosure className="mb-3" />}
+        {/* Names any currency the figures below leave out for want of a rate. */}
+        <MixedCurrencyDisclosure className="mb-3" />
         {/* ─ NO TINTED GROUND (Claude Design §2, and §2.5 before it) ────────
             These were `bg-green-50` and `bg-red-50` side by side. The figures
             are already green and red; the tint said the same thing a second

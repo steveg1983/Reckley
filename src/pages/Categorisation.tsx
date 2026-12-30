@@ -17,7 +17,7 @@ import {
 import { preserveDemoParam } from '../utils/navigation';
 import { preferences } from '../services/preferencesService';
 import { useAttentionLadder } from '../hooks/useAttentionLadder';
-import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useTotalsConvert } from '../hooks/useFlowConvert';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import ReportCurrencyNote from '../components/reports/ReportCurrencyNote';
 import { DEPTH_LEVEL_1 } from '../styles/depthShading';
@@ -134,7 +134,7 @@ export default function Categorisation(): React.JSX.Element {
    * than the honest native sum this replaces.
    */
   const historicalAccounts = useHistoricalAccounts(accounts);
-  const convert = useFlowConvert(historicalAccounts);
+  const convert = useTotalsConvert(historicalAccounts);
 
   const flows = useMemo(
     () => computeIncomeExpense(rows, [], categories, { convert }),

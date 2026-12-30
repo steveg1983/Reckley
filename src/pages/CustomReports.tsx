@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useNotifications } from '../contexts/NotificationContext';
 import { customReportService } from '../services/customReportService';
-import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useTotalsConvert } from '../hooks/useFlowConvert';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import CustomReportBuilder from '../components/CustomReportBuilder';
 import CustomReportViewer, { type GeneratedReport } from '../components/CustomReportViewer';
@@ -36,7 +36,7 @@ export default function CustomReports(): React.JSX.Element {
   // aggregating generators sum it. Undefined while the history loads, when
   // the hub's disclosure keeps saying the totals are native.
   const everyAccount = useHistoricalAccounts(accounts);
-  const flowConvert = useFlowConvert(everyAccount);
+  const flowConvert = useTotalsConvert(everyAccount);
 
   const [showBuilder, setShowBuilder] = useState(false);
   const [editingReport, setEditingReport] = useState<CustomReport | undefined>();

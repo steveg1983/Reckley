@@ -294,7 +294,8 @@ describe('the edition seams', () => {
       'SpreadsheetExport',
       'writeSpreadsheet'
     ]);
-    // Thirteen since 3 Dec 2026: the attachments section and the Documents
+    // Fourteen since 30 Dec 2026: exchange rates, the device's own card. Before
+    // that, thirteen since 3 Dec 2026: the attachments section and the Documents
     // list, kept with the cloud account and owed (not ruled out) on a device.
     expect(valueExportsOf('src/desktop/editions/service.ts')).toEqual([
       'AttachmentsLibrary',
@@ -302,6 +303,7 @@ describe('the edition seams', () => {
       'BankFeedRefreshSettings',
       'BankingCriticalIncidentBadge',
       'DangerZone',
+      'ExchangeRatesSettings',
       'PhoneNotificationSettings',
       'SessionGuard',
       'SignOutPanel',

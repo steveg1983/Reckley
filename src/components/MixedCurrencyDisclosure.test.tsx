@@ -6,7 +6,7 @@ import type { Account } from '../types';
 
 /**
  * Phase 0 of the currency programme (the disclosure ruling, 22 Aug §2):
- * a still-native total says it mixes currencies — and says NOTHING to the
+ * a total that leaves a currency out says which — and says NOTHING to the
  * single-currency majority, per the data-health rule.
  *
  * Every figure here is invented; the repo is public.
@@ -33,11 +33,11 @@ afterEach(() => {
 });
 
 describe('MixedCurrencyDisclosure', () => {
-  it('says the totals mix currencies when a foreign account exists', async () => {
+  it('names the currency the totals leave out when it has no rate', async () => {
     __setAppContextValue({ accounts: [account('gbp', 'GBP'), account('usd', 'USD')] });
     render(<MixedCurrencyDisclosure />);
     expect(await screen.findByTestId('mixed-currency-disclosure')).toHaveTextContent(
-      /mix currencies.*not converted/
+      /Amounts in USD are not counted.*no exchange rate for it/
     );
   });
 

@@ -95,6 +95,12 @@ ed25519-dalek = "2"
 # one binary would be the more surprising choice.
 base64 = "0.22"
 
+# EXCHANGE RATES, when the person has switched the link on: see `src/rates.rs`.
+# Both are already in this program, brought by the updater with these features,
+# so naming them adds no code and no second copy.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+
 [lints.rust]
 unsafe_code = "forbid"
 

@@ -118,7 +118,7 @@ describe('Categorisation — the backlog figures and their basis', () => {
     ).toHaveTextContent(/Converted at each day.s ECB reference rate/);
   });
 
-  it('degrades to native WITH the disclosure, never to a third basis', async () => {
+  it('leaves a dollar with no rate out of the figure, and says so', async () => {
     providerDead();
     __setAppContextValue({
       accounts: [account('gbp', 'GBP'), account('usd', 'USD')],
@@ -128,11 +128,11 @@ describe('Categorisation — the backlog figures and their basis', () => {
     });
     renderPage();
 
-    // No history → no conversion. The figure stays native and loses the ≈,
-    // and the Phase 0 sentence is what says so.
+    // $100 with no rate is not £100. It is in no figure, nothing is marked ≈,
+    // and the sentence names the currency.
     expect(await screen.findByTestId('mixed-currency-disclosure', undefined, { timeout: 5000 })).toBeInTheDocument();
     const moneyIn = screen.getByTestId('categorisation-money-in');
-    expect(moneyIn).toHaveTextContent(/100/);
+    expect(moneyIn).not.toHaveTextContent(/100/);
     expect(moneyIn).not.toHaveTextContent(/≈/);
   });
 

@@ -148,6 +148,9 @@ export const PORTABLE_PREFERENCE_KEYS: readonly string[] = [
   // How a long budget is read — so far, this month, or whole (utils/budgetView).
   // The widget's document is shaped by it too, so it must reach the server.
   'budgetView',
+  // Exchange rates entered by hand (utils/enteredRates): the ledger's figures
+  // are built on them, so they go where the ledger goes.
+  'exchangeRates.entered.v1',
   'dashboardPinnedReports',
   ...periodPreferenceKeys('dashboardReports'),
   ...periodPreferenceKeys('dashboardReportsFlows'),

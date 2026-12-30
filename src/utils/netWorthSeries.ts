@@ -26,6 +26,12 @@ export interface NetWorthConversion {
   factors: Map<string, DecimalInstance>;
   /** Currency codes with no rate: their amounts counted unconverted. */
   unconverted: string[];
+  /**
+   * Accounts whose factor is today's, on a conversion for another day, because
+   * their currency has no rate for each day. Good enough to value a balance;
+   * never used on a payment, which moved at its own day's rate.
+   */
+  atTodaysRate?: ReadonlySet<string>;
 }
 
 /** Build the per-account factors from a units-per-GBP rate table. */

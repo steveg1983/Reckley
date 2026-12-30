@@ -1,7 +1,7 @@
 import React from 'react';
 import type { RatesProvenance } from '../utils/currency-decimal';
 import { RATES_PROVIDER } from '../utils/currency-decimal';
-import { formatTime } from '../utils/dateFormatter';
+import { formatShortDate, formatTime } from '../utils/dateFormatter';
 
 /**
  * What a converted total was built from, said under the total itself.
@@ -101,7 +101,9 @@ export default function ConvertedTotalNote({
         data-testid="converted-total-note"
       >
         {/* Consequence, then the reason — P6. */}
-        {`Approximate — converted at stored rates, not live ones. ${RATES_PROVIDER} could not be reached.`}
+        {provenance?.linkOff
+          ? 'Approximate: converted at rates built into the app. Enter your own, or switch on published rates, in App Settings.'
+          : `Approximate — converted at stored rates, not live ones. ${RATES_PROVIDER} could not be reached.`}
       </p>
     );
   }
@@ -118,6 +120,8 @@ export default function ConvertedTotalNote({
       {provenance
         ? provenance.source === 'ecb'
           ? 'Converted at today’s ECB reference rate'
+          : provenance.source === 'kept'
+            ? `Converted at rates last updated ${formatShortDate(provenance.asOf)}`
           : `Converted at rates as of ${atTime(provenance.asOf)}`
         : null}
     </p>

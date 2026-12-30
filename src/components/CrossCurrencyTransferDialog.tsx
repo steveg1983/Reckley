@@ -287,6 +287,9 @@ export default function CrossCurrencyTransferDialog({
               ? 'The rate may move before the day.'
               : 'Every converted figure records the rate it used and when.'}</>
           )}
+          {quote.status === 'ready' && quote.source === 'kept' && (
+            <>The newest rate kept here for that day. Check it against your statement.</>
+          )}
           {quote.status === 'ready' && quote.source === 'fallback' && (
             <>No live rate right now, so this one is approximate{expected
               ? '.'

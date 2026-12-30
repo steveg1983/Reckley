@@ -14,6 +14,9 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon } from '.
 import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsContext';
 import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRedContext';
 import { DEPTH_LEVEL_1, DEPTH_LEVEL_2, DEPTH_LEVEL_2_STICKY } from '../styles/depthShading';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
+import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
+import { datedRatesBasis } from '../utils/ratesWords';
 import { useLedgerFlowConvert } from '../hooks/useLedgerFlowConvert';
 import type { Transaction } from '../types';
 import { compareNames } from '../utils/localeFormat';
@@ -110,10 +113,12 @@ function ForecastStatement(): React.JSX.Element {
   // printed in brackets by this statement's convention and are spending,
   // not a balance; they keep their ink.
   const negativeTone = useNegativeTone();
-  // The flows seam: per-row factors at each row's own date, undefined while
-  // the ECB history is absent (the totals then stay native, disclosed).
+  // The flows seam: per-row factors at each row's own date, nothing for
+  // a currency with no rate (left out of the totals, and named).
   const convert = useLedgerFlowConvert();
-  const flowsHistorical = convert !== undefined;
+  const { historical: flowsHistorical, keptRates } = useNetWorthConversion(useHistoricalAccounts(accounts), {
+    range: { from: null, to: null },
+  });
 
   // `?tab=forecast&account=<id>`: where the Dashboard's forecast warning lands.
   const [searchParams] = useSearchParams();
@@ -199,12 +204,10 @@ function ForecastStatement(): React.JSX.Element {
       const categoryKey = categoryId ?? UNFILED_LABEL;
       const category = entry.categories.get(categoryKey)
         ?? { categoryId, label: leafLabel, total: 0, perBucket: Array.from({ length: bucketCount }, () => 0), rows: [] };
-      // The flows seam (the long tail's conversion, 23 Aug): each row at
-      // its own day's rate, through the same resolver every other flows
-      // surface sums with. Native while the history is absent — the page's
-      // disclosure then stands.
+      // Each row at its own day's rate, through the same resolver every
+      // other surface sums with. Nothing for a currency with no rate.
       const factor = convert?.(row) ?? null;
-      if (factor !== null) holdsForeign = true;
+      if (factor !== null && !factor.isZero()) holdsForeign = true;
       const magnitude = (factor !== null ? toDecimal(row.amount).times(factor) : toDecimal(row.amount)).abs();
       category.total = toDecimal(category.total).plus(magnitude).toNumber();
       category.perBucket[bucket] = toDecimal(category.perBucket[bucket]).plus(magnitude).toNumber();
@@ -664,19 +667,15 @@ function ForecastStatement(): React.JSX.Element {
        also went — what that side shows is history, so it says Actuals. */
     <PageWrapper title="Plan">
       <div className="max-w-[1400px] mx-auto space-y-6">
-        {/* The ladder (the long tail's conversion, 23 Aug): with the ECB
-            history in force every figure converts at its row's own day and
-            the basis is said; while it is absent the totals stay native and
-            the Phase 0 disclosure stands. Nothing for a single-currency
-            ledger. */}
-        {flowsHistorical && statement.holdsForeign ? (
+        {/* Every figure converts at its row's own day, and the basis is said;
+            a currency with no rate is left out of the totals, by name.
+            Nothing for a single-currency ledger. */}
+        {flowsHistorical && statement.holdsForeign && (
           <p className="text-dense text-gray-500 dark:text-gray-400" data-testid="forecast-rates-basis">
-            ≈ Converted at each day’s ECB reference rate. Weekends and holidays carry
-            the previous business day’s rate.
+            {datedRatesBasis(keptRates)}
           </p>
-        ) : (
-          !flowsHistorical && <MixedCurrencyDisclosure />
         )}
+        <MixedCurrencyDisclosure />
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* The tab, chosen the way the calendar chooses its view — a
               segmented control (owner, 19 Aug: "Lets have two tabs for now",

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Decimal } from '../utils/decimal';
 import { RATE_DP } from '../utils/fx';
+import { useRatesVersion } from './useRatesVersion';
 import { getExchangeRatesWithProvenance } from '../utils/currency-decimal';
 import type { CrossCurrencyRateLookup } from '../utils/crossCurrencyMatch';
 import { createScopedLogger } from '../loggers/scopedLogger';
@@ -38,10 +39,11 @@ type RateTable = Awaited<ReturnType<typeof getExchangeRatesWithProvenance>>['rat
  * @param enabled false to ask nothing at all — a closed modal has no list to sort
  */
 export function useReferenceRates(enabled: boolean): CrossCurrencyRateLookup | undefined {
+  const ratesVersion = useRatesVersion();
   const [rates, setRates] = useState<RateTable | null>(null);
 
   useEffect(() => {
-    if (!enabled || rates) return;
+    if (!enabled) return;
 
     // Guards the await: a modal closed mid-flight must not set state.
     let live = true;
@@ -60,7 +62,7 @@ export function useReferenceRates(enabled: boolean): CrossCurrencyRateLookup | u
     return () => {
       live = false;
     };
-  }, [enabled, rates]);
+  }, [enabled, ratesVersion]);
 
   const lookup = useCallback<CrossCurrencyRateLookup>((from, to) => {
     if (!rates) return null;
