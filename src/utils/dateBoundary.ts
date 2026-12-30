@@ -19,9 +19,9 @@
  * were not). It is to convert ONCE, at every boundary where rows enter app
  * state, so the declared type is the truth from there on.
  *
- * Parsing rule: `new Date(value)` semantics, unchanged — a date-only string is
- * read as UTC midnight, exactly as the display and comparison call sites that
- * already wrapped their reads have always read it. Nothing shifts.
+ * Parsing rule: a day is held where utils/dayKey `ledgerDate` holds it. From
+ * London eastwards that is UTC midnight, exactly as `new Date(value)` reads a
+ * date-only string; west of it UTC midnight is the day before, so it is midday.
  *
  * Unusable values become an INVALID Date rather than the epoch: a transaction
  * that quietly files itself in 1970 is worse than one that fails every date
@@ -29,6 +29,7 @@
  */
 
 import type { Transaction } from '../types/index.js';
+import { asLedgerDate, dateFrom, isWestOfGreenwich } from './dayKey.js';
 
 /**
  * A Date — including one built in ANOTHER realm.
@@ -53,19 +54,20 @@ function isDateLike(value: unknown): value is Date {
 export function toDateMs(value: unknown): number {
   if (isDateLike(value)) return value.getTime();
   if (typeof value === 'number') return Number.isFinite(value) ? value : Number.NaN;
-  if (typeof value === 'string') return Date.parse(value);
+  if (typeof value === 'string') return dateFrom(value).getTime();
   return Number.NaN;
 }
 
 /**
- * The same value as a Date of THIS realm. A local Date is returned untouched
+ * The same value as a Date of THIS realm. A local Date is returned untouched,
+ * west of Greenwich aside, where its day may need holding again
  * (no clone: the callers below own these rows, and the boot path maps 50k+ of
  * them); a foreign one is rebuilt at the same instant so `instanceof Date`
  * holds everywhere downstream.
  */
 export function toDateValue(value: unknown): Date {
-  if (value instanceof Date) return value;
-  return new Date(toDateMs(value));
+  if (value instanceof Date) return asLedgerDate(value);
+  return asLedgerDate(toDateMs(value));
 }
 
 /**
@@ -79,9 +81,11 @@ export function toDateValue(value: unknown): Date {
  * a Date cost one `instanceof` and are left alone.
  */
 export function normalizeTransactionDates(rows: Transaction[]): Transaction[] {
+  // Asked once, not per row: this is the boot path.
+  const datesStand = !isWestOfGreenwich();
   for (const row of rows) {
     const raw: unknown = row.date;
-    if (raw instanceof Date) continue;
+    if (datesStand && raw instanceof Date) continue;
     row.date = toDateValue(raw);
   }
   return rows;

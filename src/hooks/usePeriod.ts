@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { preferences, type PreferenceStorage } from '../services/preferencesService';
+import { ledgerDate } from '../utils/dayKey';
 
 /**
  * The app-wide reporting period — ONE definition of every window so no two
@@ -91,8 +92,8 @@ export function resolvePeriod(
       return { from: null, to: null };
     case 'custom':
       return {
-        from: customStart ? new Date(customStart) : null,
-        to: customEnd ? endOfDay(new Date(customEnd)) : null,
+        from: customStart ? ledgerDate(customStart) : null,
+        to: customEnd ? endOfDay(ledgerDate(customEnd)) : null,
       };
   }
 }

@@ -57,7 +57,7 @@ import FilteredEmptyState from '../components/FilteredEmptyState';
 import { compareChronological, compareTransactions, type TransactionSortField } from '../utils/transactionSort';
 import { createCategoryLabeller } from '../utils/categoryLabel';
 import { orderColumnKeys, moveColumnKey } from '../utils/columnLayout';
-import { ledgerDayOf } from '../utils/dayKey';
+import { ledgerDayOf, ledgerDate } from '../utils/dayKey';
 import { computeArchiveWindow, ARCHIVE_PRESETS, type ArchiveRange } from '../utils/archiveRange';
 import { effectiveOpeningDate, findSiblingAccount } from '../utils/openingDates';
 import { describeDeleteStranding, resolveTransferOtherSide } from '../utils/transferOtherSide';
@@ -2395,7 +2395,7 @@ export default function AccountTransactions() {
     const targetAccountId = isTransfer ? draft.category : undefined;
 
     const transactionData: Omit<Transaction, 'id'> = {
-      date: new Date(draft.date),
+      date: ledgerDate(draft.date),
       description: draft.description,
       amount: amount,
       type: draft.type,

@@ -26,7 +26,7 @@ const base: UserSubscription = {
   tier: 'pro',
   status: 'active',
   currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
-  currentPeriodEnd: new Date('2026-12-01T00:00:00Z'),
+  currentPeriodEnd: new Date('2026-12-01T12:00:00Z'),
   cancelAtPeriodEnd: false,
   scheduledChange: null,
   createdAt: new Date(),

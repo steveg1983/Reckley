@@ -1,4 +1,5 @@
 import React from 'react';
+import { ledgerDate } from '../utils/dayKey';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import OFXImportModal from './OFXImportModal';
@@ -35,7 +36,7 @@ const createMockImportResult = (
 /** N file rows, matching a mocked draft list — only the count is read here. */
 const mockStatementRows = (count: number): ImportTransactionsResult['statementRows'] =>
   Array.from({ length: count }, (_, index) => ({
-    date: new Date('2024-01-01'),
+    date: ledgerDate('2024-01-01'),
     amount: 100,
     description: 'Test',
     fitId: `fit-${index}`,
@@ -53,7 +54,7 @@ const statementRow = (
 });
 
 const sampleTransaction: ImportTransactionsResult['transactions'][number] = {
-  date: new Date('2024-01-01'),
+  date: ledgerDate('2024-01-01'),
   description: 'Test transaction',
   amount: 100,
   type: 'income',
@@ -118,7 +119,7 @@ const mockRefreshAccountsAndTransactions = vi.fn().mockResolvedValue(undefined);
 const mockAccount = (overrides: Partial<Account> & Pick<Account, 'id' | 'name' | 'type'>): Account => ({
   balance: 0,
   currency: 'GBP',
-  lastUpdated: new Date('2026-01-01'),
+  lastUpdated: ledgerDate('2026-01-01'),
   ...overrides
 });
 
@@ -143,7 +144,7 @@ const mockAccounts: Account[] = [
 const mockTransactions = [
   {
     id: 'trans1',
-    date: new Date('2024-01-01'),
+    date: ledgerDate('2024-01-01'),
     amount: 100,
     description: 'Test Transaction',
     accountId: 'acc1',
@@ -889,7 +890,7 @@ describe('OFXImportModal', () => {
    * must say two and name the third.
    */
   describe('When some rows do not land', () => {
-    const day = new Date('2024-02-05');
+    const day = ledgerDate('2024-02-05');
     const threeRows: ImportTransactionsResult['transactions'] = [
       { ...sampleTransaction, description: 'DIRECT DEBIT THAMES WATER', amount: -12.75, date: day, statementSequence: 0 },
       { ...sampleTransaction, description: 'STANDING ORDER OUT', amount: -300, date: day, statementSequence: 1 },
@@ -1047,7 +1048,7 @@ describe('OFXImportModal', () => {
    * first. The modal's job is to hand the drafts over unaltered.
    */
   describe('statementSequence', () => {
-    const day = new Date('2024-02-05');
+    const day = ledgerDate('2024-02-05');
     const ordered: ImportTransactionsResult['transactions'] = [
       { ...sampleTransaction, description: 'DIRECT DEBIT', amount: -12.75, date: day, statementSequence: 0 },
       { ...sampleTransaction, description: 'STANDING ORDER OUT', amount: -300, date: day, statementSequence: 1 },
@@ -1780,7 +1781,7 @@ describe('OFXImportModal', () => {
    */
   describe('Duplicate review', () => {
     const sameMoneyDifferentWords: ImportTransactionsResult['statementRows'][number] = {
-      date: new Date('2024-01-01'),
+      date: ledgerDate('2024-01-01'),
       amount: 100,
       description: 'Immediate Faster Payment (Online) to B EXAMPLE 01-JAN-2024',
       fitId: 'fit-1'
@@ -1808,7 +1809,7 @@ describe('OFXImportModal', () => {
 
     it('lists a row dated after today on its own, apart from the duplicates, with nothing to tick', async () => {
       const later: ImportTransactionsResult['statementRows'][number] = {
-        date: new Date('2099-03-01'),
+        date: ledgerDate('2099-03-01'),
         amount: -25,
         description: 'SYNTHETIC LATER ROW',
         fitId: 'fit-later'
@@ -1899,7 +1900,7 @@ describe('OFXImportModal', () => {
     it('lists a row two days from a held one as possibly here, left out until chosen (owner, 2 Dec 2026)', async () => {
       const twoDaysLater: ImportTransactionsResult['statementRows'][number] = {
         ...sameMoneyDifferentWords,
-        date: new Date('2024-01-03')
+        date: ledgerDate('2024-01-03')
       };
       vi.mocked(ofxImportService.importTransactions).mockResolvedValueOnce(
         createMockImportResult({

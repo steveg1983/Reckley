@@ -12,6 +12,7 @@
  */
 
 import React from 'react';
+import { ledgerDate } from '../../utils/dayKey';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -30,7 +31,7 @@ const ACCOUNT: Account = {
   balance: 0,
   currency: 'GBP',
   institution: 'Invented Bank',
-  lastUpdated: new Date('2026-05-01'),
+  lastUpdated: ledgerDate('2026-05-01'),
   openingBalance: 0,
   isActive: true,
   bankBalance: 40,
@@ -40,7 +41,7 @@ const ACCOUNT: Account = {
 const row = (id: string, over: Partial<Transaction> = {}): Transaction => ({
   id,
   accountId: ACCOUNT.id,
-  date: new Date('2026-05-04'),
+  date: ledgerDate('2026-05-04'),
   amount: 20,
   description: `Invented ${id}`,
   category: 'det-sundries',
@@ -438,7 +439,7 @@ describe('Reconciliation — finalizing is gated on a confirmed balance', () => 
       ...ACCOUNT,
       bankBalance: null,
       bankBalanceDate: null,
-      lastReconciledDate: new Date('2026-04-30'),
+      lastReconciledDate: ledgerDate('2026-04-30'),
       lastReconciledBalance: 33.33,
     });
 

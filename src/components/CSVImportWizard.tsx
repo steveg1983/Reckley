@@ -47,6 +47,7 @@ import DeleteProfileConfirm from './csvImport/DeleteProfileConfirm';
 import { formatShortDate } from '../utils/dateFormatter';
 import { formatCurrency } from '../utils/currency-decimal';
 import { createScopedLogger } from '../loggers/scopedLogger';
+import { asLedgerDate } from '../utils/dayKey';
 
 const logger = createScopedLogger('CSVImportWizard');
 
@@ -858,7 +859,7 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
           routed.push({
             accountId,
             draft: {
-              date: item.date instanceof Date ? item.date : new Date(String(item.date)),
+              date: item.date instanceof Date ? item.date : asLedgerDate(String(item.date)),
               description: item.description ?? '',
               amount: item.amount ?? 0,
               type: item.type ?? 'expense',
@@ -2062,7 +2063,7 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                               </tr>
                             );
                           }
-                          const date = built.date instanceof Date ? built.date : new Date(String(built.date));
+                          const date = built.date instanceof Date ? built.date : asLedgerDate(String(built.date));
                           const shown = formatShortDate(date);
                           const source = sourceDateCell(row);
                           const amount = built.amount ?? 0;

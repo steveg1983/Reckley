@@ -47,6 +47,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-30',
     area: 'App',
+    title: 'Dates are right when you are west of the UK',
+    body: 'With a phone or computer set to a time zone west of the UK, such as New York, every date was shown a day early, and a payment on the 1st was counted in the month before. Dates now read the same wherever you are. Nothing stored has changed, and nothing changes in the UK.',
+  },
+  {
+    date: '2026-12-30',
+    area: 'App',
     title: 'Keyboard shortcuts with Alt work on a Mac',
     body: 'On a Mac, Option with N opens the form for a new transaction from any page, and Option with B, R and the other letters go to their pages. Before, those shortcuts did nothing there.',
   },

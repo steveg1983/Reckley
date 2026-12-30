@@ -44,6 +44,7 @@ import { toDecimal, Decimal, parseMoneyInput } from '../utils/decimal';
 import { signTransactionAmount } from '../utils/transactionAmount';
 import { formatDecimal } from '../utils/decimal-format';
 import { createScopedLogger } from '../loggers/scopedLogger';
+import { ledgerDate } from '../utils/dayKey';
 
 interface EditTransactionModalProps {
   isOpen: boolean;
@@ -291,7 +292,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
               throw new Error('A split transaction cannot become a transfer — remove the split first.');
             }
             await updateTransaction(transaction.id, {
-              date: new Date(validatedData.date),
+              date: ledgerDate(validatedData.date),
               description: validatedData.description,
               accountId: validatedData.accountId,
               tags: validatedData.tags,
@@ -311,7 +312,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
                 {
                   ...transaction,
                   accountId: validatedData.accountId,
-                  date: new Date(validatedData.date),
+                  date: ledgerDate(validatedData.date),
                   description: validatedData.description,
                 },
                 conversionTargetId,
@@ -381,7 +382,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
           // is born reviewed anyway, so the field agrees with the column
           // default rather than fighting it.
           const transactionData = {
-            date: new Date(validatedData.date),
+            date: ledgerDate(validatedData.date),
             description: validatedData.description,
             amount: signedAmount,
             type: resolvedType,

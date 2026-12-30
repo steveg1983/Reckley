@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { getDateLocale } from '../utils/dateFormatter';
+import { dateFrom } from '../utils/dayKey';
 
 /**
  * The date on a phone card, in the region the reader chose.
@@ -37,7 +38,7 @@ export function useFormattedDate(date: Date | string): string {
       return dateCache.get(dateKey)!;
     }
 
-    const dateObj = typeof date === 'string' ? new Date(date) : date;
+    const dateObj = typeof date === 'string' ? dateFrom(date) : date;
     const formatted = dateObj.toLocaleDateString(locale, {
       year: 'numeric',
       month: 'short',

@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { summariseMissingRows, type MissingRow } from './partialImportSummary';
+import { ledgerDate } from './dayKey';
 
 /** Invented rows, in the shape a statement produces. */
 const row = (date: string, description: string, amount: number): MissingRow => ({
-  date: new Date(date),
+  date: ledgerDate(date),
   description,
   amount
 });

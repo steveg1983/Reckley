@@ -1,4 +1,5 @@
 import React from 'react';
+import { ledgerDate } from '../../../utils/dayKey';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '../../../test/testUtils';
@@ -238,7 +239,7 @@ describe('ReconciliationBalanceBar', () => {
 
     it('shows last time’s two facts when both are known', () => {
       renderBar(220, {
-        lastReconciledDate: new Date('2026-04-30'),
+        lastReconciledDate: ledgerDate('2026-04-30'),
         lastReconciledBalance: 180.4,
       });
       expect(screen.getByText(/Last reconciled: 30\/04\/2026 · ending balance £180\.40/)).toBeInTheDocument();
@@ -246,7 +247,7 @@ describe('ReconciliationBalanceBar', () => {
 
     it('says nothing about last time when only the date is known', () => {
       // A date with no figure is a claim nobody can check.
-      renderBar(220, { lastReconciledDate: new Date('2026-04-30') });
+      renderBar(220, { lastReconciledDate: ledgerDate('2026-04-30') });
       expect(screen.queryByText(/Last reconciled/)).not.toBeInTheDocument();
     });
 

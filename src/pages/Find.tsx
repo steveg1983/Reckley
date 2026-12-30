@@ -26,6 +26,7 @@ import {
 } from '../utils/findTransactions';
 import type { Transaction } from '../types';
 import { formatShortDate, getDateLocale } from '../utils/dateFormatter';
+import { ledgerDate } from '../utils/dayKey';
 
 /**
  * FIND — Microsoft Money's, not a second register.
@@ -121,9 +122,9 @@ const DAY_PARTS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', 
  * the one date on the page still answering to yesterday's choice.
  */
 function formatDay(day: string): string {
-  const ms = Date.parse(`${day}T00:00:00.000Z`);
-  if (!Number.isFinite(ms)) return day;
-  return new Intl.DateTimeFormat(getDateLocale(), DAY_PARTS).format(new Date(ms));
+  const date = ledgerDate(day);
+  if (Number.isNaN(date.getTime())) return day;
+  return new Intl.DateTimeFormat(getDateLocale(), DAY_PARTS).format(date);
 }
 
 export default function Find(): React.JSX.Element {

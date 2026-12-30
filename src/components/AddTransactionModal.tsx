@@ -29,6 +29,7 @@ import { z } from 'zod';
 import { LoadingButton } from './loading/LoadingState';
 import { useToast } from '../contexts/ToastContext';
 import { createScopedLogger } from '../loggers/scopedLogger';
+import { ledgerDate } from '../utils/dayKey';
 
 interface AddTransactionModalProps {
   isOpen: boolean;
@@ -292,7 +293,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
               : validatedData.category,
             accountId: validatedData.accountId,
             transferAccountId: isTransfer ? targetAccountId : undefined,
-            date: new Date(validatedData.date),
+            date: ledgerDate(validatedData.date),
             notes: validatedData.notes,
           });
 
@@ -434,7 +435,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
         category: transferCategoryIdFor(categories, pending.targetAccountId, pending.amount),
         accountId: pending.accountId,
         transferAccountId: pending.targetAccountId,
-        date: new Date(pending.date),
+        date: ledgerDate(pending.date),
         notes: pending.notes,
         metadata: { fx },
       });
@@ -449,7 +450,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
         category: transferCategoryIdFor(categories, pending.accountId, destinationAmount.toNumber()),
         accountId: pending.targetAccountId,
         transferAccountId: pending.accountId,
-        date: new Date(pending.date),
+        date: ledgerDate(pending.date),
         notes: pending.notes,
         metadata: { fx },
       });

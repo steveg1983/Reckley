@@ -51,6 +51,7 @@
  */
 
 import { toDecimal, type DecimalInstance } from '../../utils/decimal';
+import { dateFrom } from '../../utils/dayKey';
 
 /** The asset kinds `public.investments` admits (`investments_asset_type_check`). */
 export const INVESTMENT_ASSET_TYPES = [
@@ -158,7 +159,7 @@ const asDecimal = (value: unknown): DecimalInstance | null => {
 const asDate = (value: unknown): Date | null => {
   const text = asText(value);
   if (text === null) return null;
-  const date = new Date(text);
+  const date = dateFrom(text);
   return Number.isNaN(date.getTime()) ? null : date;
 };
 

@@ -9,6 +9,7 @@ import { deriveAdjustment } from '../../utils/reconciliation';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
 import { formatCount } from '../../utils/localeFormat';
 import { futureDateRefusal, todayIsoDay } from '../../utils/futureDate';
+import { ledgerDate } from '../../utils/dayKey';
 
 interface ReconciliationFinalizationModalProps {
   isOpen: boolean;
@@ -128,7 +129,7 @@ export default function ReconciliationFinalizationModal({
         type: adjustmentType,
         description: adjustmentDescription.trim(),
         category: adjustmentCategory,
-        date: new Date(adjustmentDate),
+        date: ledgerDate(adjustmentDate),
       });
       // Success: let the amount field re-sync to the new remaining difference.
       setAmountDirty(false);
