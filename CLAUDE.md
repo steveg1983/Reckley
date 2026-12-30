@@ -1145,6 +1145,15 @@ is which, check every line, save the ones that are ready.
   loads it only for password-protected Access databases. ⚠️ It throws when used, not when loaded.
   Web JS total 1,586.7 to 1,566.4 KB.
 
+### The backup before a Microsoft Money import is a real one (2026‑12‑30)
+
+- ⚠️ **It could not be restored.** It was the app's loaded state with no `format` on it, named
+  `money-tracker-export-…json`; Restore refused it and every closed account was missing. It is
+  `dataPort.collectBackup()` now, the same file as Export's, and the import stays shut until one is made.
+  **Anything that offers a way back before a wipe must offer a file `validateBackupBundle` accepts.**
+- The import leaves bank connections standing, so the next sync can make their accounts again beside
+  the imported ones (`sync-accounts-core`). The dialog says so; disconnecting them is the person's choice.
+
 ### Tags are kept (2026‑12‑28)
 
 - **A tag's colour and description are an account setting** (`tags.defined.v1`,

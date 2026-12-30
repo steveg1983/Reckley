@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-30',
+    area: 'Import',
+    title: 'The backup taken before a Microsoft Money import can be restored',
+    body: 'A Microsoft Money import replaces everything, so it asks you to download a backup first. That file is now a full backup, which Restore accepts, and the import stays off until it has been made. Files it saved before, named money-tracker-export, cannot be restored.',
+  },
+  {
+    date: '2026-12-30',
     area: 'App',
     title: 'A payment with no exchange rate is left out of a total, and said to be',
     body: 'When there is no exchange rate for a payment’s day, totals of income and spending now leave it out and name its currency. Before, it was added in as if it were pounds.',

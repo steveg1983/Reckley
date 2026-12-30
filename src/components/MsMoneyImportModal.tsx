@@ -14,6 +14,7 @@ import { MnyDecryptError } from '../services/import/msMoney/mnyDecrypt';
 import { transformMsMoneyExport, type MsMoneyImportResult } from '../services/import/msMoney/transform';
 import type { ImportProgress } from '../services/import/msMoney/msMoneyImport';
 import { createScopedLogger } from '../loggers/scopedLogger';
+import { CHROME_HAS_ATTACHMENTS, CHROME_HAS_BANK_FEEDS } from '@chrome';
 import { formatCount } from '../utils/localeFormat';
 import { formatShortDate } from '../utils/dateFormatter';
 import { formatCurrency } from '../utils/currency-decimal';
@@ -30,8 +31,8 @@ type Stage = 'pick' | 'reading' | 'preview' | 'importing' | 'done' | 'error';
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  /** Download a JSON backup of the CURRENT data before wiping. */
-  onBackup: () => void;
+  /** Download a restorable backup of the CURRENT data; rejects when it could not be made. */
+  onBackup: () => Promise<void>;
   /** Run the destructive import; resolves when the data is in place. */
   onExecute: (result: MsMoneyImportResult, onProgress: (p: ImportProgress) => void) => Promise<void>;
   /** Called after a successful import so the page can reload app data. */
@@ -45,12 +46,14 @@ export default function MsMoneyImportModal({ isOpen, onClose, onBackup, onExecut
   const [error, setError] = useState('');
   const [confirmText, setConfirmText] = useState('');
   const [backedUp, setBackedUp] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
+  const [backupError, setBackupError] = useState('');
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const reset = useCallback(() => {
     setStage('pick'); setFileName(''); setResult(null); setError('');
-    setConfirmText(''); setBackedUp(false); setProgress(null);
+    setConfirmText(''); setBackedUp(false); setBackupError(''); setProgress(null);
   }, []);
 
   const handleClose = useCallback(() => {
@@ -84,9 +87,20 @@ export default function MsMoneyImportModal({ isOpen, onClose, onBackup, onExecut
     if (file) void handleFile(file);
   }, [handleFile]);
 
-  const handleBackup = useCallback(() => {
-    onBackup();
-    setBackedUp(true);
+  // The import stays shut until a backup has actually been made: this is the
+  // only way back from what follows.
+  const handleBackup = useCallback(async () => {
+    setBackingUp(true);
+    setBackupError('');
+    try {
+      await onBackup();
+      setBackedUp(true);
+    } catch (err) {
+      logger.error('Backup before the MS Money import failed', err);
+      setBackupError(err instanceof Error ? err.message : 'The backup could not be made.');
+    } finally {
+      setBackingUp(false);
+    }
   }, [onBackup]);
 
   const runImport = useCallback(async () => {
@@ -200,17 +214,26 @@ export default function MsMoneyImportModal({ isOpen, onClose, onBackup, onExecut
                   <p className="text-sm text-red-800 dark:text-red-200">
                     This is a <strong>total migration</strong>. It will <strong>permanently delete all of your current
                     data</strong> (accounts, transactions, budgets, goals) and replace it with the Microsoft Money import.
-                    This cannot be undone.
+                    The backup below is the only way back.
+                    {/* The sync makes an account for a bank account it cannot
+                        match to one here, and this import leaves none to match. */}
+                    {CHROME_HAS_BANK_FEEDS && ' Banks you have connected stay connected, and the next refresh can add their accounts again beside the imported ones: disconnect them first if you do not want that.'}
+                    {CHROME_HAS_ATTACHMENTS && ' Files attached to transactions are deleted too, and a backup file holds none of them.'}
                   </p>
                 </div>
-                <button onClick={handleBackup}
+                <button onClick={() => { void handleBackup(); }} disabled={backingUp}
                   className={`w-full px-4 py-2 rounded-lg border text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors ${
                     backedUp
                       ? 'border-green-300 dark:border-green-700 text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-900/20'
                       : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-white dark:hover:bg-gray-800'
                   }`}>
-                  {backedUp ? <><CheckCircleIcon size={16} /> Backup downloaded</> : <><DownloadIcon size={16} /> Download a backup of my current data first</>}
+                  {backedUp ? <><CheckCircleIcon size={16} /> Backup downloaded</> : <><DownloadIcon size={16} /> {backingUp ? 'Making the backup…' : 'Download a backup of my current data first'}</>}
                 </button>
+                {backupError && (
+                  <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+                    No backup was downloaded, so the import stays off. {backupError}
+                  </p>
+                )}
                 <div>
                   <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
                     Type <span className="font-mono font-bold">{CONFIRM_WORD}</span> to confirm

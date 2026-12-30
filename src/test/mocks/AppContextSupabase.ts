@@ -86,7 +86,6 @@ const baseValue = {
   transactionsLoadFailed: false,
   capabilities: deviceCapabilities,
   resetLoadedData: asyncNoop,
-  exportData: () => JSON.stringify({ accounts, transactions, budgets, goals, categories }),
   // Async and counting, like the real thing: callers await it and read the
   // result to report what was created.
   loadTestData: async (): Promise<TestDataSeedResult> => ({

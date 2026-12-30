@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { __setAppContextValue, __resetAppContextValue } from '../../test/mocks/AppContextSupabase';
 import type { MsMoneyImportResult } from '../../services/import/msMoney/transform';
+import { buildBackupBundle, validateBackupBundle, type BackupBundle } from '../../services/backup/format';
 import type { ImportProgress } from '../../services/import/msMoney/msMoneyImport';
 
 /**
@@ -33,15 +34,21 @@ const run: {
   result: MsMoneyImportResult;
   reports: ImportProgress[];
   outcome: Promise<void> | null;
-} = { result: emptyMigration(), reports: [], outcome: null };
+  backup: Promise<void> | null;
+} = { result: emptyMigration(), reports: [], outcome: null, backup: null };
 
 /** The modal, reduced to the one thing this page owns: the execute callback. */
 vi.mock('../../components/MsMoneyImportModal', () => ({
-  default: ({ isOpen, onExecute }: {
+  default: ({ isOpen, onExecute, onBackup }: {
     isOpen: boolean;
+    onBackup: () => Promise<void>;
     onExecute: (result: MsMoneyImportResult, onProgress: (p: ImportProgress) => void) => Promise<void>;
   }) => isOpen
     ? (
+      <>
+      <button type="button" onClick={() => { run.backup = onBackup(); run.backup.catch(() => {}); }}>
+        take the backup
+      </button>
       <button
         type="button"
         onClick={() => {
@@ -53,12 +60,14 @@ vi.mock('../../components/MsMoneyImportModal', () => ({
       >
         run the migration
       </button>
+      </>
     )
     : null,
 }));
 
 /** The seam. One door, whichever store is behind it. */
 const seam = vi.hoisted(() => ({
+  collectBackup: vi.fn<() => Promise<BackupBundle>>(),
   importMsMoney: vi.fn<
     (
       result: unknown,
@@ -193,5 +202,39 @@ describe('EnhancedImport — where a Microsoft Money migration lands', () => {
 
     await waitFor(() => expect(run.outcome).not.toBeNull());
     await expect(run.outcome).rejects.toThrow('quota exceeded');
+  });
+
+  /** What the page hands the browser to save. */
+  const savedFile = async (): Promise<unknown> => {
+    const blobs: Blob[] = [];
+    // jsdom has neither of these, so there is nothing to spy on.
+    Object.assign(URL, {
+      createObjectURL: (blob: Blob) => { blobs.push(blob); return 'blob:backup'; },
+      revokeObjectURL: () => {},
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /Import from Microsoft Money/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'take the backup' }));
+    await run.backup;
+    expect(blobs).toHaveLength(1);
+    const text = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(blobs[0]);
+    });
+    return JSON.parse(text);
+  };
+
+  it('downloads a backup that Restore accepts, before anything is replaced', async () => {
+    // It used to write the app's loaded state, with no format on it: the one
+    // file standing between a person and a total wipe could not be restored.
+    seam.collectBackup.mockResolvedValue(buildBackupBundle({ sourceUserId: 'user-1', exportedAt: '2025-01-15T00:00:00.000Z', data: {} }));
+    expect(validateBackupBundle(await savedFile())).toMatchObject({ ok: true });
+  });
+
+  it('downloads nothing when the backup could not be read whole', async () => {
+    seam.collectBackup.mockRejectedValue(new Error('transactions: the read stopped'));
+    await expect(savedFile()).rejects.toThrow('transactions: the read stopped');
   });
 });
