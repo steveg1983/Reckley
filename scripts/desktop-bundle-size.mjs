@@ -653,7 +653,7 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  *
  * A move DOWN (30 Dec 2026), the net of lists that keep each currency and of
  * taking out what mdb-reader loaded to open password-protected Access
- * databases. The budgets have not followed: that is the owner's to say.
+ * databases. The budgets followed on the owner's word: 3830 / 1192.
  */
 const BASELINE_TOTAL_RAW_KIB = 3790.9;
 const BASELINE_TOTAL_GZIP_KIB = 1180.1;
@@ -662,8 +662,8 @@ const BASELINE_TOTAL_GZIP_KIB = 1180.1;
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that
 // slack deliberately rather than banking it, so this is tight ON PURPOSE and
 // intended growth is expected to raise it in the commit that causes it.
-const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 3870);
-const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1210);
+const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 3830);
+const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1192);
 
 const isReport = process.argv.includes('--report');
 
