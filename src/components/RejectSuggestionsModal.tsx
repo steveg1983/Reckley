@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, ModalBody, ModalFooter } from './common/Modal';
-import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useRowMoney } from '../hooks/useRowMoney';
 import { formatDate } from '../utils/dateFormatter';
 import { formatCount } from '../utils/localeFormat';
 import type { Transaction } from '../types';
@@ -34,7 +34,7 @@ export default function RejectSuggestionsModal({
   /** Clears the suggestion on these rows; resolves when written. */
   onReject: (ids: string[]) => Promise<void>;
 }): React.JSX.Element {
-  const { formatCurrency } = useCurrencyDecimal();
+  const moneyOf = useRowMoney();
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
 
@@ -105,7 +105,7 @@ export default function RejectSuggestionsModal({
                   <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">{accountName(row.accountId)}</span>
                 </span>
                 <span className="text-sm tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
-                  {formatCurrency(row.amount)}
+                  {moneyOf(row.amount, row.accountId)}
                 </span>
               </label>
             </li>

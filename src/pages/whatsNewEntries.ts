@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-30',
+    area: 'App',
+    title: 'Every list of payments shows each one in its own currency',
+    body: 'The lists for matching transfers, finding duplicates, filing by payee, the Calendar and the Forecast now show a payment from a dollar account in dollars, and convert it only where they add up. Reports and custom reports can also be narrowed to an account you have closed.',
+  },
+  {
+    date: '2026-12-30',
     area: 'Reports',
     title: 'Exports and Recurring Payments keep each currency',
     body: 'A payment from a dollar account is now shown in dollars on Recurring Payments and in every file you export, and the totals convert it into your own currency. Exports also name your closed accounts, leave transfers between your own accounts out of income and spending, and set each budget beside its own period.',

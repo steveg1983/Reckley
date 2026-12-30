@@ -58,7 +58,7 @@ export default function IncomeSpendingOverTimeReport({ picker, focus }: ReportVi
   // row below is highlighted and scrolled into view, with both figures on it a
   // click from the transactions behind them.
   const monthFocus = useArrivalRowFocus(focus);
-  const { accounts, everyAccount, categories, rows, flows, convert } = useReportDataset(picker, selection.scope);
+  const { everyAccount, categories, rows, flows, convert } = useReportDataset(picker, selection.scope);
   const { formatCurrency } = useCurrencyDecimal();
   // Recharts' default tooltip is black-on-white whatever the mode.
   const chartTooltipStyle = useChartTooltipStyle();
@@ -169,7 +169,7 @@ export default function IncomeSpendingOverTimeReport({ picker, focus }: ReportVi
     <div className="max-w-[var(--report-max,1400px)] mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4">
-          <ReportAccountMultiSelect accounts={accounts} selection={selection} />
+          <ReportAccountMultiSelect accounts={everyAccount} selection={selection} />
           <ReportCumulativeToggle toggle={cumulativeToggle} />
         </div>
         <ReportExportBar

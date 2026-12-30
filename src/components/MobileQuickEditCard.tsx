@@ -5,7 +5,7 @@ import {
   QuickEditFieldList,
   type QuickEditField,
 } from './QuickEditRow';
-import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useRowMoney } from '../hooks/useRowMoney';
 import type { Transaction } from '../types';
 
 /**
@@ -41,7 +41,7 @@ const CAPTIONS: Record<QuickEditField, string> = {
 };
 
 export default function MobileQuickEditCard({ transaction, onFullEditor, note }: MobileQuickEditCardProps): React.JSX.Element {
-  const { formatCurrency } = useCurrencyDecimal();
+  const moneyOf = useRowMoney();
   const isOutgoing = transaction.amount < 0;
 
   return (
@@ -57,7 +57,7 @@ export default function MobileQuickEditCard({ transaction, onFullEditor, note }:
         {/* The one figure the editor does not offer to change here: read it
             off the card so the person knows which row they are filing. */}
         <span className={`text-base tabular-nums font-semibold ${isOutgoing ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
-          {formatCurrency(transaction.amount)}
+          {moneyOf(transaction.amount, transaction.accountId)}
         </span>
         <button
           type="button"

@@ -2,6 +2,7 @@ import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } fr
 import { useApp, type TransactionDescription } from '../../contexts/AppContextSupabase';
 import { useToast } from '../../contexts/ToastContext';
 import { useCurrencyDecimal } from '../../hooks/useCurrencyDecimal';
+import { useRowWorth } from '../../hooks/useRowMoney';
 import PageWrapper from '../../components/PageWrapper';
 import { VirtualizedTable, type Column } from '../../components/VirtualizedTable';
 import EmptyState from '../../components/EmptyState';
@@ -293,6 +294,7 @@ export default function PayeeCleanup(): React.JSX.Element {
     restoreTransactionDescriptions,
   } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
+  const worthOf = useRowWorth();
   const { showSuccess, showError } = useToast();
 
   const [query, setQuery] = useState('');
@@ -342,7 +344,7 @@ export default function PayeeCleanup(): React.JSX.Element {
   // runs against the summaries (thousands) rather than the transactions (tens
   // of thousands), and the query is deferred so a keystroke never waits on the
   // filter — the list catches up a frame later instead of the field stuttering.
-  const everyPayee = useMemo(() => summarisePayees(transactions), [transactions]);
+  const everyPayee = useMemo(() => summarisePayees(transactions, worthOf), [transactions, worthOf]);
 
   const refused = useMemo(() => ({
     merchants: withSessionKeys(
@@ -777,6 +779,9 @@ export default function PayeeCleanup(): React.JSX.Element {
       accessor: (payee) => (
         <span className="text-sm tabular-nums whitespace-nowrap text-gray-700 dark:text-gray-300">
           {formatCurrency(payee.total)}
+          {payee.leftOut > 0 && (
+            <span className="block text-xs text-gray-500 dark:text-gray-400">{formatCount(payee.leftOut)} not counted: no exchange rate</span>
+          )}
         </span>
       ),
     },

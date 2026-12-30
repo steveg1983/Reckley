@@ -1,5 +1,6 @@
 import type { Transaction } from '../types';
 import { toDecimal } from './decimal';
+import type { RowWorth } from './rowWorth';
 import {
   payeeHiddenDismissalKey,
   payeeLineDismissalKey,
@@ -39,6 +40,8 @@ export interface PayeeSummary {
   count: number;
   /** Sum of the absolute amounts, Decimal-summed. */
   total: number;
+  /** Rows in another currency with no rate, which `total` therefore leaves out. */
+  leftOut: number;
   earliest: Date;
   latest: Date;
   /**
@@ -142,10 +145,15 @@ export function suggestMerchantKey(description: string): string | null {
  * is what "how much has gone through this payee" means when a merchant has
  * both charges and refunds under the same name.
  */
-export function summarisePayees(transactions: Transaction[]): PayeeSummary[] {
+export function summarisePayees(
+  transactions: Transaction[],
+  /** Each row in the reader's currency; null, with no rate, is left out and counted. */
+  worthOf: RowWorth = row => toDecimal(row.amount)
+): PayeeSummary[] {
   interface Accumulator {
     description: string;
     count: number;
+    leftOut: number;
     total: ReturnType<typeof toDecimal>;
     earliest: number;
     latest: number;
@@ -158,12 +166,13 @@ export function summarisePayees(transactions: Transaction[]): PayeeSummary[] {
     if (typeof description !== 'string' || description.trim() === '') continue;
 
     const when = new Date(transaction.date).getTime();
-    const amount = Math.abs(transaction.amount);
+    const worth = worthOf(transaction)?.abs() ?? null;
     const existing = byDescription.get(description);
 
     if (existing) {
       existing.count++;
-      existing.total = existing.total.plus(toDecimal(amount));
+      if (worth === null) existing.leftOut++;
+      else existing.total = existing.total.plus(worth);
       // A row with an unparseable date must not drag the range to 1970.
       if (Number.isFinite(when)) {
         if (when < existing.earliest) existing.earliest = when;
@@ -175,7 +184,8 @@ export function summarisePayees(transactions: Transaction[]): PayeeSummary[] {
     byDescription.set(description, {
       description,
       count: 1,
-      total: toDecimal(amount),
+      leftOut: worth === null ? 1 : 0,
+      total: worth ?? toDecimal(0),
       earliest: Number.isFinite(when) ? when : Date.now(),
       latest: Number.isFinite(when) ? when : Date.now(),
     });
@@ -187,6 +197,7 @@ export function summarisePayees(transactions: Transaction[]): PayeeSummary[] {
       description: entry.description,
       count: entry.count,
       total: entry.total.toNumber(),
+      leftOut: entry.leftOut,
       earliest: new Date(entry.earliest),
       latest: new Date(entry.latest),
       merchantKey: suggestMerchantKey(entry.description),

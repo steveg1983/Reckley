@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDownIcon, FilterIcon } from '../icons';
 import { focusLeft } from '../../utils/focusLeft';
-import { groupAccountsBySection } from '../../utils/accountGrouping';
+import { groupAccountsClosedLast } from '../../utils/accountGrouping';
 import type { Account } from '../../types';
 import type { ReportAccountSelection } from '../../hooks/useReportAccountSelection';
 
@@ -10,7 +10,7 @@ import type { ReportAccountSelection } from '../../hooks/useReportAccountSelecti
  * a report can answer for any set of accounts rather than one or all.
  *
  * The list is grouped exactly as the Accounts page groups it (shared
- * `groupAccountsBySection` — Current, Savings, Credit Cards…, alphabetical
+ * `groupAccountsClosedLast` — Current, Savings, Credit Cards…, alphabetical
  * inside each), because a household with seventy accounts cannot find one in a
  * flat list. Long lists scroll inside the panel with the section bands pinned.
  *
@@ -41,7 +41,7 @@ export default function ReportAccountMultiSelect({
   const panelId = `${useId()}-accounts`;
 
   // The Accounts page's own sections, in the Accounts page's own order.
-  const sections = useMemo(() => groupAccountsBySection(accounts), [accounts]);
+  const sections = useMemo(() => groupAccountsClosedLast(accounts), [accounts]);
   // Opening puts the keyboard on the first box in the list — which is the
   // first account of the first section, not the first account given.
   const firstAccountId = sections[0]?.accounts[0]?.id ?? null;

@@ -161,6 +161,20 @@ export function groupAccountsBySection<T extends GroupableAccount>(
 }
 
 /**
+ * The same, with closed accounts in a band of their own at the foot: for a
+ * filter over HISTORY, where a closed account has rows to choose.
+ */
+export function groupAccountsClosedLast<T extends GroupableAccount & { isActive?: boolean }>(
+  accounts: readonly T[]
+): AccountSectionGroup<T>[] {
+  const closed = accounts.filter(account => account.isActive === false).sort(compareAccountsByName);
+  return [
+    ...groupAccountsBySection(accounts.filter(account => account.isActive !== false)),
+    ...(closed.length > 0 ? [{ label: 'closed', title: 'Closed accounts', accounts: closed }] : []),
+  ];
+}
+
+/**
  * How the Accounts page bands its list: two INDEPENDENT switches, not a choice
  * of one. Both on nests institutions inside the type sections; both off is a
  * single flat list.

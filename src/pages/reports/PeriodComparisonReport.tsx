@@ -57,7 +57,7 @@ const formatWindow = (window: { from: Date; to: Date }): string => {
 
 export default function PeriodComparisonReport({ picker }: ReportViewProps): React.JSX.Element {
   const selection = useReportAccountSelection();
-  const { accounts, everyAccount, categories, accountTransactions, transactionSplits, rows, flows, convert } =
+  const { everyAccount, categories, accountTransactions, transactionSplits, rows, flows, convert } =
     useReportDataset(picker, selection.scope);
   const { formatCurrency } = useCurrencyDecimal();
   // Recharts' default tooltip is black-on-white whatever the mode.
@@ -309,7 +309,7 @@ export default function PeriodComparisonReport({ picker }: ReportViewProps): Rea
     <div className="max-w-[var(--report-max,1400px)] mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <ReportAccountMultiSelect accounts={accounts} selection={selection} />
+          <ReportAccountMultiSelect accounts={everyAccount} selection={selection} />
           <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-0.5">
             {(Object.keys(COMPARISON_BASIS_LABELS) as ComparisonBasis[]).map(value => {
               // Left focusable rather than `disabled`, so the reason is

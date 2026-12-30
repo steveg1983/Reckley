@@ -275,7 +275,7 @@ export default function CustomReportViewer({
 
       case 'table': {
         const rows = componentData as Array<{
-          date: string; description: string; category: string; account: string; amount: number;
+          date: string; description: string; category: string; account: string; currency?: string; amount: number;
         }>;
         if (rows.length === 0) return <p className="text-sm text-gray-400">No transactions</p>;
         return (
@@ -300,7 +300,7 @@ export default function CustomReportViewer({
                     <td className={`py-2 text-sm font-medium text-right tabular-nums ${
                       row.amount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'
                     }`}>
-                      {money(row.amount)}
+                      {formatCurrency(row.amount, row.currency)}
                     </td>
                   </tr>
                 ))}
