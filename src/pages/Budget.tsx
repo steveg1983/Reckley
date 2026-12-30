@@ -21,6 +21,8 @@ import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRe
 import PageTip from '../components/PageTip';
 import EmptyState from '../components/EmptyState';
 import { foreignCurrencyAccountIds } from '../utils/budgetSpending';
+import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { evaluateBudgets } from '../utils/budgetEvaluation';
 import type { BudgetPeriodName } from '../utils/budgetPeriods';
 import { budgetPace, describeBudgetMeasure, describeBudgetWindow, describeLastPaid, paceDifference } from '../utils/budgetPace';
@@ -30,7 +32,8 @@ import ReportDrillModal, { type ReportDrillTarget } from '../components/reports/
 import { expandSplitTransactions } from '../utils/transactionSplits';
 import { useBudgetView } from '../hooks/useBudgetView';
 import { useMutedBudgets } from '../hooks/useMutedBudgets';
-import { bandOf } from '../utils/budgetAlerts';
+import { useBudgetAlertView } from '../hooks/useBudgetAlertView';
+import { alertPeriodWords, bandOf } from '../utils/budgetAlerts';
 import { toDecimal } from '../utils/decimal';
 import type { DecimalInstance } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
@@ -132,12 +135,17 @@ function BudgetView() {
   // How a long budget is read (owner, 10 Nov 2026) — the Dashboard's Key
   // Budgets cog holds the same setting. See utils/budgetView.
   const [budgetView, setBudgetView] = useBudgetView();
+  // What the warnings are about: the same, unless Settings says otherwise.
+  const [chosenAlertView] = useBudgetAlertView();
+  const alertView = chosenAlertView ?? budgetView;
 
-  // Rows on accounts held in another currency cannot join this total without a
-  // rate; they are left out and the card says so.
+  // A row on an account in another currency counts at its own day's rate, as in
+  // the reports. With no rate it is left out, and the card says so.
+  const historicalAccounts = useHistoricalAccounts(accounts);
+  const convert = useFlowConvert(historicalAccounts);
   const foreignAccountIds = useMemo(
-    () => foreignCurrencyAccountIds(accounts, displayCurrency),
-    [accounts, displayCurrency]
+    () => foreignCurrencyAccountIds(historicalAccounts, displayCurrency),
+    [historicalAccounts, displayCurrency]
   );
 
   // ONE evaluation per budget — window, group roll-up, legacy category
@@ -149,13 +157,14 @@ function BudgetView() {
   const budgetsWithSpent = useMemo(() => {
     return evaluateBudgets(
       budgets.filter((budget): budget is Budget => budget !== null && budget !== undefined),
-      { transactions, transactionSplits, categories, foreignAccountIds, now: evaluatedAt }
+      { transactions, transactionSplits, categories, foreignAccountIds, convert, now: evaluatedAt }
     ).map(evaluated => {
-      const { budget, effectiveAmount, carriedIn, carriedFrom, receivedIn, receivedFrom, rolloverTo, spent, percentage, remaining, window, excludedForeignCount, lastPaidOn } = evaluated;
+      const { budget, effectiveAmount, carriedIn, carriedFrom, receivedIn, receivedFrom, rolloverTo, spent, percentage, remaining, window, excludedForeignCount, includesConverted, lastPaidOn } = evaluated;
       // What the CARD draws: the budget under the chosen reading. The fields
       // beside it stay the whole period's — the totals at the top of the
       // page, the alerts and the carry are statements about the period.
       const measure = measureBudget(evaluated, budgetView);
+      const warned = measureBudget(evaluated, alertView);
       // How far through its window the budget is, and spending against that
       // pace (owner, 5 Nov 2026): a year read on day five and on day 360 used
       // to show the same bar. See utils/budgetPace.
@@ -176,6 +185,7 @@ function BudgetView() {
         pace,
         paceDifference: paceDifference(effectiveAmount, spent, pace),
         excludedForeignCount,
+        includesConverted,
         lastPaid: describeLastPaid(lastPaidOn, evaluatedAt),
         shown: {
           allowance: measure.allowance.toNumber(),
@@ -192,10 +202,18 @@ function BudgetView() {
           start: measure.start,
           end: measure.end,
         },
+        warned: {
+          allowance: warned.allowance.toNumber(),
+          spent: warned.spent.toNumber(),
+          remaining: warned.remaining.toNumber(),
+          percentage: warned.percentage,
+          caption: describeBudgetMeasure(window, warned),
+          when: alertPeriodWords(warned, window),
+        },
         hasMonths: evaluated.months !== null,
       };
     });
-  }, [budgets, transactions, transactionSplits, categories, foreignAccountIds, evaluatedAt, budgetView]);
+  }, [budgets, transactions, transactionSplits, categories, foreignAccountIds, convert, evaluatedAt, budgetView, alertView]);
 
   /**
    * THE TRANSACTIONS BEHIND A CARD'S "SPENT" (owner, 14 Nov 2026): "we should
@@ -316,17 +334,16 @@ function BudgetView() {
   }, [budgets, transactions, categories]);
 
   // What can be warned about. A budget that has finished, or has not begun, is
-  // not: its figure is history or nothing. The figures are the cards' own,
-  // under the chosen reading (owner, 11 Nov 2026: the alerts follow it too).
+  // not: its figure is history or nothing. The figures are the cards' own
+  // evaluation, over the stretch chosen for warnings in Settings.
   const warnable = useMemo(
     () => budgetsWithSpent
       .filter(budget => budget.isActive && !budget.window.ended && !budget.window.notStarted)
       .map(budget => ({
         id: budget.id,
         label: getBudgetCategoryLabel(budget) || 'Unknown',
-        period: budget.period,
         excludesForeign: budget.excludedForeignCount > 0,
-        ...budget.shown
+        ...budget.warned
       })),
     [budgetsWithSpent, getBudgetCategoryLabel]
   );
@@ -342,7 +359,7 @@ function BudgetView() {
         percentage: Math.round(budget.percentage),
         spent: budget.spent,
         budget: budget.allowance,
-        period: budget.period,
+        when: budget.when,
         excludesForeign: budget.excludesForeign,
         type: band === 'over' ? 'danger' : 'warning'
       });
@@ -792,8 +809,14 @@ function BudgetView() {
               </>
               )}
 
-              {/* Named where the wrong figure is read, and by its consequence:
-                  no rate is applied to another currency in this wave, so the
+              {/* The basis, said where the figure is read. */}
+              {budget.includesConverted && (
+                <p className="text-dense text-gray-500 dark:text-gray-400" data-testid="budget-converted-note">
+                  Includes spending in another currency, at each day&rsquo;s exchange rate.
+                </p>
+              )}
+
+              {/* Only when there is no rate. Named by its consequence: the
                   spend shown is short of what was actually spent. */}
               {/* Neutral, permanent, no tint and no icon — the ruling on
                   caveats. "Spending on accounts in another currency is left

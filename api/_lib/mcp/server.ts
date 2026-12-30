@@ -1103,7 +1103,7 @@ Use reckley_search_transactions with review='awaiting' and an account_id for the
     'reckley_budget_status',
     {
       title: 'Budget status',
-      description: `Every active budget that is running today, measured over its own period — the cycle counted from the budget's own start date (a monthly budget from the 1st is the calendar month; a yearly one runs twelve months from its start), the week for a weekly one, the single run of a one-off — exactly as the app's Budget page shows it: the allowance (the plan plus whatever the budget's rollover mode carries in from the period before — a surplus, an overspend, both or nothing), what has been spent, what is left or by how much it is over, and the days the period covers. A budget past its end date, or not yet started, is left out. A budget longer than a month is measured the way the person has chosen to read long budgets in the app — \`reading\` says which: \`so_far\` (spend against the calendar months of the period that have begun, e.g. 2 of 12), \`this_month\` (this month's spend against one month's share) or \`whole_period\`. Under the first two, allowance, spent, remaining and percent_used are for that reading, \`months_begun\` and \`months_in_period\` say the share, \`measured_from\`/\`measured_to\` the days counted, and \`period_allowance\` and \`period_spent\` still give the whole period.`,
+      description: `Every active budget that is running today, measured over its own period — the cycle counted from the budget's own start date (a monthly budget from the 1st is the calendar month; a yearly one runs twelve months from its start), the week for a weekly one, the single run of a one-off — exactly as the app's Budget page shows it: the allowance (the plan plus whatever the budget's rollover mode carries in from the period before — a surplus, an overspend, both or nothing), what has been spent, what is left or by how much it is over, and the days the period covers. A budget past its end date, or not yet started, is left out. A budget longer than a month is measured the way the person has chosen to read long budgets in the app — \`reading\` says which: \`so_far\` (spend against the calendar months of the period that have begun, e.g. 2 of 12), \`this_month\` (this month's spend against one month's share) or \`whole_period\`. Under the first two, allowance, spent, remaining and percent_used are for that reading, \`months_begun\` and \`months_in_period\` say the share, \`measured_from\`/\`measured_to\` the days counted, and \`period_allowance\` and \`period_spent\` still give the whole period. Figures are in the currency the person reads the app in: \`other_currencies\` says whether spending in another one is \`converted\` at each day's rate, \`left_out\` because there was no rate (so more was spent than is shown) or \`none\`.`,
       inputSchema: z.strictObject({
         response_format: responseFormat,
       }),
@@ -1155,6 +1155,7 @@ Use reckley_search_transactions with review='awaiting' and an account_id for the
         remaining: money(measure.remaining.toNumber(), currency),
         percent_used: Number(measure.percentage.toFixed(1)),
         over_budget: measure.remaining.isNegative(),
+        other_currencies: entry.excludedForeignCount > 0 ? 'left_out' : entry.includesConverted ? 'converted' : 'none',
         };
       });
       const body = { count: described.length, budgets: described };
@@ -1169,6 +1170,9 @@ Use reckley_search_transactions with review='awaiting' and an account_id for the
             : entry.reading === 'this_month'
               ? ` · this month's share, ${entry.measured_from} to ${entry.measured_to} (whole period ${entry.period_spent} of ${entry.period_allowance})`
               : '') +
+          (entry.other_currencies === 'left_out'
+            ? ' · spending in another currency is left out, there being no rate'
+            : entry.other_currencies === 'converted' ? ' · includes spending in another currency, converted' : '') +
           (entry.over_budget ? ` · OVER by ${entry.remaining.replace('-', '')}` : ` · ${entry.remaining} left`) +
           ` · id ${entry.id}`
       ));

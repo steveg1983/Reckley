@@ -25,6 +25,8 @@ import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { evaluateBudgetHistory } from '../utils/budgetEvaluation';
 import { foreignCurrencyAccountIds } from '../utils/budgetSpending';
+import { useFlowConvert } from '../hooks/useFlowConvert';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { describeBudgetWindow } from '../utils/budgetPace';
 import type { Budget } from '../types';
 
@@ -41,6 +43,8 @@ export default function BudgetCycleHistory({ budget, evaluatedAt }: BudgetCycleH
   const { formatCurrency, displayCurrency } = useCurrencyDecimal();
   const negativeTone = useNegativeTone();
   const [showAll, setShowAll] = useState(false);
+  const historicalAccounts = useHistoricalAccounts(accounts);
+  const convert = useFlowConvert(historicalAccounts);
 
   const past = useMemo(
     () =>
@@ -48,12 +52,13 @@ export default function BudgetCycleHistory({ budget, evaluatedAt }: BudgetCycleH
         transactions,
         transactionSplits,
         categories,
-        foreignAccountIds: foreignCurrencyAccountIds(accounts, displayCurrency),
+        foreignAccountIds: foreignCurrencyAccountIds(historicalAccounts, displayCurrency),
+        convert,
         now: evaluatedAt,
         // Every budget, so what others sent this one is counted into its cycles.
         budgets,
       }).past.slice().reverse(),
-    [budget, transactions, transactionSplits, categories, accounts, budgets, displayCurrency, evaluatedAt]
+    [budget, transactions, transactionSplits, categories, historicalAccounts, convert, budgets, displayCurrency, evaluatedAt]
   );
 
   const carries = past.some(cycle => !cycle.carriedIn.isZero() || !cycle.carriedOut.isZero());

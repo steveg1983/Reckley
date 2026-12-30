@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useApp } from '../../contexts/AppContextSupabase';
 import { useNetWorthConversion } from '../../hooks/useNetWorthConversion';
+import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
 import { useLedgerSpansCurrencies } from '../../hooks/useLedgerSpansCurrencies';
 import MixedCurrencyDisclosure from '../MixedCurrencyDisclosure';
 import HistoricRatesRestatementNotice from '../HistoricRatesRestatementNotice';
@@ -28,7 +29,7 @@ import { getDateLocale } from '../../utils/dateFormatter';
 export default function BalanceReportCurrencyNote({ asOf }: { asOf: Date }): React.JSX.Element | null {
   const { accounts, transactions } = useApp();
   const spans = useLedgerSpansCurrencies();
-  const { historical, provenance } = useNetWorthConversion(accounts, { range: { from: null, to: null } });
+  const { historical, provenance } = useNetWorthConversion(useHistoricalAccounts(accounts), { range: { from: null, to: null } });
 
   const reachesPreEpoch = useMemo(() => {
     if (!historical) return false;

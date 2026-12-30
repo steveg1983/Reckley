@@ -3,6 +3,7 @@ import { Modal, ModalBody, ModalFooter } from './common/Modal';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useToast } from '../contexts/ToastContext';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useLedgerFlowConvert } from '../hooks/useLedgerFlowConvert';
 import { ChevronDownIcon, ChevronRightIcon } from './icons';
 import {
   boxFigure,
@@ -153,6 +154,7 @@ export default function BudgetWizard({ isOpen, onClose }: Props): React.JSX.Elem
   } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
   const { showSuccess, showError, showWarning } = useToast();
+  const convert = useLedgerFlowConvert();
 
   const [step, setStep] = useState<Step>('rhythm');
   const [mode, setMode] = useState<BudgetMode>('monthly');
@@ -235,8 +237,8 @@ export default function BudgetWizard({ isOpen, onClose }: Props): React.JSX.Elem
   };
 
   const summary = useMemo(
-    () => summariseForWizard(transactions, transactionSplits, categories, now, windowKind, customWindow),
-    [transactions, transactionSplits, categories, now, windowKind, customWindow]
+    () => summariseForWizard(transactions, transactionSplits, categories, now, windowKind, customWindow, convert),
+    [transactions, transactionSplits, categories, now, windowKind, customWindow, convert]
   );
   const rows = useMemo(
     () => buildWizardRows(summary, categories, budgets),

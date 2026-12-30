@@ -112,7 +112,7 @@
  */
 
 import { toDecimal, parseMoneyInput, type DecimalInstance } from './decimal';
-import { categoryKindOf } from './incomeExpense';
+import { categoryKindOf, type FlowFactorResolver } from './incomeExpense';
 import {
   spendWindow,
   summariseCategorySpend,
@@ -971,7 +971,8 @@ export function summariseForWizard(
   categories: Category[],
   now: Date,
   kind: WizardWindowKind = 'full-months',
-  custom?: SpendWindowCustom
+  custom?: SpendWindowCustom,
+  convert?: FlowFactorResolver
 ): CategorySpendSummary {
-  return summariseCategorySpend(transactions, splits, categories, { kind, now, custom });
+  return summariseCategorySpend(transactions, splits, categories, { kind, now, custom, convert });
 }

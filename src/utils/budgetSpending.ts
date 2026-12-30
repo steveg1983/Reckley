@@ -19,6 +19,7 @@ import type { Account, Transaction, TransactionSplit } from '../types/index.js';
 import type { DecimalBudget } from '../types/decimal-types.js';
 import { expandSplitTransactions } from './transactionSplits.js';
 import { toDecimal } from './decimal.js';
+import type { FlowFactorResolver } from './incomeExpense.js';
 import type { DecimalInstance } from './decimal.js';
 import {
   calculateBudgetSpendingBreakdown,
@@ -42,8 +43,9 @@ export interface BudgetSpendOptions {
    */
   categoryIds?: ReadonlySet<string>;
   /**
-   * Accounts held in another currency: their rows are excluded and counted so
-   * the caller can say so. No FX conversion is attempted here.
+   * Accounts held in another currency that there is no rate for: their rows are
+   * excluded and counted so the caller can say so. A row with a rate was
+   * converted by `prepareBudgetTransactions`.
    */
   foreignAccountIds?: ReadonlySet<string>;
 }
@@ -70,28 +72,34 @@ export interface BudgetSpend {
  *
  * Split parents are REPLACED by their lines, so a £120 shop split £90 Food /
  * £30 Household spends against both budgets, exactly as Money files it.
+ *
+ * With `convert`, a row in another currency counts at its own day's rate, as it
+ * does in every report. A row it has no rate for keeps its own figure, and it is
+ * the caller's to leave out.
  */
 export function prepareBudgetTransactions(
   transactions: Transaction[],
-  splits: TransactionSplit[] = []
+  splits: TransactionSplit[] = [],
+  convert?: FlowFactorResolver
 ): DatedDecimalTransaction[] {
-  return expandSplitTransactions(transactions, splits).map(transaction => ({
-    ...transaction,
-    amount: toDecimal(transaction.amount)
-  }));
+  return expandSplitTransactions(transactions, splits).map(transaction => {
+    const amount = toDecimal(transaction.amount);
+    const factor = convert?.(transaction) ?? null;
+    return { ...transaction, amount: factor === null ? amount : amount.times(factor) };
+  });
 }
 
 /**
  * Accounts NOT held in the display currency.
  *
  * Budget spending is a single figure in one currency; a euro account's rows
- * cannot join a sterling total without a rate, and inventing one silently is
- * worse than leaving them out and saying so. An account with no currency
+ * cannot join a sterling total without a rate. Give this CLOSED accounts too:
+ * their transactions are in the ledger like any other. An account with no currency
  * recorded is treated as being in the display currency — that is what the rest
  * of the app assumes of it.
  */
 export function foreignCurrencyAccountIds(
-  accounts: Account[],
+  accounts: ReadonlyArray<Pick<Account, 'id' | 'currency'>>,
   displayCurrency: string
 ): ReadonlySet<string> {
   const foreign = new Set<string>();

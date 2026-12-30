@@ -5,11 +5,12 @@ import { Modal, ModalBody } from './common/Modal';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { bucketContribution, buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
 import { buildCategoryNameLookup } from '../utils/categoryNames';
-import { toDecimal } from '../utils/decimal';
+import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import type { Category } from '../types';
 import type { SplitExpandedTransaction } from '../utils/transactionSplits';
 import { getDateLocale } from '../utils/dateFormatter';
 import { useAccountCurrencies } from '../hooks/useAccountNames';
+import { useLedgerFlowConvert } from '../hooks/useLedgerFlowConvert';
 import { formatCount, compareNames } from '../utils/localeFormat';
 
 /**
@@ -72,6 +73,9 @@ export default function IncomeExpenseBreakdownModal({
   // wearing the wrong symbol is the most directly checkable falsehood in
   // the app, and history lives in closed accounts).
   const currencyOf = useAccountCurrencies();
+  // The rows print in their own money; a subtotal adds them up in one currency,
+  // at each row's own day's rate, as the figure that was clicked did.
+  const convert = useLedgerFlowConvert();
   const inlineFiling = bucket === 'uncategorized' && onApplyCategories !== undefined;
 
   // Row id → chosen category ('' = choice cleared).
@@ -172,6 +176,12 @@ export default function IncomeExpenseBreakdownModal({
   const valueOf = (t: SplitExpandedTransaction): number =>
     bucket === 'income' || bucket === 'expense' ? bucketContribution(t, bucket) : t.amount;
 
+  const inOneCurrency = (t: SplitExpandedTransaction): DecimalInstance => {
+    const value = toDecimal(valueOf(t));
+    const factor = convert?.(t) ?? null;
+    return factor === null ? value : value.times(factor);
+  };
+
   const handleSort = (key: SortKey): void => {
     if (key === sortKey) setSortDir(d => (d === 1 ? -1 : 1));
     else {
@@ -191,7 +201,7 @@ export default function IncomeExpenseBreakdownModal({
     } else if (sortKey === 'description') {
       sorted.sort((a, b) => sortDir * compareNames(a.description, b.description));
     } else if (sortKey === 'amount') {
-      sorted.sort((a, b) => sortDir * (valueOf(a) - valueOf(b)));
+      sorted.sort((a, b) => sortDir * inOneCurrency(a).comparedTo(inOneCurrency(b)));
     }
 
     if (sortKey !== 'category') {
@@ -209,7 +219,7 @@ export default function IncomeExpenseBreakdownModal({
     }
     const sections = [...byCategory.entries()].map(([name, sectionRows]) => ({
       name: name as string | null,
-      subtotal: sectionRows.reduce((s, t) => s.plus(toDecimal(valueOf(t))), toDecimal(0)).toNumber(),
+      subtotal: sectionRows.reduce((s, t) => s.plus(inOneCurrency(t)), toDecimal(0)).toNumber(),
       rows: sectionRows.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
     }));
     /*
@@ -261,7 +271,7 @@ export default function IncomeExpenseBreakdownModal({
     );
     return { sections: capped, truncated };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleRows, sortKey, sortDir, categoryName, bucket]);
+  }, [visibleRows, sortKey, sortDir, categoryName, bucket, convert]);
 
   const colourClass = bucket === 'income'
     ? 'text-green-600 dark:text-green-400'

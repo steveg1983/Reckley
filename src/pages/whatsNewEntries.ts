@@ -41,6 +41,18 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-30',
     area: 'App',
+    title: 'Choose which period your budget warnings are about',
+    body: 'In Settings, under Budget Alerts, you can now be warned about this month, the year so far or the whole year, whichever way the Budget page is set to read. Each warning says which one it means, such as "You have overspent on Food this month".',
+  },
+  {
+    date: '2026-12-30',
+    area: 'App',
+    title: 'Budgets count what you spend in other currencies',
+    body: 'Spending from a dollar or euro account now counts towards your budgets, at the exchange rate of the day you spent it. Until now it was left out, and the page said so.',
+  },
+  {
+    date: '2026-12-30',
+    area: 'App',
     title: 'Merge one category group into another',
     body: 'In Settings, Categories, a whole group can now be merged into another. You see what will happen to every category inside it first: ones with the same name are joined, the rest move across, and you can change any of them. If a category would end up with two budgets, you choose which to keep.',
   },

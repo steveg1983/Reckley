@@ -195,6 +195,8 @@ export interface ReckleyPort {
   createTransaction(input: NewTransaction): Promise<Transaction>;
 }
 
+const SPLIT_PARENTS_PER_READ = 100;
+
 // ── The Supabase half ───────────────────────────────────────────────────────
 
 interface TransactionRow {
@@ -622,16 +624,18 @@ export function createSupabasePort(
       const rows = paged.rows.map(toTransaction);
       const capped = paged.capped;
       const parentIds = rows.filter(row => row.isSplit).map(row => row.id);
-      let splits: TransactionSplit[] = [];
-      if (parentIds.length > 0) {
+      const splits: TransactionSplit[] = [];
+      // A hundred at a time: the ids travel in the address, and an answer is
+      // clamped at 1,000 rows.
+      for (let start = 0; start < parentIds.length; start += SPLIT_PARENTS_PER_READ) {
         const lines = await supabase
           .from('transaction_splits')
           .select('id, transaction_id, category, amount, memo, sort_order, transfer_account_id, linked_transfer_id')
           .eq('user_id', userId)
-          .in('transaction_id', parentIds)
+          .in('transaction_id', parentIds.slice(start, start + SPLIT_PARENTS_PER_READ))
           .order('sort_order');
         if (lines.error) return fail('split lines', lines.error);
-        splits = ((lines.data ?? []) as SplitRow[]).map(toSplit);
+        splits.push(...((lines.data ?? []) as SplitRow[]).map(toSplit));
       }
       return { rows, splits, capped };
     },

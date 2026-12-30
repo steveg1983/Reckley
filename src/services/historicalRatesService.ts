@@ -35,17 +35,11 @@
  * never for rewriting recorded transfers.
  */
 
-/**
- * Exported so the CSP guard (connectSrcCoversFetchOrigins.test.ts) can assert
- * the ORIGIN THE CODE ACTUALLY FETCHES is allowed by both content-security
- * policies — swapping providers here without updating them fails a named test
- * instead of silently degrading every production report.
- */
-export const PROVIDER_ORIGIN = 'https://api.frankfurter.dev';
-export const HISTORICAL_RATES_PROVIDER = 'European Central Bank reference rates';
-/** The first date the ECB series exists for. */
-const SERIES_EPOCH = '1999-01-04';
+import { fetchRange, fxDayKey, rateLookup, SERIES_EPOCH, type RateOn } from './fx/referenceRates';
 
+/** Exported from here too, for the content-security guard and the callers that key by day. */
+export { fxDayKey, PROVIDER_ORIGIN } from './fx/referenceRates';
+export const HISTORICAL_RATES_PROVIDER = 'European Central Bank reference rates';
 const DB_NAME = 'reckley-fx-history';
 const STORE = 'rates';
 const OPEN_TIMEOUT_MS = 10_000;
@@ -57,11 +51,7 @@ export interface HistoricalRatesProvenance {
 }
 
 export interface HistoricalRates {
-  /**
-   * Units of `currency` per £1 on `date`, carrying business days across gaps
-   * as documented above. Null when the currency has no data at all.
-   */
-  rateOn(date: Date, currency: string): number | null;
+  rateOn: RateOn;
   provenance: HistoricalRatesProvenance | null;
   /** Currencies asked for that the provider has no series for. */
   unavailable: readonly string[];
@@ -74,12 +64,6 @@ interface CurrencyHistory {
   through: string;
   /** Rate per date key, business days only. */
   rates: Record<string, number>;
-}
-
-export function fxDayKey(date: Date): string {
-  const month = `${date.getMonth() + 1}`.padStart(2, '0');
-  const day = `${date.getDate()}`.padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 /* ───────────────────────── storage ─────────────────────────
@@ -157,28 +141,6 @@ async function writeHistory(history: CurrencyHistory): Promise<void> {
 }
 
 /* ───────────────────────── fetching ───────────────────────── */
-
-interface RangeResponse {
-  rates?: Record<string, Record<string, number>>;
-}
-
-async function fetchRange(
-  currencies: readonly string[],
-  fromKey: string,
-  toKey: string
-): Promise<Record<string, Record<string, number>> | null> {
-  try {
-    const symbols = currencies.join(',');
-    const response = await fetch(
-      `${PROVIDER_ORIGIN}/v1/${fromKey}..${toKey}?base=GBP&symbols=${symbols}`
-    );
-    if (!response.ok) return null;
-    const body = (await response.json()) as RangeResponse;
-    return body.rates ?? null;
-  } catch {
-    return null;
-  }
-}
 
 const addDays = (key: string, days: number): string => {
   const [y, m, d] = key.split('-').map(Number);
@@ -270,31 +232,10 @@ export async function getHistoricalRates(
       }
     }
 
-    const sortedKeysByCurrency = new Map<string, string[]>();
-    for (const [currency, history] of histories) {
-      sortedKeysByCurrency.set(currency, Object.keys(history.rates).sort());
-    }
+    const rateOn = rateLookup(new Map([...histories].map(([currency, history]) => [currency, history.rates])));
 
     return {
-      rateOn(date: Date, currency: string): number | null {
-        if (currency === 'GBP') return 1;
-        const history = histories.get(currency);
-        const keys = sortedKeysByCurrency.get(currency);
-        if (!history || !keys || keys.length === 0) return null;
-        const wantedKey = fxDayKey(date);
-        // Binary search for the newest key ≤ wantedKey; before the epoch the
-        // earliest carries backward, past the newest the last carries forward.
-        let lo = 0;
-        let hi = keys.length - 1;
-        if (wantedKey < keys[0]) return history.rates[keys[0]];
-        if (wantedKey >= keys[hi]) return history.rates[keys[hi]];
-        while (lo < hi) {
-          const mid = Math.ceil((lo + hi) / 2);
-          if (keys[mid] <= wantedKey) lo = mid;
-          else hi = mid - 1;
-        }
-        return history.rates[keys[lo]];
-      },
+      rateOn,
       provenance: newest === null
         ? null
         : (() => {

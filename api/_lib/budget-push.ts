@@ -1,11 +1,20 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { measureBudget, parseBudgetView, BUDGET_VIEW_KEY, type BudgetView } from '../../src/utils/budgetView.js';
-import { bandOf, MUTED_BUDGETS_KEY, parseMutedBudgets, type BudgetBand } from '../../src/utils/budgetAlerts.js';
+import {
+  alertPeriodWords,
+  bandOf,
+  BUDGET_ALERT_VIEW_KEY,
+  MUTED_BUDGETS_KEY,
+  parseBudgetAlertView,
+  parseMutedBudgets,
+  type BudgetBand,
+} from '../../src/utils/budgetAlerts.js';
 import { DEVICE_TIME_ZONE_KEY, parsePhoneNotificationPrefs, PHONE_NOTIFICATION_PREFS_KEY } from '../../src/services/push/prefs.js';
 import { budgetLabel, evaluateRunningBudgets, localDay, type RunningBudgets } from './budget-status.js';
 import { createSupabasePort } from './mcp/port.js';
 import { loadPreferenceValues, notifyUser, pushDeps, usersWithEnabledDevices, type NotifyOutcome, type PushNote } from './push.js';
 import { BANK_AUTO_SYNC_PREFS_KEY, isCloudMode } from './reminder-push.js';
+import { captureServerError } from './sentry.js';
 import { describeSupabaseFailure } from './supabase-failure.js';
 import { usableTimeZone, wallClockIn } from './widget-budgets.js';
 
@@ -19,7 +28,8 @@ import { usableTimeZone, wallClockIn } from './widget-budgets.js';
  * Every quarter-hour (the reminders cron), for each person who switched
  * "Budgets" on in cloud mode, the running budgets are evaluated exactly as the
  * Budget page and the widgets evaluate them (evaluateRunningBudgets, then
- * measureBudget under the person's own reading), against the threshold set in
+ * measureBudget over the stretch the person chose for their warnings, or the
+ * Budget page's own reading), against the threshold set in
  * Settings, Budget Alerts (80% unless changed): the same two bands the app's
  * own alerts use, "near" at the threshold and "over" from 100%.
  *
@@ -64,6 +74,8 @@ export interface BudgetPushSummary {
   sent: number;
   retired: number;
   failed: number;
+  /** People whose budgets could not be worked out this time. Nobody else waits on them. */
+  unread: number;
 }
 
 /** The threshold from Settings, Budget Alerts (the slider runs 50–95%); anything unreadable is the default. */
@@ -72,26 +84,37 @@ export function alertThresholdFrom(raw: string | undefined): number {
   return Number.isFinite(value) && value >= 1 && value <= 100 ? value : DEFAULT_ALERT_THRESHOLD;
 }
 
-/** The lock-screen words. A percentage, never an amount. */
-export const budgetNote = (budgetId: string, name: string, band: BudgetBand, percentage: number): PushNote =>
+/**
+ * The lock-screen words. A percentage, never an amount, and always the days it
+ * is about (owner, 30 Dec 2026: "say you have overspent on food 'this month'").
+ */
+export const budgetNote = (
+  budgetId: string,
+  name: string,
+  band: BudgetBand,
+  percentage: number,
+  when: string
+): PushNote =>
   band === 'over'
     ? {
-        title: 'Budget spent',
-        body: `${name} has used all of its budget.`,
+        title: percentage > 100 ? 'Over budget' : 'Budget spent',
+        body: percentage > 100
+          ? `You have overspent on ${name} ${when}.`
+          : `${name} has used all of its budget ${when}.`,
         url: '/budget',
         collapseId: `budget-${budgetId}`,
         threadId: 'budgets',
       }
     : {
         title: 'Budget nearly spent',
-        body: `${name} has used ${Math.floor(percentage)}% of its budget.`,
+        body: `${name} has used ${Math.floor(percentage)}% of its budget ${when}.`,
         url: '/budget',
         collapseId: `budget-${budgetId}`,
         threadId: 'budgets',
       };
 
 export const pushBudgetAlerts = async (deps: BudgetPushDeps): Promise<BudgetPushSummary> => {
-  const summary: BudgetPushSummary = { users: 0, notCloud: 0, flagged: 0, pushed: 0, rearmed: 0, sent: 0, retired: 0, failed: 0 };
+  const summary: BudgetPushSummary = { users: 0, notCloud: 0, flagged: 0, pushed: 0, rearmed: 0, sent: 0, retired: 0, failed: 0, unread: 0 };
   const withDevices = await deps.usersWithDevices();
   if (withDevices.length === 0) return summary;
   const preferences = await deps.loadPreferences(withDevices);
@@ -108,9 +131,17 @@ export const pushBudgetAlerts = async (deps: BudgetPushDeps): Promise<BudgetPush
 
     const today = wallClockIn(usableTimeZone(values[DEVICE_TIME_ZONE_KEY]), instant);
     const threshold = alertThresholdFrom(values[ALERT_THRESHOLD_KEY]);
-    const view: BudgetView = parseBudgetView(values[BUDGET_VIEW_KEY]);
+    const view: BudgetView = parseBudgetAlertView(values[BUDGET_ALERT_VIEW_KEY]) ?? parseBudgetView(values[BUDGET_VIEW_KEY]);
     const muted = new Set(parseMutedBudgets(values[MUTED_BUDGETS_KEY]));
-    const [running, marks] = await Promise.all([deps.evaluate(userId, today), deps.loadMarks(userId)]);
+    let running: RunningBudgets;
+    try {
+      running = await deps.evaluate(userId, today);
+    } catch (error) {
+      summary.unread += 1;
+      await captureServerError(error, { cron: 'reminders', job: 'budgets' });
+      continue;
+    }
+    const marks = await deps.loadMarks(userId);
 
     const stillFlagged = new Set<string>();
     for (const entry of running.evaluated) {
@@ -130,7 +161,7 @@ export const pushBudgetAlerts = async (deps: BudgetPushDeps): Promise<BudgetPush
 
       await deps.mark(userId, entry.budget.id, { band, periodStart });
       const name = budgetLabel(entry.budget, entry.categoryId, running.categories);
-      const outcome = await deps.notify(userId, budgetNote(entry.budget.id, name, band, measure.percentage));
+      const outcome = await deps.notify(userId, budgetNote(entry.budget.id, name, band, measure.percentage, alertPeriodWords(measure, entry.window)));
       summary.pushed += 1;
       summary.sent += outcome.sent;
       summary.retired += outcome.retired;
