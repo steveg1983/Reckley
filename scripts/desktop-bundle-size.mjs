@@ -651,13 +651,14 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  *
  *     - XML reader, unused    3790.9 KiB raw   1180.1 KiB gzip    -59.7 / -20.1
  *     + exchange rates        3805.3 KiB raw   1186.4 KiB gzip    +14.4 / +6.3
+ *     + search, bell, add     3812.3 KiB raw   1187.7 KiB gzip     +7.0 / +1.3
  *
  * A move DOWN (30 Dec 2026), the net of lists that keep each currency and of
  * taking out what mdb-reader loaded to open password-protected Access
  * databases. The budgets followed on the owner's word: 3830 / 1192.
  */
-const BASELINE_TOTAL_RAW_KIB = 3805.3;
-const BASELINE_TOTAL_GZIP_KIB = 1186.4;
+const BASELINE_TOTAL_RAW_KIB = 3812.3;
+const BASELINE_TOTAL_GZIP_KIB = 1187.7;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that

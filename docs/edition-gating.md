@@ -335,7 +335,7 @@ that got the credit. Each was given the treatment the data layer had:
 | `PreferencesContext → preferencesService → supabaseClient` | the DEFAULT store, resolved when nobody has said | `@prefs-store` | `null` — `bootDeviceLedger` attached the file first |
 | `scopedLogger → loggingService → lib/sentry` | two imported functions | `@telemetry` | this machine's console |
 | `DemoModeIndicator → demoData → storageAdapter` | a hosted demo's sample data | `@chrome` | nothing — there is no hosted demo to be in |
-| `Breadcrumbs`, `GlobalSearch`, the bell, the quick-add `→ AppContextSupabase` | the web's state layer, reached four ways | `@chrome` | nothing yet, and this is the part that is owed |
+| `Breadcrumbs`, `GlobalSearch`, the bell, the quick-add `→ AppContextSupabase` | the web's state layer, reached four ways | `@chrome` until 30 Dec 2026; now only the breadcrumb is | the same components: the window mounts the state layer, so `Layout` imports them |
 | `NavComponents → ActivityBadge → useActivityTracking → useUser()` | a per-owner localStorage key, on a nav badge | `@identity` | the uuid in the file's `users` row |
 
 The same walk now reaches **65 modules, 9 packages and no cloud at all**, and

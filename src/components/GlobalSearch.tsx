@@ -75,7 +75,7 @@ const asTransaction = (data: SearchResult['data']): { id: string; accountId: str
 const getResultRoute = (result: SearchResult): string => {
   switch (result.type) {
     case 'account':
-      return '/accounts';
+      return `/accounts/${result.id}`;
     case 'transaction': {
       const transaction = asTransaction(result.data);
       return transaction

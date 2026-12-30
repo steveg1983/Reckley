@@ -3,6 +3,7 @@ import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { toDecimal, parseMoneyInput, parseUnitPriceInput, type DecimalInstance } from '../utils/decimal';
 import { FUTURE_DATE_MESSAGE, isAfterToday, todayIsoDay } from '../utils/futureDate';
 import { useFxQuote } from '../hooks/useFxQuote';
+import { sumInOneCurrency, useRatesTo } from '../hooks/useRatesTo';
 import {
   AMOUNT_DP,
   RATE_DP,
@@ -283,7 +284,7 @@ export default function PortfolioManager({
   canLookUpShares = true,
   onAddSignalHandled
 }: PortfolioManagerProps): React.JSX.Element {
-  const { formatCurrency, convert, convertAndSum, displayCurrency } = useCurrencyDecimal();
+  const { formatCurrency, convert, displayCurrency } = useCurrencyDecimal();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editing, setEditing] = useState<InvestmentHolding | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -699,23 +700,19 @@ export default function PortfolioManager({
   }, [previewKey, entryCcy, displayCurrency, convert]);
 
   /**
-   * The list's total, CONVERTED. Summing costBasis raw added dollars to
-   * pounds the moment one holding traded in another currency — the exact
-   * "portfolio balance correct in the user's base currency" ask.
+   * The list's total, CONVERTED, by the page's one rule for adding currencies
+   * up: with no rate for one of them there is no total, and the currency is
+   * named. It used to be added in as it stood, a dollar for a pound.
    */
-  const [totalCostBasisInBase, setTotalCostBasisInBase] = useState<DecimalInstance | null>(null);
   const mixedCurrencies = holdings.some((h) => (h.currency || currency) !== displayCurrency);
-  useEffect(() => {
-    let cancelled = false;
-    void convertAndSum(
-      holdings.map((h) => ({ amount: h.costBasis, currency: h.currency || currency }))
-    ).then((total) => {
-      if (!cancelled) setTotalCostBasisInBase(total);
-    }).catch(() => {
-      if (!cancelled) setTotalCostBasisInBase(null);
-    });
-    return () => { cancelled = true; };
-  }, [holdings, currency, convertAndSum]);
+  const costRates = useRatesTo(holdings.map((h) => h.currency || currency), displayCurrency);
+  const totalCost = costRates.loading
+    ? null
+    : sumInOneCurrency(
+        holdings.map((h) => ({ currency: h.currency || currency, amount: toDecimal(h.costBasis) })),
+        costRates.rateOf
+      );
+  const costIsWhole = totalCost !== null && totalCost.missing.length === 0;
 
   const handleSave = async (): Promise<void> => {
     setFormError('');
@@ -1020,15 +1017,17 @@ export default function PortfolioManager({
                     Total cost basis
                     {/* Named only when it did WORK: with a dollar holding in the
                         list, an unlabelled total silently added currencies. */}
-                    {mixedCurrencies && (
+                    {mixedCurrencies && totalCost !== null && (
                       <span className="ml-2 text-xs font-normal text-gray-500 dark:text-gray-400">
-                        in {displayCurrency}, at today's rate
+                        {costIsWhole
+                          ? `in ${displayCurrency}, ${costRates.basis}`
+                          : `no exchange rate for ${totalCost.missing.join(', ')}, so no total`}
                       </span>
                     )}
                   </span>
                   <span className="text-xl font-bold text-gray-900 dark:text-white tabular-nums">
-                    {totalCostBasisInBase !== null
-                      ? `${mixedCurrencies ? '\u2248 ' : ''}${formatCurrency(totalCostBasisInBase, displayCurrency)}`
+                    {totalCost !== null && costIsWhole
+                      ? `${mixedCurrencies ? '\u2248 ' : ''}${formatCurrency(totalCost.total, displayCurrency)}`
                       : '—'}
                   </span>
                 </div>

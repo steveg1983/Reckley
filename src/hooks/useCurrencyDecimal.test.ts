@@ -54,26 +54,6 @@ vi.mock('../utils/currency-decimal', () => ({
     const rate = rates[from]?.[to] || 1;
     return toDecimal(value * rate);
   }),
-  convertMultipleCurrencies: vi.fn(async (amounts, targetCurrency) => {
-    // Mock conversion of multiple currencies
-    let total = toDecimal(0);
-    for (const item of amounts) {
-      const value = typeof item.amount === 'object' && item.amount.toNumber ? item.amount.toNumber() : item.amount;
-      if (item.currency === targetCurrency) {
-        total = total.plus(value);
-      } else {
-        // Simple mock conversion
-        const rates: Record<string, Record<string, number>> = {
-          USD: { EUR: 0.85, GBP: 0.73 },
-          EUR: { USD: 1.18, GBP: 0.86 },
-          GBP: { USD: 1.37, EUR: 1.16 }
-        };
-        const rate = rates[item.currency]?.[targetCurrency] || 1;
-        total = total.plus(value * rate);
-      }
-    }
-    return total;
-  })
 }));
 
 describe('useCurrencyDecimal', () => {
@@ -98,14 +78,12 @@ describe('useCurrencyDecimal', () => {
       expect(result.current).toHaveProperty('formatCurrency');
       expect(result.current).toHaveProperty('convertAndFormat');
       expect(result.current).toHaveProperty('convert');
-      expect(result.current).toHaveProperty('convertAndSum');
       expect(result.current).toHaveProperty('displayCurrency');
       expect(result.current).toHaveProperty('getCurrencySymbol');
       
       expect(typeof result.current.formatCurrency).toBe('function');
       expect(typeof result.current.convertAndFormat).toBe('function');
       expect(typeof result.current.convert).toBe('function');
-      expect(typeof result.current.convertAndSum).toBe('function');
       expect(typeof result.current.getCurrencySymbol).toBe('function');
     });
 
@@ -271,69 +249,6 @@ describe('useCurrencyDecimal', () => {
     });
   });
 
-  describe('convertAndSum', () => {
-    it('sums amounts in the same currency', async () => {
-      const { result } = renderHook(() => useCurrencyDecimal());
-      
-      const amounts = [
-        { amount: 100, currency: 'USD' },
-        { amount: 200, currency: 'USD' },
-        { amount: 50, currency: 'USD' }
-      ];
-      
-      const total = await result.current.convertAndSum(amounts);
-      expect(total.toNumber()).toBe(350);
-    });
-
-    it('converts and sums mixed currencies', async () => {
-      const { result } = renderHook(() => useCurrencyDecimal());
-      
-      const amounts = [
-        { amount: 100, currency: 'USD' },    // 100 USD
-        { amount: 100, currency: 'EUR' },    // 100 * 1.18 = 118 USD
-        { amount: 100, currency: 'GBP' }     // 100 * 1.37 = 137 USD
-      ];
-      
-      const total = await result.current.convertAndSum(amounts);
-      expect(total.toNumber()).toBe(355); // 100 + 118 + 137
-    });
-
-    it('handles Decimal amounts', async () => {
-      const { result } = renderHook(() => useCurrencyDecimal());
-      
-      const amounts = [
-        { amount: toDecimal(100), currency: 'USD' },
-        { amount: toDecimal(200), currency: 'USD' }
-      ];
-      
-      const total = await result.current.convertAndSum(amounts);
-      expect(total.toNumber()).toBe(300);
-    });
-
-    it('handles empty array', async () => {
-      const { result } = renderHook(() => useCurrencyDecimal());
-      
-      const total = await result.current.convertAndSum([]);
-      expect(total.toNumber()).toBe(0);
-    });
-
-    it('handles conversion errors by summing without conversion', async () => {
-      const { convertMultipleCurrencies } = await import('../utils/currency-decimal');
-      vi.mocked(convertMultipleCurrencies).mockRejectedValueOnce(new Error('Conversion failed'));
-
-      const { result } = renderHook(() => useCurrencyDecimal());
-
-      const amounts = [
-        { amount: 100, currency: 'USD' },
-        { amount: 200, currency: 'EUR' }
-      ];
-
-      const total = await result.current.convertAndSum(amounts);
-      // Just sums without conversion when conversion fails
-      expect(total.toNumber()).toBe(300);
-    });
-  });
-
   describe('currency preference changes', () => {
     it('updates functions when currency preference changes', () => {
       // Start with USD
@@ -406,67 +321,6 @@ describe('useCurrencyDecimal', () => {
       // TypeScript would normally prevent this, but testing runtime behavior
       const formatted = result.current.formatCurrency(100, null as any);
       expect(formatted).toBeDefined();
-    });
-
-    it('handles mixed Decimal and number amounts in convertAndSum', async () => {
-      const { result } = renderHook(() => useCurrencyDecimal());
-      
-      const amounts = [
-        { amount: toDecimal(100), currency: 'USD' },
-        { amount: 200, currency: 'USD' },
-        { amount: toDecimal(50.50), currency: 'USD' }
-      ];
-      
-      const total = await result.current.convertAndSum(amounts);
-      expect(total.toNumber()).toBe(350.50);
-    });
-  });
-
-  describe('real-world scenarios', () => {
-    it('handles shopping cart with multiple currencies', async () => {
-      const { result } = renderHook(() => useCurrencyDecimal());
-      
-      const cartItems = [
-        { amount: 29.99, currency: 'USD' },    // US item: 29.99
-        { amount: 24.99, currency: 'EUR' },    // EU item: 24.99 * 1.18 = 29.49 USD
-        { amount: 19.99, currency: 'GBP' },    // UK item: 19.99 * 1.37 = 27.39 USD
-      ];
-      
-      const total = await result.current.convertAndSum(cartItems);
-      const formatted = result.current.formatCurrency(total);
-      
-      expect(total.toNumber()).toBeCloseTo(86.87, 1); // 29.99 + 29.49 + 27.39
-      expect(formatted).toBe('$86.86'); // Actual rounding result
-    });
-
-    it('handles investment portfolio values', async () => {
-      const { result } = renderHook(() => useCurrencyDecimal());
-      
-      const holdings = [
-        { amount: toDecimal(10000), currency: 'USD' },  // 10000
-        { amount: toDecimal(5000), currency: 'EUR' },   // 5000 * 1.18 = 5900
-        { amount: toDecimal(3000), currency: 'GBP' }    // 3000 * 1.37 = 4110
-      ];
-      
-      const totalValue = await result.current.convertAndSum(holdings);
-      const formatted = result.current.formatCurrency(totalValue);
-      
-      expect(totalValue.toNumber()).toBe(20010); // 10000 + 5900 + 4110
-      expect(formatted).toBe('$20010.00');
-    });
-
-    it('handles expense tracking across currencies', async () => {
-      const { result } = renderHook(() => useCurrencyDecimal());
-      
-      // Travel expenses in different currencies
-      const expenses = [
-        { amount: 150, currency: 'EUR' },    // Hotel: 150 * 1.18 = 177
-        { amount: 50, currency: 'GBP' },     // Dinner: 50 * 1.37 = 68.5
-        { amount: 30, currency: 'USD' }      // Taxi: 30
-      ];
-      
-      const total = await result.current.convertAndSum(expenses);
-      expect(total.toNumber()).toBe(275.5); // 177 + 68.5 + 30
     });
   });
 });
