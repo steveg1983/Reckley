@@ -118,11 +118,12 @@ export function useGlobalSearch(query: string): {
 
         if (totalScore > 0) {
           const amountFormatted = moneyOf(transaction.amount ?? 0, transaction.accountId);
+          const category = getCategoryName(transaction.category);
           results.push({
             id: transaction.id,
             type: 'transaction',
             title: transaction.description,
-            description: `${transaction.type} - ${amountFormatted} (${getCategoryName(transaction.category)})`,
+            description: `${transaction.type} - ${amountFormatted}${category ? ` (${category})` : ''}`,
             data: transaction,
             score: totalScore,
             matches: [...new Set(allMatches)],

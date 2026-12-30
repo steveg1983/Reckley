@@ -227,6 +227,11 @@ describe('useGlobalSearch', () => {
       expect(row?.description).not.toContain('£');
     });
 
+    it('prints no empty brackets for a payment with no category', () => {
+      const { result } = renderHook(() => useGlobalSearch('overseas'), { wrapper: AllProviders });
+      expect(result.current.results.find(r => r.id === 'tx-usd')?.description).not.toContain('()');
+    });
+
     it('does not call a missing bank name Unknown', () => {
       const { result } = renderHook(() => useGlobalSearch('dollars'), { wrapper: AllProviders });
       const row = result.current.results.find(r => r.id === 'acc-usd');

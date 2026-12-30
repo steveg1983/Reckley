@@ -24,7 +24,6 @@ export default function KeyboardShortcutsHelp({ isOpen, onClose }: KeyboardShort
     if (shortcut.metaKey) keys.push('Cmd');
     
     let keyName = shortcut.key;
-    if (keyName === 'comma') keyName = ',';
     if (keyName === ' ') keyName = 'Space';
     
     keys.push(keyName.toUpperCase());

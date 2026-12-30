@@ -40,6 +40,18 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-30',
+    area: 'App',
+    title: 'Keyboard shortcuts with Alt work on a Mac',
+    body: 'On a Mac, Option with N opens the form for a new transaction from any page, and Option with B, R and the other letters go to their pages. Before, those shortcuts did nothing there.',
+  },
+  {
+    date: '2026-12-30',
+    area: 'Reports',
+    title: 'Rolling 12 months includes its first day',
+    body: 'A payment dated exactly a year ago today is now counted. It was left out before, and so was the first day of the date presets on an account’s page.',
+  },
+  {
+    date: '2026-12-30',
     area: 'Import',
     title: 'The backup taken before a Microsoft Money import can be restored',
     body: 'A Microsoft Money import replaces everything, so it asks you to download a backup first. That file is now a full backup, which Restore accepts, and the import stays off until it has been made. Files it saved before, named money-tracker-export, cannot be restored.',

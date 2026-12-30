@@ -1,5 +1,6 @@
 import { useEffect, useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { shortcutKey } from '../utils/shortcutKey';
 
 export interface KeyboardShortcut {
   key: string;
@@ -30,7 +31,7 @@ export function useKeyboardShortcuts(shortcuts: KeyboardShortcut[]): void {
       }
 
       const matchingShortcut = shortcuts.find(shortcut => {
-        const keyMatches = shortcut.key.toLowerCase() === event.key.toLowerCase();
+        const keyMatches = shortcut.key.toLowerCase() === shortcutKey(event);
         const ctrlMatches = Boolean(shortcut.ctrlKey) === event.ctrlKey;
         const altMatches = Boolean(shortcut.altKey) === event.altKey;
         const shiftMatches = Boolean(shortcut.shiftKey) === event.shiftKey;
@@ -176,7 +177,7 @@ export function useGlobalKeyboardShortcuts(onHelpOpen?: () => void): UseGlobalKe
       category: 'Navigation',
     },
     {
-      key: 'comma',
+      key: ',',
       altKey: true,
       description: 'Go to Settings',
       action: () => navigate('/settings'),
@@ -284,14 +285,12 @@ export function getAllShortcuts(): KeyboardShortcut[] {
     { key: 'g i', description: 'Go to Investments', category: 'Navigation', action: () => {} },
     { key: 'g b', description: 'Go to Budget', category: 'Navigation', action: () => {} },
     { key: 'g c', description: 'Go to Calendar', category: 'Navigation', action: () => {} },
-    { key: 'g g', description: 'Go to Goals', category: 'Navigation', action: () => {} },
     { key: 'g r', description: 'Go to Reports', category: 'Navigation', action: () => {} },
     { key: 'g s', description: 'Go to Settings', category: 'Navigation', action: () => {} },
     
     // Quick Actions (n + key)
     { key: 'n t', description: 'New Transaction', category: 'Quick Actions', action: () => {} },
     { key: 'n a', description: 'New Account', category: 'Quick Actions', action: () => {} },
-    { key: 'n g', description: 'New Goal', category: 'Quick Actions', action: () => {} },
     { key: 'n b', description: 'New Budget', category: 'Quick Actions', action: () => {} },
     
     // Global shortcuts

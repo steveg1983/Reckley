@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { useTopBannerHeight } from './DemoModeIndicator';
+import { useTopBannerHeight } from '../hooks/useTopBannerHeight';
 import { sidePadding } from './layout/chromeOffsets';
 import { useHoldsPlan } from '../hooks/useHoldsPro';
 import { plansAreSoldHere } from '../utils/plansOnSale';

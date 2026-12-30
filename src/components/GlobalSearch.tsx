@@ -274,7 +274,7 @@ const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(
               <div className="p-6 text-center text-gray-500 dark:text-gray-400">
                 <SearchIcon size={32} className="mx-auto mb-3 opacity-60" />
                 <p className="text-base font-medium">Start typing to search…</p>
-                <p className="text-sm mt-1">Search across accounts, transactions, budgets, and goals</p>
+                <p className="text-sm mt-1">Search across accounts, transactions and budgets</p>
               </div>
             )}
 

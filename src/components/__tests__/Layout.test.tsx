@@ -408,6 +408,22 @@ describe('Layout — the Plan menu and split triggers', () => {
     });
   });
 
+  it('opens it with Option+N on a Mac, but not for an ñ typed in a text box', async () => {
+    window.history.pushState({}, '', '/dashboard');
+    renderWithProviders(<Layout />);
+    const box = document.createElement('input');
+    document.body.appendChild(box);
+    try {
+      // What a Mac sends for Option+N: the start of an accent, never an 'n'.
+      fireEvent.keyDown(box, { key: 'Dead', code: 'KeyN', altKey: true });
+      expect(screen.queryByRole('heading', { name: 'Add Transaction' })).not.toBeInTheDocument();
+      fireEvent.keyDown(document.body, { key: 'Dead', code: 'KeyN', altKey: true });
+      expect(await screen.findByRole('heading', { name: 'Add Transaction' }, { timeout: 5000 })).toBeInTheDocument();
+    } finally {
+      box.remove();
+    }
+  });
+
   it('leaves ?action=add alone — on /accounts that means a new ACCOUNT', () => {
     window.history.pushState({}, '', '/accounts?action=add');
 

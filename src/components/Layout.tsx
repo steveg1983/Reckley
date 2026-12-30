@@ -37,6 +37,7 @@ import MobileBottomNav from './MobileBottomNav';
 import AskUserHost from './common/AskUserHost';
 import ViewportDebugOverlay from './ViewportDebugOverlay';
 import { isDemoModeRuntimeAllowed } from '../utils/runtimeMode';
+import { shortcutKey } from '../utils/shortcutKey';
 import {
   APP_BAR_HEIGHT_VAR,
   SAFE_AREA_TOP,
@@ -99,7 +100,7 @@ export default function Layout(): React.JSX.Element {
   }, [openMobileSearch]);
 
   // Publishes APP_BAR_HEIGHT_VAR — see the comment on it in
-  // `layout/chromeOffsets`, and on BANNER_HEIGHT_VAR in DemoModeIndicator,
+  // `layout/chromeOffsets`, and on BANNER_HEIGHT_VAR in useTopBannerHeight,
   // which this deliberately mirrors. In a LAYOUT effect, before paint, so a
   // page's parked chrome is in the right place on the first frame rather than
   // dropping into position after it.
@@ -244,14 +245,20 @@ export default function Layout(): React.JSX.Element {
         openHelp();
       }
       
+      // In a text box, Option+N on a Mac is how an ñ is typed, so there the
+      // key has to have typed the letter itself.
+      const inTextBox = e.target instanceof HTMLElement
+        && (e.target.isContentEditable || e.target.matches('input, textarea, select'));
+      const pressed = inTextBox ? e.key : shortcutKey(e);
+
       // Alt + N to open Add Transaction (global shortcut)
-      if (e.altKey && e.key === 'n') {
+      if (e.altKey && !e.ctrlKey && pressed === 'n') {
         e.preventDefault();
         setShowGlobalAddTransaction(true);
       }
 
       // Alt + M to toggle mobile menu
-      if (e.altKey && e.key === 'm') {
+      if (e.altKey && !e.ctrlKey && pressed === 'm') {
         e.preventDefault();
         toggleMobileMenu();
       }

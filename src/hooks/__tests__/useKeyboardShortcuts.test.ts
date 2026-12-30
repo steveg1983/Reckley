@@ -272,6 +272,26 @@ describe('useGlobalKeyboardShortcuts', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
   });
 
+  it('handles Option and a letter on a Mac, which types something else', () => {
+    renderHook(() => useGlobalKeyboardShortcuts(), {
+      wrapper: AllProviders
+    });
+
+    triggerKeydown({
+      key: '∫',
+      code: 'KeyB',
+      ctrlKey: false,
+      altKey: true,
+      shiftKey: false,
+      metaKey: false,
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+      target: document.body
+    });
+
+    expect(mockNavigate).toHaveBeenCalledWith('/budget');
+  });
+
   it('handles two-key sequence shortcuts', () => {
     const { result } = renderHook(() => useGlobalKeyboardShortcuts(), {
       wrapper: AllProviders
@@ -424,5 +444,7 @@ describe('getAllShortcuts', () => {
     expect(categories).toContain('Quick Actions');
     expect(categories).toContain('Global');
     expect(categories).toContain('Utility');
+    // The Goals page has gone: neither shortcut for it did anything.
+    expect(shortcuts.some(s => /goal/i.test(s.description))).toBe(false);
   });
 });
