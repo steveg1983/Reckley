@@ -53,6 +53,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-30',
     area: 'App',
+    title: 'Payments in accounts you have closed are shown in full',
+    body: 'Find, the Calendar and the Forecast page name the closed account a payment was in, and a transfer to a closed account says which account it went to. Opening one of those payments shows its account and currency. Before, the account was missing or read "Unknown". Closing an account also no longer takes its payments out of your reports until the page is reloaded. The Calendar no longer lists payments as due in an account that is closed.',
+  },
+  {
+    date: '2026-12-30',
+    area: 'App',
     title: 'Dates are right when you are west of the UK',
     body: 'With a phone or computer set to a time zone west of the UK, such as New York, every date was shown a day early, and a payment on the 1st was counted in the month before. Dates now read the same wherever you are. Nothing stored has changed, and nothing changes in the UK.',
   },

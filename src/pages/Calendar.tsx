@@ -21,6 +21,7 @@ import { useViewSwitch } from '../hooks/useViewChoice';
 import { CALENDAR_NET_WORTH } from '../utils/viewChoices';
 import { computeIncomeExpense, buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
 import { useTotalsConvert } from '../hooks/useFlowConvert';
+import { useKnownAccountNames } from '../hooks/useAccountNames';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { datedRatesBasis } from '../utils/ratesWords';
 import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
@@ -259,8 +260,12 @@ function CalendarView() {
       // income as it always was; on, both legs show, each in its own account
       // and naming the other, so the pair reads as one movement seen from
       // two sides. The day marks below follow the same choice.
-      .expected.filter(item => showTransfers || item.kind !== 'transfer'),
-    [transactions, confirmedKeys, today, visibleMonthEnd, dueWindowEnd, showTransfers, expectedPlans]
+      //
+      // And nothing is due in an account that has been closed: its history is
+      // on this page, but no money can move in it.
+      .expected.filter(item =>
+        (showTransfers || item.kind !== 'transfer') && accounts.some(a => a.id === item.accountId)),
+    [transactions, accounts, confirmedKeys, today, visibleMonthEnd, dueWindowEnd, showTransfers, expectedPlans]
   );
 
   /** The panel's window: the next 30 days, from today wherever the grid is. */
@@ -288,10 +293,8 @@ function CalendarView() {
     return item.about ? aboutAmount(figure) : figure;
   };
 
-  const accountNameById = useMemo(
-    () => new Map(accounts.map(a => [a.id, a.name])),
-    [accounts]
-  );
+  // Closed accounts are named too: their payments are on this page.
+  const accountNameOf = useKnownAccountNames();
 
   /* The due-next panel shows EVERYTHING in its window. It capped at eight
      nearest-by-date with a "show all" door — which buried anything large
@@ -388,7 +391,7 @@ function CalendarView() {
    * that would then claim to be complete.
    */
   /** One labeller and one kind-lookup, shared by every breakdown below. */
-  const labeller = useMemo(() => createCategoryLabeller(categories, accounts), [categories, accounts]);
+  const labeller = useMemo(() => createCategoryLabeller(categories, historicalAccounts), [categories, historicalAccounts]);
   const categoryKinds = useMemo(() => buildCategoryKindLookup(categories), [categories]);
 
   const weekBreakdown = useMemo(() => {
@@ -747,11 +750,11 @@ function CalendarView() {
                     {item.state === 'late' && (
                       <span className="text-xs text-gray-500 dark:text-gray-400">Expected, not yet seen</span>
                     )}
-                    {accountNameById.get(item.accountId) && (
+                    {accountNameOf(item.accountId) && (
                       <span className="text-xs text-gray-400 dark:text-gray-500 truncate">
-                        {accountNameById.get(item.accountId)}
-                        {item.kind === 'transfer' && item.counterpartAccountId && accountNameById.get(item.counterpartAccountId) && (
-                          <> {item.direction === 'out' ? 'to' : 'from'} {accountNameById.get(item.counterpartAccountId)}</>
+                        {accountNameOf(item.accountId)}
+                        {item.kind === 'transfer' && item.counterpartAccountId && accountNameOf(item.counterpartAccountId) && (
+                          <> {item.direction === 'out' ? 'to' : 'from'} {accountNameOf(item.counterpartAccountId)}</>
                         )}
                       </span>
                     )}
@@ -1120,7 +1123,7 @@ function CalendarView() {
                               <span className="block text-sm text-gray-900 dark:text-white truncate">{row.description}</span>
                               <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">
                                 {labeller(row) || 'Uncategorised'}
-                                {accountNameById.get(row.accountId) && <> · {accountNameById.get(row.accountId)}</>}
+                                {accountNameOf(row.accountId) && <> · {accountNameOf(row.accountId)}</>}
                               </span>
                             </span>
                             <span className={`text-sm tabular-nums shrink-0 ${
@@ -1268,7 +1271,7 @@ function CalendarView() {
                             <span className="block text-sm text-gray-900 dark:text-white truncate">{row.description}</span>
                             <span className="block text-xs text-gray-500 dark:text-gray-400">
                               {new Date(row.date).toLocaleDateString(getDateLocale(), { day: 'numeric', month: 'short' })}
-                              {accountNameById.get(row.accountId) && <> · {accountNameById.get(row.accountId)}</>}
+                              {accountNameOf(row.accountId) && <> · {accountNameOf(row.accountId)}</>}
                             </span>
                           </span>
                           <span className={`text-sm tabular-nums shrink-0 ${

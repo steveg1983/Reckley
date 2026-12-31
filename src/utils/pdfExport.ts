@@ -9,6 +9,7 @@ import type { FlowFactorResolver } from './incomeExpense';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { formatShortDate, formatTime } from '../utils/dateFormatter';
 import { drawPdfLockup } from './pdfBrand';
+import { todayIsoDay } from './futureDate';
 
 type JsPDFInstance = InstanceType<typeof import('jspdf').default>;
 type RGB = readonly [number, number, number];
@@ -402,7 +403,7 @@ export async function generatePDFReport(data: ReportData, _accounts: Account[]):
   stampFooter(pdf, writer);
 
   // Save the PDF
-  const filename = `financial-report-${new Date().toISOString().split('T')[0]}.pdf`;
+  const filename = `financial-report-${todayIsoDay()}.pdf`;
   pdf.save(filename);
 }
 

@@ -4,7 +4,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { dataPort } from '@data';
 import CategoryTransactionsModal from './CategoryTransactionsModal';
 import type { Transaction } from '../types';
 
@@ -126,5 +127,25 @@ describe('CategoryTransactionsModal', () => {
     expect(screen.queryByTestId('edit-transaction-modal')).not.toBeInTheDocument();
     // List is still there behind it
     expect(screen.getByText('A S CAR VALET SER')).toBeInTheDocument();
+  });
+
+  it('finds an amount typed with its pence, and a closed account by its bank', async () => {
+    vi.spyOn(dataPort, 'listClosedAccounts').mockResolvedValue([{
+      id: 'acc-shut', name: 'Old Current', type: 'current', balance: 0, currency: 'GBP',
+      institution: 'Pellam Bank', lastUpdated: new Date('2026-01-01'), isActive: false,
+    }]);
+    transactions.push(txn({ id: 't5', description: 'HALBERD TYRES', amount: -1250, accountId: 'acc-shut' }));
+    try {
+      renderModal();
+      const search = screen.getByPlaceholderText(/search/i);
+      fireEvent.change(search, { target: { value: '1,250.00' } });
+      await waitFor(() => expect(screen.queryByText('A S CAR VALET SER')).not.toBeInTheDocument());
+      expect(screen.getByText('HALBERD TYRES')).toBeInTheDocument();
+      fireEvent.change(search, { target: { value: 'pellam' } });
+      await waitFor(() => expect(screen.getByText('HALBERD TYRES')).toBeInTheDocument());
+      expect(screen.queryByText('A S CAR VALET SER')).not.toBeInTheDocument();
+    } finally {
+      transactions.pop();
+    }
   });
 });

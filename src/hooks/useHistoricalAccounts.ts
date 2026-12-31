@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { dataPort } from '@data';
+import { useMemo } from 'react';
+import { useClosedAccounts } from './useClosedAccounts';
 import type { Account } from '../types';
 
 /**
@@ -40,35 +40,8 @@ import type { Account } from '../types';
  * you hold now and deliberately files the archive separately. This hook is for
  * surfaces that walk HISTORY.
  */
-export function useHistoricalAccounts(openAccounts: Account[]): Account[] {
-  const [closed, setClosed] = useState<Account[]>([]);
-
-  /**
-   * The fetch outlives the page whenever somebody navigates before it lands,
-   * and a state write after that is a write to a component that no longer
-   * exists. Same guard, and the same reason, as the Accounts page's own.
-   */
-  const isMounted = useRef(true);
-  useEffect(() => {
-    isMounted.current = true;
-    return () => { isMounted.current = false; };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const rows = await dataPort.listClosedAccounts();
-        if (!cancelled && isMounted.current) setClosed(rows);
-      } catch {
-        // Non-fatal, and it degrades to exactly the old behaviour: the history
-        // is drawn from the open accounts alone. Better a chart that understates
-        // than a report that refuses to render.
-        if (!cancelled && isMounted.current) setClosed([]);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
+export function useHistoricalAccounts(openAccounts: Account[], wanted = true): Account[] {
+  const closed = useClosedAccounts(wanted);
 
   return useMemo(() => {
     if (closed.length === 0) return openAccounts;

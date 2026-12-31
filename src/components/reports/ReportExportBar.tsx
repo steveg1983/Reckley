@@ -11,6 +11,7 @@ import type { Account, Category } from '../../types';
 import type { FlowFactorResolver, IncomeExpenseBreakdown } from '../../utils/incomeExpense';
 import type { SplitExpandedTransaction } from '../../utils/transactionSplits';
 import { tellUser } from '../../utils/askUser';
+import { todayIsoDay } from '../../utils/futureDate';
 
 const exportLogger = createScopedLogger('ReportExport');
 
@@ -50,7 +51,7 @@ export default function ReportExportBar({
       // categories resolve the Category column to a name — a UUID in a
       // spreadsheet is worthless.
       const csv = exportTransactionsToCSV(rows, accounts, categories);
-      downloadCSV(csv, `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().split('T')[0]}.csv`);
+      downloadCSV(csv, `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${todayIsoDay()}.csv`);
     } catch (error) {
       exportLogger.error('Error exporting CSV', error);
       tellUser('The CSV was not made', 'Nothing was downloaded. Please try again.');

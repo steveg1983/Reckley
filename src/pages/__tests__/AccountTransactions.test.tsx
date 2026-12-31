@@ -130,6 +130,21 @@ describe('Account register — open, closed, and gone', () => {
     expect(DataService.listClosedAccounts).not.toHaveBeenCalled();
   });
 
+  it('names the closed account a transfer went to, on the phone and in the table', async () => {
+    __setAppContextValue({
+      transactions: [{
+        ...OPEN_ROW, id: 'txn-moved', description: 'Synthetic transfer', type: 'transfer',
+        category: 'transfer-out', transferAccountId: CLOSED_ACCOUNT.id,
+      }],
+    });
+    renderRegister('/accounts/acc-open');
+
+    await waitFor(() =>
+      expect(screen.getAllByText(new RegExp(`Transfer > ${CLOSED_ACCOUNT.name}`)).length).toBeGreaterThan(1)
+    );
+    expect(screen.queryByText(/Transfer > Unknown/)).not.toBeInTheDocument();
+  });
+
   it('meets a closed account with its name and the re-open offer, not its transactions', async () => {
     renderRegister('/accounts/acc-closed');
 

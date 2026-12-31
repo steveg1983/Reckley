@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { dataPort } from '@data';
 import ExpectedItemControls from './ExpectedItemControls';
 import { sayTargetOf } from '../../utils/expectedSay';
 import { __resetAppContextValue, __setAppContextValue } from '../../test/mocks/AppContextSupabase';
@@ -200,4 +201,15 @@ describe('a transfer between accounts in different currencies', () => {
     await waitFor(() => expect(linkTransferPair).toHaveBeenCalledTimes(1));
     expect(addTransaction.mock.calls.map(([row]) => [row.accountId, row.amount])).toEqual([['acc-1', -100], ['acc-2', 124.1]]);
   });
+});
+
+it('names the other account, and its currency, when that account has been closed', async () => {
+  const held = { type: 'current' as const, balance: 0, lastUpdated: new Date('2026-01-01') };
+  vi.spyOn(dataPort, 'listClosedAccounts').mockResolvedValue([
+    { ...held, id: 'acc-shut', name: 'Old Dollars', currency: 'USD', isActive: false },
+  ]);
+  __setAppContextValue({ accounts: [{ ...held, id: 'acc-1', name: 'Everyday', currency: 'GBP', isActive: true }] });
+  open(pattern({ source: 'hand', patternKey: null, itemId: 'item-1', kind: 'transfer', counterpartAccountId: 'acc-shut', counterpartAmount: 75 }));
+  fireEvent.click(screen.getByRole('button', { name: "Change this one's amount" }));
+  expect(await screen.findByText(/Old Dollars \(USD\)/)).toBeInTheDocument();
 });

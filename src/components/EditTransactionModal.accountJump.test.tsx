@@ -15,6 +15,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { dataPort } from '@data';
 import EditTransactionModal from './EditTransactionModal';
 import type { Account, Transaction } from '../types';
 
@@ -202,5 +203,16 @@ describe('EditTransactionModal — see this transaction in its account', () => {
 
     // 6 July 2017 — the native input this replaced showed 07/06/2017.
     expect(screen.getByLabelText('Transaction date')).toHaveValue('06/07/2017');
+  });
+
+  it('shows the account of a row whose account has been closed, with its currency', async () => {
+    vi.spyOn(dataPort, 'listClosedAccounts').mockResolvedValue([
+      { ...account('acc-shut', 'Old Dollars'), currency: 'USD', isActive: false },
+    ]);
+    renderModal({ ...SHOP, accountId: 'acc-shut' });
+
+    expect(await screen.findByText('Old Dollars (current, closed)')).toBeInTheDocument();
+    expect(screen.getByText(/Amount \(\$\)/)).toBeInTheDocument();
+    expect(seeInAccount()).toHaveTextContent('See this transaction in Old Dollars');
   });
 });
