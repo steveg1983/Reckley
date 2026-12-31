@@ -43,9 +43,6 @@
 //!
 //! # What the cloud does here that this file cannot
 //!
-//! * **Attachments.** The cloud moves a deleted row's files to its entry and
-//!   back. This file has no attachments table (the desktop edition's files are
-//!   a later slice), so there is nothing to move.
 //! * **The feed's tombstone.** The cloud lifts `deleted_feed_transactions` on a
 //!   restore so the bank does not think the row is still deleted. This file
 //!   has no bank feed and no tombstone table.
@@ -227,6 +224,11 @@ pub(super) fn write_entry(transaction: &rusqlite::Transaction<'_>, id: &str, now
             own_before
         ],
     )?;
+    // Its files wait with it, or the delete that follows would take them.
+    transaction.execute(
+        "UPDATE attachments SET transaction_id = NULL, trashed_transaction_id = ?1 WHERE transaction_id = ?1",
+        [id],
+    )?;
     Ok(())
 }
 
@@ -344,6 +346,13 @@ pub fn restore_deleted_transaction(
         line.remove("linked_transfer_id");
         insert_stored(&transaction, "transaction_splits", &line)?;
     }
+
+    // ── Its files, before the entry they wait on goes. ──────────────────────
+    transaction.execute(
+        "UPDATE attachments SET transaction_id = ?1, trashed_transaction_id = NULL
+          WHERE trashed_transaction_id = ?1",
+        [&command.id],
+    )?;
 
     // ── The transfer, linked again only when the other side is free. ────────
     let relinked = match counterpart_id.as_deref() {

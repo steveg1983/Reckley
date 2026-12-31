@@ -23,13 +23,17 @@ import BankingCriticalIncidentBadgeComponent from '../../components/BankingCriti
 import { Suspense, createElement } from 'react';
 import { useAccountBankSync as useAccountBankSyncHook } from '../../hooks/useAccountBankSync';
 import { useBankConnectionSnapshot as useBankConnectionSnapshotHook } from '../../hooks/useBankConnectionSnapshot';
+import { cloudAttachmentMarks } from '../../services/attachments/cloudAttachmentMarks';
 import { lazyWithRecovery } from '../../utils/lazyWithRecovery';
 import type {
   ServiceBankConnections,
   ServiceSessionGuard,
   ServiceIncidentBadge,
   ServicePanel,
+  ServiceAttachToTransaction,
+  ServiceNewTransactionAttachments,
   ServiceTransactionAttachments,
+  UseServiceAttachedTransactions,
   UseServiceBankConnections,
   UseServiceBankSync
 } from '../service';
@@ -42,8 +46,12 @@ export type {
   ServiceBankConnectionsProps,
   ServiceIncidentBadge,
   ServicePanel,
+  ServiceAttachToTransaction,
+  ServiceNewTransactionAttachments,
+  ServiceNewTransactionAttachmentsProps,
   ServiceTransactionAttachments,
   ServiceTransactionAttachmentsProps,
+  UseServiceAttachedTransactions,
   UseServiceBankConnections,
   UseServiceBankSync
 } from '../service';
@@ -97,23 +105,38 @@ export const BankConnections: ServiceBankConnections = lazyWithRecovery(
 );
 
 /*
- * The two attachment members are their own chunks, each behind its own
+ * The attachment screens are a chunk of their own, each behind its own
  * Suspense. Imported outright they put the store and both screens into the
  * main chunk, which every page pays for (measured 3 Dec 2026: 331.1 KB
  * against a 330 KB budget). And the boundary is HERE, not the caller's: the
  * section is drawn inside the transaction editor, and suspending to the
  * editor's own boundary would blank the whole form while one section loads.
  */
-const LazyTransactionAttachments = lazyWithRecovery(
-  () => import('../../components/attachments/TransactionAttachments')
-);
-const LazyAttachmentsLibrary = lazyWithRecovery(
-  () => import('../../components/attachments/AttachmentsLibrary')
-);
+const cloudAttachments = () => import('../../components/attachments/CloudAttachments');
+const LazyTransactionAttachments = lazyWithRecovery(async () => ({
+  default: (await cloudAttachments()).CloudTransactionAttachments
+}));
+const LazyNewTransactionAttachments = lazyWithRecovery(async () => ({
+  default: (await cloudAttachments()).CloudNewTransactionAttachments
+}));
+const LazyAttachmentsLibrary = lazyWithRecovery(async () => ({
+  default: (await cloudAttachments()).CloudAttachmentsLibrary
+}));
 
 /** The files attached to one transaction, in the editor. Kept with the account. */
 export const TransactionAttachments: ServiceTransactionAttachments = props =>
   createElement(Suspense, { fallback: null }, createElement(LazyTransactionAttachments, props));
+
+/** The same section in an add form, for files the transaction will have. */
+export const NewTransactionAttachments: ServiceNewTransactionAttachments = props =>
+  createElement(Suspense, { fallback: null }, createElement(LazyNewTransactionAttachments, props));
+
+/** Attach what was chosen there, once the transaction is saved. */
+export const attachToTransaction: ServiceAttachToTransaction = async (transactionId, files) =>
+  (await import('../../services/attachments/attachmentStore')).attachToCloudTransaction(transactionId, files);
+
+/** Which transactions have a file. Asked for once, when a list first wants to know. */
+export const useAttachedTransactions: UseServiceAttachedTransactions = cloudAttachmentMarks.useMarks;
 
 /** Every attachment in the account, on /documents. */
 export const AttachmentsLibrary: ServicePanel = () =>

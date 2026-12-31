@@ -38,7 +38,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DesktopApp } from './DesktopApp';
-import { tauriInvoke } from './tauriShell';
+import { installAttachmentShell } from './attachmentFolder';
+import { tauriInvoke, tauriSendFile } from './tauriShell';
 import { shellRateSource } from './shellRates';
 import { installRateSource } from '../services/fx/rateSource';
 // The app's OWN stylesheets, exactly as src/main.tsx imports them — the
@@ -53,6 +54,7 @@ import './desktop.css';
 
 const root = document.getElementById('root');
 const invoke = tauriInvoke();
+const sendFile = tauriSendFile();
 
 if (root === null) {
   // Unreachable through `index.html`, which is embedded in the binary beside
@@ -76,6 +78,7 @@ if (root === null) {
   );
 } else {
   installRateSource(shellRateSource(invoke));
+  if (sendFile !== null) installAttachmentShell({ invoke, sendFile });
   createRoot(root).render(
     <StrictMode>
       <DesktopApp invoke={invoke} />

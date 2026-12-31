@@ -23,10 +23,43 @@ import type { Invoke } from '../services/local/coreTransport';
  * happened to be imported in.
  */
 export const tauriInvoke = (): Invoke | null => {
+  const invoke = shellFunction();
+  return invoke === null ? null : (invoke as Invoke);
+};
+
+const shellFunction = (): CallableFunction | null => {
   const candidate = '__TAURI__' in window ? window.__TAURI__ : null;
   if (typeof candidate !== 'object' || candidate === null) return null;
   const core = (candidate as { core?: unknown }).core;
   if (typeof core !== 'object' || core === null) return null;
   const invoke = (core as { invoke?: unknown }).invoke;
-  return typeof invoke === 'function' ? (invoke as Invoke) : null;
+  return typeof invoke === 'function' ? invoke : null;
+};
+
+/** Send the shell a file, with what is said about it. */
+export type SendFile = (command: string, bytes: Uint8Array, facts: Record<string, string>) => Promise<unknown>;
+
+/**
+ * `invoke` with a file for its body. The bytes go as they are, because written
+ * out as JSON they would be four times the size. What is said about them goes
+ * in a header, and a header holds plain ASCII only, so a name in any other
+ * letters is escaped the way JSON itself allows.
+ */
+export const tauriSendFile = (): SendFile | null => {
+  const invoke = shellFunction();
+  if (invoke === null) return null;
+  const send = invoke as (
+    command: string,
+    bytes: Uint8Array,
+    options: { headers: Record<string, string> }
+  ) => Promise<unknown>;
+  return (command, bytes, facts) =>
+    send(command, bytes, {
+      headers: {
+        facts: JSON.stringify(facts).replace(
+          /[\u007f-\uffff]/g,
+          letter => `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`
+        )
+      }
+    });
 };

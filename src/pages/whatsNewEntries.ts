@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-31',
     area: 'App',
+    title: 'More you can do with receipts and invoices',
+    body: 'You can choose files while you are adding a transaction, and they are attached when it is saved. A paperclip marks a transaction that has one, and a PDF opens in the app as a picture does. Documents, under Manage, has Download all, which saves every attached file in one zip, and counts files in the Trash in the space you have used.',
+  },
+  {
+    date: '2026-12-31',
+    area: 'App',
     title: 'Escape goes back one step',
     body: 'Pressing Escape now closes only what is on top. In a form, it closes an open category or account list and leaves the form as you had it; in a payment opened from a list, it takes you back to the list.',
   },

@@ -239,12 +239,12 @@ describe('the edition seams', () => {
     // assistant, which the desktop answers with nothing for good. And a second
     // fact (1 Dec 2026), CHROME_HAS_HOSTED_PAGES: whether "What's new" and
     // "Send feedback" may be linked from the shared frame at all. And a
-    // third (3 Dec 2026), CHROME_HAS_ATTACHMENTS: whether the frame may link
-    // to Documents, which the device edition does not mount yet. And a fourth
+    // third (3 Dec 2026), CHROME_KEEPS_ATTACHMENTS: whether attached
+    // files are with the account or in a folder beside the ledger. And a fourth
     // (27 Dec 2026), CHROME_HAS_LIVE_PRICES: whether share prices can be asked for.
     const chrome = valueExportsOf('src/editions/cloud/chrome.tsx');
     expect(chrome.length).toBe(10);
-    expect(chrome).toContain('CHROME_HAS_ATTACHMENTS');
+    expect(chrome).toContain('CHROME_KEEPS_ATTACHMENTS');
     expect(chrome).toContain('CHROME_HAS_HOSTED_PAGES');
     expect(chrome).toContain('AskButton');
     expect(chrome).toContain('RealtimeDot');
@@ -295,6 +295,9 @@ describe('the edition seams', () => {
       'SpreadsheetExport',
       'writeSpreadsheet'
     ]);
+    // Seventeen since 31 Dec 2026: this edition keeps attached files, in a
+    // folder beside the ledger, and three members came with adding one while a
+    // transaction is being added and the paperclip on its row.
     // Fourteen since 30 Dec 2026: exchange rates, the device's own card. Before
     // that, thirteen since 3 Dec 2026: the attachments section and the Documents
     // list, kept with the cloud account and owed (not ruled out) on a device.
@@ -305,13 +308,16 @@ describe('the edition seams', () => {
       'BankingCriticalIncidentBadge',
       'DangerZone',
       'ExchangeRatesSettings',
+      'NewTransactionAttachments',
       'PhoneNotificationSettings',
       'SessionGuard',
       'SignOutPanel',
       'SubscriptionStatus',
       'TransactionAttachments',
       'WidgetSettings',
+      'attachToTransaction',
       'useAccountBankSync',
+      'useAttachedTransactions',
       'useBankConnectionSnapshot'
     ]);
   });

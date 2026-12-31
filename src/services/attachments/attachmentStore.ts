@@ -24,29 +24,14 @@
 import { supabase } from '../api/supabaseClient';
 import { readEveryPage } from '../api/everyPage';
 import { userIdService } from '../userIdService';
-import { attachmentFailureSentence, attachmentMimeType, refuseAttachment } from './attachmentRules';
+import { ATTACHMENT_ALLOWANCE_BYTES, attachmentFailureSentence, attachmentMimeType, refuseAttachment } from './attachmentRules';
+import { AttachmentError, attachEach, type Attachment, type AttachmentStore, type AttachmentUse } from './attachmentPlace';
+import { cloudAttachmentMarks } from './cloudAttachmentMarks';
 
 /** The storage bucket, as the migration names it. */
 const BUCKET = 'attachments';
 
 const COLUMNS = 'id, transaction_id, file_name, mime_type, size_bytes, uploaded_at';
-
-export interface Attachment {
-  id: string;
-  transactionId: string;
-  fileName: string;
-  mimeType: string;
-  sizeBytes: number;
-  uploadedAt: Date;
-}
-
-/** A failure already worded for a person. */
-export class AttachmentError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'AttachmentError';
-  }
-}
 
 const requireClient = () => {
   if (!supabase) {
@@ -115,7 +100,7 @@ export async function listAttachments(): Promise<Attachment[]> {
 }
 
 /** One transaction's confirmed attachments, oldest first. */
-export async function listTransactionAttachments(transactionId: string): Promise<Attachment[]> {
+async function listTransactionAttachments(transactionId: string): Promise<Attachment[]> {
   const client = requireClient();
   const owner = requireOwner();
   const { data, error } = await client
@@ -130,35 +115,39 @@ export async function listTransactionAttachments(transactionId: string): Promise
 }
 
 /**
- * What the account holds, in bytes, counting uploads still in flight as the
- * database's own sum does.
+ * What the account holds, in bytes, counting files in the Trash and uploads
+ * still in flight, as the database's own sum does.
  */
-export async function attachmentBytesUsed(): Promise<number> {
+export async function attachmentBytesUsed(): Promise<AttachmentUse> {
   const client = requireClient();
   const owner = requireOwner();
   const { rows, error } = await readEveryPage((from, to) => client
     .from('attachments')
-    .select('size_bytes')
+    .select('size_bytes, trashed_transaction_id')
     .eq('user_id', owner)
     .order('id', { ascending: true })
     .range(from, to));
   if (error) throw new AttachmentError(READ_FAILED);
-  return rows.reduce((sum, row) => {
+  const used = { total: 0, inTrash: 0 };
+  for (const row of rows) {
     const size = typeof row.size_bytes === 'number' ? row.size_bytes : Number(row.size_bytes);
-    return Number.isFinite(size) ? sum + size : sum;
-  }, 0);
+    if (!Number.isFinite(size)) continue;
+    used.total += size;
+    if (typeof row.trashed_transaction_id === 'string') used.inTrash += size;
+  }
+  return used;
 }
 
 /**
  * Attach one file to a transaction. Resolves with the confirmed attachment,
  * or rejects with an `AttachmentError` whose message is for the person.
  */
-export async function attachFile(transactionId: string, file: File): Promise<Attachment> {
+async function attachFile(transactionId: string, file: File): Promise<Attachment> {
   const client = requireClient();
   const owner = requireOwner();
 
   const mimeType = attachmentMimeType(file);
-  const refusal = refuseAttachment(file, 0);
+  const refusal = refuseAttachment(file, 0, ATTACHMENT_ALLOWANCE_BYTES);
   if (mimeType === null || refusal !== null) {
     throw new AttachmentError(refusal ?? `${file.name} was not attached. Attachments can be pictures or PDFs.`);
   }
@@ -210,7 +199,7 @@ export async function attachFile(transactionId: string, file: File): Promise<Att
 }
 
 /** Delete an attachment. The server removes its file. */
-export async function removeAttachment(attachmentId: string): Promise<void> {
+async function removeAttachment(attachmentId: string): Promise<void> {
   const client = requireClient();
   const owner = requireOwner();
   const { error } = await client.from('attachments').delete().eq('id', attachmentId).eq('user_id', owner);
@@ -218,7 +207,7 @@ export async function removeAttachment(attachmentId: string): Promise<void> {
 }
 
 /** The file itself, to show or to save. */
-export async function fetchAttachmentFile(attachment: Pick<Attachment, 'id' | 'mimeType'>): Promise<Blob> {
+async function fetchAttachmentFile(attachment: Pick<Attachment, 'id' | 'mimeType'>): Promise<Blob> {
   const client = requireClient();
   const owner = requireOwner();
   const { data, error } = await client.storage.from(BUCKET).download(objectName(owner, attachment.id));
@@ -229,3 +218,18 @@ export async function fetchAttachmentFile(attachment: Pick<Attachment, 'id' | 'm
   // by a browser under a guessed extension.
   return data.type ? data : new Blob([data], { type: attachment.mimeType });
 }
+
+/** The account's attachments, as the screens use them. */
+export const cloudAttachmentStore: AttachmentStore = cloudAttachmentMarks.watch({
+  list: listAttachments,
+  listFor: listTransactionAttachments,
+  used: attachmentBytesUsed,
+  attach: attachFile,
+  remove: removeAttachment,
+  open: fetchAttachmentFile,
+  allowance: ATTACHMENT_ALLOWANCE_BYTES
+});
+
+/** Files chosen while their transaction was being added: a sentence for each that did not go in. */
+export const attachToCloudTransaction = async (transactionId: string, files: readonly File[]): Promise<string[]> =>
+  (await attachEach(cloudAttachmentStore, transactionId, files, refuseAttachment)).problems;

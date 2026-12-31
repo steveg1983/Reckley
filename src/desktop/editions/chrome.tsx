@@ -34,7 +34,7 @@
 import { currentDeviceIdentity } from '../../services/local/deviceIdentity';
 import type {
   ChromeHasBankFeeds,
-  ChromeHasAttachments,
+  ChromeKeepsAttachments,
   ChromeHasHostedPages,
   ChromeHasLivePrices,
   ChromeOrnament
@@ -106,5 +106,5 @@ export const CHROME_HAS_LIVE_PRICES: ChromeHasLivePrices = false;
  */
 export const CHROME_HAS_HOSTED_PAGES: ChromeHasHostedPages = false;
 
-/** Owed: files beside the ledger file, a later slice. Until then, no link. */
-export const CHROME_HAS_ATTACHMENTS: ChromeHasAttachments = false;
+/** Kept in a folder beside the ledger; /documents lists them. */
+export const CHROME_KEEPS_ATTACHMENTS: ChromeKeepsAttachments = 'folder';

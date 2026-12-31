@@ -238,7 +238,22 @@ export interface ServiceTransactionAttachmentsProps {
  * A service member and not part of the shared editor because the files are
  * kept in the account's storage on the server: the cloud half reaches the
  * database client and identity, which a desktop bundle may not contain. The
- * device edition's own answer, files in a folder beside the ledger file, is a
- * later slice; until it lands the device half draws nothing.
+ * device half keeps them in a folder beside the ledger file (31 Dec 2026). The
+ * screens are one set, handed whichever place it is.
  */
 export type ServiceTransactionAttachments = ComponentType<ServiceTransactionAttachmentsProps>;
+
+/** Files chosen in an add form, before there is a transaction to hold them. */
+export interface ServiceNewTransactionAttachmentsProps {
+  files: readonly File[];
+  onChange: (files: File[]) => void;
+}
+
+/** The same section in an add form. */
+export type ServiceNewTransactionAttachments = ComponentType<ServiceNewTransactionAttachmentsProps>;
+
+/** Attach files to a saved transaction: a sentence for each that was not. */
+export type ServiceAttachToTransaction = (transactionId: string, files: readonly File[]) => Promise<string[]>;
+
+/** The transactions that have a file, for the paperclip on their rows. */
+export type UseServiceAttachedTransactions = () => ReadonlySet<string>;

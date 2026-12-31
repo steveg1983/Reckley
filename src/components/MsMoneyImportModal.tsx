@@ -15,7 +15,7 @@ import { MnyDecryptError } from '../services/import/msMoney/mnyDecrypt';
 import { transformMsMoneyExport, type MsMoneyImportResult } from '../services/import/msMoney/transform';
 import type { ImportProgress } from '../services/import/msMoney/msMoneyImport';
 import { createScopedLogger } from '../loggers/scopedLogger';
-import { CHROME_HAS_ATTACHMENTS, CHROME_HAS_BANK_FEEDS } from '@chrome';
+import { CHROME_HAS_BANK_FEEDS } from '@chrome';
 import { formatCount } from '../utils/localeFormat';
 import { formatShortDate } from '../utils/dateFormatter';
 import { formatCurrency } from '../utils/currency-decimal';
@@ -211,7 +211,7 @@ export default function MsMoneyImportModal({ isOpen, onClose, onBackup, onExecut
                     {/* The sync makes an account for a bank account it cannot
                         match to one here, and this import leaves none to match. */}
                     {CHROME_HAS_BANK_FEEDS && ' Banks you have connected stay connected, and the next refresh can add their accounts again beside the imported ones: disconnect them first if you do not want that.'}
-                    {CHROME_HAS_ATTACHMENTS && ' Files attached to transactions are deleted too, and a backup file holds none of them.'}
+                    {' Files attached to transactions are deleted too, and a backup file holds none of them: use Download all in Documents first to keep them.'}
                   </p>
                 </div>
                 <button onClick={() => { void handleBackup(); }} disabled={backingUp}
