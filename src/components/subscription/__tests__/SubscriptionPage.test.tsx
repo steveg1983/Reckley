@@ -88,6 +88,20 @@ describe('SubscriptionPage', () => {
     expect(checkout).toHaveBeenCalledWith('pro', 'token', expect.anything());
   });
 
+  it('a sign-in that could not be read is never shown as no plan, and Try again reads it', async () => {
+    getToken.mockResolvedValueOnce('');
+    vi.spyOn(StripeService, 'getCurrentSubscription').mockResolvedValue(bought);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    render(<SubscriptionPage />);
+    expect(await screen.findByText(/could not be checked just now/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Choose/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Your plan' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/could not be checked/)).not.toBeInTheDocument());
+  });
+
   it('a plan already bought is changed in the billing portal, never bought a second time', async () => {
     vi.spyOn(StripeService, 'getCurrentSubscription').mockResolvedValue(bought);
     const checkout = vi.spyOn(StripeService, 'createCheckoutSession');
@@ -134,6 +148,14 @@ describe('SubscriptionPage', () => {
 
     afterEach(() => {
       delete window.Capacitor;
+    });
+
+    it('says the plan could not be checked, not that there is none', async () => {
+      getToken.mockResolvedValueOnce('');
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      render(<SubscriptionPage />);
+      expect(await screen.findByRole('alert')).toHaveTextContent(/could not be checked/);
+      expect(screen.queryByText('No plan')).not.toBeInTheDocument();
     });
 
     it('a bought plan is named, with no door to billing and no plans to see', async () => {

@@ -40,6 +40,18 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-31',
+    area: 'Investments',
+    title: 'Net worth says when it could not value your investments',
+    body: 'If your holdings or their prices cannot be loaded, pages that include them now say that the figures may be wrong and offer to try again. Before, investments were counted at what you paid for them and nothing said so. A long history of prices is also read in full.',
+  },
+  {
+    date: '2026-12-31',
+    area: 'Import',
+    title: 'Import rules say when a change was not saved',
+    body: 'A rule you add, change or delete is now confirmed with your account before the form closes. If it cannot be saved, the app says so and keeps what you typed. If your rules cannot be loaded, it says that instead of showing none.',
+  },
+  {
+    date: '2026-12-31',
     area: 'App',
     title: 'A lost connection no longer empties the screen',
     body: 'If your accounts cannot be refreshed, the app keeps what was on screen, says that it may be out of date and offers to try again. Before, a refresh that failed could leave your accounts looking empty until you reloaded the page. Nothing was lost from your account. Holdings and past trades that cannot be loaded also say so.',

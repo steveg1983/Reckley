@@ -69,7 +69,6 @@ export default function EnhancedImport(): React.JSX.Element {
   }, []);
 
   const activeRules = importRulesService.getRules().filter(rule => rule.enabled);
-  void rulesLoaded; // re-render trigger: the count above is read from memory
 
   // The MS Money migration REPLACES everything, so the modal takes a backup
   // first: the real one, whole rows read from the store, which Restore from a
@@ -236,7 +235,9 @@ export default function EnhancedImport(): React.JSX.Element {
         >
           <div className="flex items-center justify-between gap-4">
             <p className="text-body text-gray-600 dark:text-gray-400">
-              {activeRules.length > 0
+              {rulesLoaded && importRulesService.isUnread()
+                ? 'Your rules could not be loaded, so an import now may not follow them. Open them to try again.'
+                : activeRules.length > 0
                 ? `${activeRules.length} active rule${activeRules.length === 1 ? '' : 's'} run on every import.`
                 : 'No import rules yet — create one to auto-categorise incoming transactions.'}
             </p>

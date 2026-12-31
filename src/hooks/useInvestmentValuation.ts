@@ -15,7 +15,7 @@
  * wrong, it is the pre-3b truth, and the valued redraw follows in one
  * render when the term arrives.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { dataPort } from '@data';
 import {
   buildInvestmentValuation,
@@ -26,6 +26,12 @@ import type { InvestmentEvent } from '../services/investments/events';
 import type { InvestmentHolding } from '../services/investments/holding';
 import { toDecimal } from '../utils/decimal';
 import { usePriceRates } from './usePriceRates';
+import {
+  clearValuationUnread,
+  markValuationTrying,
+  markValuationUnread,
+  useInvestmentValuationVersion
+} from '../services/investments/valuationSignal';
 
 // One shared zero — a fresh Decimal per deltaAt call would churn in the walks.
 const zero = toDecimal('0');
@@ -33,27 +39,10 @@ const zero = toDecimal('0');
 /**
  * THE STALENESS SIGNAL (owner, 30 Aug, watching a deleted position keep its
  * −£374.71 on the Overview while the register stood empty: "The 3 areas
- * should all be the same, all the time"). The hook used to fetch once per
- * mount, so a surface that outlived a mutation kept valuing positions that
- * no longer existed until a full page reload. Every mutation now bumps this
- * version; every mounted instance of the hook re-reads. Module-level on
- * purpose: the hook's whole contract is one shared answer, and the signal
- * that answer has changed must be exactly as shared.
+ * should all be the same, all the time"). Every mutation bumps one shared
+ * version and every mounted instance of the hook re-reads.
  */
-let valuationVersion = 0;
-const valuationListeners = new Set<() => void>();
-export function bumpInvestmentValuation(): void {
-  valuationVersion += 1;
-  for (const listener of valuationListeners) listener();
-}
-const subscribeToValuation = (listener: () => void): (() => void) => {
-  valuationListeners.add(listener);
-  return () => valuationListeners.delete(listener);
-};
-const readValuationVersion = (): number => valuationVersion;
-/** Changes whenever a holding, a trade or a price does: a read keyed on it stays current. */
-export const useInvestmentValuationVersion = (): number =>
-  useSyncExternalStore(subscribeToValuation, readValuationVersion, readValuationVersion);
+export { bumpInvestmentValuation, useInvestmentValuationVersion } from '../services/investments/valuationSignal';
 
 const NO_PRICES: readonly SymbolPricePoint[] = [];
 
@@ -73,16 +62,12 @@ export function useInvestmentValuation(): InvestmentValuation {
     prices: SymbolPricePoint[];
   } | null>(null);
 
-  const isMounted = useRef(true);
-  useEffect(() => {
-    isMounted.current = true;
-    return () => {
-      isMounted.current = false;
-    };
-  }, []);
+  const [surface] = useState(() => Symbol('valuation'));
+  useEffect(() => () => clearValuationUnread(surface), [surface]);
 
   useEffect(() => {
     let cancelled = false;
+    markValuationTrying(surface);
     void (async () => {
       try {
         const [events, prices, holdings] = await Promise.all([
@@ -90,18 +75,22 @@ export function useInvestmentValuation(): InvestmentValuation {
           dataPort.listAllInvestmentPrices(),
           dataPort.listInvestments()
         ]);
-        if (!cancelled && isMounted.current) setInputs({ events, holdings, prices });
+        if (cancelled) return;
+        setInputs({ events, holdings, prices });
+        clearValuationUnread(surface);
       } catch {
-        // Non-fatal, and it degrades to exactly the pre-3b behaviour: the
-        // surfaces value the ledger alone. Better an at-cost chart than a
-        // report that refuses to render.
-        if (!cancelled && isMounted.current) setInputs({ events: [], holdings: [], prices: [] });
+        // Never fatal: the last valuation read stays, or the ledger alone at
+        // cost if there was none. But an at-cost net worth is a wrong one, so
+        // it is said at the top of the page (components/LedgerNotice).
+        if (cancelled) return;
+        setInputs(held => held ?? { events: [], holdings: [], prices: [] });
+        markValuationUnread(surface);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [version]);
+  }, [version, surface]);
 
   const positions = useMemo(
     () => (inputs === null ? [] : [...inputs.events, ...inputs.holdings]),

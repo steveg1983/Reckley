@@ -49,6 +49,10 @@ class QueryDouble implements PromiseLike<Outcome> {
     return this;
   }
 
+  range(): this {
+    return this;
+  }
+
   single(): Promise<Outcome> {
     return Promise.resolve(this.outcome);
   }

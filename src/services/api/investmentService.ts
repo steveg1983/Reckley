@@ -51,6 +51,7 @@
  * exact bug this service exists to end.
  */
 
+import { readEveryPage } from './everyPage';
 import { supabase, handleSupabaseError } from './supabaseClient';
 import { createScopedLogger } from '../../loggers/scopedLogger';
 import {
@@ -373,17 +374,18 @@ export class InvestmentService {
     symbol: string
   ): Promise<Array<{ date: string; price: string; source: 'quote' | 'manual' | 'trade' | 'import'; currency: string }>> {
     const client = requireClient('this price history');
-    const { data, error } = await client
+    const { rows, error } = await readEveryPage((from, to) => client
       .from('investment_prices')
       .select('price_date, price, source, currency')
       .eq('user_id', userId)
       .eq('symbol', symbol)
-      .order('price_date', { ascending: true });
+      .order('price_date', { ascending: true })
+      .range(from, to));
     if (error) {
       this.logger.error('Failed to read price history', error);
       throw new Error(handleSupabaseError(error));
     }
-    return (data ?? []).map((row) => ({
+    return rows.map((row) => ({
       date: String(row.price_date),
       price: String(row.price),
       source: row.source as 'quote' | 'manual' | 'trade' | 'import',
@@ -546,19 +548,22 @@ export class InvestmentService {
       rows: Record<string, unknown>[];
       error: { code?: string; message: string } | null;
     }> => {
-      const table = client.from('investment_events');
-      const selected =
-        columns === 'rate' ? table.select(EVENT_COLUMNS_WITH_RATE)
-          : columns === 'split' ? table.select(EVENT_COLUMNS_WITH_SPLIT)
-            : table.select(EVENT_COLUMNS);
-      const owned = selected.eq('user_id', userId);
-      const scoped = accountId === null ? owned : owned.eq('account_id', accountId);
-      // Within a day, the order they were recorded in: a part share is sold
-      // AFTER the split that left it over.
-      const { data, error } = await scoped
-        .order('event_date', { ascending: true })
-        .order('created_at', { ascending: true });
-      return { rows: data ?? [], error };
+      return readEveryPage<Record<string, unknown>, { code?: string; message: string }>((from, to) => {
+        const table = client.from('investment_events');
+        const selected =
+          columns === 'rate' ? table.select(EVENT_COLUMNS_WITH_RATE)
+            : columns === 'split' ? table.select(EVENT_COLUMNS_WITH_SPLIT)
+              : table.select(EVENT_COLUMNS);
+        const owned = selected.eq('user_id', userId);
+        const scoped = accountId === null ? owned : owned.eq('account_id', accountId);
+        // Within a day, the order they were recorded in: a part share is sold
+        // AFTER the split that left it over.
+        return scoped
+          .order('event_date', { ascending: true })
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to);
+      });
     };
     let answer = await read('rate');
     if (answer.error?.code === '42703') answer = await read('split');
@@ -782,21 +787,27 @@ export class InvestmentService {
   /**
    * EVERY dated price the user has, with its symbol and currency — the other
    * half of the valuation fold. The per-symbol read stays for the registers.
+   *
+   * Read page by page: a row a share a night passes the 1,000 rows one request
+   * may answer with inside two months, and in date order the ones left off
+   * would be the NEWEST, so net worth would stop moving and nothing would say so.
    */
   static async listAllPrices(
     userId: string
   ): Promise<Array<{ symbol: string; date: string; price: string; currency: string }>> {
     const client = requireClient('this price history');
-    const { data, error } = await client
+    const { rows, error } = await readEveryPage((from, to) => client
       .from('investment_prices')
       .select('symbol, price_date, price, currency')
       .eq('user_id', userId)
-      .order('price_date', { ascending: true });
+      .order('price_date', { ascending: true })
+      .order('symbol', { ascending: true })
+      .range(from, to));
     if (error) {
       this.logger.error('Failed to read price history', error);
       throw new Error(handleSupabaseError(error));
     }
-    return (data ?? []).map((row) => ({
+    return rows.map((row) => ({
       symbol: String(row.symbol),
       date: String(row.price_date),
       price: String(row.price),
