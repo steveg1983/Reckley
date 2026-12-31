@@ -107,7 +107,6 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
     if (isOpen && suggestionDismissalsStatus === 'idle') void refreshSuggestionDismissals();
   }, [isOpen, suggestionDismissalsStatus, refreshSuggestionDismissals]);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
-  const [formattedAmount, setFormattedAmount] = useState('');
   // Money-style cross-type categorization: browse the OTHER direction's
   // categories (e.g. file a refund — income by sign — under an expense
   // category so it nets that expense down).
@@ -151,7 +150,6 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
   // A Save & Next interrupted by that question must still advance once it is
   // answered; the direction was already consumed by the submit that opened it.
   const advanceAfterRepointRef = useRef<'next' | 'previous' | null>(null);
-  const amountInputRef = useRef<HTMLInputElement>(null);
   // Batch mode coordination: Save & Next / Previous set a direction; a
   // successful submit consumes it and suppresses the close that useModalForm
   // fires afterwards.
@@ -605,11 +603,6 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
     return `${rounded.isNegative() ? '-' : ''}${formatted}`;
   };
 
-  // Helper function to parse formatted string back to number
-  const parseFormattedAmount = (value: string): string => {
-    return value.replace(/,/g, '');
-  };
-
   // Initialize form when transaction changes
   useEffect(() => {
     if (transaction) {
@@ -639,8 +632,6 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
         cleared: transaction.cleared || false,
         reconciledWith: transaction.reconciledWith || ''
       });
-      // Set formatted amount for display
-      setFormattedAmount(formatWithCommas(amountValue));
       // Cross-type detection: a category from the OTHER direction's tree
       // (e.g. a refund filed under an expense category) opens with the
       // toggle already on so the select can represent the stored value.
@@ -666,7 +657,6 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
         cleared: false,
         reconciledWith: ''
       });
-      setFormattedAmount('');
       setCrossTypeCategories(false);
     }
     setShowDeleteConfirm(false);
@@ -1262,46 +1252,18 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
 
             {/* Amount */}
             <div className="md:col-span-5">
-              <label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              <label htmlFor="edit-transaction-amount" className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 <BanknoteIcon size={16} />
                 Amount {formData.accountId && (() => {
                   const selectedAccount = historicalAccounts.find(a => a.id === formData.accountId);
                   return selectedAccount ? `(${getCurrencySymbol(selectedAccount.currency)})` : '';
                 })()}
               </label>
-              <input
-                ref={amountInputRef}
-                type="text"
-                // Hand-rolled rather than MoneyInput, so it needs saying here
-                // too: an amount has nothing to spell.
-                spellCheck={false}
-                autoCapitalize="none"
-                value={formattedAmount}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  // Allow numbers, commas, decimal point, and minus sign
-                  if (value === '' || value === '-' || /^-?[0-9,]*\.?[0-9]{0,2}$/.test(value)) {
-                    setFormattedAmount(value);
-                    // Update the underlying numeric value
-                    const numericValue = parseFormattedAmount(value);
-                    if (numericValue === '' || numericValue === '-' || parseMoneyInput(numericValue) !== null) {
-                      updateField('amount', numericValue);
-                    }
-                  }
-                }}
-                onBlur={() => {
-                  // Reformat on blur to ensure proper formatting
-                  if (formData.amount && formData.amount !== '') {
-                    setFormattedAmount(formatWithCommas(formData.amount));
-                  }
-                }}
-                onFocus={() => {
-                  // Select all text on focus for easy editing
-                  if (amountInputRef.current) {
-                    amountInputRef.current.select();
-                  }
-                }}
-                placeholder="0.00"
+              <MoneyInput
+                id="edit-transaction-amount"
+                allowNegative
+                value={formData.amount}
+                onChange={(value) => updateField('amount', value)}
                 // THE COLOUR FOLLOWS WHERE THE MONEY GOES, not the field's
                 // sign. This field holds MAGNITUDES for income/expense (the
                 // seed is Math.abs — the Type toggle above carries the
@@ -1534,7 +1496,8 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
                                 // shop reduces the total), so negatives stay enterable.
                                 allowNegative
                                 aria-label={`Split line ${index + 1} amount`}
-                                className="w-28 shrink-0 px-3 py-2 h-[42px] text-right bg-white dark:bg-gray-800 border border-gray-300/50 dark:border-gray-600/50 rounded-xl focus:border-transparent text-gray-900 dark:text-white"
+                                boxClassName="w-28 shrink-0"
+                                className="w-full px-3 py-2 h-[42px] text-right bg-white dark:bg-gray-800 border border-gray-300/50 dark:border-gray-600/50 rounded-xl focus:border-transparent text-gray-900 dark:text-white"
                               />
                             )}
                             {splitLines.length > 2 && !lockedLeg && (
@@ -1850,7 +1813,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
                 <button
                   type="button"
                   onClick={() => setShowDeleteConfirm(true)}
-                  className="flex-none px-2 sm:px-4 py-2 text-sm leading-tight whitespace-normal sm:whitespace-nowrap bg-red-500 text-white rounded-lg hover:bg-red-600"
+                  className="flex-none px-2 sm:px-4 py-2 text-sm justify-center leading-tight whitespace-normal sm:whitespace-nowrap bg-red-500 text-white rounded-lg hover:bg-red-600"
                 >
                   Delete
                 </button>
@@ -1859,7 +1822,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-auto ml-auto sm:flex-none px-2 sm:px-4 py-2 text-sm leading-tight whitespace-normal sm:whitespace-nowrap border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700"
+                className="flex-auto ml-auto sm:flex-none px-2 sm:px-4 py-2 text-sm justify-center leading-tight whitespace-normal sm:whitespace-nowrap border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700"
               >
                 Cancel
               </button>
@@ -1868,7 +1831,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
                   type="submit"
                   disabled={isSubmitting || splitsUnread || splitValidationMessage !== null}
                   onClick={() => { advanceDirectionRef.current = 'previous'; }}
-                  className="flex-auto sm:flex-none px-2 sm:px-4 py-2 text-sm leading-tight whitespace-normal sm:whitespace-nowrap bg-[#2d3a4d] text-white rounded-lg hover:bg-[#3a4a5f] disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex-auto sm:flex-none px-2 sm:px-4 py-2 text-sm justify-center leading-tight whitespace-normal sm:whitespace-nowrap bg-[#2d3a4d] text-white rounded-lg hover:bg-[#3a4a5f] disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Save this transaction and move to the previous one in the list"
                 >
                   Previous
@@ -1877,7 +1840,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
               <button
                 type="submit"
                 disabled={isSubmitting || splitsUnread || splitValidationMessage !== null}
-                className="flex-auto sm:flex-none px-2 sm:px-4 py-2 text-sm leading-tight whitespace-normal sm:whitespace-nowrap bg-[#1a2332] text-white rounded-lg hover:bg-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-auto sm:flex-none px-2 sm:px-4 py-2 text-sm justify-center leading-tight whitespace-normal sm:whitespace-nowrap bg-[#1a2332] text-white rounded-lg hover:bg-secondary disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? 'Saving…' : transaction ? 'Save Changes' : 'Add Transaction'}
               </button>
@@ -1886,7 +1849,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
                   type="submit"
                   disabled={isSubmitting || splitsUnread || splitValidationMessage !== null}
                   onClick={() => { advanceDirectionRef.current = 'next'; }}
-                  className="flex-auto sm:flex-none px-2 sm:px-4 py-2 text-sm leading-tight whitespace-normal sm:whitespace-nowrap bg-[#2d3a4d] text-white rounded-lg hover:bg-[#3a4a5f] disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex-auto sm:flex-none px-2 sm:px-4 py-2 text-sm justify-center leading-tight whitespace-normal sm:whitespace-nowrap bg-[#2d3a4d] text-white rounded-lg hover:bg-[#3a4a5f] disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Save this transaction and move to the next one in the list"
                 >
                   Save &amp; Next

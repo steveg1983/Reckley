@@ -23,6 +23,7 @@ import { toDecimal } from '../utils/decimal';
 import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
 import { TRANSFER_MATCH_WINDOW_DAYS } from '../utils/transferMatch';
 import type { MsMoneyLeftOutRow } from '../services/import/msMoney/transform';
+import { fileAccept } from '../utils/fileAccept';
 
 const logger = createScopedLogger('MsMoneyImport');
 const CONFIRM_WORD = 'DELETE';
@@ -144,7 +145,7 @@ export default function MsMoneyImportModal({ isOpen, onClose, onBackup, onExecut
                 category and transfer. Your <code>.mny</code> file is read entirely in your
                 browser; nothing is uploaded until you confirm.
               </p>
-              <input ref={inputRef} type="file" accept=".mny" onChange={onInputChange} className="hidden" />
+              <input ref={inputRef} type="file" accept={fileAccept('.mny')} onChange={onInputChange} className="hidden" />
               <button onClick={() => inputRef.current?.click()}
                 className="px-5 py-3 bg-primary-action text-on-primary-action rounded-lg hover:bg-primary-action-hover transition-colors inline-flex items-center gap-2 font-medium">
                 <UploadIcon size={20} />

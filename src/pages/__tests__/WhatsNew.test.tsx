@@ -79,7 +79,8 @@ describe('the page', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'What has changed, as it ships' })).toBeInTheDocument();
     const months = screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent);
-    expect(months[0]).toBe('December 2026');
+    const newest = new Date(`${WHATS_NEW[0].date}T12:00:00`);
+    expect(months[0]).toBe(newest.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }));
     expect(new Set(months).size).toBe(months.length);
     expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(WHATS_NEW.length);
   });

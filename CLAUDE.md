@@ -1392,6 +1392,19 @@ is which, check every line, save the ones that are ready.
 - **A phone row opens on a click**, not on the swipe hook's tap, which is touch only and only under 200ms.
 - **Leaving the page answers an open question no** (`declineOnLeaving`); a message from `tellUser` stays.
 
+### What a phone's own keyboard and pickers do (2026‑12‑31)
+
+- **An iPhone's number pad has no minus key.** A field that takes a minus is `MoneyInput allowNegative`, which
+  shows a +/− button while it is typed in on a touch screen. Its width goes on `boxClassName`. A signed amount in
+  a plain `inputMode="decimal"` box cannot be typed on a phone at all.
+- **`utils/keepFieldInView` brings up a field the keyboard covers.** iOS does not when the field selects its own
+  text as it opens, as every amount does, so Edit Transaction's amount was typed unseen.
+- ⚠️ **`accept` with a type iOS does not know (.ofx, .qfx, .qif, .mny) goes through `utils/fileAccept`.** Beside
+  .csv they were greyed out; alone, iOS offered the camera.
+- **The app's `Info.plist` must say why it uses the camera** ("Take Photo" in Attach) **and adds to Photos** ("Save
+  Image" in the share sheet). iOS closes an app that opens the camera without it, and hides Save Image. Both need
+  a build after 16. The simulator's camera asks nobody, so it cannot prove the first.
+
 ### Every window is the shared one (2026‑12‑31)
 
 - **A window is `common/Modal`.** Fourteen were drawn by hand, most with no name for a screen reader and no

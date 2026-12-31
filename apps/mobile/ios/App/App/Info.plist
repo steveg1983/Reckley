@@ -37,6 +37,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Reckley uses the camera when you choose to photograph a receipt or an invoice to attach to a transaction.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Reckley adds a picture to your photos when you choose Save Image for a file attached to a transaction.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

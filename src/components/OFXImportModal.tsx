@@ -42,6 +42,7 @@ import type { Account } from '../types';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { tellUser } from '../utils/askUser';
 import { asLedgerDate } from '../utils/dayKey';
+import { fileAccept } from '../utils/fileAccept';
 
 const logger = createScopedLogger('OFXImportModal');
 
@@ -681,7 +682,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
                 Select OFX File
                 <input
                   type="file"
-                  accept={OFX_FILE_ACCEPT}
+                  accept={fileAccept(OFX_FILE_ACCEPT)}
                   onChange={handleFileUpload}
                   className="sr-only"
                   id="ofx-upload"
