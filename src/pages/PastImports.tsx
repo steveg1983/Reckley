@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import PageWrapper from '../components/PageWrapper';
 import { dataPort } from '@data';
 import { useApp } from '../contexts/AppContextSupabase';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { useToast } from '../contexts/ToastContext';
 import type { ImportRun, ImportRunKind } from '../types/undo';
 import { reviewImportRun, type ImportRunReview } from '../utils/importRunChanges';
@@ -59,7 +60,13 @@ export default function PastImports(): React.JSX.Element {
     void load();
   }, [load]);
 
-  const accountsById = useMemo(() => new Map(accounts.map(account => [account.id, account])), [accounts]);
+  // The app holds open accounts only; a closed one is asked for when a run needs it.
+  const needsClosed = useMemo(() => {
+    const open = new Set(accounts.map(account => account.id));
+    return runs.some(run => !open.has(run.accountId));
+  }, [accounts, runs]);
+  const everyAccount = useHistoricalAccounts(accounts, needsClosed);
+  const accountsById = useMemo(() => new Map(everyAccount.map(account => [account.id, account])), [everyAccount]);
 
   const close = (): void => {
     setOpenRunId(null);
@@ -156,7 +163,7 @@ export default function PastImports(): React.JSX.Element {
                       </p>
                       <p className="text-xs text-gray-600 dark:text-gray-400">
                         {KIND_NAMES[run.kind]} · imported {formatDate(run.createdAt)} into{' '}
-                        {account ? account.name : 'an account that is closed or gone'} · {rowsWord(run.rowsInLedger)} still
+                        {account ? `${account.name}${accounts.includes(account) ? '' : ' (closed)'}` : 'an account that is closed or gone'} · {rowsWord(run.rowsInLedger)} still
                         in the account
                         {run.rowsInTrash > 0 ? ` · ${formatCount(run.rowsInTrash)} in the Trash` : ''}
                         {run.undoneAt ? ` · undone ${formatDate(run.undoneAt)}` : ''}

@@ -9,6 +9,7 @@ import type { Transaction } from '../../types';
 import type { ImportRun, ImportRunRow, TrashEntry } from '../../types/undo';
 
 const port = vi.hoisted(() => ({
+  listClosedAccounts: vi.fn(),
   listTrash: vi.fn(),
   restoreFromTrash: vi.fn(),
   emptyTrash: vi.fn(),
@@ -54,6 +55,7 @@ const entry = (id: string, description: string, extra: Partial<TrashEntry> = {})
 beforeEach(() => {
   vi.clearAllMocks();
   app.refreshAccountsAndTransactions.mockResolvedValue(undefined);
+  port.listClosedAccounts.mockResolvedValue([{ id: 'old', name: 'Holiday savings', currency: 'EUR', isActive: false }]);
 });
 
 describe('the Trash page', () => {
@@ -110,6 +112,22 @@ describe('the Trash page', () => {
     await waitFor(() => expect(screen.queryByText('Boiler repair')).not.toBeInTheDocument());
     expect(port.emptyTrash).toHaveBeenCalledWith(['t1']);
     expect(screen.getByText('Window cleaner')).toBeInTheDocument();
+  });
+
+  it('names a closed account, and prints its payment in that account’s currency', async () => {
+    port.listTrash.mockResolvedValue([entry('t1', 'Ferry', { accountId: 'old' })]);
+    render(<Trash />);
+
+    expect(await screen.findByText(/Holiday savings \(closed\)/)).toBeInTheDocument();
+    expect(screen.getByText(/€12\.50/)).toBeInTheDocument();
+  });
+
+  it('does not ask for closed accounts when nothing here is from one', async () => {
+    port.listTrash.mockResolvedValue([entry('t1', 'Boiler repair')]);
+    render(<Trash />);
+
+    expect(await screen.findByText('Boiler repair')).toBeInTheDocument();
+    expect(port.listClosedAccounts).not.toHaveBeenCalled();
   });
 
   it('asks before emptying all of it', async () => {
@@ -196,6 +214,13 @@ describe('the Past imports page', () => {
     expect(app.refreshAccountsAndTransactions).toHaveBeenCalled();
     expect(port.listImportRuns).toHaveBeenCalledTimes(2);
     expect(toast.showSuccess).toHaveBeenCalledWith('2 transactions moved to the Trash');
+  });
+
+  it('names the closed account a file went into', async () => {
+    port.listImportRuns.mockResolvedValue([{ ...run, accountId: 'old' }]);
+    page();
+
+    expect(await screen.findByText(/into Holiday savings \(closed\)/)).toBeInTheDocument();
   });
 
   it('will not remove nothing', async () => {

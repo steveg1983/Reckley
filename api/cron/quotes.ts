@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getServiceRoleSupabase } from '../_lib/supabase.js';
+import { readEveryPage } from '../../src/services/api/everyPage.js';
 import { getRequiredEnv } from '../_lib/env.js';
 import { captureServerError, withSentry } from '../_lib/sentry.js';
 import { timingSafeStringEqual } from '../_lib/timing-safe.js';
@@ -48,17 +49,6 @@ import { dedupeSymbols, fetchQuotes, isQuoteFailure } from '../_lib/quotes.js';
  */
 const MAX_SYMBOLS_PER_RUN = 150;
 
-/**
- * Holding rows read in one pass.
- *
- * Stated explicitly because PostgREST applies a default ceiling of its own
- * (1000) and applying it SILENTLY is how a symbol stops being priced without
- * anyone finding out. Naming the limit here means we can also detect hitting
- * it: a full page back is reported, so the ceiling becomes visible in the run's
- * output instead of being discovered by a stale price months later.
- */
-const MAX_ROWS_PER_RUN = 5000;
-
 /** Symbols per Yahoo pass, with a pause between passes — a polite crawl. */
 const CHUNK_SIZE = 25;
 const CHUNK_PAUSE_MS = 250;
@@ -90,8 +80,6 @@ interface QuotesCronResult {
   filed: number;
   /** True when there were more distinct symbols than MAX_SYMBOLS_PER_RUN. */
   truncated: boolean;
-  /** True when the holdings read filled its page — there may be more rows. */
-  rowsCapped: boolean;
 }
 
 async function handler(req: VercelRequest, res: VercelResponse) {
@@ -107,10 +95,13 @@ async function handler(req: VercelRequest, res: VercelResponse) {
 
   const supabase = getServiceRoleSupabase();
 
-  const { data, error } = await supabase
+  // Paged: one answer stops at a thousand rows without saying so, and the
+  // holdings past it would quietly keep an old price.
+  const { rows, error } = await readEveryPage((from, to) => supabase
     .from('investments')
     .select('symbol, last_updated, current_price')
-    .limit(MAX_ROWS_PER_RUN);
+    .order('id', { ascending: true })
+    .range(from, to));
   if (error) {
     console.error('[quotes-cron] Could not read holdings', { code: error.code, message: error.message });
     await captureServerError(new Error(`quotes cron read failed: ${error.message}`), {
@@ -118,12 +109,6 @@ async function handler(req: VercelRequest, res: VercelResponse) {
       code: error.code
     });
     return res.status(500).json({ error: 'Failed to read holdings', code: 'internal_error' });
-  }
-
-  const rows = data ?? [];
-  const rowsCapped = rows.length >= MAX_ROWS_PER_RUN;
-  if (rowsCapped) {
-    console.warn('[quotes-cron] holdings read hit its row ceiling', { limit: MAX_ROWS_PER_RUN });
   }
 
   // ONE fetch per distinct symbol, not one per row: a fund held by fifty people
@@ -257,8 +242,7 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     failed,
     rowsUpdated,
     filed,
-    truncated,
-    rowsCapped
+    truncated
   };
   console.log('[quotes-cron] Complete', result);
   return res.status(200).json(result);

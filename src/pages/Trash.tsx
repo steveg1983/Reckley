@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import PageWrapper from '../components/PageWrapper';
 import { dataPort } from '@data';
 import { useApp } from '../contexts/AppContextSupabase';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { useToast } from '../contexts/ToastContext';
 import { TRASH_KEEPS_DAYS, trashExpiryOf, type TrashEntry } from '../types/undo';
 import { formatCurrency } from '../utils/currency-decimal';
@@ -50,7 +51,13 @@ export default function Trash(): React.JSX.Element {
     void load();
   }, [load]);
 
-  const accountsById = useMemo(() => new Map(accounts.map(account => [account.id, account])), [accounts]);
+  // The app holds open accounts only; a closed one is asked for when an entry needs it.
+  const needsClosed = useMemo(() => {
+    const open = new Set(accounts.map(account => account.id));
+    return entries.some(entry => !open.has(entry.accountId));
+  }, [accounts, entries]);
+  const everyAccount = useHistoricalAccounts(accounts, needsClosed);
+  const accountsById = useMemo(() => new Map(everyAccount.map(account => [account.id, account])), [everyAccount]);
 
   const putBack = async (entry: TrashEntry): Promise<void> => {
     setBusy(entry.id);
@@ -136,7 +143,7 @@ export default function Trash(): React.JSX.Element {
             {entries.map(entry => {
               const account = accountsById.get(entry.accountId);
               const facts = [
-                account ? account.name : 'an account that is closed or gone',
+                account ? `${account.name}${accounts.includes(account) ? '' : ' (closed)'}` : 'an account that is closed or gone',
                 `deleted ${formatDate(entry.deletedAt)}`,
                 `kept until ${formatDate(trashExpiryOf(entry.deletedAt))}`,
                 ...(entry.splitCount > 0 ? [`${formatCount(entry.splitCount)} split lines`] : []),

@@ -9,16 +9,27 @@ import { bumpInvestmentValuation, useUnreadValuation } from '../services/investm
  * One at a time, the wider one first.
  */
 export default function LedgerNotice(): React.JSX.Element | null {
-  const { refreshFailed, unreadAtBoot, refreshAccountsAndTransactions } = useApp();
+  const {
+    refreshFailed, unreadAtBoot, refreshAccountsAndTransactions,
+    suggestionDismissalsStatus, refreshSuggestionDismissals, expectedPlansStatus, refreshExpectedPlans,
+  } = useApp();
   const [trying, setTrying] = useState(false);
   const valuation = useUnreadValuation();
   const ledgerUnread = refreshFailed || unreadAtBoot.includes('splits');
+  // What a person confirmed as regular is among the answers to suggestions.
+  const answersUnread = suggestionDismissalsStatus === 'error';
+  const plansUnread = expectedPlansStatus === 'error';
+  const expectedUnread = !ledgerUnread && (answersUnread || plansUnread);
 
-  if (!ledgerUnread && valuation === null) return null;
+  if (!ledgerUnread && !expectedUnread && valuation === null) return null;
 
-  const busy = ledgerUnread ? trying : valuation === 'trying';
+  const busy = ledgerUnread || expectedUnread ? trying : valuation === 'trying';
 
   const tryAgain = async (): Promise<void> => {
+    if (expectedUnread) {
+      await Promise.all([answersUnread && refreshSuggestionDismissals(), plansUnread && refreshExpectedPlans()]);
+      return;
+    }
     if (!ledgerUnread) {
       bumpInvestmentValuation();
       return;
@@ -37,7 +48,9 @@ export default function LedgerNotice(): React.JSX.Element | null {
         ? 'Your accounts could not be refreshed, so what you see may be out of date. Nothing has been lost.'
         : ledgerUnread
           ? 'The lines of your split payments could not be loaded, so totals by category may be wrong. Nothing has been lost.'
-          : 'Your holdings or their prices could not be loaded, so what your investments are worth may be wrong here. Nothing has been lost.'}{' '}
+          : expectedUnread
+            ? 'Your regular and expected payments could not be loaded, so what is due and your forecasts may be wrong. Nothing has been lost.'
+            : 'Your holdings or their prices could not be loaded, so what your investments are worth may be wrong here. Nothing has been lost.'}{' '}
       <button
         type="button"
         onClick={() => void tryAgain()}

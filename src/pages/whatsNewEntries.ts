@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-31',
     area: 'App',
+    title: 'Every answer you have given is remembered',
+    body: 'If you had answered more than a thousand suggestions, the oldest answers were not read: pairs you had said are not duplicates came back, and some payments you had confirmed as regular were missing from your forecast. All of them are now used. If they cannot be loaded, the app says so.',
+  },
+  {
+    date: '2026-12-31',
+    area: 'App',
     title: 'Split payments are named by their categories',
     body: 'A payment split between several categories now lists them, in an account, in Find, on the Calendar and when you reconcile. Before, some lists called it uncategorised or left it blank. Searching an account for one of those categories finds the split too.',
   },

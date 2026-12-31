@@ -22,6 +22,7 @@
  * neither.
  */
 import { supabase } from '../api/supabaseClient';
+import { readEveryPage } from '../api/everyPage';
 import { userIdService } from '../userIdService';
 import { attachmentFailureSentence, attachmentMimeType, refuseAttachment } from './attachmentRules';
 
@@ -98,7 +99,7 @@ const READ_FAILED = 'Attachments could not be read. Check the connection and try
 export async function listAttachments(): Promise<Attachment[]> {
   const client = requireClient();
   const owner = requireOwner();
-  const { data, error } = await client
+  const { rows, error } = await readEveryPage((from, to) => client
     .from('attachments')
     .select(COLUMNS)
     .eq('user_id', owner)
@@ -106,9 +107,11 @@ export async function listAttachments(): Promise<Attachment[]> {
     // A file whose transaction is in the Trash waits there with it
     // (20261204090000): it has no transaction to be listed under.
     .not('transaction_id', 'is', null)
-    .order('uploaded_at', { ascending: false });
+    .order('uploaded_at', { ascending: false })
+    .order('id', { ascending: true })
+    .range(from, to));
   if (error) throw new AttachmentError(READ_FAILED);
-  return (data ?? []).flatMap(row => toAttachment(row) ?? []);
+  return rows.flatMap(row => toAttachment(row) ?? []);
 }
 
 /** One transaction's confirmed attachments, oldest first. */
@@ -133,9 +136,14 @@ export async function listTransactionAttachments(transactionId: string): Promise
 export async function attachmentBytesUsed(): Promise<number> {
   const client = requireClient();
   const owner = requireOwner();
-  const { data, error } = await client.from('attachments').select('size_bytes').eq('user_id', owner);
+  const { rows, error } = await readEveryPage((from, to) => client
+    .from('attachments')
+    .select('size_bytes')
+    .eq('user_id', owner)
+    .order('id', { ascending: true })
+    .range(from, to));
   if (error) throw new AttachmentError(READ_FAILED);
-  return (data ?? []).reduce((sum, row) => {
+  return rows.reduce((sum, row) => {
     const size = typeof row.size_bytes === 'number' ? row.size_bytes : Number(row.size_bytes);
     return Number.isFinite(size) ? sum + size : sum;
   }, 0);

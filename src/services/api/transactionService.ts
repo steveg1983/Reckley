@@ -1981,63 +1981,6 @@ class TransactionServiceImpl {
     throw new Error(message);
   }
 
-  async getTransactionsByDateRange(userId: string, startDate: Date, endDate: Date): Promise<Transaction[]> {
-    if (!this.isSupabaseReady()) {
-      const transactions = await this.readStoredTransactions();
-      return transactions.filter(t => {
-        const date = new Date(t.date);
-        return date >= startDate && date <= endDate;
-      });
-    }
-
-    try {
-      const client = this.supabaseClient!;
-      const { data, error } = await client
-        .from('transactions')
-        .select('*')
-        .eq('user_id', userId)
-        .gte('date', startDate.toISOString())
-        .lte('date', endDate.toISOString())
-        .order('date', { ascending: false });
-
-      if (error) {
-        this.logger.error('Error fetching transactions by date range:', error);
-        throw new Error(handleSupabaseError(error));
-      }
-
-      return (data || []).map(row => mapFromDbFields(row as Record<string, unknown>)) as unknown as Transaction[];
-    } catch (error) {
-      this.logger.error('TransactionService.getTransactionsByDateRange error:', error as Error);
-      throw error;
-    }
-  }
-
-  async getTransactionsByAccount(accountId: string): Promise<Transaction[]> {
-    if (!this.isSupabaseReady()) {
-      const transactions = await this.readStoredTransactions();
-      return transactions.filter(t => t.accountId === accountId);
-    }
-
-    try {
-      const client = this.supabaseClient!;
-      const { data, error } = await client
-        .from('transactions')
-        .select('*')
-        .eq('account_id', accountId)
-        .order('date', { ascending: false });
-
-      if (error) {
-        this.logger.error('Error fetching transactions by account:', error);
-        throw new Error(handleSupabaseError(error));
-      }
-
-      return (data || []).map(row => mapFromDbFields(row as Record<string, unknown>)) as unknown as Transaction[];
-    } catch (error) {
-      this.logger.error('TransactionService.getTransactionsByAccount error:', error as Error);
-      throw error;
-    }
-  }
-
   /**
    * Of these ids, the rows a bank feed delivered: those whose
    * `external_transaction_id` is set (a row the feed adopted carries one too).
@@ -2072,32 +2015,6 @@ class TransactionServiceImpl {
       return fed;
     } catch (error) {
       this.logger.error('TransactionService.getBankFedTransactionIds error:', error as Error);
-      throw error;
-    }
-  }
-
-  async getTransactionsByCategory(categoryId: string): Promise<Transaction[]> {
-    if (!this.isSupabaseReady()) {
-      const transactions = await this.readStoredTransactions();
-      return transactions.filter(t => t.category === categoryId);
-    }
-
-    try {
-      const client = this.supabaseClient!;
-      const { data, error } = await client
-        .from('transactions')
-        .select('*')
-        .eq('category_id', categoryId)
-        .order('date', { ascending: false });
-
-      if (error) {
-        this.logger.error('Error fetching transactions by category:', error);
-        throw new Error(handleSupabaseError(error));
-      }
-
-      return (data || []).map(row => mapFromDbFields(row as Record<string, unknown>)) as unknown as Transaction[];
-    } catch (error) {
-      this.logger.error('TransactionService.getTransactionsByCategory error:', error as Error);
       throw error;
     }
   }
@@ -2347,20 +2264,8 @@ export class TransactionService {
     return this.service.setTransactionSplitsWithLegs(transactionId, splits, expectedAmount, userId);
   }
 
-  static getTransactionsByDateRange(userId: string, startDate: Date, endDate: Date): Promise<Transaction[]> {
-    return this.service.getTransactionsByDateRange(userId, startDate, endDate);
-  }
-
   static getBankFedTransactionIds(ids: readonly string[], userId?: string): Promise<string[]> {
     return this.service.getBankFedTransactionIds(ids, userId);
-  }
-
-  static getTransactionsByAccount(accountId: string): Promise<Transaction[]> {
-    return this.service.getTransactionsByAccount(accountId);
-  }
-
-  static getTransactionsByCategory(categoryId: string): Promise<Transaction[]> {
-    return this.service.getTransactionsByCategory(categoryId);
   }
 
   static bulkCreateTransactions(
