@@ -353,25 +353,17 @@ export default function ExportManager(): React.JSX.Element {
     date.toLocaleDateString(getDateLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
 
   return (
-    <PageWrapper title="Export Data">
+    <PageWrapper
+      title="Export Data"
+      headerContent={
+        <p className="mt-1 text-body text-gray-500 dark:text-gray-400">
+          {CAN_EXPORT_SPREADSHEETS
+            ? 'Generate reports, export to Excel, and save reusable export templates'
+            : 'Generate reports, export to CSV or PDF, and save reusable export templates'}
+        </p>
+      }
+    >
       <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="bg-white dark:bg-gray-800 border border-line dark:border-gray-700 rounded-lg p-6 mb-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-page font-semibold mb-2 text-gray-900 dark:text-white">Export Data</h1>
-              <p className="text-body text-gray-500 dark:text-gray-400">
-                {CAN_EXPORT_SPREADSHEETS
-                  ? 'Generate reports, export to Excel, and save reusable export templates'
-                  : 'Generate reports, export to CSV or PDF, and save reusable export templates'}
-              </p>
-            </div>
-            {/* Decorative. Grey, not ink: the heading beside it already names the page,
-                and at 48px full-contrast ink would outweigh it. Was text-white/80 — correct
-                on the navy slab this card replaced, invisible on white. */}
-            <DownloadIcon size={48} className="text-gray-300 dark:text-gray-600" />
-          </div>
-        </div>
 
         {/* Tab Navigation */}
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm mb-6">

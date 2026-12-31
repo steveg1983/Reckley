@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo } from 'react';
-import { XIcon } from './icons/XIcon';
 import { CalendarIcon } from './icons/CalendarIcon';
 import { SearchIcon } from './icons/SearchIcon';
 import { XCircleIcon } from './icons/XCircleIcon';
@@ -16,7 +15,7 @@ import EditTransactionModal from './EditTransactionModal';
 import DatePicker from './common/DatePicker';
 import { expandSplitTransactions, type SplitExpandedTransaction } from '../utils/transactionSplits';
 import type { Transaction } from '../types';
-import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
+import { Modal, ModalFooter } from './common/Modal';
 import { getDateLocale, formatShortDate } from '../utils/dateFormatter';
 
 interface CategoryTransactionsModalProps {
@@ -34,10 +33,6 @@ export default function CategoryTransactionsModal({
   categoryId,
   categoryName 
 }: CategoryTransactionsModalProps) {
-  // Press AND release must both be on the backdrop — see useBackdropDismiss.
-  const backdropDismiss = useBackdropDismiss(onClose);
-
-
   const { transactions, transactionSplits, accounts } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
   const moneyOf = useRowMoney();
@@ -195,31 +190,10 @@ export default function CategoryTransactionsModal({
   if (!isOpen) return null;
   
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end sm:items-center justify-center z-50"
-          {...backdropDismiss}>
-      <div className="bg-white dark:bg-gray-800 rounded-t-lg sm:rounded-lg shadow-xl w-full sm:max-w-4xl max-h-[90vh] sm:max-h-[85vh] flex flex-col">
-        {/* Header */}
-        <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 dark:border-gray-700">
-          <div className="flex justify-between items-center">
-            <div>
-              <h2 className="text-lg sm:text-xl font-semibold text-gray-900 dark:text-white">
-                Transactions in "{categoryName}"
-              </h2>
-              <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1">
-                {categoryTransactions.length} total transactions
-              </p>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-1 -m-1 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-            >
-              <XIcon size={24} />
-            </button>
-          </div>
-        </div>
-        
+    <>
+      <Modal isOpen onClose={onClose} title={`Transactions in "${categoryName}"`} size="xl">
         {/* Filters */}
-        <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 dark:border-gray-700 space-y-3">
+        <div className="flex-shrink-0 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200 dark:border-gray-700 space-y-3">
           {/* Transaction Type Filter */}
           <div className="flex flex-wrap gap-2">
             <button
@@ -347,7 +321,7 @@ export default function CategoryTransactionsModal({
         </div>
         
         {/* Transactions List */}
-        <div className="flex-1 overflow-y-auto px-6 py-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
           {filteredTransactions.length === 0 ? (
             <div className="text-center py-12">
               <p className="text-gray-500 dark:text-gray-400 text-lg">
@@ -439,7 +413,7 @@ export default function CategoryTransactionsModal({
         </div>
         
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700">
+        <ModalFooter>
           <div className="flex justify-between items-center">
             <p className="text-sm text-gray-500 dark:text-gray-400">
               Showing {filteredTransactions.length} of {categoryTransactions.length} transactions
@@ -451,8 +425,8 @@ export default function CategoryTransactionsModal({
               Close
             </button>
           </div>
-        </div>
-      </div>
+        </ModalFooter>
+      </Modal>
 
       {/* Full editor for the clicked row — portals to document.body, so it
           stacks above this modal. */}
@@ -463,6 +437,6 @@ export default function CategoryTransactionsModal({
           transaction={editingTransaction}
         />
       )}
-    </div>
+    </>
   );
 }

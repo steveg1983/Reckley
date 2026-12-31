@@ -1,3 +1,6 @@
+/** What running a rule needs: not when it was written, which a feed never reads. */
+export type RunnableRule = Pick<ImportRule, 'enabled' | 'priority' | 'conditions' | 'actions'>;
+
 /**
  * THE RULES ENGINE, WITH NOTHING AROUND IT.
  *
@@ -162,7 +165,7 @@ export function applyAction(action: ImportRuleAction, transaction: RuleTarget): 
 
 export function applyRules<T extends RuleTarget>(
   transaction: T,
-  rules: readonly ImportRule[]
+  rules: readonly RunnableRule[]
 ): T | null {
   let result: TransactionWithSkip = { ...transaction };
   const enabledRules = rules

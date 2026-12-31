@@ -1,6 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ArrowRightLeftIcon } from './icons';
 import { formatCurrency } from '../utils/currency-decimal';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import {
@@ -13,7 +11,7 @@ import {
 import { useFxQuote } from '../hooks/useFxQuote';
 import { formatTime } from '../utils/dateFormatter';
 import type { ConfirmedConversion } from '../utils/crossCurrencyTransfer';
-import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
+import { Modal, ModalBody } from './common/Modal';
 
 /**
  * The one question a cross-currency transfer has to ask, asked once.
@@ -104,9 +102,6 @@ export default function CrossCurrencyTransferDialog({
   onConfirm,
   onCancel,
 }: CrossCurrencyTransferDialogProps): React.JSX.Element | null {
-  // Press AND release must both be on the backdrop — see useBackdropDismiss.
-  const backdropDismiss = useBackdropDismiss(onCancel);
-
   const quote = useFxQuote(isOpen ? sourceCurrency : null, isOpen ? destinationCurrency : null);
 
   const [rateText, setRateText] = useState('');
@@ -222,28 +217,15 @@ export default function CrossCurrencyTransferDialog({
 'focus:border-transparent'+
     'text-gray-900 dark:text-white';
 
-  // Portalled to document.body for the reason TransferMatchDialog gives: a
-  // transformed ancestor re-anchors position:fixed and traps the z-index under
-  // the modal that opened this.
-  return createPortal(
-    <div
-      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[70] p-4"
-      {...backdropDismiss}
+  return (
+    <Modal
+      isOpen
+      onClose={() => { if (!busy) onCancel(); }}
+      title="These accounts hold different currencies"
+      size="lg"
+      showCloseButton={!busy}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="cross-currency-title"
-        className="bg-white dark:bg-gray-800 rounded-xl shadow-overlay p-6 w-full max-w-lg mx-4"
-      >
-        <div className="flex items-center gap-3 mb-2">
-          {/* The `dark:text-blue-400` that was here never painted: index.css
-              gives `.dark .text-primary` an `!important` rule of its own. */}
-          <ArrowRightLeftIcon size={20} className="text-primary" />
-          <h3 id="cross-currency-title" className="text-card font-semibold text-gray-900 dark:text-white">
-            These accounts hold different currencies
-          </h3>
-        </div>
+      <ModalBody>
         {/* Consequence, then remedy (P6): what is about to be written, and the
             fact that the second figure is the one nobody knows yet. */}
         <p className="text-body text-gray-600 dark:text-gray-400 mb-5">
@@ -374,8 +356,7 @@ export default function CrossCurrencyTransferDialog({
               : (busy ? 'Recording…' : 'Record both sides')}
           </button>
         </div>
-      </div>
-    </div>,
-    document.body
+      </ModalBody>
+    </Modal>
   );
 }

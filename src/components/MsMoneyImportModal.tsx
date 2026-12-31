@@ -8,7 +8,8 @@
  * handed to `onExecute`, which the page wires to the local or cloud path.
  */
 import { useCallback, useRef, useState } from 'react';
-import { XCircleIcon, UploadIcon, AlertCircleIcon, CheckCircleIcon, DownloadIcon, DatabaseIcon } from './icons';
+import { Modal, ModalBody } from './common/Modal';
+import { UploadIcon, AlertCircleIcon, CheckCircleIcon, DownloadIcon } from './icons';
 import { readMnyExport, MnyReadError } from '../services/import/msMoney/mnyReader';
 import { MnyDecryptError } from '../services/import/msMoney/mnyDecrypt';
 import { transformMsMoneyExport, type MsMoneyImportResult } from '../services/import/msMoney/transform';
@@ -124,25 +125,17 @@ export default function MsMoneyImportModal({ isOpen, onClose, onBackup, onExecut
   const confirmReady = confirmText.trim().toUpperCase() === CONFIRM_WORD && backedUp;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-        <div className="p-6 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
-          <div className="flex items-center gap-3">
-            {/* Neutral — the header's own text colour (Design, 24 Aug §3).
-                A blue non-link glyph is the same disqualification as the
-                register chip: blue means "this is a link" everywhere else,
-                and an icon beside a title is neither a link nor a signal. */}
-            <DatabaseIcon size={22} className="text-gray-900 dark:text-white" />
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Import from Microsoft Money</h2>
-          </div>
-          <button onClick={handleClose} disabled={stage === 'importing'}
-            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 disabled:opacity-40"
-            aria-label="Close">
-            <XCircleIcon size={24} />
-          </button>
-        </div>
-
-        <div className="p-6 overflow-y-auto">
+    // `handleClose` refuses while the import is writing, so Escape does nothing
+    // then, and the close button is taken away rather than left to look broken.
+    <Modal
+      isOpen
+      onClose={handleClose}
+      title="Import from Microsoft Money"
+      size="lg"
+      closeOnBackdrop={false}
+      showCloseButton={stage !== 'importing'}
+    >
+      <ModalBody>
           {/* ── Pick ─────────────────────────────────────────────── */}
           {stage === 'pick' && (
             <div className="text-center py-6">
@@ -310,9 +303,8 @@ export default function MsMoneyImportModal({ isOpen, onClose, onBackup, onExecut
               </div>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+      </ModalBody>
+    </Modal>
   );
 }
 

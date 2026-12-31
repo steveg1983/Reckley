@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangleIcon, XIcon, ExternalLinkIcon, ChromeIcon, GlobeIcon } from './icons';
+import { AlertTriangleIcon, ExternalLinkIcon, ChromeIcon, GlobeIcon } from './icons';
+import { Modal, ModalBody } from './common/Modal';
 import { shouldShowSafariWarning, dismissSafariWarning, initClerkSafariCompat } from '../utils/clerkSafarifix';
 import { LINK_CLASS } from '../design-system/linkBlue';
 
@@ -54,26 +55,8 @@ export default function SafariWarning(): React.JSX.Element | null {
   const hasCookieIssues = !compatInfo.thirdPartyCookies;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden">
-        {/* Header */}
-        <div className="bg-gradient-to-r from-orange-500 to-red-500 px-6 py-4">
-          <div className="flex items-center justify-between text-white">
-            <div className="flex items-center gap-3">
-              <AlertTriangleIcon size={24} />
-              <h2 className="text-xl font-bold">Safari Compatibility Issue</h2>
-            </div>
-            <button
-              onClick={handleDismiss}
-              className="p-1 hover:bg-white/20 rounded-lg transition-colors"
-            >
-              <XIcon size={20} />
-            </button>
-          </div>
-        </div>
-
-        {/* Content */}
-        <div className="p-6 space-y-4">
+    <Modal isOpen onClose={handleDismiss} title="Safari Compatibility Issue" size="lg" closeOnBackdrop={false}>
+      <ModalBody className="space-y-4">
           <p className="text-gray-700 dark:text-gray-300">
             We've detected that you're using Safari, which has some compatibility issues with our secure authentication system.
           </p>
@@ -198,8 +181,7 @@ export default function SafariWarning(): React.JSX.Element | null {
               I'll Use Another Browser
             </button>
           </div>
-        </div>
-      </div>
-    </div>
+      </ModalBody>
+    </Modal>
   );
 }

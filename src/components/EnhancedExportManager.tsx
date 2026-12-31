@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { FileTextIcon, DownloadIcon, CalendarIcon, FileSpreadsheetIcon, FilePlusIcon, XIcon, PieChartIcon } from './icons';
+import { FileTextIcon, DownloadIcon, CalendarIcon, FileSpreadsheetIcon, FilePlusIcon, PieChartIcon } from './icons';
+import { Modal, ModalBody, ModalFooter } from './common/Modal';
 import DatePicker from './common/DatePicker';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useToast } from '../contexts/ToastContext';
@@ -533,27 +534,8 @@ export default function EnhancedExportManager(): React.JSX.Element {
         Advanced Export
       </button>
 
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden">
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
-              <div className="flex items-center justify-between">
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-                  Advanced Export
-                </h2>
-                <button
-                  onClick={() => setIsOpen(false)}
-                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                  aria-label="Close advanced export"
-                >
-                  <XIcon size={20} />
-                </button>
-              </div>
-            </div>
-
-            {/* Content */}
-            <div className="p-6 overflow-y-auto" style={{ maxHeight: 'calc(90vh - 140px)' }}>
+      <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title="Advanced Export" size="xl" closeOnBackdrop={false}>
+        <ModalBody>
               {/* Quick Templates */}
               <div className="mb-6">
                 <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">
@@ -599,7 +581,7 @@ export default function EnhancedExportManager(): React.JSX.Element {
                 <div className="flex gap-3">
                   <button
                     onClick={() => setOptions(prev => ({ ...prev, format: 'pdf' }))}
-                    className={`flex-1 justify-center p-3 rounded-lg border-2 transition-all ${
+                    className={`flex-1 flex-col justify-center p-3 rounded-lg border-2 transition-all ${
                       options.format === 'pdf'
                         ? 'border-primary bg-primary/10 dark:bg-gray-700/50'
                         : 'border-gray-200 dark:border-gray-700'
@@ -618,7 +600,7 @@ export default function EnhancedExportManager(): React.JSX.Element {
                   {CAN_EXPORT_SPREADSHEETS && (
                     <button
                       onClick={() => setOptions(prev => ({ ...prev, format: 'excel' }))}
-                      className={`flex-1 justify-center p-3 rounded-lg border-2 transition-all ${
+                      className={`flex-1 flex-col justify-center p-3 rounded-lg border-2 transition-all ${
                         options.format === 'excel'
                           ? 'border-primary bg-primary/10 dark:bg-gray-700/50'
                           : 'border-gray-200 dark:border-gray-700'
@@ -632,7 +614,7 @@ export default function EnhancedExportManager(): React.JSX.Element {
 
                   <button
                     onClick={() => setOptions(prev => ({ ...prev, format: 'csv' }))}
-                    className={`flex-1 justify-center p-3 rounded-lg border-2 transition-all ${
+                    className={`flex-1 flex-col justify-center p-3 rounded-lg border-2 transition-all ${
                       options.format === 'csv'
                         ? 'border-primary bg-primary/10 dark:bg-gray-700/50'
                         : 'border-gray-200 dark:border-gray-700'
@@ -752,11 +734,9 @@ export default function EnhancedExportManager(): React.JSX.Element {
                   </div>
                 </div>
               )}
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex items-center justify-end">
-              <div className="flex gap-3">
+        </ModalBody>
+        <ModalFooter>
+              <div className="flex gap-3 justify-end">
                 <button
                   onClick={() => setIsOpen(false)}
                   className="px-4 py-2 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
@@ -781,10 +761,8 @@ export default function EnhancedExportManager(): React.JSX.Element {
                   )}
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
+        </ModalFooter>
+      </Modal>
     </>
   );
 }

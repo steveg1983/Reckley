@@ -1,6 +1,7 @@
 import React, { useCallback, useState, useEffect } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
 import { importRulesService } from '../services/importRulesService';
+import { Modal, ModalBody, ModalFooter } from './common/Modal';
 import MoneyInput from './common/MoneyInput';
 import AccountSelector from './common/AccountSelector';
 import { parseMoneyInput } from '../utils/decimal';
@@ -395,24 +396,8 @@ export default function ImportRulesManager() {
       )}
 
       {/* Suggestions Modal */}
-      {showSuggestions && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden">
-            <div className="p-6 border-b border-gray-200 dark:border-gray-700">
-              <div className="flex justify-between items-center">
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                  Suggested Rules
-                </h3>
-                <button
-                  onClick={() => setShowSuggestions(false)}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <XIcon size={20} />
-                </button>
-              </div>
-            </div>
-            
-            <div className="p-6 overflow-y-auto max-h-[60vh]">
+      <Modal isOpen={showSuggestions} onClose={() => setShowSuggestions(false)} title="Suggested Rules" size="lg">
+        <ModalBody>
               {suggestions.length === 0 ? (
                 <p className="text-gray-600 dark:text-gray-400 text-center">
                   No suggestions available. Import more transactions to generate suggestions.
@@ -441,10 +426,8 @@ export default function ImportRulesManager() {
                   ))}
                 </div>
               )}
-            </div>
-          </div>
-        </div>
-      )}
+        </ModalBody>
+      </Modal>
     </div>
   );
 }
@@ -530,16 +513,10 @@ function RuleFormModal({ rule, categories, accounts, onSave, onClose }: RuleForm
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden">
-        <form onSubmit={handleSubmit}>
-          <div className="p-6 border-b border-gray-200 dark:border-gray-700">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-              {rule ? 'Edit Rule' : 'New Import Rule'}
-            </h3>
-          </div>
-          
-          <div className="p-6 overflow-y-auto max-h-[70vh]">
+    // A stray press outside must not throw away a half-written rule.
+    <Modal isOpen onClose={onClose} title={rule ? 'Edit Rule' : 'New Import Rule'} size="xl" closeOnBackdrop={false}>
+      <form onSubmit={handleSubmit}>
+        <ModalBody>
             {/* Basic Info */}
             <div className="space-y-4 mb-6">
               <div>
@@ -860,9 +837,9 @@ function RuleFormModal({ rule, categories, accounts, onSave, onClose }: RuleForm
                 ))}
               </div>
             </div>
-          </div>
-          
-          <div className="p-6 border-t border-gray-200 dark:border-gray-700 flex gap-3 justify-end">
+        </ModalBody>
+        <ModalFooter>
+          <div className="flex gap-3 justify-end">
             <button
               type="button"
               onClick={onClose}
@@ -877,8 +854,8 @@ function RuleFormModal({ rule, categories, accounts, onSave, onClose }: RuleForm
               {rule ? 'Save Changes' : 'Create Rule'}
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+        </ModalFooter>
+      </form>
+    </Modal>
   );
 }

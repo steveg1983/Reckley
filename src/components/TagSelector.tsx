@@ -90,6 +90,8 @@ export default function TagSelector({
         }
         break;
       case 'Escape':
+        // The list's press, not the window's (common/Modal). Closed, it is the window's.
+        if (showDropdown) e.preventDefault();
         setShowDropdown(false);
         setFocusedIndex(-1);
         break;

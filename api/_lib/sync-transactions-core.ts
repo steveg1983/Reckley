@@ -640,7 +640,7 @@ export const runTransactionSync = async (
       // the register already knows how to show, and a missed sync is not.
       console.warn('[sync-transactions] could not read import rules', rulesResult.error.message);
     } else if ((rulesResult.data ?? []).length > 0) {
-      const rules = (rulesResult.data ?? []) as unknown as Parameters<typeof applyFeedRules>[1];
+      const rules = rulesResult.data ?? [];
       insertCandidates = insertCandidates.map(row => {
         const { row: ruled, changed } = applyFeedRules(row, rules);
         if (changed) rulesApplied += 1;

@@ -1,11 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useRowMoney } from '../hooks/useRowMoney';
 import { amountWithCurrencyCode } from '../utils/crossCurrencyLabel';
-import { ArrowRightLeftIcon } from './icons';
 import type { Transaction } from '../types';
 import type { TransferCandidate } from '../utils/transferMatch';
-import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
+import { Modal, ModalBody } from './common/Modal';
 import { formatShortDate } from '../utils/dateFormatter';
 
 /**
@@ -46,10 +44,6 @@ export default function TransferMatchDialog({
   createNote,
   onCancel,
 }: TransferMatchDialogProps): React.JSX.Element | null {
-  // Press AND release must both be on the backdrop — see useBackdropDismiss.
-  const backdropDismiss = useBackdropDismiss(onCancel);
-
-
   const moneyOf = useRowMoney();
   // Seeded at mount, not just in the effect: the effect alone left a frame
   // where the dialog was visible with "Link as transfer" still disabled — a
@@ -85,22 +79,10 @@ export default function TransferMatchDialog({
     ? `${magnitude} from ${sourceAccountName} to ${targetAccountName}`
     : `${magnitude} from ${targetAccountName} to ${sourceAccountName}`;
 
-  // Portal to document.body: rendered in place, a transformed ancestor (the
-  // page-transition wrapper) would re-anchor position:fixed and trap the
-  // z-index beneath the portalled Modal — the dialog existed but never
-  // painted on top.
-  return createPortal(
-    <div
-      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[70] p-4"
-      {...backdropDismiss}
-    >
-      <div className="bg-white dark:bg-gray-800 rounded-2xl p-4 sm:p-6 w-full max-w-lg mx-4 shadow-xl">
-        <div className="flex items-center gap-3 mb-3">
-          <ArrowRightLeftIcon size={22} className="text-gray-500 dark:text-gray-400" />
-          <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white">
-            Make this a transfer
-          </h3>
-        </div>
+  return (
+    // Nothing closes it while the link is being written, as with Cancel.
+    <Modal isOpen onClose={() => { if (!busy) onCancel(); }} title="Make this a transfer" size="lg" showCloseButton={!busy}>
+      <ModalBody>
         <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400 mb-4">
           {directionText}
         </p>
@@ -226,8 +208,7 @@ export default function TransferMatchDialog({
             </div>
           </>
         )}
-      </div>
-    </div>,
-    document.body
+      </ModalBody>
+    </Modal>
   );
 }
