@@ -29,7 +29,7 @@ export default function CustomReports(): React.JSX.Element {
   // why a report saved on this machine was invisible on every other one.
   const {
     transactions, transactionSplits, accounts, budgets, categories,
-    customReports, saveCustomReport, deleteCustomReport, unreadAtBoot
+    customReports, saveCustomReport, deleteCustomReport, unreadAtBoot, isLoading
   } = useApp();
   const { addNotification } = useNotifications();
   // The flows seam (closed here 24 Aug — the last native surface): each
@@ -319,6 +319,8 @@ export default function CustomReports(): React.JSX.Element {
             description="Nothing has been lost. Trying again reloads the app."
             action={{ label: 'Try again', onClick: () => window.location.reload() }}
           />
+        ) : isLoading && customReports.length === 0 ? (
+          <p role="status" className="text-gray-600 dark:text-gray-400">Loading your reports…</p>
         ) : customReports.length === 0 ? (
           <div className="text-center py-12">
             <FileTextIcon size={48} className="mx-auto text-gray-400 mb-4" />

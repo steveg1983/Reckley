@@ -1005,4 +1005,13 @@ describe('Budget page: budgets that could not be read', () => {
     expect(screen.queryByRole('button', { name: 'Set up budgets' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('budget-wizard')).not.toBeInTheDocument();
   });
+
+  it('does not say there are none while they are still on their way', () => {
+    __setAppContextValue({
+      accounts: ACCOUNTS, categories: CATEGORIES, transactions: [], transactionSplits: [], budgets: [], isLoading: true,
+    });
+    renderBudget('/budget');
+
+    expect(screen.queryByText('No budgets yet')).not.toBeInTheDocument();
+  });
 });

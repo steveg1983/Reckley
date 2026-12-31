@@ -110,7 +110,6 @@ function BudgetView() {
       else next.add(id);
       return next;
     });
-  const [isLoading, setIsLoading] = useState(true);
   const { formatCurrency, displayCurrency } = useCurrencyDecimal();
   // "Negatives in red" (owner, 14 Nov 2026): one setting for the whole app.
   // Nearly every figure here already has a colour with a meaning — over or
@@ -123,7 +122,7 @@ function BudgetView() {
   };
 
   // Get data from context
-  const { budgets, updateBudget, deleteBudget, transactions, transactionSplits, categories, accounts, unreadAtBoot } = useApp();
+  const { budgets, updateBudget, deleteBudget, transactions, transactionSplits, categories, accounts, unreadAtBoot, isLoading } = useApp();
   // Not "none yet": they could not be read, so nothing here offers to make one.
   const budgetsUnread = unreadAtBoot.includes('budgets');
   const { checkBudgetAlerts, alertThreshold } = useNotifications();
@@ -327,13 +326,6 @@ function BudgetView() {
       }
     }
   }, [budgetsWithSpent, budgetOrder, getBudgetCategoryLabel, groupNameOfCategory]);
-
-  // Set loading to false when data is loaded
-  useEffect(() => {
-    if (budgets !== undefined && transactions !== undefined && categories !== undefined) {
-      setIsLoading(false);
-    }
-  }, [budgets, transactions, categories]);
 
   // What can be warned about. A budget that has finished, or has not begun, is
   // not: its figure is history or nothing. The figures are the cards' own
