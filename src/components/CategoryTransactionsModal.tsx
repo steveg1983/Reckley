@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import AttachmentMark from './attachments/AttachmentMark';
 import { CalendarIcon } from './icons/CalendarIcon';
 import { SearchIcon } from './icons/SearchIcon';
 import { XCircleIcon } from './icons/XCircleIcon';
@@ -373,6 +374,7 @@ export default function CategoryTransactionsModal({
                         <div>
                           <span className="block font-medium text-gray-900 dark:text-white">
                             {transaction.description}
+                            <AttachmentMark transactionId={transaction.splitParentId ?? transaction.id} />
                             {transaction.isSplitLine && (
                               /* "split" describes a settled row rather than
                                  asking for anything, so it takes no colour

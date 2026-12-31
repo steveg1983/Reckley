@@ -32,32 +32,32 @@ describe('attachmentMimeType', () => {
 
 describe('refuseAttachment', () => {
   it('admits a picture that fits', () => {
-    expect(refuseAttachment({ name: 'receipt.png', type: 'image/png', size: 2 * MB }, 0)).toBeNull();
+    expect(refuseAttachment({ name: 'receipt.png', type: 'image/png', size: 2 * MB }, 0, ATTACHMENT_ALLOWANCE_BYTES)).toBeNull();
   });
 
   it('admits a file of exactly 10 MB and refuses one byte more', () => {
-    expect(refuseAttachment({ name: 'a.pdf', type: 'application/pdf', size: ATTACHMENT_MAX_FILE_BYTES }, 0)).toBeNull();
-    expect(refuseAttachment({ name: 'a.pdf', type: 'application/pdf', size: ATTACHMENT_MAX_FILE_BYTES + 1 }, 0)).toBe(
+    expect(refuseAttachment({ name: 'a.pdf', type: 'application/pdf', size: ATTACHMENT_MAX_FILE_BYTES }, 0, ATTACHMENT_ALLOWANCE_BYTES)).toBeNull();
+    expect(refuseAttachment({ name: 'a.pdf', type: 'application/pdf', size: ATTACHMENT_MAX_FILE_BYTES + 1 }, 0, ATTACHMENT_ALLOWANCE_BYTES)).toBe(
       'a.pdf was not attached. It is 10 MB, and a file can be up to 10 MB.'
     );
   });
 
   it('refuses another kind of file, naming what is kept', () => {
-    expect(refuseAttachment({ name: 'sheet.xlsx', type: 'application/vnd.ms-excel', size: 10 }, 0)).toBe(
+    expect(refuseAttachment({ name: 'sheet.xlsx', type: 'application/vnd.ms-excel', size: 10 }, 0, ATTACHMENT_ALLOWANCE_BYTES)).toBe(
       'sheet.xlsx was not attached. Attachments can be pictures or PDFs.'
     );
   });
 
   it('refuses an empty file', () => {
-    expect(refuseAttachment({ name: 'a.pdf', type: 'application/pdf', size: 0 }, 0)).toBe(
+    expect(refuseAttachment({ name: 'a.pdf', type: 'application/pdf', size: 0 }, 0, ATTACHMENT_ALLOWANCE_BYTES)).toBe(
       'a.pdf was not attached. The file is empty.'
     );
   });
 
   it('admits a file that exactly fills the allowance and refuses one that passes it', () => {
     const used = ATTACHMENT_ALLOWANCE_BYTES - MB;
-    expect(refuseAttachment({ name: 'a.pdf', type: 'application/pdf', size: MB }, used)).toBeNull();
-    expect(refuseAttachment({ name: 'a.pdf', type: 'application/pdf', size: MB + 1 }, used)).toBe(
+    expect(refuseAttachment({ name: 'a.pdf', type: 'application/pdf', size: MB }, used, ATTACHMENT_ALLOWANCE_BYTES)).toBeNull();
+    expect(refuseAttachment({ name: 'a.pdf', type: 'application/pdf', size: MB + 1 }, used, ATTACHMENT_ALLOWANCE_BYTES)).toBe(
       'a.pdf was not attached. It would take this account past its 1 GB of attachments. Delete some to make room.'
     );
   });

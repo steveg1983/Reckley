@@ -672,6 +672,7 @@ mod set_transactions_archived;
 mod set_transactions_cleared;
 mod transfer;
 mod trash;
+mod attachments;
 mod unarchive_account;
 mod update_account;
 mod update_budget;
@@ -832,6 +833,10 @@ pub use import_runs::{
 // The record of changes, read a page at a time (owner, 27 Dec 2026).
 pub use ledger_history::{
     list_ledger_history, LedgerHistory, LedgerHistoryEntry, LedgerHistoryRead,
+};
+pub use attachments::{
+    attachment_file, attachment_removal_done, attachment_removals, delete_attachment, list_attachments,
+    record_attachment, stored_name, Attachment, DeleteAttachment, NewAttachment,
 };
 pub use trash::{
     empty_trash, list_trash, purge_expired_trash, restore_deleted_transaction, EmptyTrash,

@@ -25,7 +25,7 @@ import { useAutoBankSync } from '../../hooks/useAutoBankSync';
 import { usePhonePushRegistration } from '../../hooks/usePhonePushRegistration';
 import type {
   ChromeHasBankFeeds,
-  ChromeHasAttachments,
+  ChromeKeepsAttachments,
   ChromeHasHostedPages,
   ChromeHasLivePrices,
   ChromeOrnament
@@ -109,4 +109,4 @@ export const CHROME_HAS_LIVE_PRICES: ChromeHasLivePrices = true;
 export const CHROME_HAS_HOSTED_PAGES: ChromeHasHostedPages = true;
 
 /** Attachments are kept in the account's storage; /documents lists them. */
-export const CHROME_HAS_ATTACHMENTS: ChromeHasAttachments = true;
+export const CHROME_KEEPS_ATTACHMENTS: ChromeKeepsAttachments = 'account';

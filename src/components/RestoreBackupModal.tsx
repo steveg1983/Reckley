@@ -2,7 +2,6 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { Modal, ModalBody, ModalFooter } from './common/Modal';
 import { useApp } from '../contexts/AppContextSupabase';
 import { dataPort } from '@data';
-import { CHROME_HAS_ATTACHMENTS } from '@chrome';
 import {
   isEncryptedBackup,
   decryptBackupBundle,
@@ -551,12 +550,10 @@ export default function RestoreBackupModal({ isOpen, onClose }: Props): React.JS
                     {/* A backup file holds the ledger and no files, so for
                         attachments there is NO way back: said before the word
                         is typed (owner's rulings on attachments, 3 Dec 2026). */}
-                    {CHROME_HAS_ATTACHMENTS && (
-                      <p className="text-sm text-red-700 dark:text-red-300 mt-2">
-                        Files attached to transactions are erased too, and a backup file holds none of
-                        them. Download any you want to keep from Documents first.
-                      </p>
-                    )}
+                    <p className="text-sm text-red-700 dark:text-red-300 mt-2">
+                      Files attached to transactions are erased too, and a backup file holds none of
+                      them. To keep them, use Download all in Documents first.
+                    </p>
                   </div>
                 </div>
                 <label className="block text-sm text-red-800 dark:text-red-300 mb-1">

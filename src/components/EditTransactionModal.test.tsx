@@ -52,8 +52,9 @@ vi.mock('./MarkdownEditor', () => ({
   default: () => <div data-testid="markdown-editor">Markdown Editor</div>,
 }));
 
-vi.mock('./attachments/TransactionAttachments', () => ({
-  default: () => <div data-testid="transaction-attachments">Attachments</div>,
+vi.mock('./attachments/CloudAttachments', () => ({
+  CloudNewTransactionAttachments: () => null,
+  CloudTransactionAttachments: () => <div data-testid="transaction-attachments">Attachments</div>,
 }));
 
 vi.mock('./common/Modal', () => ({

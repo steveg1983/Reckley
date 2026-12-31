@@ -1,4 +1,5 @@
 import React, { memo, useCallback, useRef, useState } from 'react';
+import AttachmentMark from './attachments/AttachmentMark';
 import { useSwipeGestures } from '../hooks/useSwipeGestures';
 import { useHapticFeedback, HapticPattern } from '../hooks/useHapticFeedback';
 import { EditIcon, DeleteIcon, CheckIcon } from './icons';
@@ -193,6 +194,7 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
                 awaitingReview ? 'font-bold' : 'font-medium'
               }`}>
                 {transaction.description}
+                <AttachmentMark transactionId={transaction.id} />
                 {/* Weight is a visual cue and nothing else (WCAG 1.4.1) — see
                     the identical clause in the register's own column. */}
                 {awaitingReview && <span className="sr-only">— awaiting review</span>}

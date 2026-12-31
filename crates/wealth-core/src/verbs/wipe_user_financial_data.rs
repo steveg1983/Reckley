@@ -332,6 +332,7 @@ pub fn wipe_user_financial_data(
     for table in [
         "investment_events",
         "investment_prices",
+        "attachments",
         "deleted_transactions",
         "import_runs",
         "suggestion_dismissals",

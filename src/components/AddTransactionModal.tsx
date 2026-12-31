@@ -22,6 +22,8 @@ import {
 import MarkdownEditor from './MarkdownEditor';
 import { ValidationService } from '../services/validationService';
 import { FUTURE_DATE_MESSAGE, todayIsoDay } from '../utils/futureDate';
+import { NewTransactionAttachments } from '@service';
+import { useChosenFiles } from '../hooks/useChosenFiles';
 import { EXPECTED_DATE_NOTE, dateMakesExpected, expectedDraftFrom } from '../utils/expectedDraft';
 import ExpectedRepeatFields from './forecast/ExpectedRepeatFields';
 import type { ExpectedPlanItemDraft, ExpectedRepeat } from '../types';
@@ -119,6 +121,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
     createExpectedItem,
     addTransaction,
   } = useApp();
+  const chosen = useChosenFiles(isOpen);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [createdCategoryId, setCreatedCategoryId] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -309,6 +312,8 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
             }
           }
 
+          await chosen.attachTo(created.id);
+
           // Show success message
           showSuccess(isTransfer ? 'Transfer added — both sides recorded' : 'Transaction added successfully');
           onClose();
@@ -463,6 +468,7 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
         throw linkError;
       }
 
+      await chosen.attachTo(source.id);
       setPendingConversion(null);
       showSuccess('Transfer added — both sides recorded at the rate you confirmed');
       onClose();
@@ -795,6 +801,12 @@ export default function AddTransactionModal({ isOpen, onClose, initialAccountId 
                 </p>
               )}
             </div>
+            <NewTransactionAttachments files={chosen.files} onChange={chosen.setFiles} />
+            {asExpected && chosen.files.length > 0 && (
+              <p role="status" className="text-sm text-gray-700 dark:text-gray-300">
+                An expected item cannot hold a file, so nothing will be attached. Attach it once the payment has happened.
+              </p>
+            )}
             {validationErrors.general && (
               <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 px-4 py-3 rounded-lg">
                 {validationErrors.general}

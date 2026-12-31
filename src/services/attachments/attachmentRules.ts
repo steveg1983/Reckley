@@ -77,9 +77,10 @@ export function formatBytes(bytes: number): string {
 
 /**
  * Why this file cannot be attached, as a sentence for the person, or null
- * when it can. `usedBytes` is what the account already holds.
+ * when it can. `usedBytes` is what is already held, and `allowance` the most
+ * that may be: null where only the disk decides.
  */
-export function refuseAttachment(file: FileFacts, usedBytes: number): string | null {
+export function refuseAttachment(file: FileFacts, usedBytes: number, allowance: number | null): string | null {
   if (attachmentMimeType(file) === null) {
     return `${file.name} was not attached. Attachments can be pictures or PDFs.`;
   }
@@ -89,7 +90,7 @@ export function refuseAttachment(file: FileFacts, usedBytes: number): string | n
   if (file.size > ATTACHMENT_MAX_FILE_BYTES) {
     return `${file.name} was not attached. It is ${formatBytes(file.size)}, and a file can be up to 10 MB.`;
   }
-  if (usedBytes + file.size > ATTACHMENT_ALLOWANCE_BYTES) {
+  if (allowance !== null && usedBytes + file.size > allowance) {
     return `${file.name} was not attached. It would take this account past its 1 GB of attachments. Delete some to make room.`;
   }
   return null;

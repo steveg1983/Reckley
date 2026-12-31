@@ -69,6 +69,7 @@
 // each command rather than for the module, so that an ordinary function which
 // grew the same habit would still be reported.
 
+mod attachments;
 mod document;
 mod license;
 mod lock;
@@ -83,6 +84,7 @@ use tauri_plugin_dialog::DialogExt;
 use wealth_core::command::{dispatch, parse, plan, respond, Response};
 use wealth_core::error::{CoreError, Refusal};
 
+use attachments::FileFacts;
 use document::{Document, OpenLedger};
 use license::{Licensing, Status};
 use rates::{RatesAsked, RatesLink};
@@ -121,9 +123,8 @@ struct Shell {
 ///
 ///   **the arm takes `&*connection`.** A read opens no transaction, so the crate
 ///   hands it an immutable connection, and the compiler is what keeps that true.
-///   Twenty-one of the names below are exactly the arms with a `&*` in them
-///   (counted 4 Dec 2026, when the Trash's three reads joined; the figure
-///   here had read sixteen while the match already held eighteen).
+///   Twenty-two of the names below are exactly the arms with a `&*` in them
+///   (counted 31 Dec 2026, when the attached files joined).
 ///
 /// Three names needed a sentence rather than a signature, and here they are:
 ///
@@ -179,6 +180,9 @@ const READ_VERBS: &[&str] = &[
     "list_import_run_rows",
     // The record of changes (27 Dec 2026). Nothing in the app writes to it.
     "list_ledger_history",
+    // Files attached to transactions (31 Dec 2026). Opening one is
+    // `attachment_read`, which no licence stands in front of either.
+    "list_attachments",
     // The composite — seven of the above at once, in one snapshot.
     "load_boot",
     // The three that answer without listing anything.
@@ -319,12 +323,17 @@ fn ask(
 
     let mut held = open
         .lock()
-        .map_err(|_| "the ledger was left locked by a failed call; restart the window".to_owned())?;
+        .map_err(|_| LEFT_LOCKED.to_owned())?;
     let document = held.as_mut().ok_or_else(|| {
         "no ledger is open in this window, so there was nothing to ask".to_owned()
     })?;
 
-    respond(dispatch(&mut document.connection, command)).map_err(|detail| fault_sentence(&detail))
+    let answer = respond(dispatch(&mut document.connection, command)).map_err(|detail| fault_sentence(&detail));
+    // Any change may have taken attached files with it, whichever verb it was.
+    if !READ_VERBS.contains(&verb) {
+        attachments::clear_removed(&document.connection, &document.path);
+    }
+    answer
 }
 
 /// May this window ask that? The refusal if not.
@@ -472,13 +481,16 @@ fn close_ledger(shell: State<'_, Shell>) -> Result<(), Fault> {
     let mut open = shell
         .open
         .lock()
-        .map_err(|_| "the ledger was left locked by a failed call; restart the window".to_owned())?;
+        .map_err(|_| LEFT_LOCKED.to_owned())?;
     // Dropping the document drops its connection AND its claim, in that order.
     // Nothing else releases either — which is why closing is a command rather
     // than something the renderer can forget to do.
     *open = None;
     Ok(())
 }
+
+/// What is said when an earlier call panicked with the ledger in its hands.
+const LEFT_LOCKED: &str = "the ledger was left locked by a failed call; restart the window";
 
 /// What a cancelled chooser says.
 ///
@@ -497,6 +509,47 @@ fn hold(shell: &State<'_, Shell>, document: Document) -> OpenLedger {
         *open = Some(document);
     }
     described
+}
+
+/// Attach a file to a transaction: the body is the file, and the `facts` header
+/// is [`FileFacts`] as JSON. Bytes and not an argument, because ten megabytes
+/// written out as JSON numbers is forty.
+///
+/// # Errors
+/// A fault. A refusal, the licence's included, is an `Ok` in the envelope.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn attachment_add(request: tauri::ipc::Request<'_>, shell: State<'_, Shell>) -> Result<Response, Fault> {
+    if let Some(refused) = licence_gate(&shell.licensing.status(), "attachment_add") {
+        return refused;
+    }
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("the file did not arrive whole, so nothing was attached".to_owned());
+    };
+    let facts: FileFacts = request
+        .headers()
+        .get("facts")
+        .and_then(|value| serde_json::from_slice(value.as_bytes()).ok())
+        .ok_or_else(|| "the file arrived without its name, so nothing was attached".to_owned())?;
+
+    let mut held = shell.open.lock().map_err(|_| LEFT_LOCKED.to_owned())?;
+    let document = held.as_mut().ok_or_else(|| "no ledger is open in this window".to_owned())?;
+    let added = attachments::add(document, &facts, bytes).and_then(|kept| {
+        serde_json::to_value(kept).map_err(|error| CoreError::InvalidCommand(format!("result: {error}")))
+    });
+    respond(added).map_err(|detail| fault_sentence(&detail))
+}
+
+/// One attached file's bytes, licensed or not: it is the person's own.
+///
+/// # Errors
+/// A sentence for a person, saying where the file should have been.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+fn attachment_read(id: String, shell: State<'_, Shell>) -> Result<tauri::ipc::Response, Fault> {
+    let held = shell.open.lock().map_err(|_| LEFT_LOCKED.to_owned())?;
+    let document = held.as_ref().ok_or_else(|| "no ledger is open in this window".to_owned())?;
+    attachments::read(document, &id).map(tauri::ipc::Response::new)
 }
 
 /// What the renderer is told about the build it is running in.
@@ -618,7 +671,9 @@ fn main() {
             license_apply,
             rates_link,
             rates_link_set,
-            rates_fetch
+            rates_fetch,
+            attachment_add,
+            attachment_read
         ])
         .run(tauri::generate_context!())
         // The one place this program may not carry on. There is no window, so

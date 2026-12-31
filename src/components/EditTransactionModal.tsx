@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '../contexts/AppContextSupabase';
 import { usePayeeMemory } from '../hooks/usePayeeMemory';
-import { TransactionAttachments } from '@service';
+import { NewTransactionAttachments, TransactionAttachments } from '@service';
+import { useChosenFiles } from '../hooks/useChosenFiles';
 import { CalendarIcon, ClockIcon, TagIcon, FileTextIcon, CheckIcon2, LinkIcon, PlusIcon, HashIcon, WalletIcon, ArrowRightLeftIcon, ArrowUpRightIcon, BanknoteIcon, XIcon } from '../components/icons';
 import type { Transaction, TransferDisplacedDisposition } from '../types';
 import {
@@ -94,6 +95,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
   const location = useLocation();
   const logger = useMemo(() => createScopedLogger('EditTransactionModal'), []);
 
+  const chosen = useChosenFiles(isOpen);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   /** The recurring verdict write in flight, so a double-click cannot record twice. */
   const [savingRecurring, setSavingRecurring] = useState(false);
@@ -488,6 +490,8 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
                 throw counterpartError;
               }
             }
+
+            await chosen.attachTo(created.id);
           }
 
           // Payee memory (the Microsoft Money model): the category just chosen
@@ -1662,7 +1666,11 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
             
             {/* Attachments: `@service` draws the whole section, heading and
                 all, so an edition that cannot keep a file draws none of it. */}
-            {transaction && <TransactionAttachments transactionId={transaction.id} />}
+            {transaction ? (
+              <TransactionAttachments transactionId={transaction.id} />
+            ) : (
+              <NewTransactionAttachments files={chosen.files} onChange={chosen.setFiles} />
+            )}
 
             {/* Status */}
             <div className="md:col-span-12 space-y-3">

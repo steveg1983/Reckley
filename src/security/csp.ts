@@ -98,9 +98,11 @@ export const getCSPDirectives = (nonce?: string): Record<string, string[]> => {
     // Frame ancestors: none (prevent clickjacking)
     'frame-ancestors': ["'none'"],
     
-    // Frame sources: self and Stripe
+    // Frame sources: self, Stripe, and a PDF attached to a transaction, which
+    // the browser's own viewer draws from memory (components/attachments).
     'frame-src': [
       "'self'",
+      'blob:',
       'https://js.stripe.com',
       'https://hooks.stripe.com',
       // Cloudflare Turnstile — Clerk's PRODUCTION bot protection renders in

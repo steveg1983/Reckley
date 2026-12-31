@@ -95,12 +95,11 @@ export type ChromeHasLivePrices = boolean;
 export type ChromeHasHostedPages = boolean;
 
 /**
- * WHETHER THIS EDITION CAN KEEP AN ATTACHED FILE YET.
+ * WHERE THIS EDITION KEEPS AN ATTACHED FILE.
  *
- * In a browser an attachment is kept in the account's storage on the server
- * (owner, 3 Dec 2026). The device edition's answer, files in a folder beside
- * the ledger file, is a later slice, and until it lands `/documents` is on
- * `AWAITING_THE_MOUNT`. The frame's two links to that page ask this first:
- * a link to a page that is not mounted is not stubbed, it is NOT PRINTED.
+ * With the account on the server (owner, 3 Dec 2026), or in a folder beside
+ * the ledger file (31 Dec 2026). Neither is in a backup file, and what a
+ * person should do about that differs, which is why the dialogs that erase a
+ * ledger or save a copy of one ask.
  */
-export type ChromeHasAttachments = boolean;
+export type ChromeKeepsAttachments = 'account' | 'folder';

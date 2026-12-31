@@ -1877,8 +1877,7 @@ CREATE INDEX idx_import_runs_user ON import_runs(user_id, created_at DESC);
 -- holds the same five fields as THIS row had them while it was that other
 -- side, applied only if it is put back and linked again. `import_run_id` is
 -- the import an undo
--- removed it from. No attachments: this file has no attachments table (the
--- desktop edition's files are a later slice).
+-- removed it from. Its attached files wait with it: see `attachments`.
 CREATE TABLE deleted_transactions (
   id                 TEXT PRIMARY KEY,
   user_id            TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1895,6 +1894,43 @@ CREATE TABLE deleted_transactions (
 
 CREATE INDEX idx_deleted_transactions_user ON deleted_transactions(user_id, deleted_at DESC);
 CREATE INDEX idx_deleted_transactions_deleted_at ON deleted_transactions(deleted_at);
+
+-- Files attached to a transaction (owner, 31 Dec 2026; the cloud's table of
+-- the same name is 20261203180000). The BYTES are not in this file: they are in
+-- the folder beside it, which only the desktop shell reads and writes, one
+-- file per row, named for the row's id. So this table and that folder can
+-- disagree (a ledger copied without its folder), and the shell says so when a
+-- file is asked for.
+--
+-- A row has one home: its transaction, or that transaction's Trash entry.
+-- Either way it goes when its home does.
+CREATE TABLE attachments (
+  id                     TEXT PRIMARY KEY CHECK (length(id) = 36),
+  user_id                TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  transaction_id         TEXT REFERENCES transactions(id) ON DELETE CASCADE,
+  trashed_transaction_id TEXT REFERENCES deleted_transactions(id) ON DELETE CASCADE,
+  file_name              TEXT NOT NULL CHECK (length(trim(file_name)) BETWEEN 1 AND 255),
+  mime_type              TEXT NOT NULL CHECK (mime_type IN ('image/jpeg','image/png','image/webp','image/gif','image/heic','image/heif','application/pdf')),
+  size_bytes             INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 10485760),
+  uploaded_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CONSTRAINT attachments_one_home CHECK ((transaction_id IS NULL) <> (trashed_transaction_id IS NULL))
+) STRICT;
+
+CREATE INDEX idx_attachments_transaction ON attachments(transaction_id);
+CREATE INDEX idx_attachments_trashed ON attachments(trashed_transaction_id);
+
+-- The files whose rows have gone, however they went. The shell removes these
+-- from the folder and no others: a file nothing here names is left alone, so a
+-- folder that does not match its ledger loses nothing.
+CREATE TABLE attachment_removals (
+  id        TEXT PRIMARY KEY,
+  mime_type TEXT NOT NULL
+) STRICT;
+
+CREATE TRIGGER trg_attachment_removed AFTER DELETE ON attachments
+BEGIN
+  INSERT OR IGNORE INTO attachment_removals (id, mime_type) VALUES (OLD.id, OLD.mime_type);
+END;
 
 
 -- ============================================================================
@@ -2561,7 +2597,9 @@ CREATE VIEW v_integrity_ok AS
 --  10  expected_items.counterpart_amount_minor and the same on
 --      expected_item_says: one column added to each (29 Dec 2026: an expected
 --      transfer between currencies)
+--  11  attachments and attachment_removals, two new tables, and the trigger
+--      between them (31 Dec 2026: files attached to a transaction)
 --
 -- Raise it in the SAME commit as the change it names, with the upgrade step
 -- beside it in the crate.
-PRAGMA user_version = 10;
+PRAGMA user_version = 11;

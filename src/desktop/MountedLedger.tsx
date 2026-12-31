@@ -77,6 +77,7 @@ const Reconciliation = lazyWithPreload(() => import(/* webpackChunkName: "reconc
 const Categorisation = lazyWithPreload(() => import(/* webpackChunkName: "categorisation" */ '../pages/Categorisation'));
 const TransferLinks = lazyWithPreload(() => import(/* webpackChunkName: "transfer-links" */ '../pages/TransferLinks'));
 // Undo (3 Dec 2026): both read and write the open file through `@data`.
+const Documents = lazyWithPreload(() => import(/* webpackChunkName: "documents" */ '../pages/Documents'));
 const Trash = lazyWithPreload(() => import(/* webpackChunkName: "trash" */ '../pages/Trash'));
 const PastImports = lazyWithPreload(() => import(/* webpackChunkName: "past-imports" */ '../pages/PastImports'));
 const Budget = lazyWithPreload(() => import(/* webpackChunkName: "budget" */ '../pages/Budget'));
@@ -252,6 +253,7 @@ export default function MountedLedger(): ReactElement {
     categorisation: page(<Categorisation />),
     'transfer-links': page(<TransferLinks />),
     'past-imports': page(<PastImports />),
+    documents: page(<Documents />),
     trash: page(<Trash />),
     budget: page(<Budget />),
     calendar: page(<Calendar />),

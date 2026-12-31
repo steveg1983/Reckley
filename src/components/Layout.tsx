@@ -14,7 +14,6 @@ import {
   IdentityMenu,
   MobileBreadcrumb,
   RealtimeDot,
-  CHROME_HAS_ATTACHMENTS,
   CHROME_HAS_BANK_FEEDS,
   CHROME_HAS_HOSTED_PAGES,
 } from '@chrome';
@@ -468,11 +467,7 @@ export default function Layout(): React.JSX.Element {
                 // that can be undone, and where a deleted transaction waits.
                 { to: '/past-imports', icon: UndoIcon, label: 'Past imports' },
                 { to: '/trash', icon: DeleteIcon, label: 'Trash' },
-                // Not printed where the page is not mounted yet: the device
-                // edition keeps no attached files until its own slice.
-                ...(CHROME_HAS_ATTACHMENTS
-                  ? [{ to: '/documents', icon: FolderIcon, label: 'Documents' }]
-                  : []),
+                { to: '/documents', icon: FolderIcon, label: 'Documents' },
               ]}
               activePaths={['/settings/categories', '/settings/tags', '/settings/payees', '/settings/duplicates', '/enhanced-import', '/export-manager', '/documents', '/transfer-links', '/past-imports', '/trash']}
               openDropdown={openDropdown}
@@ -932,9 +927,7 @@ export default function Layout(): React.JSX.Element {
                       <SidebarLink to="/export-manager" icon={DownloadIcon} label="Export Data" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
                       <SidebarLink to="/past-imports" icon={UndoIcon} label="Past imports" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
                       <SidebarLink to="/trash" icon={DeleteIcon} label="Trash" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
-                      {CHROME_HAS_ATTACHMENTS && (
-                        <SidebarLink to="/documents" icon={FolderIcon} label="Documents" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
-                      )}
+                      <SidebarLink to="/documents" icon={FolderIcon} label="Documents" isCollapsed={false} isSubItem={true} onNavigate={toggleMobileMenu} />
                     </div>
                   )}
                 </div>

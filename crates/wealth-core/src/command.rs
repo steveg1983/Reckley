@@ -131,6 +131,7 @@ use crate::verbs::{
     UserFinancialDataIsEmpty,
     VerifyIntegrity,
     WipeUserFinancialData, WritePreferences,
+    delete_attachment, list_attachments, DeleteAttachment,
     delete_transaction_for_good, empty_trash, list_ledger_history, LedgerHistoryRead, list_import_run_rows, list_import_runs, list_trash,
     purge_expired_trash, restore_deleted_transaction, undo_import_run, EmptyTrash, ImportRunRead,
     PurgeExpiredTrash, RestoreDeletedTransaction, UndoImportRun,
@@ -180,6 +181,12 @@ pub enum Command {
     ListImportRunRows(Box<ImportRunRead>),
     /// [`crate::verbs::list_ledger_history`].
     ListLedgerHistory(Box<LedgerHistoryRead>),
+    // Files attached to a transaction (31 Dec 2026). Adding one is not here:
+    // the shell does it, because it has to write the file first.
+    /// [`crate::verbs::list_attachments`].
+    ListAttachments(Box<OwnedRead>),
+    /// [`crate::verbs::delete_attachment`].
+    DeleteAttachment(Box<DeleteAttachment>),
     // Named for the RPC it ports, not for the older `set_transaction_splits`
     // that is deliberately left alone in the cloud. The two are different write
     // paths with different rules, and a verb string that could mean either is a
@@ -721,6 +728,8 @@ pub fn dispatch(
             list_import_run_rows(&*connection, *payload).and_then(as_json)
         }
         // A read, by the same rule.
+        Command::ListAttachments(payload) => list_attachments(&*connection, *payload).and_then(as_json),
+        Command::DeleteAttachment(payload) => delete_attachment(connection, *payload).and_then(as_json),
         Command::ListLedgerHistory(payload) => {
             list_ledger_history(&*connection, *payload).and_then(as_json)
         }

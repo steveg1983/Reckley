@@ -110,6 +110,14 @@
  * asserting a message no user can see.
  */
 
+import {
+  DeviceAttachmentsLibrary,
+  DeviceNewTransactionAttachments,
+  DeviceTransactionAttachments
+} from '../DeviceAttachments';
+import { deviceAttachmentMarks, deviceAttachmentStore } from '../attachmentFolder';
+import { attachEach } from '../../services/attachments/attachmentPlace';
+import { refuseAttachment } from '../../services/attachments/attachmentRules';
 import { ExchangeRatesSettings as ExchangeRatesCard } from '../ExchangeRatesSettings';
 import type { BankConnection } from '../../services/bankConnectionService';
 import type {
@@ -117,7 +125,10 @@ import type {
   ServiceIncidentBadge,
   ServicePanel,
   ServiceSessionGuard,
+  ServiceAttachToTransaction,
+  ServiceNewTransactionAttachments,
   ServiceTransactionAttachments,
+  UseServiceAttachedTransactions,
   UseServiceBankConnections,
   UseServiceBankSync
 } from '../../editions/service';
@@ -130,8 +141,12 @@ export type {
   ServiceBankConnectionsProps,
   ServiceIncidentBadge,
   ServicePanel,
+  ServiceAttachToTransaction,
+  ServiceNewTransactionAttachments,
+  ServiceNewTransactionAttachmentsProps,
   ServiceTransactionAttachments,
   ServiceTransactionAttachmentsProps,
+  UseServiceAttachedTransactions,
   UseServiceBankConnections,
   UseServiceBankSync
 } from '../../editions/service';
@@ -194,19 +209,23 @@ export const useAccountBankSync: UseServiceBankSync = () => ({
 export const BankConnections: ServiceBankConnections = () => null;
 
 /**
- * OWED, not absent by decision, and the one pair in this file that is.
- *
- * In a browser an attachment is a file in the account's storage on the
- * server (owner, 3 Dec 2026). This edition has no server, and its own answer
- * is the owner's too: files in a folder beside the ledger file, a slice of
- * its own. Until that lands the editor draws no attachments section here and
- * `/documents` is on `AWAITING_THE_MOUNT`, so nothing in this window offers a
- * file a place it cannot keep it.
+ * Files in a folder beside the ledger (owner, 31 Dec 2026), on the same screens
+ * a browser draws. See `../attachmentFolder`.
  */
-export const TransactionAttachments: ServiceTransactionAttachments = () => null;
+export const TransactionAttachments: ServiceTransactionAttachments = DeviceTransactionAttachments;
 
-/** The Documents page's list. Not mounted in this edition yet; see above. */
-export const AttachmentsLibrary: ServicePanel = () => null;
+/** The same section in an add form, for files the transaction will have. */
+export const NewTransactionAttachments: ServiceNewTransactionAttachments = DeviceNewTransactionAttachments;
+
+/** Attach what was chosen there, once the transaction is saved. */
+export const attachToTransaction: ServiceAttachToTransaction = async (transactionId, files) =>
+  (await attachEach(deviceAttachmentStore, transactionId, files, refuseAttachment)).problems;
+
+/** Which transactions have a file. */
+export const useAttachedTransactions: UseServiceAttachedTransactions = deviceAttachmentMarks.useMarks;
+
+/** Every attached file, on /documents. */
+export const AttachmentsLibrary: ServicePanel = DeviceAttachmentsLibrary;
 
 /**
  * No connections, ever.
