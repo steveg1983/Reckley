@@ -168,6 +168,8 @@ pub fn open(path: &Path) -> Result<Document, String> {
     })?;
 
     let owner = resolve_owner(&connection, path)?;
+    // Anything the last window could not remove from the folder.
+    crate::attachments::clear_removed(&connection, path);
 
     Ok(Document {
         path: path.to_path_buf(),

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback, useId, Suspense } from 'react';
+import AttachmentMark from '../components/attachments/AttachmentMark';
 import { matchesFindText } from '../utils/findTransactions';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 // Through `@identity`, not through Clerk. The only thing the register wanted a
@@ -2960,6 +2961,7 @@ export default function AccountTransactions() {
             }`}>
               {transaction.description}
             </span>
+            <AttachmentMark transactionId={transaction.id} />
             {/* WEIGHT IS A VISUAL CUE AND NOTHING ELSE (WCAG 1.4.1, and the
                 same reasoning as SuggestedCategoryBadge's sr-only clause). Bold
                 is invisible to a screen reader and to anyone reading the

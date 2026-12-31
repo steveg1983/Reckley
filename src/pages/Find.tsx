@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AttachmentMark from '../components/attachments/AttachmentMark';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
@@ -542,6 +543,7 @@ export default function Find(): React.JSX.Element {
                       </td>
                       <td className={`py-2 px-3 text-sm text-gray-900 dark:text-gray-100 ${awaitingReview ? 'font-semibold' : ''}`}>
                         {transaction.description}
+                        <AttachmentMark transactionId={transaction.id} />
                         {/* Weight is a visual cue and nothing else (WCAG 1.4.1),
                             so the fact is said in words too — off-screen,
                             because on screen it would cost the row space to say

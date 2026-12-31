@@ -1,14 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { DeleteIcon, DownloadIcon, FileTextIcon, ImageIcon } from '../icons';
-import {
-  AttachmentError,
-  fetchAttachmentFile,
-  removeAttachment,
-  type Attachment
-} from '../../services/attachments/attachmentStore';
+import { attachmentProblem, type Attachment, type AttachmentStore } from '../../services/attachments/attachmentPlace';
 import { formatBytes, isPictureType } from '../../services/attachments/attachmentRules';
+import { saveFile } from '../../utils/saveFile';
 
 interface AttachmentItemProps {
+  store: AttachmentStore;
   attachment: Attachment;
   /** Called once the row is gone from the account. */
   onDeleted: (attachmentId: string) => void;
@@ -16,20 +13,20 @@ interface AttachmentItemProps {
   detail?: React.ReactNode;
 }
 
-const sentenceOf = (error: unknown, fallback: string): string =>
-  error instanceof AttachmentError ? error.message : fallback;
+const PDF = 'application/pdf';
 
 /**
  * One attached file: its name and size, and what can be done with it.
  *
- * A picture can be shown in place; any file can be saved; either can be
- * deleted after a second press. Shown in place and not in a dialog because
+ * A picture or a PDF can be shown in place; any file can be saved; either can
+ * be deleted after a second press. A PDF is shown by the browser's own viewer,
+ * so one that has none is offered the download alone. Shown in place and not in a dialog because
  * this row is drawn inside the transaction editor, which is already one.
  *
  * Every button says `type="button"`: the editor is a <form>, and an untyped
  * button inside one submits it.
  */
-export default function AttachmentItem({ attachment, onDeleted, detail }: AttachmentItemProps): React.JSX.Element {
+export default function AttachmentItem({ store, attachment, onDeleted, detail }: AttachmentItemProps): React.JSX.Element {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState<'view' | 'save' | 'delete' | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -44,6 +41,7 @@ export default function AttachmentItem({ attachment, onDeleted, detail }: Attach
   }, [previewUrl]);
 
   const picture = isPictureType(attachment.mimeType);
+  const canView = picture || (attachment.mimeType === PDF && navigator.pdfViewerEnabled !== false);
 
   const togglePreview = async (): Promise<void> => {
     if (previewUrl) {
@@ -53,10 +51,12 @@ export default function AttachmentItem({ attachment, onDeleted, detail }: Attach
     setBusy('view');
     setProblem(null);
     try {
-      const file = await fetchAttachmentFile(attachment);
-      setPreviewUrl(URL.createObjectURL(file));
+      const file = await store.open(attachment);
+      // Typed by the ledger and never by the bytes: what is drawn inside this
+      // page is a picture or a PDF, whatever the stored file calls itself.
+      setPreviewUrl(URL.createObjectURL(new Blob([file], { type: attachment.mimeType })));
     } catch (error) {
-      setProblem(sentenceOf(error, 'The file could not be opened.'));
+      setProblem(attachmentProblem(error, 'The file could not be opened.'));
     } finally {
       setBusy(null);
     }
@@ -66,16 +66,9 @@ export default function AttachmentItem({ attachment, onDeleted, detail }: Attach
     setBusy('save');
     setProblem(null);
     try {
-      const file = await fetchAttachmentFile(attachment);
-      const url = URL.createObjectURL(file);
-      const link = window.document.createElement('a');
-      link.href = url;
-      link.download = attachment.fileName;
-      link.click();
-      // Released on a later turn: the click only starts the save.
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      await saveFile(await store.open(attachment), attachment.fileName);
     } catch (error) {
-      setProblem(sentenceOf(error, 'The file could not be downloaded.'));
+      setProblem(attachmentProblem(error, 'The file could not be downloaded.'));
     } finally {
       setBusy(null);
     }
@@ -85,10 +78,10 @@ export default function AttachmentItem({ attachment, onDeleted, detail }: Attach
     setBusy('delete');
     setProblem(null);
     try {
-      await removeAttachment(attachment.id);
+      await store.remove(attachment.id);
       onDeleted(attachment.id);
     } catch (error) {
-      setProblem(sentenceOf(error, 'The attachment could not be deleted.'));
+      setProblem(attachmentProblem(error, 'The attachment could not be deleted.'));
       setBusy(null);
       setConfirmingDelete(false);
     }
@@ -127,8 +120,8 @@ export default function AttachmentItem({ attachment, onDeleted, detail }: Attach
           </div>
         ) : (
           <div className="flex items-center gap-1">
-            {picture && (
-              <button type="button" onClick={togglePreview} disabled={busy !== null} className={quiet}>
+            {canView && (
+              <button type="button" onClick={togglePreview} disabled={busy !== null} className={quiet} aria-label={`${previewUrl ? 'Hide' : 'View'} ${attachment.fileName}`}>
                 {busy === 'view' ? 'Opening…' : previewUrl ? 'Hide' : 'View'}
               </button>
             )}
@@ -162,7 +155,22 @@ export default function AttachmentItem({ attachment, onDeleted, detail }: Attach
         </p>
       )}
 
-      {previewUrl && (
+      {previewUrl && !picture && (
+        <>
+          <iframe
+            src={previewUrl}
+            title={attachment.fileName}
+            className="mt-3 w-full h-[70vh] rounded-lg border border-gray-200 dark:border-gray-700 bg-white"
+          />
+          {navigator.maxTouchPoints > 0 && (
+            <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+              Some phones and tablets show only the first page here. Download the file to see the rest.
+            </p>
+          )}
+        </>
+      )}
+
+      {previewUrl && picture && (
         <div className="mt-3 bg-gray-100 dark:bg-gray-700 rounded-lg p-2 max-h-96 overflow-auto">
           <img
             src={previewUrl}

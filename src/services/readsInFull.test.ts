@@ -71,10 +71,10 @@ describe('a list longer than one answer', () => {
     open({
       attachments: many(1100, index => ({
         id: `a${index}`, transaction_id: `t${index}`, file_name: `${index}.pdf`, mime_type: 'application/pdf',
-        size_bytes: 10, uploaded_at: '2026-03-01T10:00:00Z'
+        trashed_transaction_id: null, size_bytes: 10, uploaded_at: '2026-03-01T10:00:00Z'
       }))
     });
     expect(await listAttachments()).toHaveLength(1100);
-    expect(await attachmentBytesUsed()).toBe(11000);
+    expect(await attachmentBytesUsed()).toEqual({ total: 11000, inTrash: 0 });
   });
 });

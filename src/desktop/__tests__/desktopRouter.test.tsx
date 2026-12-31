@@ -197,13 +197,13 @@ describe('the desktop router', () => {
     // own place for a file (a folder beside the ledger file) is a later slice.
     // FORTY-SIX: `past-imports` and `trash` joined on 4 Dec 2026 (undo). Both
     // read and write the open file through `@data`, as the register does.
-    expect(mounted.length).toBe(46);
+    // FORTY-SEVEN: `documents` came back on 31 Dec 2026, over the folder
+    // beside the ledger file.
+    expect(mounted.length).toBe(47);
 
-    // ONE, and it is the entry the list was kept for — `routes.ts` says why
-    // the list outlived being empty: this is one of three ANSWERS a route can
-    // have, not an exception to a rule. `documents` is owed until the device
-    // edition can keep an attached file of its own.
-    expect(owed).toEqual(['documents']);
+    // EMPTY, and kept: `routes.ts` says why the list outlives that. It is one
+    // of three ANSWERS a route can have, not an exception to a rule.
+    expect(owed).toEqual([]);
   });
 
   it('shows the chooser, and sends an excluded address home', () => {

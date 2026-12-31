@@ -92,7 +92,7 @@ vi.mock('./common/Modal', () => ({
 vi.mock('./CategorySelector', () => ({ default: () => <div data-testid="category-selector" /> }));
 vi.mock('./TagSelector', () => ({ default: () => <div data-testid="tag-selector" /> }));
 vi.mock('./MarkdownEditor', () => ({ default: () => <div data-testid="markdown-editor" /> }));
-vi.mock('./attachments/TransactionAttachments', () => ({ default: () => <div data-testid="transaction-attachments" /> }));
+vi.mock('./attachments/CloudAttachments', () => ({ CloudNewTransactionAttachments: () => null, CloudTransactionAttachments: () => <div data-testid="transaction-attachments" /> }));
 vi.mock('./CategoryCreationModal', () => ({ default: () => null }));
 
 const account = (id: string, name: string): Account => ({

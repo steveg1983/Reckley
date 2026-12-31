@@ -101,6 +101,9 @@
 //!   `expected_items` and of `expected_item_says`, the other account's figure
 //!   for an expected transfer between currencies. Added as the 5 → 6 columns
 //!   were; every row already there reads NULL, "the same figure".
+//! * **10 → 11** (31 Dec 2026): two NEW tables, `attachments` and
+//!   `attachment_removals`, with the trigger that fills the second when a row
+//!   leaves the first. Made as the 4 → 5 tables were, empty.
 
 use rusqlite::Connection;
 
@@ -108,7 +111,7 @@ use crate::error::{CoreError, CoreResult};
 
 /// The version `schema.sql` stamps into a file it makes, and the one this
 /// build upgrades to. Raised in the same commit as the change it names.
-pub const SCHEMA_VERSION: i64 = 10;
+pub const SCHEMA_VERSION: i64 = 11;
 
 /// The columns whose meaning moved between versions: the new column, the old
 /// one it is read from, and the expression that reads it. Today the one such
@@ -272,6 +275,17 @@ const ADDED_TABLES: &[(&str, &[(&str, &str)])] = &[
         &[
             ("CREATE TABLE investment_prices (", ") STRICT;"),
             ("CREATE INDEX idx_investment_prices_day ON investment_prices(", ";"),
+        ],
+    ),
+    // Version 11. The removals before the trigger that writes them.
+    ("attachment_removals", &[("CREATE TABLE attachment_removals (", ") STRICT;")]),
+    (
+        "attachments",
+        &[
+            ("CREATE TABLE attachments (", ") STRICT;"),
+            ("CREATE INDEX idx_attachments_transaction ON attachments(", ";"),
+            ("CREATE INDEX idx_attachments_trashed ON attachments(", ";"),
+            ("CREATE TRIGGER trg_attachment_removed AFTER DELETE ON attachments", "END;"),
         ],
     ),
 ];
@@ -1002,7 +1016,7 @@ mod tests {
         let cut = transactions.replacen(&format!("{column},"), "", 1);
         assert_ne!(cut, transactions, "the column line was found and cut");
         text = text.replacen(&transactions, &cut, 1);
-        text.replacen("PRAGMA user_version = 10;", "PRAGMA user_version = 7;", 1)
+        text.replacen("PRAGMA user_version = 11;", "PRAGMA user_version = 7;", 1)
     }
 
     #[test]

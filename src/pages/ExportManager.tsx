@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import { CHROME_KEEPS_ATTACHMENTS } from '@chrome';
 import { lazyWithRecovery } from '../utils/lazyWithRecovery';
 import { exportService, EXPORT_FORMAT_LABELS } from '../services/exportService';
 import type { ExportFormat, ExportOptions, ExportTemplate } from '../services/exportService';
@@ -574,6 +575,12 @@ export default function ExportManager(): React.JSX.Element {
                     : 'Everything this browser is holding — accounts, transactions, splits, categories, budgets and goals. Nothing here has been sent anywhere, so this file is the only copy that exists.'}
                   {' '}This is the only export that can be restored: Manage &rarr; Import Data
                   &rarr; Full restore reads it back. It also satisfies a data-portability request.
+                </p>
+                {/* Said beside the button, because "full" is the word on it. */}
+                <p className="text-body text-gray-600 dark:text-gray-400 mb-4">
+                  {CHROME_KEEPS_ATTACHMENTS === 'folder'
+                    ? 'Files attached to transactions are not in it. They are in the folder beside your ledger: copy that folder too.'
+                    : 'Files attached to transactions are not in it. To keep a copy of those, use Download all in Documents.'}
                 </p>
 
                 {/* CONDITIONAL, and that is Claude Design's ruling rather than a
