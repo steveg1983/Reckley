@@ -1,4 +1,4 @@
-import React, { memo, useState, useCallback } from 'react';
+import React, { memo, useCallback, useRef, useState } from 'react';
 import { useSwipeGestures } from '../hooks/useSwipeGestures';
 import { useHapticFeedback, HapticPattern } from '../hooks/useHapticFeedback';
 import { EditIcon, DeleteIcon, CheckIcon, StarIcon, FolderIcon } from './icons';
@@ -70,20 +70,44 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
   const { trigger: triggerHaptic } = useHapticFeedback();
   const [offset, setOffset] = useState(0);
   const [isRevealed, setIsRevealed] = useState<'left' | 'right' | null>(null);
+  // A swipe or a long press has already answered this touch, so the click some
+  // browsers send when the finger lifts is not a second one.
+  const touchAnswered = useRef(false);
+  // As wide as the buttons it uncovers (44px each, 8px between, 16px at the
+  // ends): at a flat 100px, Edit was cut in half.
+  const rightTrayWidth = onCategorize ? 180 : 128;
+  const hasLeftActions = (onReconcile !== undefined && !transaction.cleared) || onToggleFavorite !== undefined;
   
   const handleSwipeLeft = useCallback(async () => {
+    touchAnswered.current = true;
     await triggerHaptic(HapticPattern.SELECTION);
     setIsRevealed('right');
-    setOffset(-100);
-  }, [triggerHaptic]);
+    setOffset(-rightTrayWidth);
+  }, [triggerHaptic, rightTrayWidth]);
 
   const handleSwipeRight = useCallback(async () => {
+    touchAnswered.current = true;
+    // The other way puts the row back; with nothing on this side to show, that
+    // is all it does.
+    if (isRevealed === 'right' || !hasLeftActions) {
+      setIsRevealed(null);
+      setOffset(0);
+      return;
+    }
     await triggerHaptic(HapticPattern.SELECTION);
     setIsRevealed('left');
     setOffset(100);
-  }, [triggerHaptic]);
+  }, [triggerHaptic, isRevealed, hasLeftActions]);
 
-  const handleTap = useCallback(async () => {
+  // Opening the row is a CLICK, which a finger, a mouse and a screen reader all
+  // send. It was the gesture hook's tap, which is touch only and only when the
+  // finger lifts within a fifth of a second: a slower tap did nothing, and in a
+  // narrow window a mouse could not open a row at all (31 Dec 2026).
+  const handleClick = useCallback(async () => {
+    if (touchAnswered.current) {
+      touchAnswered.current = false;
+      return;
+    }
     if (isRevealed) {
       setIsRevealed(null);
       setOffset(0);
@@ -94,6 +118,7 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
   }, [isRevealed, onView, transaction, triggerHaptic]);
 
   const handleLongPress = useCallback(async () => {
+    touchAnswered.current = true;
     await triggerHaptic(HapticPattern.MEDIUM);
     onEdit(transaction);
   }, [onEdit, transaction, triggerHaptic]);
@@ -101,7 +126,6 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
   const { ref, isSwipe } = useSwipeGestures({
     onSwipeLeft: handleSwipeLeft,
     onSwipeRight: handleSwipeRight,
-    onTap: handleTap,
     onLongPress: handleLongPress,
     onDoubleTap: () => onToggleFavorite?.(transaction)
   }, {
@@ -199,6 +223,8 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
       {/* Main content */}
       <div
         ref={ref as React.RefObject<HTMLDivElement>}
+        onTouchStart={() => { touchAnswered.current = false; }}
+        onClick={() => { void handleClick(); }}
         className={`relative bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 ${
           isSelected ? 'bg-primary/10 dark:bg-gray-700/50' : ''
         }`}

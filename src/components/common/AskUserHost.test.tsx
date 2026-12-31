@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import AskUserHost from './AskUserHost';
 import { Modal } from './Modal';
-import { askToConfirm, tellUser } from '../../utils/askUser';
+import { askToConfirm, declineOnLeaving, tellUser } from '../../utils/askUser';
 
 const QUESTION = { title: 'Delete thing', body: 'Delete the thing?', confirmLabel: 'Delete', destructive: true };
 
@@ -47,6 +47,19 @@ describe('askToConfirm', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Escape' });
     await expect(answer).resolves.toBe(false);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('is no when the person leaves the page, and a message stays', async () => {
+    render(<AskUserHost />);
+    const answer = ask();
+    act(() => declineOnLeaving());
+    await expect(answer).resolves.toBe(false);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    act(() => tellUser('Not saved', 'Try again.'));
+    act(() => declineOnLeaving());
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
   });
 
   it('is no when a second question replaces it, or the screen goes away', async () => {

@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-31',
     area: 'App',
+    title: 'Adding a payment on a phone works as it should',
+    body: 'The Add Transaction form keeps your place as you type; before, a phone could lose the box after one letter. The bottom bar no longer covers the buttons of a form, a slow tap opens a payment as a quick one does, and swiping a payment shows the whole of its Edit button.',
+  },
+  {
+    date: '2026-12-31',
+    area: 'App',
     title: 'The search box looks in notes, tags and split payments',
     body:
       'Search now finds a payment by its notes, its tags, or the group its category is in, and a split payment by any of the categories it is split into. Claude, on Pro, finds split payments by category too.',

@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { act } from 'react';
 import { ResponsiveModal } from './ResponsiveModal';
 import { MOBILE_VIEWPORT_QUERY } from '../hooks/useMediaQuery';
@@ -188,5 +189,76 @@ describe('the sheet close button is not a submitter', () => {
     close.click();
     expect(onSubmit).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * As the Add Transaction form calls it: what is typed lives in the caller, so
+ * every letter renders the sheet again with a new handler and a new array.
+ */
+describe('typing into the sheet', () => {
+  function Form({ onClosed = () => {} }: { onClosed?: () => void }): React.JSX.Element {
+    const [text, setText] = React.useState('');
+    const [open, setOpen] = React.useState(false);
+    return (
+      <div data-testid="page">
+        <button onClick={() => setOpen(true)}>Add</button>
+        <ResponsiveModal
+          isOpen={open}
+          onClose={() => { setOpen(false); onClosed(); }}
+          title="Add Transaction"
+          mobileSnapPoints={[0.5, 0.9]}
+          mobileInitialSnapPoint={1}
+        >
+          <input aria-label="Description" value={text} onChange={e => setText(e.target.value)} />
+          <button disabled={text === ''}>Save</button>
+        </ResponsiveModal>
+      </div>
+    );
+  }
+
+  it('keeps the cursor in the box for every letter, spaces included', async () => {
+    installMatchMedia(true);
+    const onClosed = vi.fn();
+    const user = userEvent.setup();
+    render(<Form onClosed={onClosed} />);
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+
+    const box = screen.getByLabelText('Description');
+    await user.click(box);
+    await user.keyboard('two coffees');
+
+    expect(box).toHaveValue('two coffees');
+    expect(box).toHaveFocus();
+    expect(onClosed).not.toHaveBeenCalled();
+  });
+
+  it('keeps Tab inside, takes focus on opening and gives it back on closing', async () => {
+    installMatchMedia(true);
+    const user = userEvent.setup();
+    render(<Form />);
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('dialog')).toHaveFocus();
+
+    await user.type(screen.getByLabelText('Description'), 'x');
+    screen.getByRole('button', { name: 'Save' }).focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Close bottom sheet' })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add' })).toHaveFocus();
+  });
+
+  it('is drawn over the page, not inside it, so nothing pinned can cover it', async () => {
+    installMatchMedia(true);
+    const user = userEvent.setup();
+    render(<Form />);
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    const sheet = screen.getByRole('dialog');
+    expect(screen.getByTestId('page')).not.toContainElement(sheet);
+    expect(sheet.parentElement).toBe(document.body);
   });
 });

@@ -45,6 +45,13 @@ export const SAFE_AREA_TOP = 'var(--wt-status-bar-inset, 0px)';
  */
 export const DEMO_BANNER_OFFSET = 'var(--wt-demo-banner-height, 0px)';
 
+/**
+ * Where a message pinned to the foot of the window sits: clear of the phone's
+ * bottom bar, and 1rem up where there is no bar (index.css sets the variable
+ * only below 768px).
+ */
+export const ABOVE_BOTTOM_NAV = 'max(1rem, var(--wt-bottom-nav-clearance, 0px))';
+
 /** Below the status bar, and below the demo banner when there is one. */
 export const TOP_CHROME_OFFSET = `calc(${SAFE_AREA_TOP} + ${DEMO_BANNER_OFFSET})`;
 

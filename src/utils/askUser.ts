@@ -74,6 +74,15 @@ export function tellUser(title: string, body: string): void {
   void ask({ title, body, confirmLabel: 'OK', destructive: false, canDecline: false });
 }
 
+/**
+ * The person has gone to another page, so what was asked about is no longer in
+ * front of them: that is a no. A message stays, because it is often the reason
+ * they were moved.
+ */
+export function declineOnLeaving(): void {
+  if (pending?.canDecline) pending.answer(false);
+}
+
 export function subscribeToQuestions(listener: () => void): () => void {
   listeners.add(listener);
   hosts += 1;

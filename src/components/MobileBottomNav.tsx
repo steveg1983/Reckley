@@ -151,6 +151,11 @@ export default function MobileBottomNav(): React.JSX.Element {
         page's bottom reservation was `5 (nav) + 3.5 (button) + 1 (air)`, and
         the button's share of that is now given back to every mobile page.
 
+        ─ UNDER EVERY WINDOW ──────────────────────────────────────────────────
+        z-[45]: over the app bars (40) and under windows (50). It was at 50
+        itself and drawn last, so it was painted over the foot of every window
+        a page draws in place, where their buttons are (31 Dec 2026).
+
         ─ POSITIONED BY INLINE STYLE, DELIBERATELY ────────────────────────────
         The button this replaces carried a hard-won comment: on the owner's
         actual device its positioning UTILITIES were not applied — it rendered
@@ -160,7 +165,7 @@ export default function MobileBottomNav(): React.JSX.Element {
         the same precaution rather than rediscovering the bug on his phone.
       */}
       <nav
-        className="md:hidden fixed z-50 rounded-full bg-white/95 dark:bg-gray-800/95 backdrop-blur-md shadow-[0_4px_24px_rgba(0,0,0,0.18)] border border-black/5 dark:border-white/10"
+        className="md:hidden fixed z-[45] rounded-full bg-white/95 dark:bg-gray-800/95 backdrop-blur-md shadow-[0_4px_24px_rgba(0,0,0,0.18)] border border-black/5 dark:border-white/10"
         style={{
           // …plus the iPhone Duo's status-pill column, 0px everywhere else.
           left: `calc(0.5rem + ${SIDE_INSET_LEFT})`,
