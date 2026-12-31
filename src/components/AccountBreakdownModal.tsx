@@ -215,7 +215,9 @@ export default function AccountBreakdownModal({
                     title="Open this account"
                   >
                     <td className="py-2 pr-3">
-                      <span className="block text-sm text-gray-900 dark:text-white truncate">{row.name}</span>
+                      {/* Wraps: a name that cannot is as wide as it is long, and
+                          took the balance off the edge of a phone with it. */}
+                      <span className="block text-sm text-gray-900 dark:text-white">{row.name}</span>
                       {row.institution && (
                         <span className="block text-xs text-gray-400 dark:text-gray-500">{row.institution}</span>
                       )}

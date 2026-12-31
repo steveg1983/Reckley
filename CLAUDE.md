@@ -1414,6 +1414,15 @@ is which, check every line, save the ones that are ready.
   income and expenses is a grid of months and is still swiped.
 - ⚠️ Both forms are in the page at once, so a test that reads a cell's text reads the small line too.
 
+### A list that stacks on a phone places every cell (2027‑01‑01)
+
+- **A cell as wide as the row, drawn before the amount, pushes the amount onto a line of its own.** It did in the
+  one window behind every budget, report and Dashboard figure (`IncomeExpenseBreakdownModal`). Give each cell a
+  `row-start`, or the wide one `order-last`. `src/test/listsFitAPhone.test.ts` holds the windows that stack.
+- **A name that cannot wrap widens its table** and takes the figures off the edge: `sm:truncate`, never `truncate`,
+  in a table cell with no width of its own.
+- Find draws date, account and category on a small line under the description on a phone.
+
 ### Every window is the shared one (2026‑12‑31)
 
 - **A window is `common/Modal`.** Fourteen were drawn by hand, most with no name for a screen reader and no

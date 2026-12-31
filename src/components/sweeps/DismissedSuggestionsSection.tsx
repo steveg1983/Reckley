@@ -119,9 +119,10 @@ export default function DismissedSuggestionsSection({
         one simply puts it back in the list above the next time this runs.
       </p>
       {showing && (
-        <div className="overflow-x-auto mt-3">
-          <table className="w-full">
-            <thead>
+        /* Stacked on a phone, where Restore was a column off the edge. */
+        <div className="sm:overflow-x-auto mt-3">
+          <table className="block sm:table w-full">
+            <thead className="hidden sm:table-header-group">
               <tr className="text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700">
                 <th className="text-left pb-2 font-medium">What you left</th>
                 <th className="text-left pb-2 font-medium">Your answer</th>
@@ -129,22 +130,22 @@ export default function DismissedSuggestionsSection({
                 <th className="pb-2 w-24"></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="block sm:table-row-group">
               {dismissals.map(dismissal => (
                 <tr
                   key={`${dismissal.kind}|${dismissal.subjectKey}`}
-                  className="border-b border-gray-50 dark:border-gray-700/50 align-top"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-2 sm:py-0 sm:table-row border-b border-gray-50 dark:border-gray-700/50 align-top"
                 >
-                  <td className="py-2 text-sm">{describe(dismissal)}</td>
-                  <td className="py-2 text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                  <td className="block sm:table-cell col-start-1 col-span-2 row-start-1 min-w-0 sm:py-2 text-sm [overflow-wrap:anywhere]">{describe(dismissal)}</td>
+                  <td className="block sm:table-cell col-start-1 row-start-2 min-w-0 pt-1 sm:py-2 text-sm text-gray-600 dark:text-gray-400 sm:whitespace-nowrap">
                     {KIND_LABELS[dismissal.kind]}
                   </td>
-                  <td className="py-2 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                  <td className="block sm:table-cell col-start-1 row-start-3 sm:py-2 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                     {dismissal.dismissedAt.toLocaleDateString(getDateLocale(), {
                       day: '2-digit', month: 'short', year: '2-digit',
                     })}
                   </td>
-                  <td className="py-2 text-right">
+                  <td className="block sm:table-cell col-start-2 row-start-2 row-span-2 self-center sm:py-2 text-right">
                     <button
                       type="button"
                       onClick={() => onRestore(dismissal)}

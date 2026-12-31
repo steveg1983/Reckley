@@ -1032,7 +1032,7 @@ function CalendarView() {
                         }}
                         className="w-full py-1.5 flex items-baseline justify-between gap-4 text-left hover:bg-gray-50 dark:hover:bg-gray-700/40 rounded"
                       >
-                        <span className="text-sm text-gray-900 dark:text-white truncate">{row.label}</span>
+                        <span className="min-w-0 text-sm text-gray-900 dark:text-white sm:truncate">{row.label}</span>
                         <span className="text-sm tabular-nums text-green-600 dark:text-green-400 shrink-0">
                           +{formatCurrency(row.total)}
                         </span>
@@ -1066,7 +1066,7 @@ function CalendarView() {
                         }}
                         className="w-full py-1.5 flex items-baseline justify-between gap-4 text-left hover:bg-gray-50 dark:hover:bg-gray-700/40 rounded"
                       >
-                        <span className="text-sm text-gray-900 dark:text-white truncate">{row.label}</span>
+                        <span className="min-w-0 text-sm text-gray-900 dark:text-white sm:truncate">{row.label}</span>
                         <span className="text-sm tabular-nums text-red-600 dark:text-red-400 shrink-0">
                           {formatCurrency(-row.total)}
                         </span>
@@ -1210,7 +1210,7 @@ function CalendarView() {
                       onClick={() => setDrillCategory(group.label)}
                       className="w-full py-2 flex items-baseline justify-between gap-4 text-left hover:bg-gray-50 dark:hover:bg-gray-700/40 rounded"
                     >
-                      <span className="text-sm text-gray-900 dark:text-white truncate">
+                      <span className="min-w-0 text-sm text-gray-900 dark:text-white sm:truncate">
                         {group.label}
                         <span className="ml-2 text-xs text-gray-400 dark:text-gray-500">{group.rows.length}</span>
                       </span>

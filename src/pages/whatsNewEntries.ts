@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
+    area: 'App',
+    title: 'Lists that read properly on a phone',
+    body: 'The payments behind a budget, a report or a Dashboard figure now show each amount on the same line as the payment. Find says which account each result is in. Match transfers fits the screen, amounts and buttons included.',
+  },
+  {
+    date: '2027-01-01',
     area: 'Reports',
     title: 'Reports that fit a phone',
     body: 'Net worth, account balances, holdings, and spending by payee and by category used to run off the side of a phone, with the money on the part you could not see. Each row now shows the name and its figure, with the rest on a small line underneath. On the Calendar, what is due next keeps each amount beside the payment it is for.',

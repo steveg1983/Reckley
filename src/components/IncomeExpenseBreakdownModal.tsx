@@ -322,7 +322,9 @@ export default function IncomeExpenseBreakdownModal({
         {inlineFiling && !t.isSplitLine ? (
           // Picking is not opening: the cell swallows the click so the row's
           // click-to-edit stays available everywhere else on the row.
-          <td className="block sm:table-cell col-span-3 pb-2 sm:py-1.5 pr-0 sm:pr-3" onClick={(e) => e.stopPropagation()}>
+          // Last on a phone: a cell three columns wide BEFORE the amount
+          // pushed the amount to a line of its own, under the date.
+          <td className="block sm:table-cell order-last col-span-3 pb-2 sm:py-1.5 pr-0 sm:pr-3" onClick={(e) => e.stopPropagation()}>
             <span className="flex items-center gap-1.5">
               <CategorySelector
                 selectedCategory={pendingChoices[t.id] ?? ''}
@@ -357,7 +359,7 @@ export default function IncomeExpenseBreakdownModal({
             </span>
           </td>
         ) : (
-          <td className="block sm:table-cell col-span-3 sm:col-auto py-0 sm:py-2 pr-0 sm:pr-3 text-sm text-gray-500 dark:text-gray-400">
+          <td className="block sm:table-cell order-last col-span-3 sm:col-auto pb-1 sm:py-2 pr-0 sm:pr-3 text-sm text-gray-500 dark:text-gray-400">
             {categoryName(t.category)}
           </td>
         )}

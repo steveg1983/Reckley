@@ -631,10 +631,10 @@ export default function BulkCategorizeModal({ isOpen, onClose }: Props): React.J
                                  so on dark this name would hover from white to
                                  navy. The dotted rule underneath is already the
                                  affordance, so hovering firms it instead. */
-                              className="text-sm text-gray-900 dark:text-white truncate max-w-[220px] lg:max-w-[340px] text-left underline decoration-dotted underline-offset-2 decoration-gray-300 dark:decoration-gray-600 hover:decoration-gray-500 dark:hover:decoration-gray-400"
+                              className="min-w-0 text-sm text-gray-900 dark:text-white sm:max-w-[220px] lg:max-w-[340px] text-left underline decoration-dotted underline-offset-2 decoration-gray-300 dark:decoration-gray-600 hover:decoration-gray-500 dark:hover:decoration-gray-400"
                               title={`See the ${formatCount(group.count)} transactions behind this payee`}
                             >
-                              {group.displayName}
+                              <span className="min-w-0 break-words sm:truncate">{group.displayName}</span>
                             </button>
                           </span>
                           <span className="block text-xs text-gray-400 dark:text-gray-500 mt-0.5">
@@ -831,7 +831,7 @@ export default function BulkCategorizeModal({ isOpen, onClose }: Props): React.J
               type="button"
               onClick={onClose}
               disabled={busy}
-              className="px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+              className="justify-center px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
             >
               Cancel
             </button>

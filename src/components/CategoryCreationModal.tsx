@@ -167,7 +167,7 @@ export default function CategoryCreationModal({
                   setShowNewSpecific(false);
                   updateField('newSpecificName', '');
                 }}
-                className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                className={`justify-center px-4 py-2 rounded-lg font-medium transition-colors ${
                   formData.type === 'income'
                     ? 'bg-green-500 text-white'
                     : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
@@ -185,7 +185,7 @@ export default function CategoryCreationModal({
                   setShowNewSpecific(false);
                   updateField('newSpecificName', '');
                 }}
-                className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                className={`justify-center px-4 py-2 rounded-lg font-medium transition-colors ${
                   formData.type === 'expense'
                     ? 'bg-red-500 text-white'
                     : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
