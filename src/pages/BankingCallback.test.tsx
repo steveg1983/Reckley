@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
@@ -66,5 +66,41 @@ describe('BankingCallback', () => {
     render(page());
     expect(screen.getByText('You cancelled')).toBeInTheDocument();
     expect(screen.queryByText('Sign in to finish')).not.toBeInTheDocument();
+  });
+
+  describe('started in the iPhone app', () => {
+    const search = '?code=abc&state=app.xyz.sig';
+    beforeEach(() => window.history.replaceState(null, '', `/auth/callback${search}`));
+    afterEach(() => Reflect.deleteProperty(window, 'Capacitor'));
+
+    it('offers the way back to the app, and spends nothing, even when signed in here', () => {
+      auth.isSignedIn = true;
+      render(page());
+      expect(screen.getByRole('link', { name: 'Open the Reckley app' })).toHaveAttribute('href', `reckley://auth/callback${search}`);
+      expect(handleOAuthCallback).not.toHaveBeenCalled();
+    });
+
+    it('finishes here when that is chosen', async () => {
+      auth.isSignedIn = true;
+      render(page());
+      fireEvent.click(screen.getByRole('button', { name: 'Finish here instead' }));
+      expect(await screen.findByText('Connected')).toBeInTheDocument();
+      expect(handleOAuthCallback).toHaveBeenCalledWith('abc', 'app.xyz.sig');
+    });
+
+    it('finishes by itself once it is inside the app', async () => {
+      Object.defineProperty(window, 'Capacitor', { value: { isNativePlatform: () => true }, configurable: true });
+      auth.isSignedIn = true;
+      render(page());
+      expect(await screen.findByText('Connected')).toBeInTheDocument();
+      expect(handleOAuthCallback).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes a refusal back to the app too', () => {
+      window.history.replaceState(null, '', '/auth/callback?error=access_denied&state=app.xyz.sig');
+      render(page());
+      expect(screen.getByText(/did not finish the connection/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Open the Reckley app' })).toHaveAttribute('href', 'reckley://auth/callback?error=access_denied&state=app.xyz.sig');
+    });
   });
 });

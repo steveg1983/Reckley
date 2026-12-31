@@ -38,7 +38,10 @@ async function handler(req: VercelRequest, res: VercelResponse) {
     // spoken to, so an account without Pro costs the provider nothing.
     await requirePro(getServiceRoleSupabase(), auth.userId, 'Bank feeds');
 
-    const state = createStateToken(auth.userId);
+    const state = createStateToken(
+      auth.userId,
+      (req.body as { returnToApp?: unknown })?.returnToApp === true
+    );
     const nonce = randomBytes(12).toString('hex');
     // The client has always sent which bank was clicked; honouring it is what
     // makes the shortcut list an actual shortcut. Only ids in our own map

@@ -227,6 +227,14 @@ signed entitlements for exactly this reason); and whether a locked phone
 blanks the rows marked `privacySensitive` when "Hide figures while the phone
 is locked" is on.
 
+## A bank's return (31 Dec 2026)
+
+`ReckleyBankReturn.swift`, heard by `SceneDelegate`. The app claims
+`applinks:www.reckley.co.uk` for one page, `/auth/callback`, and only when the
+`state` begins `app.`; and the scheme `reckley://` for the button on that page.
+Why, and the rules on both sides: `src/services/banking/appReturn.ts`. NOT proven
+until it is on a phone with a real bank: that iOS opens the app by itself.
+
 ## Releasing to TestFlight
 
 `scripts/ios-release.sh [build-number]` — archives, checks the entitlement

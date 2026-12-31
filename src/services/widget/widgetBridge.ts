@@ -1,5 +1,5 @@
 import { createScopedLogger } from '../../loggers/scopedLogger';
-import { isNativeShell } from '../push/nativeShell';
+import { shellCarries } from '../push/nativeShell';
 
 /**
  * The page's side of the hand-over to the home-screen widget.
@@ -59,9 +59,7 @@ interface ReckleyWidgetPlugin {
 
 /** Does the installed shell carry the widget plugin? False in a browser, and in every older build. */
 export function widgetBridgeAvailable(): boolean {
-  if (!isNativeShell()) return false;
-  const capacitor = window.Capacitor;
-  return typeof capacitor?.isPluginAvailable === 'function' && capacitor.isPluginAvailable(WIDGET_PLUGIN_NAME) === true;
+  return shellCarries(WIDGET_PLUGIN_NAME);
 }
 
 /** The plugin, BOXED — see "never handed to a promise bare" above. */

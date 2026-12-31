@@ -5,6 +5,8 @@ export interface CreateLinkTokenRequest {
   institutionId?: string;
   mode?: 'connect' | 'reauth';
   connectionId?: string;
+  /** Started in an iPhone app that can take the bank's return (services/banking/appReturn). */
+  returnToApp?: boolean;
 }
 
 export interface CreateLinkTokenResponse {

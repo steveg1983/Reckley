@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { getOptionalEnv } from './env.js';
 import { timingSafeStringEqual } from './timing-safe.js';
+import { APP_RETURN_PREFIX, isAppReturn } from '../../src/services/banking/appReturn.js';
 
 const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
@@ -22,7 +23,7 @@ const getStateSecret = (): string => {
   return secret;
 };
 
-export const createStateToken = (userId: string): string => {
+export const createStateToken = (userId: string, returnToApp = false): string => {
   if (!userId) {
     throw new Error('userId is required to generate state token');
   }
@@ -37,11 +38,13 @@ export const createStateToken = (userId: string): string => {
   const secret = getStateSecret();
   const signature = createHmac('sha256', secret).update(encodedPayload).digest('base64url');
 
-  return `${encodedPayload}.${signature}`;
+  return `${returnToApp ? APP_RETURN_PREFIX : ''}${encodedPayload}.${signature}`;
 };
 
 export const decodeStateToken = (token: string): StatePayload | null => {
-  const [encoded, signature] = token.split('.');
+  // The prefix says where the page opens and nothing about who may finish.
+  const signed = isAppReturn(token) ? token.slice(APP_RETURN_PREFIX.length) : token;
+  const [encoded, signature] = signed.split('.');
   if (!encoded || !signature) {
     return null;
   }
