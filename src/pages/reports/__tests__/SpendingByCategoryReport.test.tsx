@@ -85,14 +85,22 @@ const accountTrigger = (): HTMLElement => screen.getByRole('button', { name: /^A
 
 const openAccounts = (): void => fireEvent.click(accountTrigger());
 
-/** Every category row, and the Total listed footer, as they read on screen. */
+/** A cell's words without the small line a phone draws in place of a column. */
+const wideText = (cell: HTMLElement): string =>
+  Array.from(cell.childNodes)
+    .filter(node => !(node instanceof HTMLElement && node.classList.contains('md:hidden')))
+    .map(node => node.textContent ?? '')
+    .join('')
+    .trim();
+
+/** Every category row, and the Total listed footer, as they read on a wide screen. */
 const tableLines = (): string[][] =>
   within(screen.getByRole('table'))
     .getAllByRole('row')
     .slice(1)
     .map(row => [
-      within(row).getByRole('rowheader').textContent?.trim() ?? '',
-      ...within(row).getAllByRole('cell').map(cell => cell.textContent?.trim() ?? ''),
+      wideText(within(row).getByRole('rowheader')),
+      ...within(row).getAllByRole('cell').map(wideText),
     ]);
 
 describe('SpendingByCategoryReport — the accounts the spending is read over', () => {

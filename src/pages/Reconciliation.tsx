@@ -679,7 +679,7 @@ export default function Reconciliation() {
               onClick={handleOnlyAttentionToggle}
               aria-pressed={onlyAttention}
               title="Hide accounts that are fully reconciled with no balance difference"
-              className={`w-full sm:w-auto px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors ${
+              className={`w-full sm:w-auto justify-center px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors ${
                 onlyAttention
                   ? 'bg-[#1a2332] dark:bg-[#2d3a4d] border-[#1a2332] dark:border-[#2d3a4d] text-white'
                   : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'

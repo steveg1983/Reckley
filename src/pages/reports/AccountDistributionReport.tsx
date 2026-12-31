@@ -16,6 +16,8 @@ import {
 import { formatDecimal } from '../../utils/decimal-format';
 import { preserveDemoParam } from '../../utils/navigation';
 import { formatCount } from '../../utils/localeFormat';
+import { NarrowLine } from '../../components/reports/NarrowLine';
+import { COLUMN_FROM } from '../../components/reports/narrowColumns';
 
 /**
  * "Account distribution" — where the money actually sits, account by account.
@@ -226,9 +228,9 @@ export default function AccountDistributionReport(): React.JSX.Element {
               </caption>
               <thead className="bg-gray-50 dark:bg-gray-700/50">
                 <tr>
-                  <th scope="col" className={`${headCell} text-left min-w-[220px]`}>Account</th>
+                  <th scope="col" className={`${headCell} text-left md:min-w-[220px]`}>Account</th>
                   <th scope="col" className={`${headCell} text-right`}>Balance</th>
-                  <th scope="col" className={`${headCell} text-right`}>Share</th>
+                  <th scope="col" className={`${COLUMN_FROM.md} ${headCell} text-right`}>Share</th>
                 </tr>
               </thead>
               <tbody>
@@ -283,8 +285,9 @@ export default function AccountDistributionReport(): React.JSX.Element {
                       }`}
                     >
                       {money(entry.value)}
+                      <NarrowLine until="md">{shareOf(entry)}</NarrowLine>
                     </td>
-                    <td className="px-4 py-2 text-body text-right tabular-nums text-gray-500 dark:text-gray-400">
+                    <td className={`${COLUMN_FROM.md} px-4 py-2 text-body text-right tabular-nums text-gray-500 dark:text-gray-400`}>
                       {shareOf(entry)}
                     </td>
                   </tr>
@@ -304,7 +307,7 @@ export default function AccountDistributionReport(): React.JSX.Element {
                   }`}>
                     {holdsForeign ? '≈ ' : ''}{money(distribution.netWorth.toNumber())}
                   </td>
-                  <td className="px-4 py-3" />
+                  <td className={`${COLUMN_FROM.md} px-4 py-3`} />
                 </tr>
               </tfoot>
             </table>

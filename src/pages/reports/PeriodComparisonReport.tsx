@@ -22,6 +22,8 @@ import { PERIOD_LABELS } from '../../hooks/usePeriod';
 import type { ReportViewProps } from './types';
 import { preferences } from '../../services/preferencesService';
 import { getDateLocale } from '../../utils/dateFormatter';
+import { NarrowLine } from '../../components/reports/NarrowLine';
+import { COLUMN_FROM } from '../../components/reports/narrowColumns';
 
 /**
  * "This period vs last" — Money's comparison report.
@@ -463,19 +465,19 @@ export default function PeriodComparisonReport({ picker }: ReportViewProps): Rea
                   <caption className="sr-only">Each category in both periods, with the change between them</caption>
                   <thead className="bg-gray-50 dark:bg-gray-700/50">
                     <tr>
-                      <th scope="col" className="px-6 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 min-w-[220px]">
+                      <th scope="col" className="px-4 lg:px-6 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 lg:min-w-[220px]">
                         Category
                       </th>
                       <th scope="col" className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                         This period
                       </th>
-                      <th scope="col" className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 min-w-[130px]">
+                      <th scope="col" className={`${COLUMN_FROM.lg} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 min-w-[130px]`}>
                         {COMPARISON_BASIS_LABELS[effectiveBasis]}
                       </th>
-                      <th scope="col" className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      <th scope="col" className={`${COLUMN_FROM.lg} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
                         Change
                       </th>
-                      <th scope="col" className="px-6 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      <th scope="col" className={`${COLUMN_FROM.lg} px-6 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
                         %
                       </th>
                     </tr>
@@ -485,11 +487,21 @@ export default function PeriodComparisonReport({ picker }: ReportViewProps): Rea
                       /* A category filed BOTH ways has a row per side, so the
                          side is part of what identifies the row. */
                       <tr key={row.rowId} className="border-t border-gray-50 dark:border-gray-700/50">
-                        <th scope="row" className="px-6 py-2 text-left font-normal">
+                        <th scope="row" className="px-4 lg:px-6 py-2 text-left font-normal">
                           <span className="text-sm text-gray-900 dark:text-white">{row.name}</span>
                           <span className="ml-2 text-xs text-gray-400 dark:text-gray-500">
                             {row.bucket === 'income' ? 'income' : 'expense'}
                           </span>
+                          <NarrowLine until="lg">
+                            <button
+                              type="button"
+                              onClick={() => drillIntoCategory(row, 'previous')}
+                              className="text-left rounded hover:underline"
+                              title={`${labelOf(row)}, comparison period — view these transactions`}
+                            >
+                              {COMPARISON_BASIS_LABELS[effectiveBasis]} {money(row.previous)}
+                            </button>
+                          </NarrowLine>
                         </th>
                         <td className="px-3 py-2 text-sm text-right">
                           <button
@@ -500,8 +512,11 @@ export default function PeriodComparisonReport({ picker }: ReportViewProps): Rea
                           >
                             {money(row.current)}
                           </button>
+                          <NarrowLine until="lg" className={moveClass(row.change, row.bucket === 'income' ? 'up' : 'down')}>
+                            {row.change > 0 ? '+' : ''}{money(row.change)} ({percent(row)})
+                          </NarrowLine>
                         </td>
-                        <td className="px-3 py-2 text-sm text-right">
+                        <td className={`${COLUMN_FROM.lg} px-3 py-2 text-sm text-right`}>
                           <button
                             type="button"
                             onClick={() => drillIntoCategory(row, 'previous')}
@@ -511,12 +526,12 @@ export default function PeriodComparisonReport({ picker }: ReportViewProps): Rea
                             {money(row.previous)}
                           </button>
                         </td>
-                        <td className={`px-3 py-2 text-sm text-right font-medium tabular-nums ${
+                        <td className={`${COLUMN_FROM.lg} px-3 py-2 text-sm text-right font-medium tabular-nums ${
                           moveClass(row.change, row.bucket === 'income' ? 'up' : 'down')
                         }`}>
                           {row.change > 0 ? '+' : ''}{money(row.change)}
                         </td>
-                        <td className="px-6 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400">
+                        <td className={`${COLUMN_FROM.lg} px-6 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400`}>
                           {percent(row)}
                         </td>
                       </tr>

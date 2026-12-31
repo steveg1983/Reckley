@@ -13,6 +13,8 @@ import NetWorthSummary from '../../components/NetWorthSummary';
 import type { ReportViewProps } from './types';
 import { getDateLocale } from '../../utils/dateFormatter';
 import { compareNames } from '../../utils/localeFormat';
+import { NarrowLine } from '../../components/reports/NarrowLine';
+import { COLUMN_FROM } from '../../components/reports/narrowColumns';
 
 /**
  * "Net worth" — the Microsoft Money statement: everything you own set
@@ -96,6 +98,11 @@ export default function NetWorthStatementReport({ picker }: ReportViewProps): Re
   const money = (value: number, currency?: string): string =>
     formatCurrency(value, currency);
 
+  const changeText = (row: AccountBalanceRow): string =>
+    `${row.change > 0 ? '+' : ''}${money(row.change, row.currency)}`;
+  const changeClass = (row: AccountBalanceRow): string =>
+    row.change < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400';
+
   const section = (
     title: string,
     rows: AccountBalanceRow[],
@@ -117,13 +124,13 @@ export default function NetWorthStatementReport({ picker }: ReportViewProps): Re
             <caption className="sr-only">{title} by account</caption>
             <thead className="bg-gray-50 dark:bg-gray-700/50">
               <tr>
-                <th scope="col" className="px-6 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 min-w-[200px]">
+                <th scope="col" className="px-4 md:px-6 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 md:min-w-[200px]">
                   Account
                 </th>
-                <th scope="col" className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                <th scope="col" className={`${COLUMN_FROM.md} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
                   Change this period
                 </th>
-                <th scope="col" className="px-6 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                <th scope="col" className="px-4 md:px-6 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                   Balance
                 </th>
               </tr>
@@ -131,7 +138,7 @@ export default function NetWorthStatementReport({ picker }: ReportViewProps): Re
             <tbody>
               {rows.map(row => (
                 <tr key={row.accountId} className="border-t border-gray-50 dark:border-gray-700/50">
-                  <th scope="row" className="px-6 py-2.5 text-left font-normal">
+                  <th scope="row" className="px-4 md:px-6 py-2.5 text-left font-normal">
                     {/* flex-col items-start: index.css sets `button { display:
                         inline-flex; align-items: center }` globally, which
                         turns the two block spans below into flex items laid
@@ -172,13 +179,14 @@ export default function NetWorthStatementReport({ picker }: ReportViewProps): Re
                       </span>
                     </button>
                   </th>
-                  <td className={`px-3 py-2.5 text-sm text-right tabular-nums whitespace-nowrap ${
-                    row.change < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'
-                  }`}>
-                    {row.change === 0 ? '—' : `${row.change > 0 ? '+' : ''}${money(row.change, row.currency)}`}
+                  <td className={`${COLUMN_FROM.md} px-3 py-2.5 text-sm text-right tabular-nums whitespace-nowrap ${changeClass(row)}`}>
+                    {row.change === 0 ? '—' : changeText(row)}
                   </td>
-                  <td className="px-6 py-2.5 text-sm text-right font-semibold tabular-nums whitespace-nowrap text-gray-900 dark:text-white">
+                  <td className="px-4 md:px-6 py-2.5 text-sm text-right font-semibold tabular-nums whitespace-nowrap text-gray-900 dark:text-white">
                     {money(Math.abs(row.closing), row.currency)}
+                    {row.change !== 0 && (
+                      <NarrowLine until="md" className={changeClass(row)}>{changeText(row)} this period</NarrowLine>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -32,6 +32,8 @@ import { buildTopLevelIdByAccountId } from '../../utils/accountNesting';
 import { getDateLocale } from '../../utils/dateFormatter';
 import type { ReportViewProps } from './types';
 import { compareText } from '../../utils/localeFormat';
+import { NarrowLine } from '../../components/reports/NarrowLine';
+import { COLUMN_FROM } from '../../components/reports/narrowColumns';
 import { usePriceRates } from '../../hooks/usePriceRates';
 import { sumInOneCurrency, useRatesTo } from '../../hooks/useRatesTo';
 import { usePreferences } from '../../contexts/PreferencesContext';
@@ -189,6 +191,10 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
 
   const cell = 'px-3 py-2 text-body text-right tabular-nums whitespace-nowrap';
   const headCell = 'px-3 py-2 text-dense font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400';
+  const gainLine = (gain: DecimalInstance, currency: string): string =>
+    `${formatCurrency(gain.abs(), currency)} ${gain.isNegative() ? 'loss' : 'gain'}`;
+  const gainClass = (gain: DecimalInstance): string =>
+    gain.isNegative() ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-gray-400';
 
   return (
     <div className="max-w-[var(--report-max,1400px)] mx-auto space-y-6">
@@ -340,13 +346,13 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
               <caption className="sr-only">Every holding as at the chosen date, with its cost and value</caption>
               <thead className="bg-gray-50 dark:bg-gray-700/50">
                 <tr>
-                  <th scope="col" className={`${headCell} text-left min-w-[200px]`}>Holding</th>
-                  <th scope="col" className={`${headCell} text-left`}>Portfolio</th>
-                  <th scope="col" className={`${headCell} text-right`}>Units</th>
-                  <th scope="col" className={`${headCell} text-right`}>Price</th>
-                  <th scope="col" className={`${headCell} text-right`}>Cost</th>
+                  <th scope="col" className={`${headCell} text-left lg:min-w-[200px]`}>Holding</th>
+                  <th scope="col" className={`${COLUMN_FROM.lg} ${headCell} text-left`}>Portfolio</th>
+                  <th scope="col" className={`${COLUMN_FROM.lg} ${headCell} text-right`}>Units</th>
+                  <th scope="col" className={`${COLUMN_FROM.lg} ${headCell} text-right`}>Price</th>
+                  <th scope="col" className={`${COLUMN_FROM.lg} ${headCell} text-right`}>Cost</th>
                   <th scope="col" className={`${headCell} text-right`}>Value</th>
-                  <th scope="col" className={`${headCell} text-right`}>Gain</th>
+                  <th scope="col" className={`${COLUMN_FROM.lg} ${headCell} text-right`}>Gain</th>
                 </tr>
               </thead>
               <tbody>
@@ -361,21 +367,28 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
                       >
                         {nameWithSymbol(row.securityName, row.symbol)}
                       </button>
+                      <NarrowLine until="lg">
+                        {nameById.get(rootIdOf.get(row.accountId) ?? row.accountId) ?? '—'} · {row.quantity.toString()} units
+                        {row.price !== null && <> at {formatUnitPrice(row.price, row.currency)}</>}, cost {formatCurrency(row.cost, row.currency)}
+                      </NarrowLine>
                     </th>
-                    <td className="px-3 py-2 text-body text-gray-500 dark:text-gray-400">
+                    <td className={`${COLUMN_FROM.lg} px-3 py-2 text-body text-gray-500 dark:text-gray-400`}>
                       {nameById.get(rootIdOf.get(row.accountId) ?? row.accountId) ?? '—'}
                     </td>
-                    <td className={`${cell} text-gray-900 dark:text-white`}>{row.quantity.toString()}</td>
-                    <td className={`${cell} text-gray-900 dark:text-white`}>
+                    <td className={`${COLUMN_FROM.lg} ${cell} text-gray-900 dark:text-white`}>{row.quantity.toString()}</td>
+                    <td className={`${COLUMN_FROM.lg} ${cell} text-gray-900 dark:text-white`}>
                       {row.price === null ? '—' : formatUnitPrice(row.price, row.currency)}
                     </td>
-                    <td className={`${cell} text-gray-900 dark:text-white`}>
+                    <td className={`${COLUMN_FROM.lg} ${cell} text-gray-900 dark:text-white`}>
                       {formatCurrency(row.cost, row.currency)}
                     </td>
                     <td className={`${cell} font-semibold text-gray-900 dark:text-white`}>
                       {row.value === null ? '—' : formatCurrency(row.value, row.currency)}
+                      {row.gain !== null && (
+                        <NarrowLine until="lg" className={gainClass(row.gain)}>{gainLine(row.gain, row.currency)}</NarrowLine>
+                      )}
                     </td>
-                    <td className={`${cell} ${row.gain !== null && row.gain.isNegative() ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}`}>
+                    <td className={`${COLUMN_FROM.lg} ${cell} ${row.gain !== null && row.gain.isNegative() ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}`}>
                       {row.gain === null ? '—' : formatCurrency(row.gain, row.currency)}
                     </td>
                   </tr>
@@ -392,16 +405,15 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
                         </span>
                       )}
                     </th>
-                    <td />
-                    <td />
-                    <td />
-                    <td className={`${cell} font-semibold text-gray-900 dark:text-white`}>
+                    <td colSpan={3} className={COLUMN_FROM.lg} />
+                    <td className={`${COLUMN_FROM.lg} ${cell} font-semibold text-gray-900 dark:text-white`}>
                       {formatCurrency(total.cost, currency)}
                     </td>
                     <td className={`${cell} font-semibold text-gray-900 dark:text-white`}>
                       {formatCurrency(total.value, currency)}
+                      <NarrowLine until="lg" className={gainClass(total.gain)}>{gainLine(total.gain, currency)}</NarrowLine>
                     </td>
-                    <td className={`${cell} font-semibold ${total.gain.isNegative() ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}`}>
+                    <td className={`${COLUMN_FROM.lg} ${cell} font-semibold ${total.gain.isNegative() ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}`}>
                       {formatCurrency(total.gain, currency)}
                     </td>
                   </tr>
@@ -414,16 +426,15 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
                         {ratesBasis}
                       </span>
                     </th>
-                    <td />
-                    <td />
-                    <td />
-                    <td className={`${cell} font-semibold text-gray-900 dark:text-white`}>
+                    <td colSpan={3} className={COLUMN_FROM.lg} />
+                    <td className={`${COLUMN_FROM.lg} ${cell} font-semibold text-gray-900 dark:text-white`}>
                       ≈ {formatCurrency(combined.cost.total, displayCurrency)}
                     </td>
                     <td className={`${cell} font-semibold text-gray-900 dark:text-white`}>
                       ≈ {formatCurrency(combined.value.total, displayCurrency)}
+                      <NarrowLine until="lg" className={gainClass(combined.gain.total)}>≈ {gainLine(combined.gain.total, displayCurrency)}</NarrowLine>
                     </td>
-                    <td className={`${cell} font-semibold ${combined.gain.total.isNegative() ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}`}>
+                    <td className={`${COLUMN_FROM.lg} ${cell} font-semibold ${combined.gain.total.isNegative() ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}`}>
                       ≈ {formatCurrency(combined.gain.total, displayCurrency)}
                     </td>
                   </tr>
