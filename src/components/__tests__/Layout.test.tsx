@@ -8,6 +8,7 @@ import { describe, it, expect, beforeEach, beforeAll, afterEach, vi } from 'vite
 import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/testUtils';
 import Layout from '../Layout';
+import { STICKY_UNDER_APP_BAR } from '../layout/chromeOffsets';
 
 vi.mock('@clerk/clerk-react', () => ({
   UserButton: ({ children }: { children?: React.ReactNode }) => (
@@ -186,6 +187,9 @@ describe('Layout', () => {
       const mobileContainer = await screen.findByTestId('mobile-search-container');
       const mobileInput = within(mobileContainer).getByPlaceholderText('Search transactions, accounts, budgets...');
       expect(document.activeElement).toBe(mobileInput);
+      // Below the bar. In the page's flow it opened behind it, unseen.
+      expect(mobileContainer).toHaveClass('fixed');
+      expect(mobileContainer.style.top).toBe(STICKY_UNDER_APP_BAR);
     } finally {
       rafSpy.mockRestore();
       Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: originalInnerWidth });
