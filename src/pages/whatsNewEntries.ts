@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-31',
+    area: 'App',
+    title: 'Split payments are named by their categories',
+    body: 'A payment split between several categories now lists them, in an account, in Find, on the Calendar and when you reconcile. Before, some lists called it uncategorised or left it blank. Searching an account for one of those categories finds the split too.',
+  },
+  {
+    date: '2026-12-31',
     area: 'Investments',
     title: 'Net worth says when it could not value your investments',
     body: 'If your holdings or their prices cannot be loaded, pages that include them now say that the figures may be wrong and offer to try again. Before, investments were counted at what you paid for them and nothing said so. A long history of prices is also read in full.',

@@ -572,3 +572,27 @@ describe('ValidationService', () => {
     });
   });
 });
+
+describe('a transaction the forms refuse', () => {
+  const draft = {
+    id: 'demo-transaction-1', accountId: 'demo-account-current', date: '2026-01-10',
+    description: 'Synthetic row', amount: '12.50', type: 'expense', category: '',
+  };
+
+  it('takes the ids of any ledger, the demo included', () => {
+    expect(ValidationService.validateTransaction(draft, { today: draft.date }).accountId).toBe('demo-account-current');
+  });
+
+  it('is told what is wrong in sentences, never in code', () => {
+    try {
+      ValidationService.validateTransaction({ ...draft, accountId: '', notes: 'x'.repeat(1001) });
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(z.ZodError);
+      if (error instanceof z.ZodError) {
+        expect(ValidationService.describeErrors(error))
+          .toBe('Please choose an account. Notes must be less than 1000 characters.');
+      }
+    }
+  });
+});

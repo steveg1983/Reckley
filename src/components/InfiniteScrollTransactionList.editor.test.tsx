@@ -9,14 +9,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { InfiniteScrollTransactionList } from './InfiniteScrollTransactionList';
-import type { Account, Category, Transaction } from '../types';
+import type { Account, Transaction } from '../types';
 
 const EVERYDAY: Account = {
   id: 'acc-everyday', name: 'Everyday Account', type: 'current', balance: 0, currency: 'GBP', lastUpdated: new Date('2026-06-02'),
 };
-const CATEGORIES: Category[] = [
-  { id: 'cat-groceries', name: 'Groceries', type: 'expense', level: 'detail' },
-];
 const row = (over: Partial<Transaction> = {}): Transaction => ({
   id: 'txn-1', date: new Date('2026-06-02'), description: 'Synthetic row', amount: -12.5, type: 'expense',
   category: 'cat-groceries', accountId: EVERYDAY.id, cleared: false, ...over,
@@ -29,7 +26,7 @@ describe('the phone list draws the editor in place of the row being edited', () 
       <InfiniteScrollTransactionList
         transactions={rows}
         accounts={[EVERYDAY]}
-        categories={CATEGORIES}
+        categoryLabel={() => 'Groceries'}
         formatCurrency={(n) => `£${Math.abs(n).toFixed(2)}`}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
@@ -49,7 +46,7 @@ describe('the phone list draws the editor in place of the row being edited', () 
       <InfiniteScrollTransactionList
         transactions={rows}
         accounts={[EVERYDAY]}
-        categories={CATEGORIES}
+        categoryLabel={() => 'Groceries'}
         formatCurrency={(n) => `£${Math.abs(n).toFixed(2)}`}
         onEdit={vi.fn()}
         onDelete={vi.fn()}

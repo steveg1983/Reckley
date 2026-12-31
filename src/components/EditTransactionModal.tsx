@@ -520,6 +520,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
         } catch (error) {
           if (error instanceof z.ZodError) {
             logger.error('Validation failed', error);
+            throw new Error(ValidationService.describeErrors(error));
           } else {
             logger.error('Failed to save transaction', error as Error);
           }

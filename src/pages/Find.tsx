@@ -128,7 +128,7 @@ function formatDay(day: string): string {
 }
 
 export default function Find(): React.JSX.Element {
-  const { transactions, accounts, categories, isLoading } = useApp();
+  const { transactions, transactionSplits, accounts, categories, isLoading } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
   const navigate = useNavigate();
   const location = useLocation();
@@ -201,7 +201,7 @@ export default function Find(): React.JSX.Element {
   const currencyOf = useAccountCurrencies();
   // The register's own Category resolver, so a row reads the same here as it
   // does there — transfers included ("Transfer > Rainy Day Savings").
-  const categoryLabel = useMemo(() => createCategoryLabeller(categories, everyAccount), [categories, everyAccount]);
+  const categoryLabel = useMemo(() => createCategoryLabeller(categories, everyAccount, transactionSplits), [categories, everyAccount, transactionSplits]);
 
   /** Where a row goes: its own account's register, with the row picked out. */
   const openRow = useCallback((transaction: Transaction): void => {

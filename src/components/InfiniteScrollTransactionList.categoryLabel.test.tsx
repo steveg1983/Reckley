@@ -21,7 +21,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { InfiniteScrollTransactionList } from './InfiniteScrollTransactionList';
-import type { Account, Category, Transaction } from '../types';
+import { createCategoryLabeller } from '../utils/categoryLabel';
+import type { Account, Category, Transaction, TransactionSplit } from '../types';
 
 const EVERYDAY: Account = {
   id: 'acc-everyday',
@@ -58,12 +59,12 @@ const row = (over: Partial<Transaction> = {}): Transaction => ({
   ...over,
 });
 
-const renderList = (transactions: Transaction[], accounts: Account[] = [EVERYDAY, SAVINGS]) =>
+const renderList = (transactions: Transaction[], splits: TransactionSplit[] = [], accounts: Account[] = [EVERYDAY, SAVINGS]) =>
   render(
     <InfiniteScrollTransactionList
       transactions={transactions}
       accounts={accounts}
-      categories={CATEGORIES}
+      categoryLabel={createCategoryLabeller(CATEGORIES, accounts, splits)}
       formatCurrency={(n) => `£${Math.abs(n).toFixed(2)}`}
       onEdit={vi.fn()}
       onDelete={vi.fn()}
@@ -105,6 +106,15 @@ describe('the phone register names a transfer by where the money went', () => {
     renderList([row({ id: 'txn-dangling', category: 'cat-that-went-away' })]);
 
     expect(screen.getByText('Uncategorised').className).toContain('italic');
+  });
+
+  it('names the categories of a split instead of calling it uncategorised', () => {
+    renderList([row({ id: 'txn-split', category: '', isSplit: true })], [
+      { id: 's1', transactionId: 'txn-split', category: 'cat-groceries', amount: -12.5, sortOrder: 0 },
+    ]);
+
+    expect(screen.getByText(/Split: Food > Groceries/)).toBeInTheDocument();
+    expect(screen.queryByText('Uncategorised')).not.toBeInTheDocument();
   });
 
   it('shows the whole path, not the leaf the old map stopped at', () => {

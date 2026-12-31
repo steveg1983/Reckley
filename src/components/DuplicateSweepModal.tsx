@@ -138,7 +138,7 @@ const gapPhrase = (daysApart: number): string => {
 
 export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: Props): React.JSX.Element {
   const {
-    accounts, transactions, categories, deleteTransaction,
+    accounts, transactions, transactionSplits, categories, deleteTransaction,
     suggestionDismissals, suggestionDismissalsStatus, refreshSuggestionDismissals,
     dismissSuggestion, restoreSuggestion,
   } = useApp();
@@ -223,8 +223,8 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
    * resolver everywhere is what stops it being told a third time.
    */
   const categoryLabel = useMemo(
-    () => createCategoryLabeller(categories, everyAccount),
-    [categories, everyAccount]
+    () => createCategoryLabeller(categories, everyAccount, transactionSplits),
+    [categories, everyAccount, transactionSplits]
   );
 
   // Memoised because the return trip's "reopen the review I was in" reads it:
@@ -648,7 +648,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
               {longDate(transaction.date)}
             </span>
             <span className="mt-1 block text-xs text-gray-500 dark:text-gray-400">
-              {category ? `Filed as ${category}` : 'Not categorised'}
+              {transaction.isSplit ? category : category ? `Filed as ${category}` : 'Not categorised'}
               {transaction.cleared === true && ' · reconciled'}
               {transaction.isImported === true && ' · imported'}
             </span>

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createCategoryLabeller } from './categoryLabel';
-import type { Account, Category } from '../types';
+import type { Account, Category, TransactionSplit } from '../types';
 
 /**
  * The one resolver behind the register's Category column — the cell and the
@@ -26,7 +26,7 @@ const SAVINGS: Account = {
   currency: 'GBP', lastUpdated: new Date('2026-01-01'),
 };
 
-const labelFor = createCategoryLabeller(CATEGORIES, [SAVINGS]);
+const labelFor = createCategoryLabeller(CATEGORIES, [SAVINGS], []);
 
 describe('createCategoryLabeller', () => {
   it('shows a filed row as its whole path, parent and leaf', () => {
@@ -81,7 +81,7 @@ describe('createCategoryLabeller', () => {
       id: 'acc-holiday', name: 'Holiday Fund', type: 'savings', balance: 0,
       currency: 'GBP', lastUpdated: new Date('2026-01-01'),
     };
-    const twoAccounts = createCategoryLabeller(CATEGORIES, [SAVINGS, otherAccount]);
+    const twoAccounts = createCategoryLabeller(CATEGORIES, [SAVINGS, otherAccount], []);
     const transfer = { category: 'transfer-out', type: 'transfer' as const };
 
     expect(twoAccounts({ ...transfer, transferAccountId: 'acc-savings' })).toBe('Transfer > Synthetic Savings');
@@ -91,5 +91,37 @@ describe('createCategoryLabeller', () => {
     // A row that carries the same id without being a transfer resolves as the
     // category it is not: nothing.
     expect(twoAccounts({ category: 'transfer-out', type: 'expense' })).toBe('');
+  });
+});
+
+describe('a split payment', () => {
+  const line = (over: Partial<TransactionSplit>): TransactionSplit => ({
+    id: 'line', transactionId: 'txn-split', category: 'det-groceries', amount: -10, sortOrder: 0, ...over,
+  });
+  const parent = { id: 'txn-split', category: '', isSplit: true };
+
+  it('is named by its lines, in their order and each once', () => {
+    const label = createCategoryLabeller(CATEGORIES, [SAVINGS], [
+      line({ id: 'c', category: 'det-groceries', sortOrder: 2 }),
+      line({ id: 'b', category: 'orphan', sortOrder: 1 }),
+      line({ id: 'a', category: 'det-groceries', sortOrder: 0 }),
+    ]);
+    expect(label(parent)).toBe('Split: Food > Groceries, Orphaned Detail');
+  });
+
+  it('names the account a line went to', () => {
+    const label = createCategoryLabeller(CATEGORIES, [SAVINGS], [
+      line({ category: 'transfer-out', transferAccountId: 'acc-savings' }),
+    ]);
+    expect(label(parent)).toBe('Split: Transfer > Synthetic Savings');
+  });
+
+  it('is still a split when its lines could not be read', () => {
+    expect(labelFor(parent)).toBe('Split');
+  });
+
+  it('leaves one line drawn as a row of its own to its own category', () => {
+    expect(labelFor({ id: 'txn-split::split::a', category: 'det-groceries', isSplit: true, isSplitLine: true }))
+      .toBe('Food > Groceries');
   });
 });

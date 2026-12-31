@@ -1227,6 +1227,17 @@ is which, check every line, save the ones that are ready.
   every change was kept, and puts them back if not.
 - **The Subscription page draws no plans under a check that failed**, a missing sign-in token included.
 
+### A split is named by its lines (2026‑12‑31)
+
+- **A split payment holds no category itself**, so any list reading `row.category` calls it uncategorised.
+  `createCategoryLabeller` takes the split lines and answers "Split: Food > Groceries, …" (plain "Split" when they
+  are unread). `hooks/useCategoryLabel` is how a list of whole rows asks; the reconcile list and the narrow cards
+  are handed its answer.
+- **`classifyWholeRow` places a whole payment** (the Calendar's day list): what its lines agree on, else 'mixed'.
+  Totals still use the expanded lines and `classifyFlow`.
+- ⚠️ **`ValidationService` must not ask for a UUID**: the demo's accounts are `demo-account-…`, and neither full form
+  could save there. A ZodError's `message` is code: a form with one place to say it uses `describeErrors`.
+
 ### Tags are kept (2026‑12‑28)
 
 - **A tag's colour and description are an account setting** (`tags.defined.v1`,

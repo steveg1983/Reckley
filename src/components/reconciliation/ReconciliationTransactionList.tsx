@@ -3,7 +3,8 @@ import { matchesFindText } from '../../utils/findTransactions';
 import { SearchIcon, PlusIcon } from '../icons';
 import { useCurrencyDecimal } from '../../hooks/useCurrencyDecimal';
 import { isMarkedAwaitingFinalize, isReconciled } from '../../utils/transactionReconciliation';
-import type { Transaction, Category } from '../../types';
+import type { CategoryLabelSubject } from '../../utils/categoryLabel';
+import type { Transaction } from '../../types';
 import { formatShortDate } from '../../utils/dateFormatter';
 
 /**
@@ -64,7 +65,8 @@ const FILTER_EMPTY_MESSAGES: Record<FilterMode, string> = {
 
 interface ReconciliationTransactionListProps {
   transactions: Transaction[];
-  categories: Category[];
+  /** What a row's Category reads, as the register says it. */
+  categoryLabel: (subject: CategoryLabelSubject) => string;
   currency?: string;
   openingBalance: number;
   /** Ids with a mark-write in flight; their checkboxes are disabled. */
@@ -118,7 +120,7 @@ const CHIP_RECONCILED =
 
 export default function ReconciliationTransactionList({
   transactions,
-  categories,
+  categoryLabel,
   currency,
   openingBalance,
   pendingClearedIds,
@@ -134,11 +136,6 @@ export default function ReconciliationTransactionList({
   // would have to filter down before starting. 'all' is one click away.
   const [filterMode, setFilterMode] = useState<FilterMode>('unreconciled');
   const [searchTerm, setSearchTerm] = useState('');
-
-  const getCategoryName = useCallback((categoryId: string): string => {
-    const cat = categories.find(c => c.id === categoryId);
-    return cat?.name ?? '';
-  }, [categories]);
 
   // Sort by date ascending, then compute running balance
   const sortedTransactions = useMemo(() => {
@@ -180,12 +177,12 @@ export default function ReconciliationTransactionList({
       list = list.filter(t =>
         // Find's rule, so an amount is found as the statement prints it.
         matchesFindText(t, searchTerm) ||
-        getCategoryName(t.category).toLowerCase().includes(lower)
+        categoryLabel(t).toLowerCase().includes(lower)
       );
     }
 
     return list;
-  }, [sortedTransactions, filterMode, searchTerm, getCategoryName]);
+  }, [sortedTransactions, filterMode, searchTerm, categoryLabel]);
 
   // Surface the visible order upward so a parent can walk transactions in the
   // exact order shown here (used to drive the modal's "Save & Next").
@@ -384,7 +381,7 @@ export default function ReconciliationTransactionList({
 
                   {/* Category */}
                   <div className="text-gray-500 dark:text-gray-400 truncate">
-                    {getCategoryName(t.category) || (
+                    {categoryLabel(t) || (
                       <span className="italic text-gray-400 dark:text-gray-500">Add category…</span>
                     )}
                   </div>

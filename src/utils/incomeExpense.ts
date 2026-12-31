@@ -91,6 +91,26 @@ export function classifyFlow(
   return row.type === 'income' ? 'income' : 'expense';
 }
 
+/**
+ * Which kind a WHOLE payment is, for a list that draws one row per payment.
+ *
+ * A split holds no category itself, so `classifyFlow` reads it as unfiled. Its
+ * lines say what it is: one kind when they agree, 'mixed' when they do not.
+ */
+export function classifyWholeRow(
+  row: Transaction,
+  lines: readonly TransactionSplit[],
+  categoryKinds: Map<string, FlowKind | null>
+): FlowKind | 'mixed' {
+  if (row.isSplit !== true || lines.length === 0) return classifyFlow(row, categoryKinds);
+  const kinds = new Set(lines.map(line => classifyFlow({
+    category: line.category,
+    type: line.transferAccountId ? 'transfer' : line.amount >= 0 ? 'income' : 'expense',
+  }, categoryKinds)));
+  const [only] = kinds;
+  return kinds.size === 1 && only !== undefined ? only : 'mixed';
+}
+
 export interface IncomeExpenseBreakdown {
   /** Net income: income-category credits minus income-category debits. */
   income: DecimalInstance;

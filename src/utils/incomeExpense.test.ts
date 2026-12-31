@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildCategoryKindLookup, classifyFlow, computeIncomeExpense, bucketContribution } from './incomeExpense';
+import { buildCategoryKindLookup, classifyFlow, classifyWholeRow, computeIncomeExpense, bucketContribution } from './incomeExpense';
 import type { Category, Transaction, TransactionSplit } from '../types';
 import { toDecimal } from './decimal';
 
@@ -230,5 +230,28 @@ describe('computeIncomeExpense — the flows seam', () => {
     const flows = computeIncomeExpense(transactions, [], CATEGORIES, { convert });
     const usdRow = flows.incomeRows.find(r => r.id === 'usd');
     expect(usdRow?.amount).toBe(200);
+  });
+});
+
+describe('classifyWholeRow', () => {
+  const kinds = buildCategoryKindLookup(CATEGORIES);
+  const parent = txn({ isSplit: true, amount: -30 });
+  const line = (id: string, category: string, over: Partial<TransactionSplit> = {}): TransactionSplit => ({
+    id, transactionId: 't1', category, amount: -15, sortOrder: 0, ...over,
+  });
+
+  it('is what its lines agree on', () => {
+    expect(classifyWholeRow(parent, [line('a', 'cat-groceries'), line('b', 'cat-clothing')], kinds)).toBe('expense');
+  });
+
+  it('is mixed when they do not agree', () => {
+    expect(classifyWholeRow(parent, [
+      line('a', 'cat-groceries'), line('b', 'transfer-out', { transferAccountId: 'acc-2' }),
+    ], kinds)).toBe('mixed');
+  });
+
+  it('reads any other payment as classifyFlow does', () => {
+    expect(classifyWholeRow(txn({ category: 'cat-groceries' }), [], kinds)).toBe('expense');
+    expect(classifyWholeRow(txn({}), [], kinds)).toBe('uncategorized');
   });
 });

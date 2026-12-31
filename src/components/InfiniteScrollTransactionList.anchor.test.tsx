@@ -43,7 +43,7 @@ const renderList = (anchor: 'start' | 'end', count = 60, newestEnd?: 'start' | '
     <InfiniteScrollTransactionList
       transactions={ledger(count)}
       accounts={[]}
-      categories={[]}
+      categoryLabel={() => ''}
       formatCurrency={(n) => `£${n}`}
       onEdit={vi.fn()}
       onDelete={vi.fn()}
