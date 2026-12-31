@@ -43,6 +43,7 @@
  * editions (B-11).
  */
 
+import { todayIsoDay } from '../../utils/futureDate';
 import {
   PREFERENCE_KEYS_HOLDING_IDS,
   parsePreferencesDocument,
@@ -359,8 +360,8 @@ export function preferenceCount(bundle: BackupBundle): number {
 export function backupFileName(exportedAt: string): string {
   const date = new Date(exportedAt);
   const stamp = Number.isNaN(date.getTime())
-    ? new Date().toISOString().slice(0, 10)
-    : date.toISOString().slice(0, 10);
+    ? todayIsoDay()
+    : todayIsoDay(date);
   return `reckley-backup-${stamp}.json`;
 }
 // ── Reading a file back ─────────────────────────────────────────────────────

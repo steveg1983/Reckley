@@ -31,6 +31,7 @@ import type { Transaction } from '../types';
 import { formatDecimal } from '../utils/decimal-format';
 import { compareText } from '../utils/localeFormat';
 import { tellUser } from '../utils/askUser';
+import { todayIsoDay } from '../utils/futureDate';
 import { ledgerDate } from '../utils/dayKey';
 
 interface ExcelExportProps {
@@ -457,7 +458,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
       }
       
       const wb = createStyledWorkbook();
-      const filename = `reckley-export-${new Date().toISOString().split('T')[0]}.xlsx`;
+      const filename = `reckley-export-${todayIsoDay()}.xlsx`;
       XLSX.writeFile(wb, filename);
       onClose();
     } catch (error) {

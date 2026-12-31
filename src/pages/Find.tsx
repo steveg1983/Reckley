@@ -3,6 +3,8 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { useDebounce } from '../hooks/useDebounce';
+import { useAccountCurrencies, useAccountNames } from '../hooks/useAccountNames';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import PageWrapper from '../components/PageWrapper';
 import EmptyState from '../components/EmptyState';
 import FilteredEmptyState from '../components/FilteredEmptyState';
@@ -192,17 +194,14 @@ export default function Find(): React.JSX.Element {
   const outcome = useMemo(() => findTransactions(transactions, criteria), [transactions, criteria]);
   const nothingAsked = isFindCriteriaEmpty(criteria);
 
-  const accountNames = useMemo(
-    () => new Map(accounts.map(account => [account.id, account.name] as const)),
-    [accounts]
-  );
-  const accountCurrencies = useMemo(
-    () => new Map(accounts.map(account => [account.id, account.currency] as const)),
-    [accounts]
-  );
+  // Closed accounts too: their payments are searched, so they are named, and
+  // printed in the currency they were made in.
+  const everyAccount = useHistoricalAccounts(accounts);
+  const accountName = useAccountNames();
+  const currencyOf = useAccountCurrencies();
   // The register's own Category resolver, so a row reads the same here as it
   // does there — transfers included ("Transfer > Rainy Day Savings").
-  const categoryLabel = useMemo(() => createCategoryLabeller(categories, accounts), [categories, accounts]);
+  const categoryLabel = useMemo(() => createCategoryLabeller(categories, everyAccount), [categories, everyAccount]);
 
   /** Where a row goes: its own account's register, with the row picked out. */
   const openRow = useCallback((transaction: Transaction): void => {
@@ -496,7 +495,7 @@ export default function Find(): React.JSX.Element {
                     || (transaction.type === 'transfer' && transaction.amount < 0);
                   const amount = formatCurrency(
                     Math.abs(transaction.amount),
-                    accountCurrencies.get(transaction.accountId)
+                    currencyOf(transaction.accountId)
                   );
                   return (
                     <tr
@@ -535,7 +534,7 @@ export default function Find(): React.JSX.Element {
                         ) : null}
                       </td>
                       <td className="py-2 px-3 text-sm text-gray-700 dark:text-gray-300 hidden sm:table-cell">
-                        {accountNames.get(transaction.accountId) ?? 'Unknown'}
+                        {accountName(transaction.accountId)}
                       </td>
                       <td className={`py-2 px-3 text-sm text-gray-900 dark:text-gray-100 ${awaitingReview ? 'font-semibold' : ''}`}>
                         {transaction.description}

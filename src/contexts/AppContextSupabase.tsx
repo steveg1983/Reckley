@@ -1174,9 +1174,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const closeAccount = useCallback(async (id: string) => {
     try {
       await dataPort.closeAccount(id);
+      // Its transactions stay: a closed account's history is in every report,
+      // and the next load brings them back anyway.
       setAccounts(prev => prev.filter(a => a.id !== id));
-      // Also remove related transactions
-      setTransactions(prev => prev.filter(t => t.accountId !== id));
     } catch (error) {
       appLogger.error('Failed to close account', error);
       throw error;

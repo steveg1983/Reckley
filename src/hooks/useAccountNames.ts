@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
-import { dataPort } from '@data';
-import type { Account } from '../types';
+import { useClosedAccounts } from './useClosedAccounts';
 
 /**
  * Account-id → display name, including CLOSED accounts.
@@ -14,23 +13,21 @@ import type { Account } from '../types';
  * ids that genuinely resolve to nothing.
  */
 export function useAccountNames(): (id: string) => string {
-  const { accounts } = useApp();
-  const [closed, setClosed] = useState<Account[]>([]);
+  const knownName = useKnownAccountNames();
+  return useCallback((id: string) => knownName(id) ?? 'Unknown account', [knownName]);
+}
 
-  useEffect(() => {
-    let cancelled = false;
-    dataPort.listClosedAccounts()
-      .then(list => { if (!cancelled) setClosed(list); })
-      .catch(() => { /* names fall back to "Unknown account"; nothing breaks */ });
-    return () => { cancelled = true; };
-  }, []);
+/** The same names, and undefined for an id that resolves to nothing: for a line that would rather say nothing. */
+export function useKnownAccountNames(): (id: string) => string | undefined {
+  const { accounts } = useApp();
+  const closed = useClosedAccounts();
 
   return useMemo(() => {
     const byId = new Map<string, string>();
     closed.forEach(a => byId.set(a.id, `${a.name} (closed)`));
     // Open accounts win if an id somehow appears in both.
     accounts.forEach(a => byId.set(a.id, a.name));
-    return (id: string): string => byId.get(id) ?? 'Unknown account';
+    return (id: string): string | undefined => byId.get(id);
   }, [accounts, closed]);
 }
 
@@ -46,15 +43,7 @@ export function useAccountNames(): (id: string) => string {
  */
 export function useAccountCurrencies(): (id: string) => string | undefined {
   const { accounts } = useApp();
-  const [closed, setClosed] = useState<Account[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    dataPort.listClosedAccounts()
-      .then(list => { if (!cancelled) setClosed(list); })
-      .catch(() => { /* currencies fall back to the display one; nothing breaks */ });
-    return () => { cancelled = true; };
-  }, []);
+  const closed = useClosedAccounts();
 
   return useMemo(() => {
     const byId = new Map<string, string>();

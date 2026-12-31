@@ -44,6 +44,7 @@ import EnteredRowHint from '../components/EnteredRowHint';
 import { useIsMobileViewport } from '../hooks/useMediaQuery';
 import { TableSkeleton } from '../components/loading/TableSkeleton';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
+import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { usePendingAtBank } from '../hooks/usePendingAtBank';
 import PendingAtBankList from '../components/banking/PendingAtBankList';
 import { useExpectedItems } from '../hooks/useExpectedItems';
@@ -985,9 +986,17 @@ export default function AccountTransactions() {
    * coming back — see createCategoryLabeller, and CategoryLabelFor for the
    * whole account of it.
    */
+  // A transfer to a closed account is named like any other. The closed list is
+  // asked for only when a row here needs it, so an ordinary register still
+  // costs no extra request.
+  const namesClosedAccount = useMemo(() => {
+    const open = new Set(accounts.map(a => a.id));
+    return fullAccountTransactions.some(t => t.transferAccountId && !open.has(t.transferAccountId));
+  }, [accounts, fullAccountTransactions]);
+  const everyAccount = useHistoricalAccounts(accounts, namesClosedAccount);
   const categoryLabel = useMemo(
-    () => createCategoryLabeller(categories, accounts),
-    [categories, accounts]
+    () => createCategoryLabeller(categories, everyAccount),
+    [categories, everyAccount]
   );
 
   // Get account-specific transactions
@@ -4027,7 +4036,7 @@ export default function AccountTransactions() {
              single-account register from repeating that account's name; the
              list now derives that from the rows themselves, so passing the
              real accounts adds the labels without adding the repetition. */
-          accounts={accounts}
+          accounts={everyAccount}
           categories={categories}
           // A phone is still looking at the REGISTER, with the same To Review
           // box above it and the same filter, so it gets the same bold. A list

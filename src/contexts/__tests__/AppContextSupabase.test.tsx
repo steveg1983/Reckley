@@ -264,7 +264,7 @@ describe('AppContextSupabase live provider', () => {
       expect(result.current.accounts[0].balance).toBe(1000);
     });
 
-    it('closeAccount takes the account and its transactions out of the live lists', async () => {
+    it('closeAccount takes the account out of the open list and leaves its transactions', async () => {
       const { result } = await renderApp();
 
       let doomed!: Account;
@@ -293,10 +293,8 @@ describe('AppContextSupabase live provider', () => {
 
       expect(result.current.accounts).toHaveLength(1);
       expect(result.current.accounts[0].id).toBe(kept.id);
-      // The closed account's transactions go out of view with it (they are
-      // still in the store — a close is not a delete); others survive.
-      expect(result.current.transactions).toHaveLength(1);
-      expect(result.current.transactions[0].accountId).toBe(kept.id);
+      // Its history is in every report, as it is after the next load.
+      expect(result.current.transactions.map(t => t.accountId).sort()).toEqual([doomed.id, kept.id].sort());
     });
   });
 

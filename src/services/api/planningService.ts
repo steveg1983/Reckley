@@ -55,6 +55,7 @@ import { createScopedLogger } from '../../loggers/scopedLogger';
 import { getDefaultCategories } from '../../data/defaultCategories';
 import { parseReportComponents, parseReportFilters } from '../reports/document';
 import { groupPlanToWire, groupResultFromWire } from '../../utils/categoryGroupMergeWire';
+import { todayIsoDay } from '../../utils/futureDate';
 import { normalisePaceShape, normaliseRolloverMode } from '../../utils/budgetPeriods';
 import type {
   ForecastAdjustment,
@@ -373,7 +374,7 @@ export class PlanningService {
     }
 
     const row = budgetToDb({ ...budget, spent: 0 }, userId);
-    if (!row.start_date) row.start_date = new Date().toISOString().slice(0, 10);
+    if (!row.start_date) row.start_date = todayIsoDay();
     if (!row.name) row.name = budget.categoryId || 'Budget';
     const { data, error } = await supabase!
       .from('budgets')

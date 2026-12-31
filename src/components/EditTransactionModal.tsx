@@ -537,6 +537,17 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
    */
   const historicalAccounts = useHistoricalAccounts(accounts);
 
+  /**
+   * What the Account box offers: the open accounts, and this row's own when it
+   * is closed. Without it the box stood empty over a row that has an account.
+   */
+  const accountChoices = useMemo(() => {
+    const own = transaction
+      ? historicalAccounts.find(a => a.id === transaction.accountId)
+      : undefined;
+    return own && !accounts.some(a => a.id === own.id) ? [...accounts, own] : accounts;
+  }, [accounts, historicalAccounts, transaction]);
+
   const transferTargetOptions = useMemo(() => {
     const open = accounts
       .filter(a => a.isActive !== false && a.id !== formData.accountId)
@@ -884,8 +895,8 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
     if (!formData.category.startsWith('transfer:')) return null;
     const pending = formData.category.slice('transfer:'.length);
     if (!pending || pending === transaction.transferAccountId) return null;
-    return accounts.find(a => a.id === pending)?.name ?? 'the chosen account';
-  }, [transaction, formData.category, accounts]);
+    return historicalAccounts.find(a => a.id === pending)?.name ?? 'the chosen account';
+  }, [transaction, formData.category, historicalAccounts]);
 
   // Every jump out of this modal works the same way: close the editor (so it
   // isn't left hanging over the register it just opened), then deep-link the
@@ -910,17 +921,17 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
   // not the form's current pick, because that is where the row is right now.
   const ownAccountJump = useMemo(() => {
     if (!transaction || transaction.accountId === hideJumpToAccountId) return null;
-    const account = accounts.find(a => a.id === transaction.accountId);
+    const account = historicalAccounts.find(a => a.id === transaction.accountId);
     return {
       accountId: transaction.accountId,
       transactionId: transaction.id,
-      // A closed account is absent from the loaded list, so the label goes
-      // generic rather than blank; the register handles the rest on arrival.
+      // A closed account is named once it has been read; the register handles
+      // the rest on arrival.
       label: account
         ? `See this transaction in ${account.name}`
         : 'See this transaction in its account',
     };
-  }, [transaction, accounts, hideJumpToAccountId]);
+  }, [transaction, historicalAccounts, hideJumpToAccountId]);
 
   /**
    * TEACH THE APP BY EXAMPLE (owner, 18 Aug: "the user can pick a transaction
@@ -1134,11 +1145,11 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
                   overflow-y-auto clipping; the box keeps this row's own
                   styling so it still matches the date field beside it. */}
               <AccountSelector
-                accounts={accounts}
+                accounts={accountChoices}
                 selectedAccountId={formData.accountId}
                 onAccountChange={(accountId) => updateField('accountId', accountId)}
                 placeholder="Search or select account…"
-                formatLabel={(acc) => `${acc.name} (${acc.type})`}
+                formatLabel={(acc) => `${acc.name} (${acc.type}${acc.isActive === false ? ', closed' : ''})`}
                 className="w-full px-3 py-3 sm:py-2 h-12 sm:h-[42px] text-base sm:text-sm bg-white dark:bg-gray-700 border-2 border-gray-300 dark:border-gray-500 rounded-lg focus:border-transparent dark:text-white"
                 usePortal
                 required
@@ -1234,7 +1245,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
               <label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 <BanknoteIcon size={16} />
                 Amount {formData.accountId && (() => {
-                  const selectedAccount = accounts.find(a => a.id === formData.accountId);
+                  const selectedAccount = historicalAccounts.find(a => a.id === formData.accountId);
                   return selectedAccount ? `(${getCurrencySymbol(selectedAccount.currency)})` : '';
                 })()}
               </label>
@@ -1438,7 +1449,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
                         // at all.
                         const lockedLeg = Boolean(line.linkedTransferId);
                         const legAccountName = line.transferAccountId
-                          ? accounts.find(a => a.id === line.transferAccountId)?.name
+                          ? historicalAccounts.find(a => a.id === line.transferAccountId)?.name
                           : undefined;
                         return (
                         <div key={line.id ?? `new-${index}`} className="space-y-1">
@@ -1557,7 +1568,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
                             {splitRemaining.isZero()
                               ? 'Fully allocated ✓'
                               : `Remaining to allocate: ${(() => {
-                                  const selectedAccount = accounts.find(a => a.id === formData.accountId);
+                                  const selectedAccount = historicalAccounts.find(a => a.id === formData.accountId);
                                   return selectedAccount ? getCurrencySymbol(selectedAccount.currency) : '';
                                 })()}${formatWithCommas(splitRemaining.toString())}`}
                           </span>
@@ -1876,8 +1887,8 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
           <TransferMatchDialog
             isOpen
             source={transaction}
-            sourceAccountName={accounts.find(a => a.id === (formData.accountId || transaction.accountId))?.name ?? 'this account'}
-            targetAccountName={accounts.find(a => a.id === transferPrompt.targetAccountId)?.name ?? 'the other account'}
+            sourceAccountName={historicalAccounts.find(a => a.id === (formData.accountId || transaction.accountId))?.name ?? 'this account'}
+            targetAccountName={historicalAccounts.find(a => a.id === transferPrompt.targetAccountId)?.name ?? 'the other account'}
             candidates={transferPrompt.candidates}
             busy={transferBusy}
             onLink={(candidateId) => void completeTransfer(
@@ -1897,11 +1908,11 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
         {transaction && repointPrompt && (
           <TransferRepointDialog
             targetAccountName={
-              accounts.find(a => a.id === repointPrompt.targetAccountId)?.name ?? 'the new account'
+              historicalAccounts.find(a => a.id === repointPrompt.targetAccountId)?.name ?? 'the new account'
             }
             displacedAccountName={
               repointPrompt.counterpart
-                ? accounts.find(a => a.id === repointPrompt.counterpart?.accountId)?.name
+                ? historicalAccounts.find(a => a.id === repointPrompt.counterpart?.accountId)?.name
                 : undefined
             }
             counterpart={repointPrompt.counterpart}

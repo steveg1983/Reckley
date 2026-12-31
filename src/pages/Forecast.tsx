@@ -14,6 +14,7 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon } from '.
 import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsContext';
 import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRedContext';
 import { DEPTH_LEVEL_1, DEPTH_LEVEL_2, DEPTH_LEVEL_2_STICKY } from '../styles/depthShading';
+import { useKnownAccountNames } from '../hooks/useAccountNames';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
 import { datedRatesBasis } from '../utils/ratesWords';
@@ -311,10 +312,8 @@ function ForecastStatement(): React.JSX.Element {
   const average = (total: number): number =>
     toDecimal(total).dividedBy(plWindow.buckets.length).toNumber();
 
-  const accountNameById = useMemo(
-    () => new Map(accounts.map(a => [a.id, a.name])),
-    [accounts]
-  );
+  // Closed accounts are named too: their payments are on this page.
+  const accountNameOf = useKnownAccountNames();
 
   /** A flow figure worn the app's way: income +£X, expenditure (£X) — and a
    * zero wears neither sign nor colour, because it needs no attention. */
@@ -371,9 +370,9 @@ function ForecastStatement(): React.JSX.Element {
               {new Date(row.date).toLocaleDateString(getDateLocale(), { day: 'numeric', month: 'short', year: '2-digit' })}
             </span>
             <span className="text-sm text-gray-900 dark:text-white truncate">{row.description}</span>
-            {accountNameById.get(row.accountId) && (
+            {accountNameOf(row.accountId) && (
               <span className="text-xs text-gray-400 dark:text-gray-500 truncate">
-                {accountNameById.get(row.accountId)}
+                {accountNameOf(row.accountId)}
               </span>
             )}
           </span>
