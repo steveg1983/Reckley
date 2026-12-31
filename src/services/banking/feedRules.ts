@@ -36,7 +36,7 @@
  * worth having is that a rule matches the same transactions whichever door it
  * came in through.
  */
-import { applyRules } from '../importRules/engine.js';
+import { applyRules, type RunnableRule } from '../importRules/engine.js';
 import type { ImportRule, ImportRuleAction } from '../../types/importRules.js';
 
 /** The actions a bank feed may not carry out. See the header for each. */
@@ -55,7 +55,7 @@ export function hasActionAFeedIgnores(rule: ImportRule): boolean {
  * The rules a feed may run: enabled, in priority order, with unsafe actions
  * removed and rules left empty by that removal dropped.
  */
-export function feedSafeRules(rules: readonly ImportRule[]): ImportRule[] {
+export function feedSafeRules<R extends RunnableRule>(rules: readonly R[]): R[] {
   return rules
     .filter(rule => rule.enabled)
     .map(rule => ({ ...rule, actions: rule.actions.filter(isFeedSafeAction) }))
@@ -83,7 +83,7 @@ export interface FeedRow {
  */
 export function applyFeedRules<T extends FeedRow>(
   row: T,
-  rules: readonly ImportRule[]
+  rules: readonly RunnableRule[]
 ): { row: T; changed: boolean } {
   const safe = feedSafeRules(rules);
   if (safe.length === 0) return { row, changed: false };

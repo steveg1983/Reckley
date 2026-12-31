@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircleIcon, XIcon } from '../icons';
+import { CheckCircleIcon } from '../icons';
 import CategorySelector from '../CategorySelector';
 import MoneyInput from '../common/MoneyInput';
 import DatePicker from '../common/DatePicker';
 import { useCurrencyDecimal } from '../../hooks/useCurrencyDecimal';
 import { parseMoneyInput, toDecimal } from '../../utils/decimal';
 import { deriveAdjustment } from '../../utils/reconciliation';
-import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
+import { Modal, ModalBody } from '../common/Modal';
 import { formatCount } from '../../utils/localeFormat';
 import { futureDateRefusal, todayIsoDay } from '../../utils/futureDate';
 import { ledgerDate } from '../../utils/dayKey';
@@ -71,10 +71,6 @@ export default function ReconciliationFinalizationModal({
   finalizing = false,
   onCreateAdjustment,
 }: ReconciliationFinalizationModalProps): React.JSX.Element | null {
-  // Press AND release must both be on the backdrop — see useBackdropDismiss.
-  const backdropDismiss = useBackdropDismiss(onClose);
-
-
   const { formatCurrency } = useCurrencyDecimal();
 
   const difference = toDecimal(confirmedBalance).minus(toDecimal(clearedBalance)).toNumber();
@@ -139,23 +135,8 @@ export default function ReconciliationFinalizationModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-          {...backdropDismiss}>
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl max-w-md w-full p-6">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-            Finalise Reconciliation
-          </h2>
-          <button
-            onClick={onClose}
-            className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-            aria-label="Close"
-          >
-            <XIcon size={20} />
-          </button>
-        </div>
-
+    <Modal isOpen onClose={onClose} title="Finalise Reconciliation">
+      <ModalBody>
         {isBalanced ? (
           /* Balanced — success */
           <div className="text-center py-6">
@@ -302,7 +283,7 @@ export default function ReconciliationFinalizationModal({
             </div>
           </div>
         )}
-      </div>
-    </div>
+      </ModalBody>
+    </Modal>
   );
 }

@@ -15,7 +15,7 @@ import NetWorthSummary from '../components/NetWorthSummary';
 import { formatDate, formatDateTime } from '../utils/dateFormatter';
 import { accountHasHistory } from '../utils/accountHistory';
 // No longer importing from lucide-react - all icons are now custom
-import { ArchiveIcon, SettingsIcon, CheckCircleIcon, CheckIcon, BankIcon, RefreshCwIcon, AlertTriangleIcon, ChevronRightIcon, ChevronDownIcon, XCircleIcon, SearchIcon } from '../components/icons';
+import { ArchiveIcon, SettingsIcon, CheckCircleIcon, CheckIcon, BankIcon, RefreshCwIcon, AlertTriangleIcon, ChevronRightIcon, ChevronDownIcon, SearchIcon } from '../components/icons';
 // Both bank-feed surfaces on this page come through `@service`, the seam for
 // what a shared page says about the account you hold WITH somebody. On a
 // device the badge draws nothing and the hook answers no connections, which
@@ -83,7 +83,7 @@ import { useArrivalRowFocus } from '../hooks/useArrivalFocus';
 // The same predicate the Transactions table asks, kept in one place: a click on
 // a row's own button belongs to the button, on both pages.
 import { clickedOwnControl } from '../hooks/useRowClickGesture';
-import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
+import { Modal, ModalBody } from '../components/common/Modal';
 import { STICKY_UNDER_APP_BAR } from '../components/layout/chromeOffsets';
 import {
   currentPageProvenance,
@@ -364,7 +364,6 @@ function AccountsList() {
   // This page's dialog dismisses only when the press AND the release are on
   // the backdrop — a selection that ends outside is not a dismissal.
   const closeBankConnections = useCallback(() => setBankConnectionsView(null), []);
-  const bankConnectionsDismiss = useBackdropDismiss(closeBankConnections);
 
   /**
    * How much freshly-imported work is waiting in each account.
@@ -3342,23 +3341,8 @@ function AccountsList() {
       />
 
       {/* Bank Connections Modal (badge clicks preset the ops filters) */}
-      {bankConnectionsView !== null && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
-          {...bankConnectionsDismiss}
-        >
-          <div className="bg-white dark:bg-gray-800 rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
-            <div className="p-6 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
-              <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Bank Connections</h2>
-              <button
-                onClick={() => setBankConnectionsView(null)}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                aria-label="Close bank connections"
-              >
-                <XCircleIcon size={24} />
-              </button>
-            </div>
-            <div className="p-6 overflow-y-auto" style={{ maxHeight: 'calc(90vh - 100px)' }}>
+      <Modal isOpen={bankConnectionsView !== null} onClose={closeBankConnections} title="Bank Connections" size="xl">
+        <ModalBody>
               <Suspense fallback={<LoadingState />}>
                 <BankConnections
                   onAccountsLinked={() => { void refreshAccountsAndTransactions(); }}
@@ -3368,10 +3352,8 @@ function AccountsList() {
                   defaultOpsAuditStatus={bankConnectionsView === 'critical' ? 'failed' : undefined}
                 />
               </Suspense>
-            </div>
-          </div>
-        </div>
-      )}
+        </ModalBody>
+      </Modal>
 
       {/* Account Settings Modal — serves the open cards AND the closed rows, so
           the account can come from either list. A closed account is not in

@@ -298,6 +298,23 @@ function mapFromDbFields(row: Record<string, unknown>): Record<string, unknown> 
   return result;
 }
 
+/** The key every stored row has, whichever columns a read asked for. */
+const hasTransactionId = (value: Record<string, unknown>): value is Record<string, unknown> & Transaction =>
+  typeof value.id === 'string';
+
+/**
+ * One row of `transactions`, as the database just answered it. An answer with
+ * no id is not a row, and is refused here rather than put into the register as
+ * an empty one.
+ */
+function toTransaction(row: Record<string, unknown>): Transaction {
+  const mapped = mapFromDbFields(row);
+  if (!hasTransactionId(mapped)) {
+    throw new Error('The database did not send the transaction back. Please refresh and check it.');
+  }
+  return mapped;
+}
+
 /** The fields without which a thing is not a transaction at all. */
 const isTransactionShaped = (value: unknown): value is Transaction => {
   if (typeof value !== 'object' || value === null) return false;
@@ -343,7 +360,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 function readDisplacedOutcome(value: unknown): TransferDisplacedOutcome {
   if (isRecord(value)) {
     if (value.kind === 'released' && isRecord(value.transaction)) {
-      return { kind: 'released', transaction: mapFromDbFields(value.transaction) as unknown as Transaction };
+      return { kind: 'released', transaction: toTransaction(value.transaction) };
     }
     if (
       value.kind === 'deleted' &&
@@ -397,9 +414,10 @@ export function toAccountBalanceMap(rows: unknown): Map<string, ServerAccountBal
   return balances;
 }
 
-function mapToDbFields(obj: Record<string, unknown>): Record<string, unknown> {
+function mapToDbFields(obj: object): Record<string, unknown> {
   const result: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(obj)) {
+  const fields: [string, unknown][] = Object.entries(obj);
+  for (const [key, value] of fields) {
     // Skip complex nested objects that don't map to DB columns.
     //
     // `transferMetadata` used to head this list and no longer exists: it was
@@ -535,13 +553,10 @@ class TransactionServiceImpl {
   }
 
   /**
-   * PostgREST rows → Transaction[]. The cast lives in exactly ONE place so
-   * every fetch path (full load, delta) converts identically: mapFromDbFields
-   * renames keys but cannot prove the result satisfies Transaction, and
-   * Transaction is an interface, so it has no index signature to bridge back.
+   * PostgREST rows → Transaction[], for every fetch path (full load, delta).
    */
   private toTransactions(rows: Record<string, unknown>[]): Transaction[] {
-    return rows.map(row => mapFromDbFields(row)) as unknown as Transaction[];
+    return rows.map(toTransaction);
   }
 
   /**
@@ -950,7 +965,7 @@ class TransactionServiceImpl {
 
     try {
       const client = this.supabaseClient!;
-      const dbRow = mapToDbFields(transaction as unknown as Record<string, unknown>);
+      const dbRow = mapToDbFields(transaction);
       dbRow.user_id = userId;
 
       // Atomic RPC: inserts the transaction AND adjusts the account balance in
@@ -963,7 +978,7 @@ class TransactionServiceImpl {
         throw new Error(handleSupabaseError(error));
       }
 
-      return mapFromDbFields(data as Record<string, unknown>) as unknown as Transaction;
+      return toTransaction(data as Record<string, unknown>);
     } catch (error) {
       this.logger.error('TransactionService.createTransaction error:', error as Error);
       throw error;
@@ -1012,7 +1027,7 @@ class TransactionServiceImpl {
 
     try {
       const client = this.supabaseClient!;
-      const dbUpdates = mapToDbFields(updates as unknown as Record<string, unknown>);
+      const dbUpdates = mapToDbFields(updates);
 
       // Atomic RPC: updates the row and adjusts balances (including account
       // moves) in one database transaction with SQL numeric math. RLS already
@@ -1030,7 +1045,7 @@ class TransactionServiceImpl {
         throw new Error(handleSupabaseError(error));
       }
 
-      return mapFromDbFields(data as Record<string, unknown>) as unknown as Transaction;
+      return toTransaction(data as Record<string, unknown>);
     } catch (error) {
       this.logger.error('TransactionService.updateTransaction error:', error as Error);
       throw error;
@@ -1711,9 +1726,9 @@ class TransactionServiceImpl {
         partner?: Record<string, unknown>;
       };
       return {
-        stranded: mapFromDbFields(result.stranded ?? {}) as unknown as Transaction,
-        counterpart: mapFromDbFields(result.counterpart ?? {}) as unknown as Transaction,
-        partner: mapFromDbFields(result.partner ?? {}) as unknown as Transaction,
+        stranded: toTransaction(result.stranded ?? {}),
+        counterpart: toTransaction(result.counterpart ?? {}),
+        partner: toTransaction(result.partner ?? {}),
       };
     } catch (error) {
       this.logger.error('TransactionService.repairClaimedTransfer error:', error as Error);
@@ -1742,8 +1757,8 @@ class TransactionServiceImpl {
       }
       const result = (data ?? {}) as { a?: Record<string, unknown>; b?: Record<string, unknown> };
       return {
-        a: mapFromDbFields(result.a ?? {}) as unknown as Transaction,
-        b: mapFromDbFields(result.b ?? {}) as unknown as Transaction,
+        a: toTransaction(result.a ?? {}),
+        b: toTransaction(result.b ?? {}),
       };
     } catch (error) {
       this.logger.error('TransactionService.linkTransferPair error:', error as Error);
@@ -1789,7 +1804,7 @@ class TransactionServiceImpl {
       const result = (data ?? {}) as { split?: Record<string, unknown>; transaction?: Record<string, unknown> };
       return {
         split: this.mapSplitRow(result.split ?? {}),
-        transaction: mapFromDbFields(result.transaction ?? {}) as unknown as Transaction,
+        transaction: toTransaction(result.transaction ?? {}),
       };
     } catch (error) {
       this.logger.error('TransactionService.linkSplitLineTransfer error:', error as Error);
@@ -1823,8 +1838,8 @@ class TransactionServiceImpl {
       }
       const result = (data ?? {}) as { source?: Record<string, unknown>; counterpart?: Record<string, unknown> };
       return {
-        source: mapFromDbFields(result.source ?? {}) as unknown as Transaction,
-        counterpart: mapFromDbFields(result.counterpart ?? {}) as unknown as Transaction,
+        source: toTransaction(result.source ?? {}),
+        counterpart: toTransaction(result.counterpart ?? {}),
       };
     } catch (error) {
       this.logger.error('TransactionService.createTransferCounterpart error:', error as Error);
@@ -1873,8 +1888,8 @@ class TransactionServiceImpl {
         displaced?: Record<string, unknown>;
       };
       return {
-        source: mapFromDbFields(result.source ?? {}) as unknown as Transaction,
-        counterpart: mapFromDbFields(result.counterpart ?? {}) as unknown as Transaction,
+        source: toTransaction(result.source ?? {}),
+        counterpart: toTransaction(result.counterpart ?? {}),
         displaced: readDisplacedOutcome(result.displaced),
       };
     } catch (error) {
@@ -2048,7 +2063,7 @@ class TransactionServiceImpl {
       // adjustment commit together. Failures are collected, not silently
       // swallowed — a partially imported batch is reported to the caller.
       for (const t of transactions) {
-        const dbRow = mapToDbFields(t as unknown as Record<string, unknown>);
+        const dbRow = mapToDbFields(t);
         dbRow.user_id = userId;
 
         const { data, error } = await client.rpc('create_transaction_atomic', { p: dbRow });
@@ -2057,7 +2072,7 @@ class TransactionServiceImpl {
           failures.push(handleSupabaseError(error));
           continue;
         }
-        created.push(mapFromDbFields(data as Record<string, unknown>) as unknown as Transaction);
+        created.push(toTransaction(data as Record<string, unknown>));
       }
 
       if (failures.length > 0) {

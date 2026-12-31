@@ -53,7 +53,7 @@ describe('Modal', () => {
       
       const title = screen.getByText('My Title');
       expect(title.tagName).toBe('H2');
-      expect(title).toHaveAttribute('id', 'modal-title');
+      expect(screen.getByRole('dialog', { name: 'My Title' })).toHaveAttribute('aria-labelledby', title.id);
     });
 
     it('shows close button by default', () => {
@@ -407,7 +407,7 @@ describe('Modal', () => {
       
       const modal = screen.getByRole('dialog', { hidden: true });
       expect(modal).toHaveAttribute('aria-modal', 'true');
-      expect(modal).toHaveAttribute('aria-labelledby', 'modal-title');
+      expect(modal).toHaveAccessibleName('Test Modal');
       expect(modal).toHaveAttribute('tabIndex', '-1');
     });
 

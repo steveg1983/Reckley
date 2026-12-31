@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useRef, useState } from 'react';
 import { useSwipeGestures } from '../hooks/useSwipeGestures';
 import { useHapticFeedback, HapticPattern } from '../hooks/useHapticFeedback';
-import { EditIcon, DeleteIcon, CheckIcon, StarIcon, FolderIcon } from './icons';
+import { EditIcon, DeleteIcon, CheckIcon } from './icons';
 import SuggestedCategoryBadge from './SuggestedCategoryBadge';
 import { isConfirmableSuggestion } from '../utils/categoryProvenance';
 import { isAwaitingReview } from '../utils/transactionReview';
@@ -27,9 +27,6 @@ interface SwipeableTransactionRowProps {
   /** Asked to, not done: the list's owner asks the person first. */
   onDelete: (id: string) => void;
   onView: (transaction: Transaction) => void;
-  onReconcile?: (transaction: Transaction) => void;
-  onCategorize?: (transaction: Transaction) => void;
-  onToggleFavorite?: (transaction: Transaction) => void;
   isSelected?: boolean;
   onToggleSelection?: (id: string) => void;
   /**
@@ -50,6 +47,12 @@ interface SwipeableTransactionRowProps {
   markAwaitingReview?: boolean;
 }
 
+/**
+ * As wide as the two buttons a swipe uncovers (44px each, 8px between, 16px at
+ * the ends): at a flat 100px, Edit was cut in half.
+ */
+const TRAY_WIDTH = 128;
+
 export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
   transaction,
   account,
@@ -58,9 +61,6 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
   onEdit,
   onDelete,
   onView,
-  onReconcile,
-  onCategorize,
-  onToggleFavorite,
   isSelected = false,
   onToggleSelection,
   markAwaitingReview = false
@@ -69,35 +69,24 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
   const awaitingReview = markAwaitingReview && isAwaitingReview(transaction);
   const { trigger: triggerHaptic } = useHapticFeedback();
   const [offset, setOffset] = useState(0);
-  const [isRevealed, setIsRevealed] = useState<'left' | 'right' | null>(null);
+  const [isRevealed, setIsRevealed] = useState(false);
   // A swipe or a long press has already answered this touch, so the click some
   // browsers send when the finger lifts is not a second one.
   const touchAnswered = useRef(false);
-  // As wide as the buttons it uncovers (44px each, 8px between, 16px at the
-  // ends): at a flat 100px, Edit was cut in half.
-  const rightTrayWidth = onCategorize ? 180 : 128;
-  const hasLeftActions = (onReconcile !== undefined && !transaction.cleared) || onToggleFavorite !== undefined;
-  
+
   const handleSwipeLeft = useCallback(async () => {
     touchAnswered.current = true;
     await triggerHaptic(HapticPattern.SELECTION);
-    setIsRevealed('right');
-    setOffset(-rightTrayWidth);
-  }, [triggerHaptic, rightTrayWidth]);
+    setIsRevealed(true);
+    setOffset(-TRAY_WIDTH);
+  }, [triggerHaptic]);
 
-  const handleSwipeRight = useCallback(async () => {
+  // The other way puts the row back; there is nothing on this side to show.
+  const handleSwipeRight = useCallback(() => {
     touchAnswered.current = true;
-    // The other way puts the row back; with nothing on this side to show, that
-    // is all it does.
-    if (isRevealed === 'right' || !hasLeftActions) {
-      setIsRevealed(null);
-      setOffset(0);
-      return;
-    }
-    await triggerHaptic(HapticPattern.SELECTION);
-    setIsRevealed('left');
-    setOffset(100);
-  }, [triggerHaptic, isRevealed, hasLeftActions]);
+    setIsRevealed(false);
+    setOffset(0);
+  }, []);
 
   // Opening the row is a CLICK, which a finger, a mouse and a screen reader all
   // send. It was the gesture hook's tap, which is touch only and only when the
@@ -109,7 +98,7 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
       return;
     }
     if (isRevealed) {
-      setIsRevealed(null);
+      setIsRevealed(false);
       setOffset(0);
     } else {
       await triggerHaptic(HapticPattern.LIGHT);
@@ -123,13 +112,10 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
     onEdit(transaction);
   }, [onEdit, transaction, triggerHaptic]);
   
-  const { ref, isSwipe } = useSwipeGestures({
+  const { ref, isSwipe } = useSwipeGestures<HTMLDivElement>({
     onSwipeLeft: handleSwipeLeft,
     onSwipeRight: handleSwipeRight,
-    onLongPress: handleLongPress,
-    onDoubleTap: () => onToggleFavorite?.(transaction)
-  }, {
-    threshold: 50
+    onLongPress: handleLongPress
   });
 
   const amountClass = transaction.amount < 0 
@@ -138,67 +124,15 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
 
   return (
     <div className="relative overflow-hidden">
-      {/* Left swipe actions */}
-      <div className="absolute inset-0 flex items-center">
-        <div className="flex items-center gap-2 px-4">
-          {onReconcile && !transaction.cleared && (
-            <button
-              onClick={async () => {
-                await triggerHaptic(HapticPattern.SUCCESS);
-                onReconcile(transaction);
-                setOffset(0);
-                setIsRevealed(null);
-              }}
-              // The swipe tray's fills are the app's own: red is the
-              // destructive one, and the press being invited wears the
-              // primary-action pair, which inverts on dark so one class trio
-              // paints both grounds (stock-blue ruling, 28 Aug 2026).
-              className="p-3 bg-primary-action text-on-primary-action rounded-lg"
-              aria-label="Reconcile"
-            >
-              <CheckIcon size={20} />
-            </button>
-          )}
-          {onToggleFavorite && (
-            <button
-              onClick={async () => {
-                await triggerHaptic(HapticPattern.MEDIUM);
-                onToggleFavorite(transaction);
-                setOffset(0);
-                setIsRevealed(null);
-              }}
-              className="p-3 bg-yellow-500 text-white rounded-lg"
-              aria-label="Favourite"
-            >
-              <StarIcon size={20} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Right swipe actions */}
+      {/* What a swipe to the left uncovers */}
       <div className="absolute inset-0 flex items-center justify-end">
         <div className="flex items-center gap-2 px-4">
-          {onCategorize && (
-            <button
-              onClick={async () => {
-                await triggerHaptic(HapticPattern.LIGHT);
-                onCategorize(transaction);
-                setOffset(0);
-                setIsRevealed(null);
-              }}
-              className="p-3 bg-purple-500 text-white rounded-lg"
-              aria-label="Categorise"
-            >
-              <FolderIcon size={20} />
-            </button>
-          )}
           <button
             onClick={async () => {
               await triggerHaptic(HapticPattern.MEDIUM);
               onEdit(transaction);
               setOffset(0);
-              setIsRevealed(null);
+              setIsRevealed(false);
             }}
             className="p-3 bg-primary-action text-on-primary-action rounded-lg"
             aria-label="Edit"
@@ -210,7 +144,7 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
               await triggerHaptic(HapticPattern.WARNING);
               onDelete(transaction.id);
               setOffset(0);
-              setIsRevealed(null);
+              setIsRevealed(false);
             }}
             className="p-3 bg-red-500 text-white rounded-lg"
             aria-label="Delete"
@@ -222,7 +156,7 @@ export const SwipeableTransactionRow = memo(function SwipeableTransactionRow({
 
       {/* Main content */}
       <div
-        ref={ref as React.RefObject<HTMLDivElement>}
+        ref={ref}
         onTouchStart={() => { touchAnswered.current = false; }}
         onClick={() => { void handleClick(); }}
         className={`relative bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 ${

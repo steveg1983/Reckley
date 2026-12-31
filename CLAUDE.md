@@ -1361,6 +1361,18 @@ is which, check every line, save the ones that are ready.
 - **A phone row opens on a click**, not on the swipe hook's tap, which is touch only and only under 200ms.
 - **Leaving the page answers an open question no** (`declineOnLeaving`); a message from `tellUser` stays.
 
+### Every window is the shared one (2026‑12‑31)
+
+- **A window is `common/Modal`.** Fourteen were drawn by hand, most with no name for a screen reader and no
+  Escape. `src/test/windowsAreShared.test.ts` lists the few files that cover the screen on purpose, with why.
+- **One press of Escape closes one thing: what is on top** (`common/openWindows`, shared with the phone's
+  sheet). It used to close every window at once. ⚠️ A list that closes itself on Escape must `preventDefault`,
+  or the window round it closes too.
+- A window that must not be left part way refuses in its own `onClose` and takes its close button away; one
+  with typing in it is `closeOnBackdrop={false}`.
+- **No double casts are left outside tests.** A `transactions` row is read by `toTransaction`, which refuses
+  an answer with no id.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 **LIVE since 26 Dec 2026, and proven with real money.** That night the owner

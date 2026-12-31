@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { XIcon } from './icons';
+import { openWindow } from './common/openWindows';
 import { SIDE_INSET_LEFT, SIDE_INSET_RIGHT } from './layout/chromeOffsets';
 
 interface MobileBottomSheetProps {
@@ -60,10 +61,10 @@ export function MobileBottomSheet({
     if (!isOpen) return;
     setCurrentHeight(window.innerHeight * latest.current.openingRatio);
 
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const self = openWindow();
 
     const handleKeyDown = (e: KeyboardEvent): void => {
+      if (e.defaultPrevented || !self.isOnTop()) return;
       if (e.key === 'Escape') {
         latest.current.onClose();
         return;
@@ -85,8 +86,8 @@ export function MobileBottomSheet({
     document.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      document.body.style.overflow = originalOverflow;
       document.removeEventListener('keydown', handleKeyDown);
+      self.close();
     };
   }, [isOpen]);
 

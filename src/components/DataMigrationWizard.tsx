@@ -12,7 +12,8 @@
  * instructions — and then opens the RIGHT real tool, wired via onOpenTool.
  */
 import React, { useState } from 'react';
-import { FileTextIcon, DatabaseIcon, ArrowLeftIcon, CreditCardIcon, TrendingUpIcon, UsersIcon, ShieldIcon, XIcon, AlertCircleIcon } from './icons';
+import { FileTextIcon, DatabaseIcon, ArrowLeftIcon, CreditCardIcon, TrendingUpIcon, UsersIcon, ShieldIcon, AlertCircleIcon } from './icons';
+import { Modal, ModalBody } from './common/Modal';
 import type { IconProps } from './icons';
 
 /** The real import tools this wizard can hand off to. */
@@ -128,27 +129,20 @@ export default function DataMigrationWizard({ isOpen, onClose, onOpenTool }: Dat
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
-        <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            {source && (
-              <button onClick={() => setSource(null)} aria-label="Back to app list"
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
-                <ArrowLeftIcon size={20} />
-              </button>
-            )}
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-              {source ? `Migrate from ${source.name}` : 'Where are you migrating from?'}
-            </h2>
-          </div>
-          <button onClick={handleClose} aria-label="Close migration wizard"
-            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
-            <XIcon size={22} />
-          </button>
-        </div>
-
-        <div className="p-6 overflow-y-auto">
+    <Modal
+      isOpen
+      onClose={handleClose}
+      title={source ? `Migrate from ${source.name}` : 'Where are you migrating from?'}
+      size="lg"
+    >
+      <ModalBody>
+          {source && (
+            <button type="button" onClick={() => setSource(null)} aria-label="Back to app list"
+              className="mb-4 inline-flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">
+              <ArrowLeftIcon size={16} />
+              Back
+            </button>
+          )}
           {!source && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {SOURCES.map(s => (
@@ -202,8 +196,7 @@ export default function DataMigrationWizard({ isOpen, onClose, onOpenTool }: Dat
               </div>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+      </ModalBody>
+    </Modal>
   );
 }

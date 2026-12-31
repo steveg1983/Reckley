@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-31',
     area: 'App',
+    title: 'Escape goes back one step',
+    body: 'Pressing Escape now closes only what is on top. In a form, it closes an open category or account list and leaves the form as you had it; in a payment opened from a list, it takes you back to the list.',
+  },
+  {
+    date: '2026-12-31',
+    area: 'App',
     title: 'Adding a payment on a phone works as it should',
     body: 'The Add Transaction form keeps your place as you type; before, a phone could lose the box after one letter. The bottom bar no longer covers the buttons of a form, a slow tap opens a payment as a quick one does, and swiping a payment shows the whole of its Edit button.',
   },

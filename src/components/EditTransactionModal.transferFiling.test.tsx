@@ -162,7 +162,7 @@ describe('a stranded transfer filing, opened in the full editor', () => {
     // The field edits commit first (the row has been dealt with even if the
     // question after it is cancelled), then the Money question is asked.
     await waitFor(() => expect(mocks.app.updateTransaction).toHaveBeenCalledTimes(1));
-    expect(await screen.findByRole('heading', { name: 'Make this a transfer' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Make this a transfer' })).toBeInTheDocument();
   });
 
   it('writes the pair through the one operation that LINKS it', async () => {

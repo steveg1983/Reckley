@@ -41,6 +41,27 @@ interface ImportRuleRow {
   updated_at: string;
 }
 
+/** Every column named here is NOT NULL, so a row without one is not a rule's row. */
+const isImportRuleRow = (value: unknown): value is ImportRuleRow => {
+  if (typeof value !== 'object' || value === null) return false;
+  const row: Partial<Record<keyof ImportRuleRow, unknown>> = value;
+  return (
+    typeof row.id === 'string' &&
+    typeof row.name === 'string' &&
+    typeof row.enabled === 'boolean' &&
+    typeof row.priority === 'number' &&
+    typeof row.created_at === 'string' &&
+    typeof row.updated_at === 'string'
+  );
+};
+
+const readRule = (value: unknown): ImportRule => {
+  if (!isImportRuleRow(value)) {
+    throw new Error('A rule came back from your account in a form that could not be read.');
+  }
+  return toRule(value);
+};
+
 const SELECTED_COLUMNS = 'id, name, description, enabled, priority, conditions, actions, created_at, updated_at';
 
 const requireClient = (action: string) => {
@@ -91,7 +112,7 @@ export async function listRules(): Promise<ImportRule[]> {
     .order('created_at', { ascending: true });
 
   if (error) throw new Error(handleSupabaseError(error));
-  return (data ?? []).map((row) => toRule(row as unknown as ImportRuleRow));
+  return (data ?? []).map(readRule);
 }
 
 export async function insertRule(
@@ -114,7 +135,7 @@ export async function insertRule(
     .single();
 
   if (error) throw new Error(handleSupabaseError(error));
-  return toRule(data as unknown as ImportRuleRow);
+  return readRule(data);
 }
 
 export async function updateRuleRow(

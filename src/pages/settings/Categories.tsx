@@ -4,7 +4,7 @@ import { useApp } from '../../contexts/AppContextSupabase';
 import { useToast } from '../../contexts/ToastContext';
 import { DEFAULT_CATEGORY_TREE } from '../../data/defaultCategoryTree';
 import { planCategoryTreeImport } from '../../utils/categoryTreeImport';
-import { Modal } from '../../components/common/Modal';
+import { Modal, ModalBody } from '../../components/common/Modal';
 import { expandSplitTransactions } from '../../utils/transactionSplits';
 import CategoryCreationModal from '../../components/CategoryCreationModal';
 import EditCategoryModal from '../../components/EditCategoryModal';
@@ -24,7 +24,7 @@ import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
 import ReportCurrencyNote from '../../components/reports/ReportCurrencyNote';
 import { findMismatchedTransferFilings } from '../../utils/transferCoherence';
 import { ARRIVAL_ROW_CLASS, useArrivalRowFocus } from '../../hooks/useArrivalFocus';
-import { AlertCircleIcon, Settings2Icon, GripVerticalIcon, MergeIcon } from '../../components/icons';
+import { Settings2Icon, GripVerticalIcon, MergeIcon } from '../../components/icons';
 import { PlusIcon, ChevronRightIcon, ChevronDownIcon, DeleteIcon } from '../../components/icons';
 import type { Category as AppCategory, CategoryMergeResult } from '../../types';
 import { IconButton } from '../../components/icons/IconButton';
@@ -1366,19 +1366,18 @@ export default function CategoriesSettings() {
 
       {/* Category Delete Confirmation Dialog */}
       {deletingCategoryId && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-category-heading"
-            className="bg-white dark:bg-gray-800 rounded-2xl p-6 max-w-md w-full"
-          >
-            <div className="flex items-center gap-3 mb-4">
-              <AlertCircleIcon className="text-orange-500" size={24} />
-              <h3 id="delete-category-heading" className="text-card font-semibold text-gray-900 dark:text-white">
-                Delete Category
-              </h3>
-            </div>
+        <Modal
+          isOpen
+          onClose={() => {
+            if (isReassigning) return;
+            setDeletingCategoryId(null);
+            setReassignCategoryId('');
+          }}
+          title="Delete Category"
+          closeOnBackdrop={false}
+          showCloseButton={!isReassigning}
+        >
+          <ModalBody>
             {(() => {
               const category = categories.find(c => c.id === deletingCategoryId);
               const references = referencesTo(deletingCategoryId);
@@ -1460,8 +1459,8 @@ export default function CategoriesSettings() {
                 </>
               );
             })()}
-          </div>
-        </div>
+          </ModalBody>
+        </Modal>
       )}
 
       {mergingGroup && (
@@ -1474,19 +1473,18 @@ export default function CategoriesSettings() {
 
       {/* Category Merge Dialog */}
       {mergingCategoryId && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="merge-category-heading"
-            className="bg-white dark:bg-gray-800 rounded-2xl p-6 max-w-md w-full"
-          >
-            <div className="flex items-center gap-3 mb-4">
-              <MergeIcon className="text-primary" size={24} />
-              <h3 id="merge-category-heading" className="text-card font-semibold text-gray-900 dark:text-white">
-                Merge Category
-              </h3>
-            </div>
+        <Modal
+          isOpen
+          onClose={() => {
+            if (isMerging) return;
+            setMergingCategoryId(null);
+            setMergeTargetId('');
+          }}
+          title="Merge Category"
+          closeOnBackdrop={false}
+          showCloseButton={!isMerging}
+        >
+          <ModalBody>
             {(() => {
               const source = categories.find(c => c.id === mergingCategoryId);
               const target = categories.find(c => c.id === mergeTargetId);
@@ -1566,8 +1564,8 @@ export default function CategoriesSettings() {
                 </>
               );
             })()}
-          </div>
-        </div>
+          </ModalBody>
+        </Modal>
       )}
 
       {/* Category properties — name, and whether it reports as an adjustment */}
@@ -1594,11 +1592,15 @@ export default function CategoriesSettings() {
 
       {/* View Transactions Confirmation */}
       {viewingCategoryId && !showTransactionsModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 max-w-md w-full">
-            <h3 className="text-card font-semibold text-gray-900 dark:text-white mb-4">
-              View Transactions
-            </h3>
+        <Modal
+          isOpen
+          onClose={() => {
+            setViewingCategoryId(null);
+            setViewingCategoryName('');
+          }}
+          title="View Transactions"
+        >
+          <ModalBody>
             <p className="text-gray-600 dark:text-gray-400 mb-6">
               Would you like to see all transactions in the "{viewingCategoryName}" category?
             </p>
@@ -1621,8 +1623,8 @@ export default function CategoriesSettings() {
                 View Transactions
               </button>
             </div>
-          </div>
-        </div>
+          </ModalBody>
+        </Modal>
       )}
 
       {/* Category Transactions Modal */}

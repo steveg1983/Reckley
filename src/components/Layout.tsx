@@ -187,8 +187,8 @@ export default function Layout(): React.JSX.Element {
    * for exactly this: "we disable the ability to 'scroll through pages' by
    * scrolling left and right".
    *
-   * `useSwipeGestures` itself stays — BottomSheet and SwipeableTransactionRow
-   * use it for gestures scoped to one element, which is where a swipe belongs.
+   * `useSwipeGestures` itself stays — SwipeableTransactionRow uses it for
+   * gestures scoped to one element, which is where a swipe belongs.
    */
 
   // Close dropdown on route change

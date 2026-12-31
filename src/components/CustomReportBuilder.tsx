@@ -19,6 +19,7 @@ import ReportFilterPicker from './reports/ReportFilterPicker';
 import { accountChoices, categoryChoices, tagChoices } from './reports/reportFilterChoices';
 import { TABLE_ROWS_DEFAULT } from '../services/reports/componentSettings';
 import { useApp } from '../contexts/AppContextSupabase';
+import { Modal, ModalBody } from './common/Modal';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { useNotifications } from '../contexts/NotificationContext';
 
@@ -539,7 +540,7 @@ export default function CustomReportBuilder({
         
         <button
           onClick={() => setShowCatalog(true)}
-          className="mt-4 w-full justify-center py-4 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg hover:border-primary hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+          className="mt-4 w-full flex-col justify-center py-4 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg hover:border-primary hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
         >
           <PlusIcon size={24} className="mx-auto text-gray-400 dark:text-gray-600" />
           <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">Add Component</p>
@@ -547,23 +548,8 @@ export default function CustomReportBuilder({
       </div>
 
       {/* Component Catalog Modal */}
-      {showCatalog && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl max-w-3xl w-full max-h-[80vh] overflow-hidden">
-            <div className="p-6 border-b border-gray-200 dark:border-gray-700">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                  Add Report Component
-                </h3>
-                <button
-                  onClick={() => setShowCatalog(false)}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <XIcon size={20} />
-                </button>
-              </div>
-            </div>
-            <div className="p-6 overflow-y-auto max-h-[60vh]">
+      <Modal isOpen={showCatalog} onClose={() => setShowCatalog(false)} title="Add Report Component" size="xl">
+        <ModalBody>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {COMPONENT_CATALOG.map((item) => (
                   <button
@@ -585,10 +571,8 @@ export default function CustomReportBuilder({
                   </button>
                 ))}
               </div>
-            </div>
-          </div>
-        </div>
-      )}
+        </ModalBody>
+      </Modal>
     </div>
   );
 }

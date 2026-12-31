@@ -1,7 +1,8 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { XIcon } from '../icons';
 import { sidePadding } from '../layout/chromeOffsets';
+import { openWindow } from './openWindows';
 
 interface ModalProps {
   isOpen: boolean;
@@ -41,6 +42,7 @@ export function Modal({
   ariaLabel
 }: ModalProps): React.JSX.Element | null {
   const modalRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const previousActiveElement = useRef<HTMLElement | null>(null);
   /**
    * Did the press that is about to become a click START on the backdrop?
@@ -100,9 +102,11 @@ export function Modal({
 
   useEffect(() => {
     if (isOpen) {
+      const self = openWindow();
+
       // Trap focus within modal
       const handleTabKey = (e: KeyboardEvent) => {
-        if (e.key !== 'Tab') return;
+        if (e.key !== 'Tab' || !self.isOnTop()) return;
 
         const focusableElements = modalRef.current?.querySelectorAll(
           'a[href], button, textarea, input[type="text"], input[type="number"], input[type="radio"], input[type="checkbox"], select, [tabindex]:not([tabindex="-1"])'
@@ -124,7 +128,9 @@ export function Modal({
 
       // Handle escape key (via the ref — see onCloseRef above)
       const handleEscapeKey = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
+        // A press something inside has already used (a list that closed itself)
+        // is not also a press to close the window round it.
+        if (e.key === 'Escape' && !e.defaultPrevented && self.isOnTop()) {
           onCloseRef.current();
         }
       };
@@ -132,34 +138,12 @@ export function Modal({
       document.addEventListener('keydown', handleTabKey);
       document.addEventListener('keydown', handleEscapeKey);
 
-      // Prevent body scroll when modal is open
-      const originalOverflow = document.body.style.overflow;
-      const originalPosition = document.body.style.position;
-      const originalTop = document.body.style.top;
-      const originalWidth = document.body.style.width;
-
-      // Store current scroll position
-      const scrollY = window.scrollY;
-
-      // Lock body scroll while preserving scroll position
-      document.body.style.position = 'fixed';
-      document.body.style.top = `-${scrollY}px`;
-      document.body.style.width = '100%';
-      document.body.style.overflow = 'hidden';
-
       return () => {
         // Cleanup event listeners
         document.removeEventListener('keydown', handleTabKey);
         document.removeEventListener('keydown', handleEscapeKey);
 
-        // Restore body scroll
-        document.body.style.position = originalPosition;
-        document.body.style.top = originalTop;
-        document.body.style.width = originalWidth;
-        document.body.style.overflow = originalOverflow;
-
-        // Restore scroll position
-        window.scrollTo(0, scrollY);
+        self.close();
 
         // Restore focus to the previously focused element
         previousActiveElement.current?.focus();
@@ -247,7 +231,7 @@ export function Modal({
           // Only label by the heading when there is a real title; otherwise an
           // empty <h2> would leave the dialog with no accessible name. Title-less
           // callers supply ariaLabel instead.
-          aria-labelledby={title ? 'modal-title' : undefined}
+          aria-labelledby={title ? titleId : undefined}
           aria-label={!title ? ariaLabel : undefined}
           aria-describedby={ariaDescribedBy}
           tabIndex={-1}
@@ -256,7 +240,7 @@ export function Modal({
           <div className="flex items-center justify-between px-6 py-5 border-b border-gray-200 dark:border-gray-800 bg-gradient-to-r from-gray-50 to-white dark:from-gray-900 dark:to-gray-800 flex-shrink-0">
             {title ? (
               <h2
-                id="modal-title"
+                id={titleId}
                 className="text-xl font-bold text-gray-900 dark:text-white"
               >
                 {title}

@@ -23,7 +23,7 @@ import type { Invoke } from '../services/local/coreTransport';
  * happened to be imported in.
  */
 export const tauriInvoke = (): Invoke | null => {
-  const candidate = (window as unknown as { __TAURI__?: unknown }).__TAURI__;
+  const candidate = '__TAURI__' in window ? window.__TAURI__ : null;
   if (typeof candidate !== 'object' || candidate === null) return null;
   const core = (candidate as { core?: unknown }).core;
   if (typeof core !== 'object' || core === null) return null;

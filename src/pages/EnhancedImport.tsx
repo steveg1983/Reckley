@@ -4,6 +4,7 @@ import { downloadBackupBundle } from '../services/backup/format';
 import { importRulesService } from '../services/importRulesService';
 import PageWrapper from '../components/PageWrapper';
 import PageTip from '../components/PageTip';
+import { Modal, ModalBody } from '../components/common/Modal';
 import { LoadingState } from '../components/loading/LoadingState';
 import { dataPort, type ImportProgress, type MsMoneyImportResult } from '@data';
 import {
@@ -15,7 +16,6 @@ import {
   DatabaseIcon,
   CreditCardIcon,
   AlertCircleIcon,
-  XCircleIcon,
   type IconProps
 } from '../components/icons';
 
@@ -112,24 +112,16 @@ export default function EnhancedImport(): React.JSX.Element {
   }, []);
 
   return (
-    <PageWrapper title="Import Data">
+    <PageWrapper
+      title="Import Data"
+      headerContent={
+        <p className="mt-1 text-body text-gray-500 dark:text-gray-400">
+          Every way to bring your data in: a full Microsoft Money migration, your own backup file,
+          bank files, or another app.
+        </p>
+      }
+    >
       <div className="max-w-6xl mx-auto">
-        {/* Header */}
-        <div className="bg-white dark:bg-gray-800 border border-line dark:border-gray-700 rounded-lg p-6 mb-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-page font-semibold mb-2 text-gray-900 dark:text-white">Import Data</h1>
-              <p className="text-body text-gray-500 dark:text-gray-400">
-                Every way to bring your data in — a full Microsoft Money migration, your own backup file,
-                bank files, or another app.
-              </p>
-            </div>
-            {/* Decorative — see ExportManager's twin. text-white/80 was invisible once
-                the navy slab became a white card. */}
-            <UploadIcon size={48} className="text-gray-300 dark:text-gray-600" />
-          </div>
-        </div>
-
         {/* Microsoft Money — the first-class total-migration flow, front and centre */}
         <button
           onClick={() => setShowMsMoneyImport(true)}
@@ -352,27 +344,13 @@ export default function EnhancedImport(): React.JSX.Element {
         </Suspense>
       )}
 
-      {showRulesManager && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden">
-            <div className="p-6 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
-              <h2 className="text-card font-semibold text-gray-900 dark:text-white">Import Rules & Transformations</h2>
-              <button
-                onClick={() => setShowRulesManager(false)}
-                className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors text-gray-500 dark:text-gray-400"
-                aria-label="Close import rules"
-              >
-                <XCircleIcon size={20} />
-              </button>
-            </div>
-            <div className="p-6 overflow-y-auto" style={{ maxHeight: 'calc(90vh - 88px)' }}>
+      <Modal isOpen={showRulesManager} onClose={() => setShowRulesManager(false)} title="Import Rules & Transformations" size="2xl">
+        <ModalBody>
               <Suspense fallback={<LoadingState />}>
                 <ImportRulesManager />
               </Suspense>
-            </div>
-          </div>
-        </div>
-      )}
+        </ModalBody>
+      </Modal>
 
       <PageTip id="import-intro" title="Import your data" description="Migrate a Microsoft Money file, restore one of your own backups, or upload CSV, OFX, or QIF files from your bank. Reckley auto-detects columns and matches your existing categories." />
     </PageWrapper>
