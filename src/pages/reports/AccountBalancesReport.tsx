@@ -12,6 +12,8 @@ import { PERIOD_LABELS } from '../../hooks/usePeriod';
 import type { ReportViewProps } from './types';
 import { getDateLocale } from '../../utils/dateFormatter';
 import { formatCount } from '../../utils/localeFormat';
+import { NarrowLine } from '../../components/reports/NarrowLine';
+import { COLUMN_FROM } from '../../components/reports/narrowColumns';
 
 /**
  * "Account balances" — the Microsoft Money statement: what each account was
@@ -83,6 +85,8 @@ export default function AccountBalancesReport({ picker }: ReportViewProps): Reac
 
   const headCell = 'px-3 py-2 text-dense font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400';
   const cell = 'px-3 py-2 text-body text-right tabular-nums whitespace-nowrap';
+  const changeLine = (value: number, currency?: string): string =>
+    `${value > 0 ? '+' : ''}${money(value, currency)} this period`;
 
   return (
     <div className="max-w-[var(--report-max,1400px)] mx-auto space-y-6">
@@ -137,13 +141,13 @@ export default function AccountBalancesReport({ picker }: ReportViewProps): Reac
               </caption>
               <thead className="bg-gray-50 dark:bg-gray-700/50">
                 <tr>
-                  <th scope="col" className={`${headCell} text-left min-w-[180px]`}>Account</th>
-                  <th scope="col" className={`${headCell} text-right`}>Opening</th>
-                  <th scope="col" className={`${headCell} text-right`}>In</th>
-                  <th scope="col" className={`${headCell} text-right`}>Out</th>
-                  <th scope="col" className={`${headCell} text-right`}>Change</th>
+                  <th scope="col" className={`${headCell} text-left lg:min-w-[180px]`}>Account</th>
+                  <th scope="col" className={`${COLUMN_FROM.lg} ${headCell} text-right`}>Opening</th>
+                  <th scope="col" className={`${COLUMN_FROM.lg} ${headCell} text-right`}>In</th>
+                  <th scope="col" className={`${COLUMN_FROM.lg} ${headCell} text-right`}>Out</th>
+                  <th scope="col" className={`${COLUMN_FROM.lg} ${headCell} text-right`}>Change</th>
                   <th scope="col" className={`${headCell} text-right`}>Closing</th>
-                  <th scope="col" className={`${headCell} text-right`}>Transactions</th>
+                  <th scope="col" className={`${COLUMN_FROM.lg} ${headCell} text-right`}>Transactions</th>
                 </tr>
               </thead>
               {report.groups.map(group => (
@@ -155,12 +159,12 @@ export default function AccountBalancesReport({ picker }: ReportViewProps): Reac
                     >
                       {group.label}
                     </th>
-                    <td className={`${cell} text-gray-500 dark:text-gray-400`}>{money(group.opening)}</td>
-                    <td className={cell} />
-                    <td className={cell} />
-                    <td className={`${cell} ${signClass(group.change)}`}>{money(group.change)}</td>
+                    <td className={`${COLUMN_FROM.lg} ${cell} text-gray-500 dark:text-gray-400`}>{money(group.opening)}</td>
+                    <td className={`${COLUMN_FROM.lg} ${cell}`} />
+                    <td className={`${COLUMN_FROM.lg} ${cell}`} />
+                    <td className={`${COLUMN_FROM.lg} ${cell} ${signClass(group.change)}`}>{money(group.change)}</td>
                     <td className={`${cell} font-semibold ${signClass(group.closing)}`}>{money(group.closing)}</td>
-                    <td className={cell} />
+                    <td className={`${COLUMN_FROM.lg} ${cell}`} />
                   </tr>
                   {group.rows.map(row => (
                     <tr key={row.accountId} className="border-t border-gray-50 dark:border-gray-700/50">
@@ -172,22 +176,27 @@ export default function AccountBalancesReport({ picker }: ReportViewProps): Reac
                         <button
                           type="button"
                           onClick={() => drillIntoAccount(row)}
-                          className="text-body text-gray-900 dark:text-white hover:underline rounded"
+                          className="text-left text-body text-gray-900 dark:text-white hover:underline rounded"
                           title={`${row.name} — view these transactions`}
                         >
                           {row.name}
                         </button>
+                        <NarrowLine until="lg">
+                          Opened at {money(row.opening, row.currency)}
+                          {row.moneyIn !== 0 && <> · {formatCurrency(row.moneyIn, row.currency)} in</>}
+                          {row.moneyOut !== 0 && <> · {formatCurrency(row.moneyOut, row.currency)} out</>}
+                        </NarrowLine>
                       </th>
-                      <td className={`${cell} text-gray-500 dark:text-gray-400`}>
+                      <td className={`${COLUMN_FROM.lg} ${cell} text-gray-500 dark:text-gray-400`}>
                         {money(row.opening, row.currency)}
                       </td>
-                      <td className={`${cell} text-green-700 dark:text-green-400`}>
+                      <td className={`${COLUMN_FROM.lg} ${cell} text-green-700 dark:text-green-400`}>
                         {row.moneyIn === 0 ? '—' : formatCurrency(row.moneyIn, row.currency)}
                       </td>
-                      <td className={`${cell} text-red-600 dark:text-red-400`}>
+                      <td className={`${COLUMN_FROM.lg} ${cell} text-red-600 dark:text-red-400`}>
                         {row.moneyOut === 0 ? '—' : formatCurrency(row.moneyOut, row.currency)}
                       </td>
-                      <td className={`${cell} ${signClass(row.change)}`}>
+                      <td className={`${COLUMN_FROM.lg} ${cell} ${signClass(row.change)}`}>
                         {money(row.change, row.currency)}
                         {/* The market's movement is not cash — it sits under
                             the cash change, named, only when it exists, so
@@ -200,8 +209,14 @@ export default function AccountBalancesReport({ picker }: ReportViewProps): Reac
                       </td>
                       <td className={`${cell} font-semibold ${signClass(row.closing)}`}>
                         {money(row.closing, row.currency)}
+                        {row.change !== 0 && (
+                          <NarrowLine until="lg" className={signClass(row.change)}>{changeLine(row.change, row.currency)}</NarrowLine>
+                        )}
+                        {row.marketChange !== 0 && (
+                          <NarrowLine until="lg">{money(row.marketChange, row.currency)} market</NarrowLine>
+                        )}
                       </td>
-                      <td className={`${cell} text-gray-500 dark:text-gray-400`}>
+                      <td className={`${COLUMN_FROM.lg} ${cell} text-gray-500 dark:text-gray-400`}>
                         {formatCount(row.count)}
                       </td>
                     </tr>
@@ -213,18 +228,21 @@ export default function AccountBalancesReport({ picker }: ReportViewProps): Reac
                   <th scope="row" className="px-3 py-3 text-left text-body font-semibold text-gray-900 dark:text-white">
                     Total
                   </th>
-                  <td className={`${cell} font-semibold ${signClass(report.openingNetWorth)}`}>
+                  <td className={`${COLUMN_FROM.lg} ${cell} font-semibold ${signClass(report.openingNetWorth)}`}>
                     {money(report.openingNetWorth)}
                   </td>
-                  <td className={cell} />
-                  <td className={cell} />
-                  <td className={`${cell} font-semibold ${signClass(report.change)}`}>
+                  <td className={`${COLUMN_FROM.lg} ${cell}`} />
+                  <td className={`${COLUMN_FROM.lg} ${cell}`} />
+                  <td className={`${COLUMN_FROM.lg} ${cell} font-semibold ${signClass(report.change)}`}>
                     {money(report.change)}
                   </td>
                   <td className={`${cell} font-bold ${signClass(report.netWorth)}`}>
                     {money(report.netWorth)}
+                    {report.change !== 0 && (
+                      <NarrowLine until="lg" className={signClass(report.change)}>{changeLine(report.change)}</NarrowLine>
+                    )}
                   </td>
-                  <td className={cell} />
+                  <td className={`${COLUMN_FROM.lg} ${cell}`} />
                 </tr>
               </tfoot>
             </table>

@@ -295,16 +295,16 @@ export default function IncomeSpendingOverTimeReport({ picker, focus }: ReportVi
               </caption>
               <thead className="bg-gray-50 dark:bg-gray-700/50">
                 <tr>
-                  <th scope="col" className="px-6 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 min-w-[140px]">
+                  <th scope="col" className="px-2 sm:px-6 py-2 text-left text-xs font-semibold uppercase sm:tracking-wider text-gray-500 dark:text-gray-400 sm:min-w-[140px]">
                     {cumulative ? 'Up to' : 'Month'}
                   </th>
-                  <th scope="col" className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <th scope="col" className="px-1.5 sm:px-3 py-2 text-right text-xs font-semibold uppercase sm:tracking-wider text-gray-500 dark:text-gray-400">
                     {cumulative ? 'Income to date' : 'Income'}
                   </th>
-                  <th scope="col" className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <th scope="col" className="px-1.5 sm:px-3 py-2 text-right text-xs font-semibold uppercase sm:tracking-wider text-gray-500 dark:text-gray-400">
                     {cumulative ? 'Expenses to date' : 'Expenses'}
                   </th>
-                  <th scope="col" className="px-6 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <th scope="col" className="px-2 sm:px-6 py-2 text-right text-xs font-semibold uppercase sm:tracking-wider text-gray-500 dark:text-gray-400">
                     {cumulative ? 'Left over to date' : 'Left over'}
                   </th>
                 </tr>
@@ -320,10 +320,10 @@ export default function IncomeSpendingOverTimeReport({ picker, focus }: ReportVi
                       aria-current={landedHere ? 'true' : undefined}
                       className={`border-t border-gray-50 dark:border-gray-700/50 ${landedHere ? ARRIVAL_ROW_CLASS : ''}`}
                     >
-                      <th scope="row" className="px-6 py-2 text-left text-sm font-normal text-gray-900 dark:text-white">
+                      <th scope="row" className="px-2 sm:px-6 py-2 text-left text-xs sm:text-sm font-normal text-gray-900 dark:text-white">
                         {point.month}
                       </th>
-                      <td className="px-3 py-2 text-sm text-right">
+                      <td className="px-1.5 sm:px-3 py-2 text-xs sm:text-sm text-right">
                         {figureButton(
                           cumulative ? `Income to ${point.month}` : `Income, ${point.month}`,
                           point.income,
@@ -331,7 +331,7 @@ export default function IncomeSpendingOverTimeReport({ picker, focus }: ReportVi
                           'text-green-700 dark:text-green-400'
                         )}
                       </td>
-                      <td className="px-3 py-2 text-sm text-right">
+                      <td className="px-1.5 sm:px-3 py-2 text-xs sm:text-sm text-right">
                         {figureButton(
                           cumulative ? `Expenses to ${point.month}` : `Expenses, ${point.month}`,
                           point.expenses,
@@ -339,7 +339,7 @@ export default function IncomeSpendingOverTimeReport({ picker, focus }: ReportVi
                           'text-red-600 dark:text-red-400'
                         )}
                       </td>
-                      <td className={`px-6 py-2 text-sm text-right font-semibold tabular-nums ${
+                      <td className={`px-2 sm:px-6 py-2 text-xs sm:text-sm text-right font-semibold tabular-nums ${
                         net < 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'
                       }`}>
                         {formatCurrency(net)}
@@ -350,16 +350,16 @@ export default function IncomeSpendingOverTimeReport({ picker, focus }: ReportVi
               </tbody>
               <tfoot className="border-t-2 border-gray-200 dark:border-gray-600">
                 <tr>
-                  <th scope="row" className="px-6 py-3 text-left text-sm font-semibold text-gray-900 dark:text-white">
+                  <th scope="row" className="px-2 sm:px-6 py-3 text-left text-xs sm:text-sm font-semibold text-gray-900 dark:text-white">
                     Total
                   </th>
-                  <td className="px-3 py-3 text-sm text-right font-bold tabular-nums text-green-700 dark:text-green-400">
+                  <td className="px-1.5 sm:px-3 py-3 text-xs sm:text-sm text-right font-bold tabular-nums text-green-700 dark:text-green-400">
                     {formatCurrency(totals.income)}
                   </td>
-                  <td className="px-3 py-3 text-sm text-right font-bold tabular-nums text-red-600 dark:text-red-400">
+                  <td className="px-1.5 sm:px-3 py-3 text-xs sm:text-sm text-right font-bold tabular-nums text-red-600 dark:text-red-400">
                     {formatCurrency(totals.expenses)}
                   </td>
-                  <td className={`px-6 py-3 text-sm text-right font-bold tabular-nums ${
+                  <td className={`px-2 sm:px-6 py-3 text-xs sm:text-sm text-right font-bold tabular-nums ${
                     totals.net < 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'
                   }`}>
                     {formatCurrency(totals.net)}

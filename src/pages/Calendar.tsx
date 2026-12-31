@@ -733,26 +733,31 @@ function CalendarView() {
               {dueNext.map((item) => (
                 <li
                   key={`${item.key}-${item.accountId}-${item.date}`}
-                  className="py-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5"
+                  className="py-1.5 flex items-baseline justify-between gap-x-4"
                 >
                   <span className="min-w-0 flex items-baseline gap-2">
                     <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400 w-14 shrink-0">
                       {formatDate(`${item.date}T00:00:00`, { day: 'numeric', month: 'short' })}
                     </span>
-                    <span className="text-sm text-gray-900 dark:text-white truncate">
-                      {item.label}
-                    </span>
-                    {item.state === 'late' && (
-                      <span className="text-xs text-gray-500 dark:text-gray-400">Expected, not yet seen</span>
-                    )}
-                    {accountNameOf(item.accountId) && (
-                      <span className="text-xs text-gray-400 dark:text-gray-500 truncate">
-                        {accountNameOf(item.accountId)}
-                        {item.kind === 'transfer' && item.counterpartAccountId && accountNameOf(item.counterpartAccountId) && (
-                          <> {item.direction === 'out' ? 'to' : 'from'} {accountNameOf(item.counterpartAccountId)}</>
-                        )}
+                    {/* The account sits UNDER the payee on a phone. Beside it,
+                        the two cut each other short and pushed the amount to
+                        a line of its own, away from what it was for. */}
+                    <span className="min-w-0 flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
+                      <span className="text-sm text-gray-900 dark:text-white truncate">
+                        {item.label}
                       </span>
-                    )}
+                      {item.state === 'late' && (
+                        <span className="text-xs text-gray-500 dark:text-gray-400">Expected, not yet seen</span>
+                      )}
+                      {accountNameOf(item.accountId) && (
+                        <span className="text-xs text-gray-400 dark:text-gray-500 truncate">
+                          {accountNameOf(item.accountId)}
+                          {item.kind === 'transfer' && item.counterpartAccountId && accountNameOf(item.counterpartAccountId) && (
+                            <> {item.direction === 'out' ? 'to' : 'from'} {accountNameOf(item.counterpartAccountId)}</>
+                          )}
+                        </span>
+                      )}
+                    </span>
                   </span>
                   {/* An expected OUTGOING wears the expense convention —
                       red, (£X) — like every other expense figure in the app

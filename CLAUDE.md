@@ -1405,6 +1405,15 @@ is which, check every line, save the ones that are ready.
   Image" in the share sheet). iOS closes an app that opens the camera without it, and hides Save Image. Both need
   a build after 16. The simulator's camera asks nobody, so it cannot prove the first.
 
+### A report's figure stays on a phone's screen (2026‑12‑31)
+
+- **A report's money is its last column, so a table that scrolls sideways hides it.** Eight reports did. Below
+  `md` (four columns or fewer) or `lg` (more), the extra columns are hidden with `COLUMN_FROM`
+  (`components/reports/narrowColumns`) and said in a `NarrowLine` under the name or the figure they describe.
+- Income and spending over time keeps all four columns, with narrower spacing: all four are the report. Monthly
+  income and expenses is a grid of months and is still swiped.
+- ⚠️ Both forms are in the page at once, so a test that reads a cell's text reads the small line too.
+
 ### Every window is the shared one (2026‑12‑31)
 
 - **A window is `common/Modal`.** Fourteen were drawn by hand, most with no name for a screen reader and no

@@ -16,6 +16,8 @@ import type { ReportViewProps } from './types';
 import { capSeriesWithRemainder, categoricalColor, useCategoricalRamp, useChartTooltipStyle, useChartTooltipItemStyle } from '../../components/charts/chartColors';
 import { legendText } from '../../components/charts/ChartLegendText';
 import { formatCount } from '../../utils/localeFormat';
+import { NarrowLine } from '../../components/reports/NarrowLine';
+import { COLUMN_FROM } from '../../components/reports/narrowColumns';
 
 /**
  * "Spending by category" — where the money went, ranked.
@@ -231,16 +233,16 @@ export default function SpendingByCategoryReport({ picker, focus }: ReportViewPr
               <caption className="sr-only">Spending by category for the selected period</caption>
               <thead className="bg-gray-50 dark:bg-gray-700/50">
                 <tr>
-                  <th scope="col" className="px-6 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 min-w-[220px]">
+                  <th scope="col" className="px-4 md:px-6 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 md:min-w-[220px]">
                     Category
                   </th>
-                  <th scope="col" className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <th scope="col" className={`${COLUMN_FROM.md} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
                     Transactions
                   </th>
-                  <th scope="col" className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <th scope="col" className={`${COLUMN_FROM.md} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
                     Share
                   </th>
-                  <th scope="col" className="px-6 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <th scope="col" className="px-4 md:px-6 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                     Spent
                   </th>
                 </tr>
@@ -255,36 +257,40 @@ export default function SpendingByCategoryReport({ picker, focus }: ReportViewPr
                       categoryFocus.isFocused(entry.key) ? ARRIVAL_ROW_CLASS : ''
                     }`}
                   >
-                    <th scope="row" className="px-6 py-2 text-left font-normal">
+                    <th scope="row" className="px-4 md:px-6 py-2 text-left font-normal">
                       <button
                         type="button"
                         onClick={() => drillIntoCategory(entry.key, entry.name, entry.value)}
-                        className="text-sm text-gray-900 dark:text-white hover:underline rounded"
+                        className="text-left text-sm text-gray-900 dark:text-white hover:underline rounded"
                         title={`${entry.name} — view these transactions`}
                       >
                         {entry.name}
                       </button>
+                      <NarrowLine until="md">
+                        {formatCount(counts.get(entry.key) ?? 0)} {counts.get(entry.key) === 1 ? 'transaction' : 'transactions'}
+                      </NarrowLine>
                     </th>
-                    <td className="px-3 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400">
+                    <td className={`${COLUMN_FROM.md} px-3 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400`}>
                       {formatCount(counts.get(entry.key) ?? 0)}
                     </td>
-                    <td className="px-3 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400">
+                    <td className={`${COLUMN_FROM.md} px-3 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400`}>
                       {shareOf(entry.value)}
                     </td>
-                    <td className="px-6 py-2 text-sm text-right font-semibold tabular-nums text-gray-900 dark:text-white">
+                    <td className="px-4 md:px-6 py-2 text-sm text-right font-semibold tabular-nums whitespace-nowrap text-gray-900 dark:text-white">
                       {formatCurrency(entry.value)}
+                      <NarrowLine until="md">{shareOf(entry.value)}</NarrowLine>
                     </td>
                   </tr>
                 ))}
               </tbody>
               <tfoot className="border-t-2 border-gray-200 dark:border-gray-600">
                 <tr>
-                  <th scope="row" className="px-6 py-3 text-left text-sm font-semibold text-gray-900 dark:text-white">
+                  <th scope="row" className="px-4 md:px-6 py-3 text-left text-sm font-semibold text-gray-900 dark:text-white">
                     Total listed
                   </th>
-                  <td />
-                  <td />
-                  <td className="px-6 py-3 text-sm text-right font-bold tabular-nums text-gray-900 dark:text-white">
+                  <td className={COLUMN_FROM.md} />
+                  <td className={COLUMN_FROM.md} />
+                  <td className="px-4 md:px-6 py-3 text-sm text-right font-bold tabular-nums whitespace-nowrap text-gray-900 dark:text-white">
                     {formatCurrency(listedTotal.toNumber())}
                   </td>
                 </tr>

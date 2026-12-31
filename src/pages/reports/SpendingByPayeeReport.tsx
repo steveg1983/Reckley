@@ -15,6 +15,8 @@ import { preferences } from '../../services/preferencesService';
 import { categoricalColor, useCategoricalRamp, useChartTooltipStyle, useChartTooltipItemStyle } from '../../components/charts/chartColors';
 import { getDateLocale } from '../../utils/dateFormatter';
 import { formatCount } from '../../utils/localeFormat';
+import { NarrowLine } from '../../components/reports/NarrowLine';
+import { COLUMN_FROM } from '../../components/reports/narrowColumns';
 
 /**
  * "Spending by payee" — who the money actually went to.
@@ -87,6 +89,9 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
 
   const money = (value: number): string =>
     formatCurrency(value);
+
+  const lastSeen = (day: Date): string =>
+    day.toLocaleDateString(getDateLocale(), { day: '2-digit', month: 'short', year: '2-digit' });
 
   const sideLabel = side === 'income' ? 'Received from' : 'Paid to';
 
@@ -209,22 +214,22 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
               </caption>
               <thead className="bg-gray-50 dark:bg-gray-700/50">
                 <tr>
-                  <th scope="col" className="px-6 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 min-w-[200px]">
+                  <th scope="col" className="px-4 lg:px-6 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 lg:min-w-[200px]">
                     Payee
                   </th>
-                  <th scope="col" className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 min-w-[180px]">
+                  <th scope="col" className={`${COLUMN_FROM.lg} px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 min-w-[180px]`}>
                     Usually filed as
                   </th>
-                  <th scope="col" className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <th scope="col" className={`${COLUMN_FROM.lg} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
                     Transactions
                   </th>
-                  <th scope="col" className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <th scope="col" className={`${COLUMN_FROM.lg} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
                     Last seen
                   </th>
-                  <th scope="col" className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <th scope="col" className={`${COLUMN_FROM.lg} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
                     Share
                   </th>
-                  <th scope="col" className="px-6 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                  <th scope="col" className="px-4 lg:px-6 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                     Total
                   </th>
                 </tr>
@@ -232,41 +237,45 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
               <tbody>
                 {totals.rows.map(row => (
                   <tr key={row.payee} className="border-t border-gray-50 dark:border-gray-700/50">
-                    <th scope="row" className="px-6 py-2 text-left font-normal">
+                    <th scope="row" className="px-4 lg:px-6 py-2 text-left font-normal">
                       <button
                         type="button"
                         onClick={() => drillIntoPayee(row)}
-                        className="text-sm text-gray-900 dark:text-white hover:underline rounded"
+                        className="text-left text-sm text-gray-900 dark:text-white hover:underline rounded"
                         title={`${row.displayName} — view these transactions`}
                       >
                         {row.displayName}
                       </button>
+                      <NarrowLine until="lg">
+                        {row.topCategoryName} · {formatCount(row.count)} {row.count === 1 ? 'transaction' : 'transactions'}, last {lastSeen(row.latest)}
+                      </NarrowLine>
                     </th>
-                    <td className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">
+                    <td className={`${COLUMN_FROM.lg} px-3 py-2 text-sm text-gray-500 dark:text-gray-400`}>
                       {row.topCategoryName}
                     </td>
-                    <td className="px-3 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400">
+                    <td className={`${COLUMN_FROM.lg} px-3 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400`}>
                       {formatCount(row.count)}
                     </td>
-                    <td className="px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap text-gray-500 dark:text-gray-400">
-                      {row.latest.toLocaleDateString(getDateLocale(), { day: '2-digit', month: 'short', year: '2-digit' })}
+                    <td className={`${COLUMN_FROM.lg} px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap text-gray-500 dark:text-gray-400`}>
+                      {lastSeen(row.latest)}
                     </td>
-                    <td className="px-3 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400">
+                    <td className={`${COLUMN_FROM.lg} px-3 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400`}>
                       {formatDecimal(row.share, 1)}%
                     </td>
-                    <td className="px-6 py-2 text-sm text-right font-semibold tabular-nums text-gray-900 dark:text-white">
+                    <td className="px-4 lg:px-6 py-2 text-sm text-right font-semibold tabular-nums whitespace-nowrap text-gray-900 dark:text-white">
                       {money(row.total)}
+                      <NarrowLine until="lg">{formatDecimal(row.share, 1)}%</NarrowLine>
                     </td>
                   </tr>
                 ))}
               </tbody>
               <tfoot className="border-t-2 border-gray-200 dark:border-gray-600">
                 <tr>
-                  <th scope="row" className="px-6 py-3 text-left text-sm font-semibold text-gray-900 dark:text-white">
+                  <th scope="row" className="px-4 lg:px-6 py-3 text-left text-sm font-semibold text-gray-900 dark:text-white">
                     Total
                   </th>
-                  <td colSpan={4} />
-                  <td className="px-6 py-3 text-sm text-right font-bold tabular-nums text-gray-900 dark:text-white">
+                  <td colSpan={4} className={COLUMN_FROM.lg} />
+                  <td className="px-4 lg:px-6 py-3 text-sm text-right font-bold tabular-nums whitespace-nowrap text-gray-900 dark:text-white">
                     {money(totals.total)}
                   </td>
                 </tr>
