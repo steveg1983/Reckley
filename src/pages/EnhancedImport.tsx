@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { lazyWithRecovery } from '../utils/lazyWithRecovery';
-import { downloadBackupBundle } from '../services/backup/format';
+import { downloadBackupBundle } from '../services/backup/download';
 import { importRulesService } from '../services/importRulesService';
 import PageWrapper from '../components/PageWrapper';
 import PageTip from '../components/PageTip';
@@ -76,7 +76,8 @@ export default function EnhancedImport(): React.JSX.Element {
   // no format on it. Restore refused that file, and it left out every closed
   // account (30 Dec 2026). A failure is thrown, so the modal keeps its gate shut.
   const handleBackup = useCallback(async (): Promise<void> => {
-    downloadBackupBundle(await dataPort.collectBackup());
+    const saved = await downloadBackupBundle(await dataPort.collectBackup());
+    if (!saved) throw new Error('The file was not saved. Press the button again and choose where to keep it.');
   }, []);
 
   // Run the destructive MS Money import. WHICH store it lands in is no longer

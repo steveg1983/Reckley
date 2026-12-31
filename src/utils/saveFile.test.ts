@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { saveFile } from './saveFile';
+import { saveFile, saveFiles } from './saveFile';
+import { currentQuestion, subscribeToQuestions } from './askUser';
 
 const inTheApp = (share: () => Promise<void>): void => {
   vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
@@ -19,11 +20,36 @@ describe('saveFile', () => {
     expect(share.mock.calls[0][0].files[0]).toMatchObject({ name: 'receipt.pdf', type: 'application/pdf' });
   });
 
-  it('treats closing the share sheet as an answer, and anything else as a failure', async () => {
+  it('answers that nothing was kept when the share sheet is closed, and fails for anything else', async () => {
     inTheApp(() => Promise.reject(new DOMException('closed', 'AbortError')));
-    await expect(saveFile(new Blob(), 'a.pdf')).resolves.toBeUndefined();
-    inTheApp(() => Promise.reject(new DOMException('no', 'NotAllowedError')));
+    await expect(saveFile(new Blob(), 'a.pdf')).resolves.toBe(false);
+    inTheApp(() => Promise.reject(new DOMException('no', 'DataError')));
     await expect(saveFile(new Blob(), 'a.pdf')).rejects.toThrow('no');
+  });
+
+  it('asks for another press when the first was too long ago to open the sheet', async () => {
+    const leave = subscribeToQuestions(() => {});
+    const share = vi.fn().mockRejectedValueOnce(new DOMException('no', 'NotAllowedError')).mockResolvedValue(undefined);
+    inTheApp(share);
+    const saved = saveFile(new Blob(), 'a.json');
+    await vi.waitFor(() => expect(currentQuestion()?.title).toBe('Your file is ready'));
+    currentQuestion()?.answer(true);
+    await expect(saved).resolves.toBe(true);
+    expect(share).toHaveBeenCalledTimes(2);
+    leave();
+  });
+
+  it('puts two files in one share sheet', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    inTheApp(share);
+    await saveFiles([{ blob: new Blob(), fileName: 'a.csv' }, { blob: new Blob(), fileName: 'b.csv' }]);
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(share.mock.calls[0][0].files).toHaveLength(2);
+  });
+
+  it('says so, rather than pretending, in an app that has no share sheet', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    await expect(saveFile(new Blob(), 'a.pdf')).rejects.toThrow('Open Reckley in Safari');
   });
 
   it('downloads everywhere else', async () => {

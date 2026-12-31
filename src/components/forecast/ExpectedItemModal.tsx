@@ -213,14 +213,14 @@ export default function ExpectedItemModal({ plan, onClose }: ExpectedItemModalPr
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="flex-1 px-4 py-2 min-h-[44px] text-sm border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg"
+            className="flex-1 justify-center px-4 py-2 min-h-[44px] text-sm border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="flex-1 px-4 py-2 min-h-[44px] text-sm bg-[#1a2332] text-white rounded-lg hover:bg-secondary disabled:opacity-50"
+            className="flex-1 justify-center px-4 py-2 min-h-[44px] text-sm bg-[#1a2332] text-white rounded-lg hover:bg-secondary disabled:opacity-50"
           >
             {saving ? 'Saving...' : 'Save'}
           </button>

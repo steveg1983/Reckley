@@ -19,13 +19,12 @@ import type {
 // name below is re-exported from here, so nothing that already imported one of
 // them changed, and there is still exactly one implementation of the format.
 //
-// TWO MORE WENT WITH IT in the mount slice's second half, one slice later and
-// for the same reason: `downloadBackupBundle` and `ExportProgress`. Neither has
-// anything to do with a database — one is a Blob and an anchor element, the
-// other is four numbers for a progress bar — and `pages/ExportManager.tsx`
-// imported them from here, which is what put a Supabase client in front of the
-// whole Export page in a desktop build. They are re-exported below, so nothing
-// that already imported either of them changed.
+// `ExportProgress` WENT WITH IT in the mount slice's second half, one slice
+// later and for the same reason. It has nothing to do with a database — it is
+// four numbers for a progress bar — and `pages/ExportManager.tsx` imported it
+// from here, which is what put a Supabase client in front of the whole Export
+// page in a desktop build. It is re-exported below. Saving the file is
+// `backup/download`.
 export {
   BACKUP_ENTITIES,
   BACKUP_FORMAT,
@@ -47,7 +46,6 @@ export {
   rowsForStep,
   transactionDateRange,
   validateBackupBundle,
-  downloadBackupBundle,
   type AccountParentLink,
   type BackupBundle,
   type BackupEntity,

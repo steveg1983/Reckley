@@ -133,14 +133,14 @@ export default function DeleteTransactionConfirm({
   // light-mode ink on the dark card, and Cancel all but vanished (owner,
   // 30 Aug). The pair below is the app's standard outlined-button dress.
   const outlinedButton =
-'px-4 py-2 whitespace-nowrap border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700';
+'justify-center px-4 py-2 whitespace-nowrap border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700';
   const destructiveButton =
-'px-4 py-2 whitespace-nowrap bg-red-600 text-white rounded-lg hover:bg-red-700';
+'justify-center px-4 py-2 whitespace-nowrap bg-red-600 text-white rounded-lg hover:bg-red-700';
   // Outlined, but in the destructive colour: the narrower of the two deletes is
   // still a delete, and a neutral grey beside Cancel would read as a second way
   // of backing out.
   const narrowerDestructiveButton =
-'px-4 py-2 whitespace-nowrap border border-red-300 dark:border-red-700 text-red-700 dark:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20';
+'justify-center px-4 py-2 whitespace-nowrap border border-red-300 dark:border-red-700 text-red-700 dark:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20';
 
   return createPortal(
     <div

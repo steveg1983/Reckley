@@ -20,7 +20,8 @@ import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { formatDecimal } from '../utils/decimal-format';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import { buildCategoryNameLookup } from '../utils/categoryNames';
-import { csvDocument } from '../utils/csvExport';
+import { csvDocument, downloadCSV } from '../utils/csvExport';
+import { saveFile } from '../utils/saveFile';
 import { drawPdfLockup } from '../utils/pdfBrand';
 // WHETHER THIS EDITION WRITES .xlsx, and the writer that does it. Through the
 // seam rather than by path, and the spreadsheet library is no longer named on
@@ -460,25 +461,20 @@ export default function EnhancedExportManager(): React.JSX.Element {
   const handleExport = async () => {
     setIsExporting(true);
     try {
+      let saved: boolean;
       if (options.format === 'pdf') {
         const pdf = await generatePDF();
-        pdf.save(`${getFileName()}.pdf`);
+        saved = await saveFile(pdf.output('blob'), `${getFileName()}.pdf`);
       } else if (options.format === 'excel') {
         // The seam names the file — see `editions/spreadsheet.ts`. A `.xlsx`
         // spelled here would sit in a shared component and therefore in a
         // desktop bundle that contains no spreadsheet writer, which is exactly
         // what `scripts/desktop-bundle-greps.mjs` is looking for.
-        await writeSpreadsheet({ stem: getFileName(), sheets: buildSpreadsheet() });
+        saved = await writeSpreadsheet({ stem: getFileName(), sheets: buildSpreadsheet() });
       } else {
-        const csv = generateCSV();
-        const blob = new Blob([csv], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${getFileName()}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
+        saved = await downloadCSV(generateCSV(), `${getFileName()}.csv`);
       }
+      if (!saved) return;
 
       setIsOpen(false);
       showSuccess('Your report has been downloaded.', 'Export ready');

@@ -41,7 +41,7 @@ import { shortcutKey } from '../utils/shortcutKey';
 import { declineOnLeaving } from '../utils/askUser';
 import {
   APP_BAR_HEIGHT_VAR,
-  SAFE_AREA_TOP,
+  SHOULDER_HEIGHT,
   STICKY_UNDER_APP_BAR,
   TOP_CHROME_OFFSET,
   BOTTOM_CHROME_OFFSET,
@@ -357,12 +357,12 @@ export default function Layout(): React.JSX.Element {
         aria-label="Main navigation"
       >
         {/* The desktop twin of the mobile bar's shoulder — 0px tall wherever
-            the inset is 0, so a desktop browser never sees it. The inset
-            alone, never the banner's slot: see the mobile shoulder below. */}
+            the inset is 0, so a desktop browser never sees it, and under a
+            banner: see the mobile shoulder below. */}
         <div
           aria-hidden="true"
           className="absolute left-0 right-0 bottom-full bg-[#1a2332]"
-          style={{ height: SAFE_AREA_TOP }}
+          style={{ height: SHOULDER_HEIGHT }}
         />
         <div className="flex items-center h-12" style={sidePadding('1rem')}>
           {/* Brand — the horizontal lockup, light on the navy bar (identity
@@ -631,12 +631,12 @@ export default function Layout(): React.JSX.Element {
             z-30: the shoulder painted the bar's navy across the banner, so
             from 30 Aug nobody saw the demo banner, nor, from 30 Nov, the one
             that tells a person their plan has ended. A banner fills its own
-            slot, status bar and all (its padding-top), so the only room left
-            for a shoulder is the inset between the two. */}
+            slot, status bar and all (its padding-top), so a shoulder is drawn
+            only when there is no banner. */}
         <div
           aria-hidden="true"
           className="absolute left-0 right-0 bottom-full bg-[#1a2332]"
-          style={{ height: SAFE_AREA_TOP }}
+          style={{ height: SHOULDER_HEIGHT }}
         />
         <div className="flex items-center justify-between py-4" style={sidePadding('1rem')}>
           <button

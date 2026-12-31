@@ -233,6 +233,17 @@ describe('EnhancedImport — where a Microsoft Money migration lands', () => {
     expect(validateBackupBundle(await savedFile())).toMatchObject({ ok: true });
   });
 
+  it('refuses, so the import stays shut, when the share sheet was closed on a phone', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    Object.defineProperty(navigator, 'share', {
+      value: () => Promise.reject(new DOMException('closed', 'AbortError')), configurable: true
+    });
+    seam.collectBackup.mockResolvedValue(buildBackupBundle({ sourceUserId: 'user-1', exportedAt: '2025-01-15T00:00:00.000Z', data: {} }));
+    await expect(savedFile()).rejects.toThrow('The file was not saved');
+    Reflect.deleteProperty(navigator, 'share');
+    vi.unstubAllGlobals();
+  });
+
   it('downloads nothing when the backup could not be read whole', async () => {
     seam.collectBackup.mockRejectedValue(new Error('transactions: the read stopped'));
     await expect(savedFile()).rejects.toThrow('transactions: the read stopped');

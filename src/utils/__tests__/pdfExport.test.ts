@@ -5,7 +5,8 @@ import type { DataExportTransaction } from '../pdfExport';
 import type { Transaction, Account } from '../../types';
 
 // Mock jsPDF
-const mockSave = vi.fn();
+const mockSave = vi.fn((_file: Blob, _fileName: string) => Promise.resolve(true));
+vi.mock('../saveFile', () => ({ saveFile: (file: Blob, fileName: string) => mockSave(file, fileName) }));
 const mockAddPage = vi.fn();
 const mockText = vi.fn();
 const mockSetFontSize = vi.fn();
@@ -62,7 +63,7 @@ const pathOps = {
 };
 
 const mockJsPDF = vi.fn(() => ({
-  save: mockSave,
+  output: () => new Blob(),
   addPage: mockAddPage,
   text: mockText,
   setFontSize: mockSetFontSize,
@@ -239,7 +240,7 @@ describe('pdfExport', () => {
       );
 
       // Verify save
-      expect(mockSave).toHaveBeenCalledWith('financial-report-2024-01-20.pdf');
+      expect(mockSave).toHaveBeenCalledWith(expect.anything(), 'financial-report-2024-01-20.pdf');
     });
 
     it('handles charts when provided', async () => {
@@ -685,7 +686,7 @@ describe('pdfExport', () => {
     it('saves under the filename it was given', async () => {
       await generateDataExportPDF({ ...baseData, transactions: [makeRow(1)] });
 
-      expect(mockSave).toHaveBeenCalledWith('reckley-export-2025-03-31.pdf');
+      expect(mockSave).toHaveBeenCalledWith(expect.anything(), 'reckley-export-2025-03-31.pdf');
     });
   });
 });

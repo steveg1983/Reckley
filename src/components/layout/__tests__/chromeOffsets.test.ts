@@ -88,6 +88,12 @@ describe('where a page may park its own chrome', () => {
     // measuring from different origins.
     expect(TOP_CHROME_OFFSET).toContain(SAFE_AREA_TOP);
     expect(TOP_CHROME_OFFSET).toContain(DEMO_BANNER_OFFSET);
+    expect(STICKY_UNDER_APP_BAR).toContain(TOP_CHROME_OFFSET);
+  });
+
+  it('pays the status bar once: a banner has it in its own height already', () => {
+    // Summed, every banner in the iPhone app had an empty strip beneath it.
+    expect(TOP_CHROME_OFFSET.startsWith('max(')).toBe(true);
   });
 });
 
@@ -154,13 +160,13 @@ describe('the app bar’s shoulder', () => {
      * failed, because a covered banner is still in the document.
      *
      * So this reads the two fills where they are applied. Each is the element
-     * pinned `bottom-full`, and its height must be the inset alone.
+     * pinned `bottom-full`, and its height is what of the inset no banner has already filled.
      */
     const layout = readFileSync(join(__dirname, '..', '..', 'Layout.tsx'), 'utf8');
     const fills = [...layout.matchAll(/bottom-full[^>]*?style=\{\{ height: (\w+) \}\}/gs)]
       .map(match => match[1]);
 
-    expect(fills).toEqual(['SAFE_AREA_TOP', 'SAFE_AREA_TOP']);
+    expect(fills).toEqual(['SHOULDER_HEIGHT', 'SHOULDER_HEIGHT']);
   });
 });
 

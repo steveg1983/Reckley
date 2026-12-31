@@ -5,6 +5,7 @@ import { replaceBrowserSearch, withBankingOpsUrlState } from '../utils/bankingOp
 import { TRUELAYER_JWKS_CIRCUIT_EVENT_PREFIX } from '../constants/bankingOps';
 import { AlertCircleIcon, BarChart3Icon, CheckCircleIcon, FileTextIcon, RefreshCwIcon, SendIcon } from './icons';
 import { createScopedLogger } from '../loggers/scopedLogger';
+import { saveFile } from '../utils/saveFile';
 import BankingOpsAuditPanel from './BankingOpsAuditPanel';
 import {
   isBankingApiError,
@@ -347,12 +348,11 @@ export default function BankingOpsAlertStatsCard({
         limit: AUDIT_EXPORT_LIMIT
       });
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-      const downloadUrl = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = downloadUrl;
-      anchor.download = `banking-dead-letter-admin-audit-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`;
-      anchor.click();
-      URL.revokeObjectURL(downloadUrl);
+      const saved = await saveFile(
+        blob,
+        `banking-dead-letter-admin-audit-${new Date().toISOString().replace(/[:.]/g, '-')}.csv`
+      );
+      if (!saved) return;
 
       setActionFeedback({
         kind: 'success',

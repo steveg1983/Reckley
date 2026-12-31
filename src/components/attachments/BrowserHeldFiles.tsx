@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { indexedDBService } from '../../services/indexedDBService';
 import { formatCount } from '../../utils/localeFormat';
+import { saveFile } from '../../utils/saveFile';
 import { formatBytes } from '../../services/attachments/attachmentRules';
 
 interface HeldFile {
@@ -61,12 +62,7 @@ export default function BrowserHeldFiles(): React.JSX.Element | null {
         setProblem(`${file.fileName} is listed but its contents are not in this browser any more.`);
         return;
       }
-      const url = URL.createObjectURL(blob);
-      const link = window.document.createElement('a');
-      link.href = url;
-      link.download = file.fileName;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      await saveFile(blob, file.fileName);
     } catch {
       setProblem(`${file.fileName} could not be read from this browser.`);
     }

@@ -724,8 +724,14 @@ ended plan can still open, download and delete; the desktop edition later.
 - **The paperclip** is `AttachmentMark`, from one list asked for once
   (`createAttachmentMarks`). A list that fails draws none and says nothing.
 - **`utils/saveFile` is how a file is given to a person.** In the iPhone app it opens
-  the share sheet, because a WebView has no downloads. ⚠️ Exports and backups do not
-  use it yet, and neither has been tried on a phone.
+  the share sheet, because a WebView has no downloads. Every export and backup goes
+  through it since the same day (`src/test/filesAreSaved.test.ts`): in the app they had
+  saved nothing and said they had. ⚠️ It answers false when the sheet was closed. Whatever
+  unlocks once a backup is made must ask: the Microsoft Money import, which wipes first,
+  opened on a file nobody had. The sheet needs a recent press, so after a long read it
+  asks for another.
+- ⚠️ **A banner's measured height includes the status bar**, so chrome under one takes the
+  LARGER of the two (`TOP_CHROME_OFFSET`), never the sum.
 - **A failed read is never also "No files attached"**, and the space used counts files
   whose transactions are in the Trash.
 

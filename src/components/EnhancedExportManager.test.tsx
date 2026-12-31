@@ -15,7 +15,11 @@ import { __setAppContextValue, __resetAppContextValue } from '../test/mocks/AppC
 import { toDecimal } from '../utils/decimal';
 import type { Account, Budget, Category, Transaction } from '../types';
 
-const mockWriteFile = vi.fn();
+const mockSaveFile = vi.fn((_file: Blob, _fileName: string) => Promise.resolve(true));
+vi.mock('../utils/saveFile', async importOriginal => ({
+  ...await importOriginal<typeof import('../utils/saveFile')>(),
+  saveFile: (file: Blob, fileName: string) => mockSaveFile(file, fileName)
+}));
 const mockAoaToSheet = vi.fn((rows: unknown[][]) => ({ rows }));
 const mockBookNew = vi.fn(() => ({}));
 const mockBookAppendSheet = vi.fn();
@@ -26,7 +30,7 @@ vi.mock('xlsx', () => ({
     aoa_to_sheet: mockAoaToSheet,
     book_append_sheet: mockBookAppendSheet
   },
-  writeFile: mockWriteFile
+  write: () => new ArrayBuffer(8)
 }));
 
 // A dollar is 50p, on every day.
@@ -152,7 +156,7 @@ describe('EnhancedExportManager', () => {
       fireEvent.click(screen.getByRole('button', { name: /^Export$/i }));
 
       await waitFor(() => {
-        expect(mockWriteFile).toHaveBeenCalled();
+        expect(mockSaveFile).toHaveBeenCalled();
       });
 
       return mockAoaToSheet.mock.calls.map(call => call[0]).flat();
@@ -195,7 +199,7 @@ describe('EnhancedExportManager', () => {
       if (template) fireEvent.click(screen.getByText(template));
       fireEvent.click(screen.getByText('Excel'));
       fireEvent.click(screen.getByRole('button', { name: /^Export$/i }));
-      await waitFor(() => { expect(mockWriteFile).toHaveBeenCalled(); });
+      await waitFor(() => { expect(mockSaveFile).toHaveBeenCalled(); });
       return mockAoaToSheet.mock.calls.map(call => call[0]).flat();
     };
     const row = (over: Partial<Transaction> & Pick<Transaction, 'id' | 'amount'>): Transaction => ({
@@ -258,7 +262,7 @@ describe('EnhancedExportManager', () => {
      * spinner stopped, no file appeared, and nothing was said.
      */
     it('tells the user when the export fails', async () => {
-      mockWriteFile.mockImplementationOnce(() => {
+      mockSaveFile.mockImplementationOnce(() => {
         throw new Error('The disk said no.');
       });
 

@@ -173,8 +173,8 @@ describe('Export Data page', () => {
     global.URL.createObjectURL = vi.fn(() => 'blob:test');
     global.URL.revokeObjectURL = vi.fn();
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function click(this: HTMLAnchorElement) {
-      const last = downloads[downloads.length - 1];
-      if (last) last.filename = this.getAttribute('download') ?? '';
+      const next = downloads.find(file => file.filename === '');
+      if (next) next.filename = this.getAttribute('download') ?? '';
     });
   });
 
@@ -385,6 +385,19 @@ describe('Export Data page', () => {
       await waitFor(() => expect(downloads).toHaveLength(1));
       expect(downloads[0].filename).toBe('reckley-backup-2026-03-04.json');
       expect(JSON.parse(downloads[0].text)).toEqual(JSON.parse(JSON.stringify(bundle)));
+    });
+
+    it('says there is no file when the phone was not told where to keep it', async () => {
+      vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+      vi.stubGlobal('File', class {});
+      Object.defineProperty(navigator, 'share', {
+        value: () => Promise.reject(new DOMException('closed', 'AbortError')), configurable: true
+      });
+      seam.collectBackup.mockResolvedValue(bundle);
+      renderPage();
+      download();
+      expect(await screen.findByText(/The backup was not saved/)).toBeInTheDocument();
+      Reflect.deleteProperty(navigator, 'share');
     });
 
     it('asks the seam once, and gives it somewhere to report progress', async () => {
