@@ -221,7 +221,7 @@ describe('GlobalSearch (inline)', () => {
     const input = screen.getByPlaceholderText('Search transactions, accounts, budgets...');
     await userEvent.type(input, 'coffee shop');
 
-    const seeAll = await screen.findByRole('button', { name: /See all 2 results in Find/i });
+    const seeAll = await screen.findByRole('button', { name: 'See matching transactions in Find' });
     await userEvent.click(seeAll);
 
     expect(mockNavigate).toHaveBeenCalledWith('/find?q=coffee%20shop');
@@ -232,7 +232,7 @@ describe('GlobalSearch (inline)', () => {
     const input = screen.getByPlaceholderText('Search transactions, accounts, budgets...');
     await userEvent.type(input, 'checking');
 
-    await screen.findByRole('button', { name: /See all/i });
+    await screen.findByRole('button', { name: 'See matching transactions in Find' });
 
     // A screen reader walking the results with the arrows must not land on it
     // as though it were a result.

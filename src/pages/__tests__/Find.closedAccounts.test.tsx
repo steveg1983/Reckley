@@ -34,7 +34,7 @@ afterEach(() => { vi.restoreAllMocks(); __resetAppContextValue(); });
 
 it('names a closed account, prints its own currency, and says which one a transfer went to', async () => {
   render(<MemoryRouter initialEntries={['/find']}><PreferencesProvider><Find /></PreferencesProvider></MemoryRouter>);
-  fireEvent.change(screen.getByLabelText('Find transactions by description or amount'), { target: { value: 'Halberd' } });
+  fireEvent.change(screen.getByLabelText('Find transactions by description, amount, category, tag or note'), { target: { value: 'Halberd' } });
   const paid = (await screen.findByText('Old Dollars (closed)')).closest('tr');
   if (!paid) throw new Error('no row');
   expect(within(paid).getByText(/\$40\.00/)).toBeInTheDocument();

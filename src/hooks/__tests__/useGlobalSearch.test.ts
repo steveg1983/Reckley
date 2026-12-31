@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useGlobalSearch } from '../useGlobalSearch';
 import { AllProviders } from '../../test/testUtils';
-import type { Account, Transaction, Budget, Goal, Category } from '../../types';
+import type { Account, Transaction, TransactionSplit, Budget, Goal, Category } from '../../types';
 
 // Mock the useApp hook
 const mockAccounts: Account[] = [
@@ -50,7 +50,25 @@ const mockTransactions: Transaction[] = [
     accountId: 'acc-usd',
     date: new Date(),
     cleared: true
+  },
+  {
+    id: 'tx-split',
+    description: 'Corner Shop',
+    amount: -30,
+    type: 'expense',
+    category: '',
+    isSplit: true,
+    accountId: 'acc1',
+    date: new Date(),
+    cleared: true,
+    notes: 'for the picnic',
+    tags: ['holiday']
   }
+];
+
+const mockSplits: TransactionSplit[] = [
+  { id: 's1', transactionId: 'tx-split', category: 'cat-veg', amount: -20, sortOrder: 0 },
+  { id: 's2', transactionId: 'tx-split', category: 'cat1', amount: -10, sortOrder: 1 }
 ];
 
 const mockBudgets: Budget[] = [
@@ -78,7 +96,9 @@ const mockCategories: Category[] = [
     id: 'cat1',
     name: 'Test Category',
     icon: '🛒'
-  }
+  },
+  { id: 'cat-food', name: 'Food', type: 'expense', level: 'sub' },
+  { id: 'cat-veg', name: 'Greengrocer', type: 'expense', level: 'detail', parentId: 'cat-food' }
 ];
 
 // Mock the correct module - useGlobalSearch imports from AppContextSupabase
@@ -89,6 +109,7 @@ vi.mock('../../contexts/AppContextSupabase', async (importOriginal) => {
     useApp: () => ({
       accounts: mockAccounts,
       transactions: mockTransactions,
+      transactionSplits: mockSplits,
       budgets: mockBudgets,
       goals: mockGoals,
       categories: mockCategories
@@ -230,6 +251,43 @@ describe('useGlobalSearch', () => {
     it('prints no empty brackets for a payment with no category', () => {
       const { result } = renderHook(() => useGlobalSearch('overseas'), { wrapper: AllProviders });
       expect(result.current.results.find(r => r.id === 'tx-usd')?.description).not.toContain('()');
+    });
+
+    it.each([
+      ['a category of one of its lines', 'greengrocer'],
+      ['the group that category is in', 'food'],
+      ['its notes', 'picnic'],
+      ['a tag', 'holiday']
+    ])('finds a split payment by %s, and shows it', (_what, typed) => {
+      const { result } = renderHook(() => useGlobalSearch(typed), { wrapper: AllProviders });
+      const row = result.current.results.find(r => r.id === 'tx-split');
+      expect(row?.description.toLowerCase()).toContain(typed);
+      expect(row?.description).toContain('Split: Food > Greengrocer, Test Category');
+    });
+
+    it('wants every word, though not all in one place', () => {
+      const ids = (typed: string): string[] =>
+        renderHook(() => useGlobalSearch(typed), { wrapper: AllProviders }).result.current.results.map(r => r.id);
+      expect(ids('corner picnic £30.00')).toEqual(['tx-split']);
+      expect(ids('corner overseas')).toEqual([]);
+    });
+
+    it('puts the newest of equal matches first', () => {
+      const older = { ...mockTransactions[2], id: 'tx-older', date: new Date('2020-01-01') };
+      mockTransactions.unshift(older);
+      try {
+        const { result } = renderHook(() => useGlobalSearch('corner'), { wrapper: AllProviders });
+        expect(result.current.results.map(r => r.id)).toEqual(['tx-split', 'tx-older']);
+      } finally {
+        mockTransactions.shift();
+      }
+    });
+
+    it('shows notes and tags only when they are why it was found', () => {
+      const { result } = renderHook(() => useGlobalSearch('corner'), { wrapper: AllProviders });
+      const row = result.current.results.find(r => r.id === 'tx-split');
+      expect(row?.description).not.toContain('picnic');
+      expect(row?.description).not.toContain('holiday');
     });
 
     it('does not call a missing bank name Unknown', () => {

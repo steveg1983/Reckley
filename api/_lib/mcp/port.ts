@@ -288,9 +288,22 @@ interface BudgetRow {
  * The register's "awaiting review" predicate as a PostgREST filter: flagged,
  * OR unfiled and neither a transfer nor a split (utils/transactionReview).
  * Written once, used by the search and by the review queue.
+ *
+ * A blank category is `""`: PostgREST quotes with double quotes, and reads `''`
+ * as two characters no category holds.
  */
 const AWAITING_REVIEW_FILTER =
-  "needs_review.eq.true,and(category.is.null,type.neq.transfer,is_split.neq.true),and(category.eq.'',type.neq.transfer,is_split.neq.true)";
+  'needs_review.eq.true,and(category.is.null,type.neq.transfer,is_split.not.is.true),and(category.eq."",type.neq.transfer,is_split.not.is.true)';
+
+/**
+ * Its opposite, beside "not flagged". A split and some transfers hold no
+ * category of their own, so a blank one is only unfinished on other rows.
+ */
+const FILED_FILTER =
+  'and(category.not.is.null,category.neq.""),type.eq.transfer,is_split.is.true';
+
+/** A split's lines, found through the payment they belong to (a line has two links to `transactions`). */
+const FILED_LINES = 'filed_lines:transaction_splits!transaction_splits_transaction_id_fkey(id)';
 
 /** PostgREST hands numerics back as strings; the app's rows carry numbers. */
 const num = (value: number | string | null | undefined): number =>
@@ -514,11 +527,19 @@ export function createSupabasePort(
     async searchTransactions(filter, page) {
       let query = supabase
         .from('transactions')
-        .select<string, TransactionRow>(TRANSACTION_COLUMNS, { count: 'exact' })
+        .select<string, TransactionRow>(
+          filter.categoryId ? `${TRANSACTION_COLUMNS}, ${FILED_LINES}` : TRANSACTION_COLUMNS,
+          { count: 'exact' }
+        )
         .eq('user_id', userId);
       if (!filter.includeArchived) query = query.or('archived.is.null,archived.eq.false');
       if (filter.accountId) query = query.eq('account_id', filter.accountId);
-      if (filter.categoryId) query = query.eq('category', filter.categoryId);
+      // Filed here itself, or split with a line filed here.
+      if (filter.categoryId) {
+        query = query
+          .eq('filed_lines.category', filter.categoryId)
+          .or(`category.eq."${filter.categoryId.replace(/["\\]/g, '\\$&')}",filed_lines.not.is.null`);
+      }
       if (filter.from) query = query.gte('date', filter.from);
       if (filter.to) query = query.lte('date', filter.to);
       if (filter.minAmount !== undefined) query = query.gte('amount', filter.minAmount);
@@ -537,8 +558,7 @@ export function createSupabasePort(
       } else if (filter.review === 'done') {
         query = query
           .or('needs_review.is.null,needs_review.eq.false')
-          .or("category.not.is.null,type.eq.transfer,is_split.eq.true")
-          .neq('category', '');
+          .or(FILED_FILTER);
       }
       const ascending = page.oldestFirst === true;
       const { data, error, count } = await query

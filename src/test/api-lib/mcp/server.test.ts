@@ -164,6 +164,12 @@ describe('reckley_search_transactions', () => {
     expect((october.structuredContent as { transactions: { id: string }[] }).transactions.map(row => row.id).sort()).toEqual(['t1', 't5']);
   });
 
+  it('finds a split payment by the category of one of its lines', async () => {
+    const result = await call('reckley_search_transactions', { category_id: 'det-fuel', response_format: 'json' });
+    const page = result.structuredContent as { transactions: { id: string; is_split: boolean }[] };
+    expect(page.transactions).toContainEqual(expect.objectContaining({ id: 't8', is_split: true }));
+  });
+
   it('refuses a backwards date range, and an impossible page size, in words', async () => {
     const backwards = await call('reckley_search_transactions', { from: '2026-10-31', to: '2026-10-01' });
     expect(backwards.isError).toBe(true);

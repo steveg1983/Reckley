@@ -69,7 +69,7 @@ const openFind = (
 };
 
 const type = (text: string): void => {
-  fireEvent.change(screen.getByLabelText('Find transactions by description or amount'), {
+  fireEvent.change(screen.getByLabelText('Find transactions by description, amount, category, tag or note'), {
     target: { value: text }
   });
 };
@@ -159,7 +159,7 @@ describe('Find emptied by the search is not Find with nothing in it', () => {
     // Back to the page's opening question, and the box is empty too — a
     // "Clear" that left the query sitting in the field would read as broken.
     expect(screen.getByRole('heading', { name: 'Find looks through every account at once' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Find transactions by description or amount')).toHaveValue('');
+    expect(screen.getByLabelText('Find transactions by description, amount, category, tag or note')).toHaveValue('');
   });
 });
 

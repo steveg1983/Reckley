@@ -399,11 +399,13 @@ Filter by words in the description (text matches the description only, not the c
 
 Each row carries its id, date, account, description, signed amount with currency, category (or "no category"), whether the category is only the app's suggestion, whether it is awaiting review, cleared, split, any note, and for a transfer the other account's id. A page may hold fewer rows than limit when the rows are long; has_more and next_offset always say whether and where to continue, and total is the number of matches in all.
 
+A split row's amount is the whole payment, whichever category found it: reckley_get_transaction gives what each line holds.
+
 Use reckley_get_transaction for one row's full detail, and reckley_spending_by_category for totals rather than rows.`,
       inputSchema: z.strictObject({
         text: z.string().max(200).optional().describe('Words to find in the description, any case'),
         account_id: z.string().optional().describe('Only this account (an id from reckley_list_accounts)'),
-        category_id: z.string().optional().describe('Only rows filed under this category id (from reckley_list_categories)'),
+        category_id: z.string().optional().describe('Only rows filed under this category id (from reckley_list_categories), and split rows with a line filed under it'),
         from: isoDay.optional().describe('Earliest date, inclusive, YYYY-MM-DD'),
         to: isoDay.optional().describe('Latest date, inclusive, YYYY-MM-DD'),
         min_amount: z.number().optional().describe('Lowest signed amount to include; spending is negative'),

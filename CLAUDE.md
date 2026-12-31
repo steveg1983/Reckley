@@ -1249,6 +1249,17 @@ is which, check every line, save the ones that are ready.
 - **`LedgerNotice` says when regular or expected payments could not be read**, and the Forecast tab never
   says "none confirmed" until both lists have been.
 
+### Search finds a split, and the connector's filters (2026‑12‑31)
+
+- **The top search box reads what the register reads** (`useCategoryLabel`, notes, tags): it asked for
+  `row.category`, so no split was found by category, nor anything by its group.
+- **Find looks in the same places**, because the box's last line opens it. A field added to one goes in both;
+  every word typed must be found, in any of them.
+- ⚠️ **In a PostgREST `or`, a blank is `""`, never `''`**, which is two quote marks. And `neq` drops NULL:
+  `reckley_search_transactions` with review "done" left out every split. The fake port cannot show either;
+  `mcp/portFilters.test.ts` reads the address that is sent.
+- A category search in the connector takes splits with a line filed there, through `filed_lines`.
+
 ### Tags are kept (2026‑12‑28)
 
 - **A tag's colour and description are an account setting** (`tags.defined.v1`,

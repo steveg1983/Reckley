@@ -142,6 +142,14 @@ describe('findTransactions', () => {
     expect(found.total).toBe(0);
   });
 
+  it('finds a row by its category, a tag or a note, every word somewhere', () => {
+    const picnic = row({ id: 'p', description: 'Corner Shop', category: 'c', tags: ['holiday'], notes: 'for the picnic' });
+    const found = (text: string): number =>
+      findTransactions([picnic], { text }, FIND_RESULT_CAP, () => 'Split: Food > Greengrocer').total;
+    for (const text of ['greengrocer', 'food', 'holiday', 'picnic', 'corner picnic', 'food 24.50']) expect(found(text), text).toBe(1);
+    expect(found('corner hotel')).toBe(0);
+  });
+
   it('leaves archived rows out', () => {
     const packedAway = row({ id: 'txn-archived', description: 'Wexford Bakery', archived: true });
 

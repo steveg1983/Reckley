@@ -185,23 +185,27 @@ export default function Find(): React.JSX.Element {
     dateTo: dateTo || undefined,
   }), [debouncedText, dateFrom, dateTo]);
 
+  const everyAccount = useHistoricalAccounts(accounts);
+  // The register's own Category resolver, so a row reads the same here as it
+  // does there — transfers included ("Transfer > Rainy Day Savings").
+  const categoryLabel = useMemo(() => createCategoryLabeller(categories, everyAccount, transactionSplits), [categories, everyAccount, transactionSplits]);
+
   /**
    * The search itself: one linear pass over the rows already in memory, redone
    * only when the question or the data changes. This view draws MATCHES, capped
    * — so the fifty-thousand-row problem that made a global register untenable
    * does not arise here however large the ledger gets.
    */
-  const outcome = useMemo(() => findTransactions(transactions, criteria), [transactions, criteria]);
+  const outcome = useMemo(
+    () => findTransactions(transactions, criteria, FIND_RESULT_CAP, categoryLabel),
+    [transactions, criteria, categoryLabel]
+  );
   const nothingAsked = isFindCriteriaEmpty(criteria);
 
   // Closed accounts too: their payments are searched, so they are named, and
   // printed in the currency they were made in.
-  const everyAccount = useHistoricalAccounts(accounts);
   const accountName = useAccountNames();
   const currencyOf = useAccountCurrencies();
-  // The register's own Category resolver, so a row reads the same here as it
-  // does there — transfers included ("Transfer > Rainy Day Savings").
-  const categoryLabel = useMemo(() => createCategoryLabeller(categories, everyAccount, transactionSplits), [categories, everyAccount, transactionSplits]);
 
   /** Where a row goes: its own account's register, with the row picked out. */
   const openRow = useCallback((transaction: Transaction): void => {
@@ -373,8 +377,8 @@ export default function Find(): React.JSX.Element {
             // two accusations for one perfectly good query.
             spellCheck={false}
             autoCapitalize="none"
-            placeholder="Find a description or an amount…"
-            aria-label="Find transactions by description or amount"
+            placeholder="Description, amount, category, tag or note…"
+            aria-label="Find transactions by description, amount, category, tag or note"
             className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500"
           />
         </div>
@@ -440,8 +444,8 @@ export default function Find(): React.JSX.Element {
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 px-6 py-10 text-center">
           <h3 className="text-card font-semibold text-gray-900 dark:text-white">Find looks through every account at once</h3>
           <p className="mt-1 mx-auto max-w-2xl text-body text-gray-600 dark:text-gray-400">
-            Type part of a description, or an amount as your statement prints it — 141.50 finds it
-            whichever way the money went. Click a result to open that transaction in its own
+            Type part of a description, a category, a tag or a note, or an amount as your statement
+            prints it: 141.50 finds it whichever way the money went. Click a result to open that transaction in its own
             account&rsquo;s register, which is where you can change it.
           </p>
         </div>
