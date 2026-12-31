@@ -46,7 +46,7 @@ import { useEditionSession } from '@session';
 // over the file the person opened. Neither bundle contains the other's engine,
 // because neither bundle's graph can reach it. See docs/edition-gating.md.
 import { dataPort } from '@data';
-import type { DataPortCapabilities, DeleteTransactionOptions } from '@data';
+import type { DataPortCapabilities, DeleteTransactionOptions, UnreadAtBoot } from '@data';
 // The reports service, for its ADOPTION alone: the four persistence calls below
 // go straight through the seam like every other entity's, and this is the one
 // piece of report behaviour that is neither a read nor a write but a one-time
@@ -250,6 +250,8 @@ export interface AppContextType extends AppState {
    * an empty one tells a user their money is gone.
    */
   transactionsLoadFailed: boolean;
+  /** The lists the boot could not read: empty here is not "none yet". */
+  unreadAtBoot: readonly UnreadAtBoot[];
   /**
    * What the store behind this app can do — the seam's own descriptor, surfaced
    * here so a component can read it without importing the seam.
@@ -639,6 +641,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    * retry instead. Set once per boot from the stats the seam already reports.
    */
   const [transactionsLoadFailed, setTransactionsLoadFailed] = useState(false);
+  const [unreadAtBoot, setUnreadAtBoot] = useState<readonly UnreadAtBoot[]>([]);
   /**
    * What the store can do, asked ONCE PER BOOT and held in state.
    *
@@ -825,6 +828,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setCategories(boot.categories);
         setTransactions(boot.transactions);
         setTransactionsLoadFailed(boot.transactionStats.fullFetchReason === 'load failed');
+        setUnreadAtBoot(boot.unread ?? []);
         setTransactionSplitsState(boot.splits);
         setBudgets(boot.budgets);
         setGoals(boot.goals);
@@ -2649,6 +2653,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     lastSyncTime,
     syncError,
     transactionsLoadFailed,
+    unreadAtBoot,
     capabilities,
     refreshAccountsAndTransactions,
     refreshCategories,

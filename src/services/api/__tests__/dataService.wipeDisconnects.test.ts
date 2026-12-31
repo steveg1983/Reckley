@@ -31,6 +31,7 @@ import { createDataService, type BankingEngineLike } from '../dataService';
 
 const wipeCloudData = vi.fn(async () => {});
 const wipeUserFinancialData = vi.fn(async () => ({}));
+const areConnectionsKnown = vi.fn(() => true);
 const disconnect = vi.fn(async () => ({ removed: true, revokedAtProvider: true }));
 const refreshConnections = vi.fn(async () => [{ id: 'conn-1' }, { id: 'conn-2' }]);
 
@@ -56,7 +57,7 @@ function serviceWith(banking: BankingEngineLike) {
 }
 
 const workingBank = (): BankingEngineLike => ({
-  bankConnectionService: { refreshConnections, disconnect },
+  bankConnectionService: { refreshConnections, areConnectionsKnown, disconnect },
 });
 
 describe('a wipe revokes every bank connection', () => {
@@ -66,6 +67,7 @@ describe('a wipe revokes every bank connection', () => {
     disconnect.mockClear();
     refreshConnections.mockClear();
     refreshConnections.mockResolvedValue([{ id: 'conn-1' }, { id: 'conn-2' }]);
+    areConnectionsKnown.mockReturnValue(true);
     disconnect.mockResolvedValue({ removed: true, revokedAtProvider: true });
   });
 
@@ -126,11 +128,16 @@ describe('a wipe revokes every bank connection', () => {
     expect(disconnect).not.toHaveBeenCalled();
   });
 
-  it('does not fail the whole wipe when the connection list cannot be read', async () => {
-    refreshConnections.mockRejectedValue(new Error('offline'));
+  it('says the data went and the banks could not be checked, when the list cannot be read', async () => {
+    // Until 31 Dec 2026 this passed in silence, and a bank left connected
+    // brought its accounts back at the next sync. The real service answers a
+    // failed read with an empty list and a flag, never a rejection.
+    refreshConnections.mockResolvedValue([]);
+    areConnectionsKnown.mockReturnValue(false);
 
-    // The ledger is already deleted at this point. Refusing the wipe over a
-    // list we cannot fetch would report a failure that did not happen.
-    await expect(serviceWith(workingBank()).wipeAllFinancialData()).resolves.toBeUndefined();
+    await expect(serviceWith(workingBank()).wipeAllFinancialData()).rejects.toThrow(
+      /Your data was deleted, but your bank connections could not be checked/
+    );
+    expect(wipeUserFinancialData).toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import { useNotifications } from '../contexts/NotificationContext';
 import { customReportService } from '../services/customReportService';
 import { useTotalsConvert } from '../hooks/useFlowConvert';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
+import EmptyState from '../components/EmptyState';
 import CustomReportBuilder from '../components/CustomReportBuilder';
 import CustomReportViewer, { type GeneratedReport } from '../components/CustomReportViewer';
 import type { CustomReport } from '../components/CustomReportBuilder';
@@ -28,7 +29,7 @@ export default function CustomReports(): React.JSX.Element {
   // why a report saved on this machine was invisible on every other one.
   const {
     transactions, transactionSplits, accounts, budgets, categories,
-    customReports, saveCustomReport, deleteCustomReport
+    customReports, saveCustomReport, deleteCustomReport, unreadAtBoot
   } = useApp();
   const { addNotification } = useNotifications();
   // The flows seam (closed here 24 Aug — the last native surface): each
@@ -312,7 +313,13 @@ export default function CustomReports(): React.JSX.Element {
           Your Reports
         </h2>
         
-        {customReports.length === 0 ? (
+        {unreadAtBoot.includes('customReports') && customReports.length === 0 ? (
+          <EmptyState
+            title="Your reports couldn't be loaded"
+            description="Nothing has been lost. Trying again reloads the app."
+            action={{ label: 'Try again', onClick: () => window.location.reload() }}
+          />
+        ) : customReports.length === 0 ? (
           <div className="text-center py-12">
             <FileTextIcon size={48} className="mx-auto text-gray-400 mb-4" />
             <p className="text-gray-600 dark:text-gray-400">

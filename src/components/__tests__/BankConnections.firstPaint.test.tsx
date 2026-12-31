@@ -28,7 +28,7 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 
 vi.mock('@clerk/clerk-react', () => ({
   useAuth: () => ({ getToken: async () => 'test-token' })
@@ -36,17 +36,21 @@ vi.mock('@clerk/clerk-react', () => ({
 
 const refreshConnections = vi.fn();
 const refreshConfigStatus = vi.fn();
+const getInstitutions = vi.fn(async (): Promise<unknown[]> => []);
+const connectBank = vi.fn();
 const getConnections = vi.fn(() => []);
 const getConfigStatus = vi.fn(() => ({ plaid: false, trueLayer: false }));
 
 vi.mock('../../services/bankConnectionService', () => ({
   bankConnectionService: {
     setAuthTokenProvider: vi.fn(),
+    areConnectionsKnown: () => true,
     refreshConnections: (...args: unknown[]) => refreshConnections(...args),
     getConnections: () => getConnections(),
     refreshConfigStatus: (...args: unknown[]) => refreshConfigStatus(...args),
     getConfigStatus: () => getConfigStatus(),
-    getInstitutions: async () => [],
+    getInstitutions: () => getInstitutions(),
+    connectBank: (...args: unknown[]) => connectBank(...args),
   }
 }));
 
@@ -127,8 +131,28 @@ describe('once the fetches answer', () => {
 
     render(<BankConnections />);
 
-    await waitFor(() => {
-      expect(screen.getByText(/No banks connected/i)).toBeInTheDocument();
-    });
+    // And what it stops at is the truth: not "No banks connected", over banks
+    // that are.
+    expect(await screen.findByText(/could not be loaded/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No banks connected/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0 banks connected/i)).not.toBeInTheDocument();
+
+    refreshConnections.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/No banks connected/i)).toBeInTheDocument();
+  });
+
+  it('says so when a bank cannot be opened, and nothing was connected', async () => {
+    refreshConnections.mockResolvedValue([]);
+    refreshConfigStatus.mockResolvedValue(undefined);
+    getConfigStatus.mockReturnValue({ plaid: false, trueLayer: true });
+    getInstitutions.mockResolvedValue([{ id: 'example', name: 'Example Bank', country: 'GB', provider: 'truelayer', supportsAccountDetails: true, supportsTransactions: true, supportsBalance: true }]);
+    connectBank.mockRejectedValue(new Error('offline'));
+
+    render(<BankConnections />);
+    fireEvent.click(await screen.findByRole('button', { name: /Connect Your First Bank/ }));
+    fireEvent.click(await screen.findByText('Example Bank'));
+
+    expect(await screen.findByText(/Example Bank could not be opened, so nothing was connected/)).toBeInTheDocument();
   });
 });

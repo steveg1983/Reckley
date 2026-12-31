@@ -1206,6 +1206,12 @@ is which, check every line, save the ones that are ready.
 - **The transaction form saves nothing while a split's lines are unread** (`splitsUnread`), and never shows the
   last payment's lines in the meantime: unticking Split over an empty editor would have deleted them.
 - `?action=add` opens the form on `/budget`, as it does on `/accounts`.
+- **The bank list has a flag, not a rejection** (`bankConnectionService.areConnectionsKnown()`): it is re-read after
+  every sync, and a sync that worked must not be reported as failed. Before saying "no banks", ask it.
+  "Delete all my data" does, and says when it could not disconnect them: one left connected brings its accounts back.
+- **`BootSnapshot.unread` names a list the boot could not read** (budgets, custom reports), `unreadAtBoot` in the
+  app. The boot still never rejects. Before offering to make the first one, ask it.
+- **A regular payment in a closed account has stopped** (`RecurringCommitmentsReport`): no yearly total, no next date.
 
 ### Tags are kept (2026‑12‑28)
 

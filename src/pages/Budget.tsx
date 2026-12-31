@@ -123,7 +123,9 @@ function BudgetView() {
   };
 
   // Get data from context
-  const { budgets, updateBudget, deleteBudget, transactions, transactionSplits, categories, accounts } = useApp();
+  const { budgets, updateBudget, deleteBudget, transactions, transactionSplits, categories, accounts, unreadAtBoot } = useApp();
+  // Not "none yet": they could not be read, so nothing here offers to make one.
+  const budgetsUnread = unreadAtBoot.includes('budgets');
   const { checkBudgetAlerts, alertThreshold } = useNotifications();
   const [mutedBudgets] = useMutedBudgets();
   const { showError } = useToast();
@@ -512,7 +514,7 @@ function BudgetView() {
   return (
     <PageWrapper
       title="Budget"
-      rightContent={
+      rightContent={budgetsUnread ? undefined : (
         <div className="flex items-center gap-2">
         {/* The evidence-first way in (owner, 29 Aug): a budget set against
             what you actually spent beats one guessed at a blank box. Offered
@@ -540,7 +542,7 @@ function BudgetView() {
           Create a budget
         </button>
         </div>
-      }
+      )}
     >
 
       <div className="flex flex-wrap items-center justify-end gap-3 mb-2">
@@ -877,7 +879,16 @@ function BudgetView() {
               Forecast's twelve-month category P&L, which is precisely the
               reading a first budget wants (turning it INTO budgets stays an
               explicit act on that page, per the promotion rule). */}
-          {budgets.length === 0 && !isLoading && (
+          {budgetsUnread && !isLoading && (
+            <div className="md:col-span-2">
+              <EmptyState
+                title="Your budgets couldn't be loaded"
+                description="Nothing has been lost. Trying again reloads the app."
+                action={{ label: 'Try again', onClick: () => window.location.reload() }}
+              />
+            </div>
+          )}
+          {budgets.length === 0 && !budgetsUnread && !isLoading && (
             <div className="md:col-span-2">
               <EmptyState
                 title="No budgets yet"
@@ -939,7 +950,7 @@ function BudgetView() {
 
       {/* Mounted only once asked for: the wizard is a lazy chunk, and mounting
           it unconditionally would fetch it for every visit to this page. */}
-      {isSetupOpen && (
+      {isSetupOpen && !budgetsUnread && (
         <Suspense fallback={null}>
           <BudgetWizard isOpen onClose={() => setIsSetupOpen(false)} />
         </Suspense>
@@ -953,7 +964,7 @@ function BudgetView() {
       )}
 
       <BudgetModal
-        isOpen={isModalOpen}
+        isOpen={isModalOpen && !budgetsUnread}
         onClose={handleModalClose}
         budget={editingBudget || undefined}
         // One line per category (Money's model): when the chosen category

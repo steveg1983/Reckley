@@ -279,6 +279,9 @@ export interface AccountBalanceSnapshot {
  * them would cost every signed-in boot a crossing in exchange for a list that is
  * almost always shorter than the accounts.
  */
+/** What the boot can fail to read without the app looking broken. */
+export type UnreadAtBoot = 'budgets' | 'customReports';
+
 export interface BootSnapshot {
   accounts: Account[];
   categories: Category[];
@@ -288,6 +291,12 @@ export interface BootSnapshot {
   budgets: Budget[];
   goals: Goal[];
   customReports: CustomReport[];
+  /**
+   * The lists above that are empty because they could not be READ. A page about
+   * to say "no budgets yet" asks this first. Left out by a store that answers
+   * all or nothing.
+   */
+  unread?: readonly UnreadAtBoot[];
   /** Milliseconds per phase, named by the implementation. Diagnostic only. */
   phases: Record<string, number>;
 }

@@ -109,6 +109,8 @@ function BankConnectionsPanel({
    * being slow must not hold back the other's answer.
    */
   const [connectionsLoaded, setConnectionsLoaded] = useState(false);
+  /** The list could not be read, which is not the same as having no banks. */
+  const [connectionsFailed, setConnectionsFailed] = useState(false);
   const [configChecked, setConfigChecked] = useState(false);
   /** False when the last health check FAILED — verdict unknown, not a config fact. */
   const [configKnown, setConfigKnown] = useState(true);
@@ -224,7 +226,9 @@ function BankConnectionsPanel({
     try {
       await bankConnectionService.refreshConnections();
       setConnections(bankConnectionService.getConnections());
+      setConnectionsFailed(!bankConnectionService.areConnectionsKnown());
     } catch (error) {
+      setConnectionsFailed(true);
       // Caught rather than left to bubble: both loaders are started with
       // `void`, so a rejection here became an unhandled promise rejection —
       // which predates the flags but only showed up once a test held a refresh
@@ -270,9 +274,14 @@ function BankConnectionsPanel({
       } else {
         // Plaid was removed from the app; nothing should reach here.
         logger.error('Bank connection returned no auth URL', new Error(`provider=${institution.provider}`));
+        setShowAddBank(false);
+        setOauthError(`${institution.name} could not be opened, so nothing was connected. Please try again.`);
       }
     } catch (error) {
       logger.error('Failed to connect bank', error as Error);
+      // The list of banks is a dialog over this message, so it closes.
+      setShowAddBank(false);
+      setOauthError(`${institution.name} could not be opened, so nothing was connected. Please try again.`);
     } finally {
       setIsLoading(false);
     }
@@ -286,9 +295,12 @@ function BankConnectionsPanel({
       const result = await bankConnectionService.reauthorizeConnection(connectionId);
       if (result.url) {
         startOAuthFlow(result.url);
+      } else {
+        setOauthError('Your bank could not be opened, so the connection was not renewed. Please try again.');
       }
     } catch (error) {
       logger.error('Failed to reauthorize bank connection', error as Error);
+      setOauthError('Your bank could not be opened, so the connection was not renewed. Please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -561,7 +573,9 @@ function BankConnectionsPanel({
             Connected Banks
           </h3>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            {connections.length} bank{connections.length !== 1 ? 's' : ''} connected
+            {connectionsFailed
+              ? 'Not loaded'
+              : <>{connections.length} bank{connections.length !== 1 ? 's' : ''} connected</>}
             {needsReauth > 0 && (
               <span className="text-yellow-600 dark:text-yellow-400 ml-2">
                 ({needsReauth} need{needsReauth === 1 ? 's' : ''} reauthorization)
@@ -746,6 +760,17 @@ function BankConnectionsPanel({
               )}
             </div>
           ))}
+        </div>
+      ) : connectionsFailed ? (
+        <div role="alert" className="bg-gray-50 dark:bg-gray-800/50 rounded-xl p-8 text-center text-gray-700 dark:text-gray-300">
+          <p>Your bank connections could not be loaded. Nothing has been disconnected.</p>
+          <button
+            type="button"
+            onClick={() => void loadConnections()}
+            className="mt-4 px-4 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-[#2d3a4d]"
+          >
+            Try again
+          </button>
         </div>
       ) : (
         <div className="bg-gray-50 dark:bg-gray-800/50 rounded-xl p-8 text-center">

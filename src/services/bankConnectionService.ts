@@ -161,6 +161,7 @@ export class BankConnectionService {
   private connectionListeners = new Set<() => void>();
   private configStatus = { plaid: false, trueLayer: false };
   private configStatusKnown = true;
+  private connectionsKnown = true;
   private fetcher: FetchLike | null;
   private logger: Logger;
   private apiBaseUrl: string;
@@ -571,9 +572,11 @@ export class BankConnectionService {
         // one endpoint that flaked.
         error: connection.error ?? undefined
       }));
+      this.connectionsKnown = true;
     } catch (error) {
       this.logger.error('Failed to load bank connections', error as Error);
       this.connections = [];
+      this.connectionsKnown = false;
     }
 
     this.connectionListeners.forEach((listener) => listener());
@@ -630,6 +633,16 @@ export class BankConnectionService {
     }
 
     return this.configStatus;
+  }
+
+  /**
+   * False when the last read of the connections FAILED, so an empty list is
+   * not "no banks". A flag and not a rejection: the list is re-read after
+   * every sync too, and a sync that worked must not be reported as one that
+   * did not because the list could not be read again afterwards.
+   */
+  areConnectionsKnown(): boolean {
+    return this.connectionsKnown;
   }
 
   /** False when the last health check FAILED (verdict unknown), true when it answered. */

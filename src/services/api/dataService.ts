@@ -70,7 +70,8 @@ import type {
   QuoteWriteback,
   ReconciliationOutcome,
   RestoreProgress,
-  WipeProgress
+  WipeProgress,
+  UnreadAtBoot,
 } from '../port/dataPort';
 import type { ImportRun, ImportRunDraft, ImportRunRow, TrashEntry } from '../../types/undo';
 import type { LedgerHistoryPage, LedgerHistoryQuery } from '../../types/ledgerHistory';
@@ -232,6 +233,8 @@ type UuidGenerator = () => string;
 export interface BankingEngineLike {
   bankConnectionService: {
     refreshConnections(): Promise<Array<{ id: string }>>;
+    /** False when that read failed, and its empty answer means nothing. */
+    areConnectionsKnown(): boolean;
     // Spelled out structurally rather than imported, so this stays the
     // shortest description of what the wipe needs of the service. The wipe
     // reads neither field — a connection it could not remove throws out of the
@@ -565,6 +568,7 @@ class DataServiceImpl implements DataPort {
       budgets: [],
       goals: [],
       customReports: [],
+      unread: ['budgets', 'customReports'],
       phases
     };
 
@@ -612,14 +616,21 @@ class DataServiceImpl implements DataPort {
       // BootSnapshot), so a report that arrived a round trip later than the
       // boot would be a pinned dashboard widget that draws nothing on first
       // paint and appears a moment afterwards, every load.
-      const [budgets, goals, customReports] = await Promise.all([
+      //
+      // Each on its own: one that fails stays named in `unread`, and costs the
+      // boot nothing else.
+      const [budgets, goals, customReports] = await Promise.allSettled([
         this.listBudgets(),
         this.listGoals(),
         this.listCustomReports()
       ]);
-      snapshot.budgets = budgets;
-      snapshot.goals = goals;
-      snapshot.customReports = customReports;
+      if (goals.status === 'fulfilled') snapshot.goals = goals.value;
+      const unread: UnreadAtBoot[] = [];
+      if (budgets.status === 'fulfilled') snapshot.budgets = budgets.value;
+      else unread.push('budgets');
+      if (customReports.status === 'fulfilled') snapshot.customReports = customReports.value;
+      else unread.push('customReports');
+      snapshot.unread = unread;
       markPhase('planning');
     } catch (error) {
       this.logger.error('Error loading the boot snapshot:', error as Error);
@@ -1530,6 +1541,11 @@ class DataServiceImpl implements DataPort {
    */
   private static readonly WIPE_CONFIRMATION = 'DELETE EVERYTHING';
 
+  /** The ledger is gone by then, so the sentence says that first. */
+  private static readonly BANKS_NOT_CHECKED =
+    'Your data was deleted, but your bank connections could not be checked. ' +
+    'If you have any, disconnect them on the Open Banking page, or the next sync will import those accounts again.';
+
   /**
    * Erase everything this store holds.
    *
@@ -1597,10 +1613,12 @@ class DataServiceImpl implements DataPort {
     try {
       connections = await bankConnectionService.refreshConnections();
     } catch {
-      // No connections list means nothing to revoke that we can see. The
-      // ledger is already gone; refusing the whole wipe over this would be
-      // worse than saying nothing, and there is nothing useful to name.
-      return;
+      throw new Error(DataServiceImpl.BANKS_NOT_CHECKED);
+    }
+    // Said, not passed over: a bank left connected brings its accounts back at
+    // the next sync, which is the very thing this step is here to stop.
+    if (!bankConnectionService.areConnectionsKnown()) {
+      throw new Error(DataServiceImpl.BANKS_NOT_CHECKED);
     }
 
     const failed: string[] = [];
