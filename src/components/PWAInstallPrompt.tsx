@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { XIcon } from './icons';
-import { SIDE_INSET_MARGINS } from './layout/chromeOffsets';
+import { ABOVE_BOTTOM_NAV, SIDE_INSET_MARGINS } from './layout/chromeOffsets';
 
 export default function PWAInstallPrompt() {
   const { isInstallable, isInstalled, installApp } = usePWAInstall();
@@ -50,13 +50,11 @@ export default function PWAInstallPrompt() {
   }
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 md:left-auto md:right-4 md:max-w-sm z-50 animate-fadeIn" style={SIDE_INSET_MARGINS}>
+    <div className="fixed left-4 right-4 md:left-auto md:right-4 md:max-w-sm z-50 animate-fadeIn" style={{ ...SIDE_INSET_MARGINS, bottom: ABOVE_BOTTOM_NAV }}>
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-2xl border border-gray-200 dark:border-gray-600 p-4">
         <div className="flex items-start justify-between mb-3">
           <div className="flex items-center">
-            <div className="w-10 h-10 bg-[#8EA9DB] rounded-lg flex items-center justify-center mr-3">
-              <span className="text-white font-bold text-lg">W</span>
-            </div>
+            <img src="/icon-192.png" alt="" className="w-10 h-10 rounded-lg mr-3" />
             <div>
               <h3 className="font-semibold text-gray-900 dark:text-white">Install Reckley</h3>
               <p className="text-xs text-gray-500 dark:text-gray-400">Get the full app experience</p>
@@ -64,6 +62,7 @@ export default function PWAInstallPrompt() {
           </div>
           <button
             onClick={handleDismiss}
+            aria-label="Don't offer this again"
             className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1"
           >
             <XIcon size={16} />
@@ -82,7 +81,7 @@ export default function PWAInstallPrompt() {
         <div className="flex space-x-2">
           <button
             onClick={handleInstall}
-            className="flex-1 justify-center bg-[#8EA9DB] hover:bg-[#7A97C9] text-white font-medium py-2 px-4 rounded-lg transition-colors"
+            className="flex-1 justify-center border border-transparent dark:border-white/20 bg-primary hover:bg-secondary text-white font-medium py-2 px-4 rounded-lg transition-colors"
           >
             Install
           </button>

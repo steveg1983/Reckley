@@ -39,6 +39,7 @@ import AskUserHost from './common/AskUserHost';
 import ViewportDebugOverlay from './ViewportDebugOverlay';
 import { isDemoModeRuntimeAllowed } from '../utils/runtimeMode';
 import { shortcutKey } from '../utils/shortcutKey';
+import { declineOnLeaving } from '../utils/askUser';
 import {
   APP_BAR_HEIGHT_VAR,
   SAFE_AREA_TOP,
@@ -197,6 +198,7 @@ export default function Layout(): React.JSX.Element {
 
   useEffect(() => {
     setIsMobileSearchVisible(false);
+    declineOnLeaving();
   }, [location.pathname]);
 
   /**

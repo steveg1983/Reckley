@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState, ReactNode } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { XIcon } from './icons';
-import { useFocusManager } from './common/useFocusManager';
 import { SIDE_INSET_LEFT, SIDE_INSET_RIGHT } from './layout/chromeOffsets';
 
 interface MobileBottomSheetProps {
@@ -13,6 +13,9 @@ interface MobileBottomSheetProps {
   showHandle?: boolean;
   closeOnOutsideClick?: boolean;
 }
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function MobileBottomSheet({
   isOpen,
@@ -30,45 +33,62 @@ export function MobileBottomSheet({
   const [startHeight, setStartHeight] = useState(0);
   const sheetRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const { saveFocus, restoreFocus, trapFocus, getFocusableElements, moveFocusToElement } = useFocusManager();
+
+  // What the sheet opens at and what closes it, read when they are needed.
+  // Callers pass a fresh array and a fresh handler on every render, and with
+  // those in the effects below every letter typed into the form ran the whole
+  // opening again: the cursor went to the close button, so one letter went in
+  // and the rest were lost (found 31 Dec 2026). Both effects depend on isOpen
+  // ALONE, as `common/Modal` does for the same reason.
+  const latest = useRef({ onClose, openingRatio: snapPoints[initialSnapPoint] });
+  useLayoutEffect(() => {
+    latest.current = { onClose, openingRatio: snapPoints[initialSnapPoint] };
+  });
+
+  // The sheet takes focus as it opens, unless its contents already have, and
+  // gives it back when it closes.
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const sheet = sheetRef.current;
+    if (!sheet || sheet.contains(document.activeElement)) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    sheet.focus();
+    return () => opener?.focus();
+  }, [isOpen]);
 
   useEffect(() => {
-    if (isOpen) {
-      // Set initial height based on snap point
-      const windowHeight = window.innerHeight;
-      const initialHeight = windowHeight * snapPoints[initialSnapPoint];
-      setCurrentHeight(initialHeight);
+    if (!isOpen) return;
+    setCurrentHeight(window.innerHeight * latest.current.openingRatio);
 
-      // Prevent body scroll when bottom sheet is open
-      document.body.style.overflow = 'hidden';
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
-      // Add escape key handler
-      const handleEscape = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
-          onClose();
-        }
-      };
-      document.addEventListener('keydown', handleEscape);
-
-      // Trap focus inside the sheet so keyboard/switch users can't Tab out into
-      // the inert page behind it (the sheet is aria-modal). Restore focus to the
-      // previously-focused element on close.
-      saveFocus();
-      let releaseTrap: (() => void) | undefined;
-      if (sheetRef.current) {
-        releaseTrap = trapFocus(sheetRef.current);
-        const focusables = getFocusableElements(sheetRef.current);
-        moveFocusToElement(focusables[0] ?? sheetRef.current);
+    const handleKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        latest.current.onClose();
+        return;
       }
+      if (e.key !== 'Tab') return;
+      // Asked at each press: a form's last button is disabled until it is filled in.
+      const focusable = sheetRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
+      if (!focusable || focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === sheetRef.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
 
-      return () => {
-        document.body.style.overflow = '';
-        document.removeEventListener('keydown', handleEscape);
-        releaseTrap?.();
-        restoreFocus();
-      };
-    }
-  }, [isOpen, snapPoints, initialSnapPoint, onClose, saveFocus, restoreFocus, trapFocus, getFocusableElements, moveFocusToElement]);
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     const touch = e.touches[0];
@@ -123,11 +143,14 @@ export function MobileBottomSheet({
 
   if (!isOpen) return null;
 
-  return (
+  // On <body>, and the backdrop at the sheet's own level: drawn inside the
+  // page, the phone's bottom bar and the page's tip (both on or after it, at
+  // z-50 and z-40) were painted over the form, its Save button included.
+  return createPortal(
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black bg-opacity-50 z-40 transition-opacity"
+        className="fixed inset-0 bg-black bg-opacity-50 z-50 transition-opacity"
         onClick={handleBackdropClick}
         aria-hidden="true"
       />
@@ -198,6 +221,7 @@ export function MobileBottomSheet({
           ref={contentRef}
           className="flex-1 overflow-y-auto overscroll-contain"
           style={{
+            paddingBottom: 'var(--wt-home-indicator-inset, 0px)',
             maxHeight: title 
               ? `calc(${currentHeight}px - ${showHandle ? '3rem' : '0px'} - 4rem)`
               : `calc(${currentHeight}px - ${showHandle ? '3rem' : '0px'})`
@@ -206,7 +230,8 @@ export function MobileBottomSheet({
           {children}
         </div>
       </div>
-    </>
+    </>,
+    document.body
   );
 }
 

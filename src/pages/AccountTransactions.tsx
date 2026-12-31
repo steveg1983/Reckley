@@ -4723,11 +4723,19 @@ export default function AccountTransactions() {
       {/* The one thing nobody discovers on their own. Dismissed for good once
           read, like every other page tip; Settings ▸ App Settings ▸ Page Tips
           brings it back. */}
-      <PageTip
-        id="register-keyboard"
-        title="This register runs on the keyboard"
-        description="Click a row and it becomes the editor, right where it sits; Enter saves and moves to the next transaction. Press ? for every shortcut — or find them under View ▸ Keyboard shortcuts."
-      />
+      {isPhoneLayout ? (
+        <PageTip
+          id="register-phone"
+          title="Tap a payment to open it"
+          description="It opens where it sits, ready to change. Swipe it to the left to edit or delete it."
+        />
+      ) : (
+        <PageTip
+          id="register-keyboard"
+          title="This register runs on the keyboard"
+          description="Click a row and it becomes the editor, right where it sits; Enter saves and moves to the next transaction. Press ? for every shortcut — or find them under View ▸ Keyboard shortcuts."
+        />
+      )}
     </div>
   );
 }

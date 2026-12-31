@@ -1349,6 +1349,18 @@ is which, check every line, save the ones that are ready.
   it, so it opened unseen on every phone and narrow window. Anything the bar opens is `fixed` at
   `STICKY_UNDER_APP_BAR`, at `z-[35]`: over the toolbars pages park there (30), under the bar's own lists (40).
 
+### On a phone: typing, windows and taps (2026‑12‑31)
+
+- ⚠️ **An effect that opens a window depends on `isOpen` ALONE.** The Add form's phone sheet listed its
+  handler and its snap points too, both new on every render, so each letter typed opened it again and moved
+  the cursor to the close button. `MobileBottomSheet` reads them through a ref, as `common/Modal` does. Test a
+  form by typing several letters, one at a time: pasting or filling a whole value cannot show this.
+- **The bottom bar is `z-[45]`**: over the app bars (40), under every window (50). At 50, drawn last, it
+  covered the foot of each window a page draws in place. Anything pinned to the foot of the window sits at
+  `ABOVE_BOTTOM_NAV` (`layout/chromeOffsets`); the "You're offline" message had been underneath the bar.
+- **A phone row opens on a click**, not on the swipe hook's tap, which is touch only and only under 200ms.
+- **Leaving the page answers an open question no** (`declineOnLeaving`); a message from `tellUser` stays.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 **LIVE since 26 Dec 2026, and proven with real money.** That night the owner

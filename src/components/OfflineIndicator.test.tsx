@@ -231,7 +231,7 @@ describe('OfflineIndicator', () => {
       triggerOfflineEvent();
       
       const container = screen.getByText("You're offline").closest('.fixed');
-      expect(container).toHaveClass('fixed', 'bottom-4', 'z-50');
+      expect(container).toHaveClass('fixed', 'z-50');
     });
 
     it('applies responsive positioning classes', () => {

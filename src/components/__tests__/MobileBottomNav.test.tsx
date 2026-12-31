@@ -41,6 +41,16 @@ describe('MobileBottomNav', () => {
     expect(pill.style.marginRight).toBe('auto');
   });
 
+  it('is over the app bars and under every window a page opens', () => {
+    renderAt('/dashboard');
+    // App bars are z-40 and windows z-50. At 50, and drawn last, the bar was
+    // painted over the foot of each window, where its buttons are.
+    const pill = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    const level = Number(/z-\[?(\d+)/.exec(pill.className)?.[1]);
+    expect(level).toBeGreaterThan(40);
+    expect(level).toBeLessThan(50);
+  });
+
   it('offers no slot for the retired global transactions list', () => {
     renderAt('/dashboard');
 
