@@ -85,6 +85,7 @@ const baseValue = {
   // suite assumes. The register's couldn't-load state flips it on explicitly.
   transactionsLoadFailed: false,
   unreadAtBoot: [],
+  refreshFailed: false,
   capabilities: deviceCapabilities,
   resetLoadedData: asyncNoop,
   // Async and counting, like the real thing: callers await it and read the
@@ -175,7 +176,9 @@ const baseValue = {
     budgets: 0,
     recurring: 0,
     expectedItems: 0,
-    forecastFigures: 0
+    forecastFigures: 0,
+    importRules: false,
+    reports: []
   }),
 
   mergeCategoryGroup: async (sourceId: string, targetId: string) => ({
@@ -190,7 +193,9 @@ const baseValue = {
     forecastFigures: 0,
     categoriesJoined: 0,
     categoriesMoved: 0,
-    budgetsDropped: 0
+    budgetsDropped: 0,
+    importRules: false,
+    reports: []
   }),
   // Async, like the real context: callers chain .catch() on these, and a
   // double that hands back `undefined` crashes the very code it is meant to

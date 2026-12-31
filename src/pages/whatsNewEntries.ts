@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-31',
+    area: 'App',
+    title: 'A lost connection no longer empties the screen',
+    body: 'If your accounts cannot be refreshed, the app keeps what was on screen, says that it may be out of date and offers to try again. Before, a refresh that failed could leave your accounts looking empty until you reloaded the page. Nothing was lost from your account. Holdings and past trades that cannot be loaded also say so.',
+  },
+  {
+    date: '2026-12-31',
     area: 'Bank feeds',
     title: 'Bank connections say when something went wrong',
     body: 'If your bank cannot be opened when you connect or renew it, the page now says so, and that nothing was connected or renewed. If your list of banks cannot be loaded, it says that and offers to try again. Before, it said that you had no banks. Budgets and custom reports that cannot be loaded say so too.',

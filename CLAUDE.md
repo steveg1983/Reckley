@@ -1212,6 +1212,12 @@ is which, check every line, save the ones that are ready.
 - **`BootSnapshot.unread` names a list the boot could not read** (budgets, custom reports), `unreadAtBoot` in the
   app. The boot still never rejects. Before offering to make the first one, ask it.
 - **A regular payment in a closed account has stopped** (`RecurringCommitmentsReport`): no yearly total, no next date.
+- ⚠️ **`getAccounts` and `getTransactions` throw.** They used to answer a failed read with the browser's own copy,
+  usually empty for somebody signed in, so one dropped request emptied the screen. A refresh that fails keeps what
+  is there and sets `refreshFailed`, never `syncError`: that one replaces the whole app, half-typed forms and all.
+  `components/LedgerNotice` says it, and says when split lines were not read (`unreadAtBoot`, `'splits'`).
+- **A refresh re-reads the split lines too**: a split put back from the Trash had none until the next load.
+- **Joining categories answers what could not follow** (`utils/leftBehindByMerge`): import rules, saved reports.
 
 ### Tags are kept (2026‑12‑28)
 

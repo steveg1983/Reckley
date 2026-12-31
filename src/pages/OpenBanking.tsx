@@ -7,6 +7,7 @@ import type { BankConnection } from '../services/bankConnectionService';
 import { RefreshCwIcon, AlertCircleIcon, LinkIcon } from '../components/icons';
 import { formatDateTime } from '../utils/dateFormatter';
 import LinkBankAccountsModal from '../components/banking/LinkBankAccountsModal';
+import { FIRST_SYNC_FAILED, SYNC_NOT_STARTED } from '../components/banking/bankNotices';
 import NeedsAnAccount from '../components/NeedsAnAccount';
 import { isDemoMode } from '../utils/demoMode';
 import { askToConfirm } from '../utils/askUser';
@@ -151,8 +152,7 @@ function OpenBankingPage(): React.JSX.Element {
       );
       await loadConnections();
     } catch {
-      // A thrown sync failure flips the connection's own status (error /
-      // reauth_required), which the list below shows.
+      setNotice(SYNC_NOT_STARTED);
     } finally {
       setSyncingIds(prev => {
         const next = new Set(prev);
@@ -198,8 +198,11 @@ function OpenBankingPage(): React.JSX.Element {
         });
       }
     } catch {
-      // The connection's own status flips on a failed disconnect and the
-      // list below shows it.
+      setNotice({
+        title: 'Disconnecting could not be confirmed',
+        body: `${institutionName} may still be connected. If it is still in the list below, try again.`
+      });
+      await loadConnections();
     } finally {
       setDeletingIds(prev => {
         const next = new Set(prev);
@@ -207,7 +210,7 @@ function OpenBankingPage(): React.JSX.Element {
         return next;
       });
     }
-  }, [getToken]);
+  }, [getToken, loadConnections]);
 
   /**
    * The remedy for a broken connection — a fresh authorisation with the
@@ -248,10 +251,11 @@ function OpenBankingPage(): React.JSX.Element {
     setSyncingIds(prev => new Set(prev).add(connectionId));
     try {
       bankConnectionService.setAuthTokenProvider(() => getToken());
-      await bankConnectionService.syncTransactionsOnly(connectionId);
+      const result = await bankConnectionService.syncTransactionsOnly(connectionId);
+      if (!result.success) setNotice(FIRST_SYNC_FAILED);
       await loadConnections();
     } catch {
-      // Sync errors shown via connection status
+      setNotice(FIRST_SYNC_FAILED);
     } finally {
       setSyncingIds(prev => {
         const next = new Set(prev);

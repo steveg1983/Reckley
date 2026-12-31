@@ -741,24 +741,19 @@ class TransactionServiceImpl {
       return this.readStoredTransactions();
     }
 
-    try {
-      return await this.fetchAllTransactions(userId);
-    } catch (error) {
-      this.logger.error('TransactionService.getTransactions error:', error as Error);
-      return this.readStoredTransactions();
-    }
+    // It throws when it cannot deliver. It used to answer with the browser's
+    // own copy, usually empty for somebody signed in, and a refresh that failed
+    // then emptied every register.
+    return this.fetchAllTransactions(userId);
   }
 
   /**
    * The full download, and it THROWS when it cannot deliver it.
    *
-   * `getTransactions` swallows this into the stored fallback, which is the
-   * right floor for a mid-session refresh — but on a 50k-row ledger the
-   * localStorage fallback is usually EMPTY, so at boot that swallow turned
-   * "one page of fifty timed out" into "you have no transactions", with
-   * nothing anywhere saying a load had failed. The boot path calls this raw
-   * form instead and reports the failure in its stats, so the app can refuse
-   * to present an unreadable ledger as an empty one.
+   * The browser's stored copy is usually EMPTY for somebody signed in, so
+   * falling back to it turns "one page of fifty timed out" into "you have no
+   * transactions". A refresh keeps what is on screen instead, and the boot
+   * reports the failure in its stats.
    */
   private async fetchAllTransactions(userId: string): Promise<Transaction[]> {
     // A full Money-era history of 50k+ rows is 50+ pages. Pages are fetched
@@ -879,7 +874,7 @@ class TransactionServiceImpl {
     try {
       rows = await this.fetchAllTransactions(userId);
     } catch (error) {
-      // The floor `getTransactions` keeps, with the failure SAID rather than
+      // A floor, with the failure SAID rather than
       // swallowed: stored rows if there are any, and `load failed` in the
       // stats either way. On a big ledger the stored fallback is usually
       // empty, and an empty ledger the app cannot vouch for must not boot

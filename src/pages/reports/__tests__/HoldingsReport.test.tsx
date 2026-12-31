@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { toDecimal } from '../../../utils/decimal';
 import type { UsePeriodResult } from '../../../hooks/usePeriod';
 import type { InvestmentEvent } from '../../../services/investments/events';
@@ -65,6 +65,16 @@ describe('HoldingsReport across currencies', () => {
       basis: 'at the rates for 2 March 2020',
       rateOf: (currency: string) => toDecimal(currency === 'GBP' ? '1' : '0.125')
     });
+  });
+
+  it('never says nothing was held when the holdings could not be read', async () => {
+    mocks.events.mockRejectedValueOnce(new Error('offline'));
+    render(<HoldingsReport picker={picker} />);
+    expect(await screen.findByText("Your holdings couldn't be loaded")).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing was held/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/Everything in GBP/)).toBeInTheDocument();
   });
 
   it('adds up at the as-at day’s rates, and an unpriced holding is not a loss', async () => {

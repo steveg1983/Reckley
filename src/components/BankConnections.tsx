@@ -5,6 +5,7 @@ import { useAuth as useClerkAuth } from '@clerk/clerk-react';
 import { bankConnectionService, type BankConnection, type BankInstitution } from '../services/bankConnectionService';
 import { Modal } from './common/Modal';
 import LinkBankAccountsModal from './banking/LinkBankAccountsModal';
+import { FIRST_SYNC_FAILED } from './banking/bankNotices';
 import BankingOpsAlertStatsCard from './BankingOpsAlertStatsCard';
 import type { BankingAuditDateRangePreset, BankingAuditScope } from '../utils/bankingOpsUrlState';
 import {
@@ -390,7 +391,8 @@ function BankConnectionsPanel({
     setLinkingConnectionId(null);
     setSyncingConnections(prev => new Set(prev).add(connectionId));
     try {
-      await bankConnectionService.syncTransactionsOnly(connectionId);
+      const result = await bankConnectionService.syncTransactionsOnly(connectionId);
+      if (!result.success) setNotice(FIRST_SYNC_FAILED);
       void loadConnections();
       onAccountsLinked?.();
     } finally {
@@ -410,7 +412,18 @@ function BankConnectionsPanel({
       destructive: true
     });
     if (confirmed) {
-      const outcome = await bankConnectionService.disconnect(connectionId);
+      let outcome: Awaited<ReturnType<typeof bankConnectionService.disconnect>>;
+      try {
+        outcome = await bankConnectionService.disconnect(connectionId);
+      } catch (error) {
+        logger.error('Failed to disconnect bank', error as Error);
+        setNotice({
+          title: 'Disconnecting could not be confirmed',
+          body: 'This bank may still be connected. If it is still in the list below, try again.'
+        });
+        void loadConnections();
+        return;
+      }
       void loadConnections();
       // Removing the connection and revoking it at the bank are two different
       // things, and this panel used to report only the first while implying

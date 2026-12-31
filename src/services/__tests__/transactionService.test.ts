@@ -236,6 +236,21 @@ describe('TransactionService (deterministic fallback)', () => {
       return { client: { from }, selectArgs };
     };
 
+    it('throws when the read fails, rather than answering with this browser’s copy', async () => {
+      const storage = createStorage();
+      const service = createTransactionService({
+        isSupabaseConfigured: () => true,
+        storageAdapter: storage,
+        logger,
+        now,
+        uuid,
+        supabaseClient: { from: () => { throw new Error('offline'); } } as never
+      });
+
+      await expect(service.getTransactions('user-1')).rejects.toThrow('offline');
+      expect(storage.get).not.toHaveBeenCalled();
+    });
+
     it('fetches only the trimmed boot columns — keeps notes/tags, drops the heavy unused ones, never *', async () => {
       const { client, selectArgs } = makeClient([
         { id: 'db-1', account_id: 'acct-1', amount: 10, type: 'expense', date: '2025-04-01', is_cleared: true }

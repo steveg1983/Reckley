@@ -108,6 +108,7 @@ import {
   type TransferSurvivorOutcome,
 } from '../utils/transferSurvivorRelease';
 import { formatCount } from '../utils/localeFormat';
+import type { LeftBehind } from '../utils/leftBehindByMerge';
 import { preferences } from '../services/preferencesService';
 import { listTags, parseTagDefinitions, TAGS_KEY, withTag, UNCHOSEN_TAG_COLOUR } from '../utils/tagDefinitions';
 
@@ -221,8 +222,8 @@ export interface AppContextType extends AppState {
    * does not. Balance-neutral. Returns what actually moved, as the database
    * counted it.
    */
-  mergeCategories: (sourceId: string, targetId: string) => Promise<CategoryMergeResult>;
-  mergeCategoryGroup: (sourceId: string, targetId: string, plan: CategoryGroupMergePlan) => Promise<CategoryGroupMergeResult>;
+  mergeCategories: (sourceId: string, targetId: string) => Promise<CategoryMergeResult & LeftBehind>;
+  mergeCategoryGroup: (sourceId: string, targetId: string, plan: CategoryGroupMergePlan) => Promise<CategoryGroupMergeResult & LeftBehind>;
   getSubCategories: (parentId: string) => Category[];
   getDetailCategories: (parentId: string) => Category[];
   
@@ -252,6 +253,12 @@ export interface AppContextType extends AppState {
   transactionsLoadFailed: boolean;
   /** The lists the boot could not read: empty here is not "none yet". */
   unreadAtBoot: readonly UnreadAtBoot[];
+  /**
+   * The last re-read of the ledger failed, so what is on screen may be out of
+   * date. Apart from `syncError`, which replaces the whole app with an error
+   * page: a refresh that fails must not take a half-typed form with it.
+   */
+  refreshFailed: boolean;
   /**
    * What the store behind this app can do — the seam's own descriptor, surfaced
    * here so a component can read it without importing the seam.
@@ -514,6 +521,9 @@ export interface AppContextType extends AppState {
   clearExpectedSay: (id: string) => Promise<void>;
 }
 
+/** Said on the page that replaces the app when nothing could be read. */
+const LOAD_FAILED = 'Your accounts could not be loaded. Nothing has been lost. Check your connection and try again.';
+
 const AppContext = createContext<AppContextType | undefined>(undefined);
 const appLogger = createScopedLogger('AppContext');
 
@@ -642,6 +652,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    */
   const [transactionsLoadFailed, setTransactionsLoadFailed] = useState(false);
   const [unreadAtBoot, setUnreadAtBoot] = useState<readonly UnreadAtBoot[]>([]);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   /**
    * What the store can do, asked ONCE PER BOOT and held in state.
    *
@@ -817,7 +828,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // with a Retry that will genuinely help. Both signals are the
         // snapshot's own honest answers, not a rethrow.
         if (boot.transactionStats.fullFetchReason === 'load failed' && boot.accounts.length === 0) {
-          setSyncError('Failed to load data. Using offline mode.');
+          setSyncError(LOAD_FAILED);
         }
         appLogger.info('Accounts loaded', { count: boot.accounts.length });
 
@@ -926,7 +937,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             // Set a new debounced update
             updateDebounceRef.current = setTimeout(async () => {
               lastUpdateRef.current = { type: updateType, timestamp: now };
-              await updateFn();
+              try {
+                await updateFn();
+                setRefreshFailed(false);
+              } catch (error) {
+                // What is on screen stays: older is better than empty.
+                appLogger.error('Failed to reload after a change elsewhere', error);
+                setRefreshFailed(true);
+              }
             }, 200); // 200ms debounce
           };
           
@@ -1008,11 +1026,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
                 // Splits ride along — without this, a split edited on another
                 // device leaves this device's category views stale.
-                try {
-                  setTransactionSplitsState(await dataPort.listTransactionSplits());
-                } catch (splitError) {
-                  appLogger.error('Failed to refresh transaction splits', splitError);
-                }
+                setTransactionSplitsState(await dataPort.listTransactionSplits());
               });
             },
             onTransactionUpdate: async (payload) => {
@@ -1025,11 +1039,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
                 // Splits ride along — without this, a split edited on another
                 // device leaves this device's category views stale.
-                try {
-                  setTransactionSplitsState(await dataPort.listTransactionSplits());
-                } catch (splitError) {
-                  appLogger.error('Failed to refresh transaction splits', splitError);
-                }
+                setTransactionSplitsState(await dataPort.listTransactionSplits());
 
                 // Also refresh accounts to update balances
                 const updatedAccounts = await dataPort.listAccounts();
@@ -1053,7 +1063,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           message: error instanceof Error ? error.message : 'Unknown error',
           stack: error instanceof Error ? error.stack : undefined
         });
-        setSyncError('Failed to load data. Using offline mode.');
+        setSyncError(LOAD_FAILED);
       } finally {
         // ONE re-ask per boot, on every path.
         //
@@ -1109,17 +1119,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // never touch budgets/goals/categories which load from a different source.
   const refreshAccountsAndTransactions = useCallback(async () => {
     try {
-      const [updatedAccounts, updatedTransactions] = await Promise.all([
+      // The split lines too: a split put back from the Trash, or taken away by
+      // undoing an import, changes them, and nothing else re-read them.
+      const [updatedAccounts, updatedTransactions, updatedSplits] = await Promise.all([
         dataPort.listAccounts(),
-        dataPort.listTransactions()
+        dataPort.listTransactions(),
+        dataPort.listTransactionSplits()
       ]);
       setAccounts(updatedAccounts);
       setTransactions(updatedTransactions);
+      setTransactionSplitsState(updatedSplits);
+      setTransactionsLoadFailed(false);
+      setUnreadAtBoot(prev => prev.filter(list => list !== 'splits'));
       setLastSyncTime(new Date());
       setSyncError(null);
+      setRefreshFailed(false);
     } catch (error) {
       appLogger.error('Failed to refresh accounts and transactions', error);
-      setSyncError('Failed to refresh account data');
+      setRefreshFailed(true);
     }
   }, []);
 
@@ -2271,12 +2288,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
     setCategories(prev => prev.filter(c => !joined.has(c.id)));
 
+    const leftBehind: LeftBehind = { importRules: false, reports: [] };
     try {
       const { importRulesService } = await import('../services/importRulesService');
-      await importRulesService.hydrate();
-      for (const [from, to] of joined) importRulesService.remapCategory(from, to);
+      leftBehind.importRules = !(await importRulesService.followJoinedCategories(joined));
     } catch (rulesError) {
       appLogger.error('Failed to re-point import rules after a category merge', rulesError);
+      leftBehind.importRules = true;
     }
     for (const report of customReports) {
       const chosen = report.filters.categories;
@@ -2285,15 +2303,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await saveCustomReport({ ...report, filters: { ...report.filters, categories: [...new Set(chosen.map(now))] } });
       } catch (reportError) {
         appLogger.error('Failed to re-point a saved report after a category merge', reportError);
+        leftBehind.reports.push(report.name);
       }
     }
+    return leftBehind;
   }, [customReports, saveCustomReport]);
 
   const mergeCategories = useCallback(async (sourceId: string, targetId: string) => {
     try {
       const result = await dataPort.mergeCategories(sourceId, targetId);
-      await followJoinedCategories(new Map([[sourceId, targetId]]));
-      return result;
+      return { ...result, ...(await followJoinedCategories(new Map([[sourceId, targetId]]))) };
     } catch (error) {
       appLogger.error('Failed to merge categories', error);
       throw error;
@@ -2310,8 +2329,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       for (const child of plan.children) {
         if (child.joinId !== null) joined.set(child.id, child.joinId);
       }
-      await followJoinedCategories(joined);
-      return result;
+      return { ...result, ...(await followJoinedCategories(joined)) };
     } catch (error) {
       appLogger.error('Failed to merge a category group', error);
       throw error;
@@ -2654,6 +2672,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     syncError,
     transactionsLoadFailed,
     unreadAtBoot,
+    refreshFailed,
     capabilities,
     refreshAccountsAndTransactions,
     refreshCategories,

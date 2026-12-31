@@ -6,6 +6,7 @@ import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
 // feed's scheduler, a demo banner. `editions/chrome.ts` declares what each one is;
 // `docs/edition-gating.md` explains why the choice is the build's rather than a
 // runtime branch's.
+import LedgerNotice from './LedgerNotice';
 import {
   AskButton,
   BackgroundWork,
@@ -1006,6 +1007,7 @@ export default function Layout(): React.JSX.Element {
         aria-label="Main content"
         tabIndex={-1}
       >
+        <LedgerNotice />
         <NavigationProgress />
         
         {/* Desktop search bar moved into top nav */}

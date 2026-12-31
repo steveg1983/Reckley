@@ -45,6 +45,8 @@ export default function PortfolioTradingHistory({
   hasHoldings
 }: PortfolioTradingHistoryProps): React.JSX.Element | null {
   const [events, setEvents] = useState<InvestmentEvent[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [openSecurity, setOpenSecurity] = useState<TradedSecurity | null>(null);
 
   // Read again after every buy, sale and removal, so this list never goes on
@@ -56,17 +58,19 @@ export default function PortfolioTradingHistory({
     void (async () => {
       try {
         const rows = await dataPort.listInvestmentEvents(accountId);
-        if (!cancelled) setEvents(rows);
+        if (cancelled) return;
+        setEvents(rows);
+        setFailed(false);
       } catch {
-        // Non-fatal: the card above still stands. Degrades to "no history",
-        // which is what a failed read honestly knows.
-        if (!cancelled) setEvents([]);
+        // The card above still stands, but "no holdings were recorded" would
+        // be a claim nothing supports.
+        if (!cancelled) setFailed(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [accountId, version]);
+  }, [accountId, version, attempt]);
 
   const securities = useMemo((): TradedSecurity[] => {
     if (events === null || events.length === 0) return [];
@@ -93,6 +97,17 @@ export default function PortfolioTradingHistory({
       })
       .sort((a, b) => compareText(a.securityName, b.securityName));
   }, [events]);
+
+  if (failed) {
+    return (
+      <p role="alert" className="text-body text-gray-700 dark:text-gray-300 mt-4">
+        The trades in this portfolio could not be loaded.{' '}
+        <button type="button" onClick={() => setAttempt(n => n + 1)} className="font-semibold underline hover:no-underline">
+          Try again
+        </button>
+      </p>
+    );
+  }
 
   // Still reading: say nothing yet rather than flash a wrong empty story.
   if (events === null) return null;
