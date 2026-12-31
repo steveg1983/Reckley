@@ -1381,6 +1381,23 @@ is which, check every line, save the ones that are ready.
   bank may not be the one who started it, and their bank would land in somebody else's account.
 - The code works once and the state lasts ten minutes. Going back into the app itself needs an iPhone build.
 
+### A bank sends an app user back to the app (2026‑12‑31)
+
+- **A bank's own app returns to the phone's browser**, never to the app it was started
+  from, and that browser has its own sign-in. The rules are in
+  `services/banking/appReturn`: a connection started in a build that can take the return
+  carries `app.` at the front of its `state`; iOS opens the app for that state
+  (`public/.well-known/apple-app-site-association`), and when it stays in the browser the
+  callback page offers a button to `reckley://auth/callback`.
+- **The page asks the shell whether it can** (`shellCarries('ReckleyBankReturn')`), so an
+  older build and the website never get the prefix and behave as before.
+- ⚠️ **The prefix is not signed and carries no authority.** Who may finish is the account
+  the signed part names. Any page can open a `reckley://` address, so the shell takes only
+  the query from it and always loads the app's own callback page.
+- ⚠️ **It needs a new iPhone build**, and only a real bank on a real phone proves that iOS
+  opens the app by itself. Under scenes iOS brings an address to `SceneDelegate`, never to
+  the `AppDelegate`.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 **LIVE since 26 Dec 2026, and proven with real money.** That night the owner

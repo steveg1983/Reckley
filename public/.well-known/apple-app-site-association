@@ -1,5 +1,25 @@
 {
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "VT6W829WRX.com.wealthtracker.mobile"
+        ],
+        "components": [
+          {
+            "/": "/auth/callback",
+            "?": {
+              "state": "app.*"
+            },
+            "comment": "A bank connection started in the app"
+          }
+        ]
+      }
+    ]
+  },
   "webcredentials": {
-    "apps": ["VT6W829WRX.com.wealthtracker.mobile"]
+    "apps": [
+      "VT6W829WRX.com.wealthtracker.mobile"
+    ]
   }
 }

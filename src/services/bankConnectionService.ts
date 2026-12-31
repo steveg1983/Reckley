@@ -18,6 +18,8 @@ import type {
   SyncTransactionsResponse
 } from '../types/banking-api';
 import type { PendingAtBank } from './banking/pendingAtBank';
+import { APP_RETURN_PLUGIN } from './banking/appReturn';
+import { shellCarries } from './push/nativeShell';
 import { isRuntimeBypassAllowed } from '../utils/runtimeMode';
 import { compareText } from '../utils/localeFormat';
 
@@ -706,7 +708,8 @@ export class BankConnectionService {
       const requestBody: CreateLinkTokenRequest = {
         institutionId,
         mode: options.mode ?? 'connect',
-        connectionId: options.connectionId
+        connectionId: options.connectionId,
+        ...(shellCarries(APP_RETURN_PLUGIN) ? { returnToApp: true } : {})
       };
       const response = await this.request<CreateLinkTokenResponse>('/api/banking/create-link-token', {
         method: 'POST',

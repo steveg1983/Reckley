@@ -5,6 +5,8 @@ import PageWrapper from '../components/PageWrapper';
 import { bankConnectionService } from '../services/bankConnectionService';
 import { createScopedLogger } from '../loggers/scopedLogger';
 import { releaseBankConnectionHold } from '../utils/bankConnectionHold';
+import { APP_RETURN_ADDRESS, isAppReturn } from '../services/banking/appReturn';
+import { isNativeShell } from '../services/push/nativeShell';
 
 const logger = createScopedLogger('BankingCallback');
 
@@ -19,9 +21,14 @@ type Status = 'idle' | 'working' | 'success' | 'error';
  * say "Missing authentication token". It asks for the sign-in now, and comes
  * back to this address with the code still on it.
  *
- * It never finishes WITHOUT one: the server holds the code to the account that
- * asked for it, which is what stops somebody being sent a link that adds their
- * bank to another person's account.
+ * STARTED IN THE IPHONE APP, it offers the way back there first
+ * (services/banking/appReturn), whoever is signed in here: the code works once,
+ * and finishing in this browser would leave the app waiting. Finishing here is
+ * still offered, below it.
+ *
+ * It never finishes WITHOUT a sign-in: the server holds the code to the
+ * account that asked for it, which is what stops somebody being sent a link
+ * that adds their bank to another person's account.
  */
 export default function BankingCallback() {
   const navigate = useNavigate();
@@ -41,6 +48,8 @@ export default function BankingCallback() {
   const state = params.get('state');
   const error = params.get('error');
   const errorDescription = params.get('error_description');
+  const [stayHere, setStayHere] = useState(false);
+  const offerTheApp = !stayHere && isAppReturn(state) && !isNativeShell();
 
   const notifyOpener = useCallback((payload: { status: 'success' | 'error'; error?: string; connectionId?: string }) => {
     // An outcome either way ends the bank's hold on "when I leave the app".
@@ -101,6 +110,10 @@ export default function BankingCallback() {
       return;
     }
 
+    if (offerTheApp) {
+      return;
+    }
+
     if (error) {
       setStatus('error');
       setMessage(errorDescription || error);
@@ -128,9 +141,38 @@ export default function BankingCallback() {
     if (!beganSignedOut) {
       void finish(code, state);
     }
-  }, [code, state, error, errorDescription, isLoaded, isSignedIn, beganSignedOut, finish, notifyOpener, closeIfPopup]);
+  }, [code, state, error, errorDescription, isLoaded, isSignedIn, beganSignedOut, offerTheApp, finish, notifyOpener, closeIfPopup]);
 
   const primary = 'px-4 py-2 border border-transparent dark:border-white/20 bg-[#1a2332] text-white rounded-lg hover:bg-[#2d3a4d]';
+
+  if (offerTheApp) {
+    return (
+      <div className="p-4">
+        <PageWrapper title="Bank Connection">
+          <div className="max-w-xl mx-auto bg-white dark:bg-gray-800 rounded-2xl shadow p-8 text-center space-y-4">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-white">Return to the Reckley app</h2>
+            <p className="text-gray-600 dark:text-gray-300">
+              {error
+                ? 'The bank did not finish the connection. Go back to the app to see why and try again.'
+                : 'Your bank has approved the connection. Go back to the app within the next few minutes to finish it.'}
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              <a href={`${APP_RETURN_ADDRESS}${window.location.search}`} className={primary}>
+                Open the Reckley app
+              </a>
+              <button
+                type="button"
+                onClick={() => setStayHere(true)}
+                className="flex items-center justify-center px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
+              >
+                Finish here instead
+              </button>
+            </div>
+          </div>
+        </PageWrapper>
+      </div>
+    );
+  }
 
   if (beganSignedOut && status === 'idle' && code && state) {
     return (

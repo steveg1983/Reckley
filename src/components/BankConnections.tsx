@@ -23,6 +23,7 @@ import { formatDate, formatDateTime } from '../utils/dateFormatter';
 import { describeReread } from '../utils/rereadOutcome';
 import { earliestRereadDay } from '../services/banking/syncWindow';
 import { createScopedLogger } from '../loggers/scopedLogger';
+import { isNativeShell } from '../services/push/nativeShell';
 import { holdSignOutForBankConnection, releaseBankConnectionHold } from '../utils/bankConnectionHold';
 import { useHoldsPro } from '../hooks/useHoldsPro';
 import { plansAreSoldHere } from '../utils/plansOnSale';
@@ -158,11 +159,11 @@ function BankConnectionsPanel({
     // "When I leave the app" would otherwise sign the person out while they
     // are at the bank; the callback releases this on any outcome.
     holdSignOutForBankConnection();
-    const authWindow = window.open(
-      authUrl,
-      'bankAuth',
-      'width=500,height=700,left=200,top=100'
-    );
+    // The iPhone app has no second window: asked for one it opens the phone's
+    // browser and answers null, and the line below then opened it again.
+    const authWindow = isNativeShell()
+      ? null
+      : window.open(authUrl, 'bankAuth', 'width=500,height=700,left=200,top=100');
 
     if (!authWindow) {
       window.location.assign(authUrl);

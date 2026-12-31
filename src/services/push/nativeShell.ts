@@ -17,3 +17,10 @@ export function isNativeShell(): boolean {
   const capacitor = window.Capacitor;
   return typeof capacitor?.isNativePlatform === 'function' && capacitor.isNativePlatform() === true;
 }
+
+/** Does the installed build carry this plugin? A page is newer than an app nobody has updated. */
+export function shellCarries(pluginName: string): boolean {
+  if (!isNativeShell()) return false;
+  const capacitor = window.Capacitor;
+  return typeof capacitor?.isPluginAvailable === 'function' && capacitor.isPluginAvailable(pluginName) === true;
+}
