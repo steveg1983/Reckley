@@ -10,6 +10,7 @@ import { createScopedLogger } from '../loggers/scopedLogger';
 import { formatShortDate, formatTime } from '../utils/dateFormatter';
 import { drawPdfLockup } from './pdfBrand';
 import { todayIsoDay } from './futureDate';
+import { saveFile } from './saveFile';
 
 type JsPDFInstance = InstanceType<typeof import('jspdf').default>;
 type RGB = readonly [number, number, number];
@@ -228,7 +229,7 @@ function stampFooter(pdf: JsPDFInstance, writer: PdfWriter): void {
   pdf.text(footerText, writer.pageWidth / 2, writer.pageHeight - 10, { align: 'center' });
 }
 
-export async function generatePDFReport(data: ReportData, _accounts: Account[]): Promise<void> {
+export async function generatePDFReport(data: ReportData, _accounts: Account[]): Promise<boolean> {
   const JsPDFClass = await loadJsPDF();
   const capture = await loadHtml2Canvas();
 
@@ -404,7 +405,7 @@ export async function generatePDFReport(data: ReportData, _accounts: Account[]):
 
   // Save the PDF
   const filename = `financial-report-${todayIsoDay()}.pdf`;
-  pdf.save(filename);
+  return saveFile(pdf.output('blob'), filename);
 }
 
 /**
@@ -414,7 +415,7 @@ export async function generatePDFReport(data: ReportData, _accounts: Account[]):
  * nobody awaits is an unhandled rejection and a file that never appears, with
  * the caller told nothing.
  */
-export function generateSimplePDFReport(data: ReportData, accounts: Account[]): Promise<void> {
+export function generateSimplePDFReport(data: ReportData, accounts: Account[]): Promise<boolean> {
   const reportData = {
     ...data,
     chartElements: undefined
@@ -482,7 +483,7 @@ function totalInWords(
  * the void), printed the sentence "Charts would be rendered here from DOM
  * elements" into the document, and formatted every figure as US dollars.
  */
-export async function generateDataExportPDF(data: DataExportPdfData): Promise<void> {
+export async function generateDataExportPDF(data: DataExportPdfData): Promise<boolean> {
   const JsPDFClass = await loadJsPDF();
   const pdf = new JsPDFClass('p', 'mm', 'a4');
   const writer = createPdfWriter(pdf, data.currency);
@@ -595,7 +596,7 @@ export async function generateDataExportPDF(data: DataExportPdfData): Promise<vo
     );
   }
 
-  pdf.save(data.filename);
+  return saveFile(pdf.output('blob'), data.filename);
 }
 
 const pdfExportLogger = createScopedLogger('PDFExport');

@@ -52,8 +52,16 @@ export const DEMO_BANNER_OFFSET = 'var(--wt-demo-banner-height, 0px)';
  */
 export const ABOVE_BOTTOM_NAV = 'max(1rem, var(--wt-bottom-nav-clearance, 0px))';
 
-/** Below the status bar, and below the demo banner when there is one. */
-export const TOP_CHROME_OFFSET = `calc(${SAFE_AREA_TOP} + ${DEMO_BANNER_OFFSET})`;
+/**
+ * Below the status bar, or below the banner when there is one. The larger of the
+ * two and never their sum: a banner's measured height already includes the
+ * status bar, which it pays in its own padding. Added together, the app drew an
+ * empty strip a clock's height deep under every banner (31 Dec 2026).
+ */
+export const TOP_CHROME_OFFSET = `max(${SAFE_AREA_TOP}, ${DEMO_BANNER_OFFSET})`;
+
+/** What of the status bar the app bar still has to fill: nothing under a banner. */
+export const SHOULDER_HEIGHT = `max(0px, calc(${SAFE_AREA_TOP} - ${DEMO_BANNER_OFFSET}))`;
 
 /**
  * How tall the app bar is — published BY the app bar (see the layout effect in
@@ -81,7 +89,7 @@ export const APP_BAR_HEIGHT_VAR = '--wt-app-bar-height';
  * and measures 76px, not the 64 of `top-16`.
  */
 export const STICKY_UNDER_APP_BAR =
-  `calc(${SAFE_AREA_TOP} + ${DEMO_BANNER_OFFSET} + var(${APP_BAR_HEIGHT_VAR}, 0px))`;
+  `calc(${TOP_CHROME_OFFSET} + var(${APP_BAR_HEIGHT_VAR}, 0px))`;
 
 /**
  * The room the floating mobile pill takes from the BOTTOM of the window —

@@ -3,6 +3,7 @@ import type { DecimalTransaction, DecimalAccount } from '../types/decimal-types'
 import { toDecimal } from './decimal';
 import { formatDecimal } from './decimal-format';
 import { buildCategoryNameLookup } from './categoryNames';
+import { saveFile, saveFiles, type FileToSave } from './saveFile';
 
 /**
  * One CSV field, RFC 4180 quoted.
@@ -95,26 +96,19 @@ export function exportAccountsToCSV(accounts: Account[] | DecimalAccount[]): str
 }
 
 /**
- * Write a text file to the user's disk. One implementation for every text
- * export this app produces — CSV, QIF, OFX — so the object URL is revoked
- * exactly once wherever the file came from.
+ * Give a person a text file: CSV, QIF or OFX. Answers whether it was kept
+ * (`utils/saveFile`).
  */
-export function downloadTextFile(content: string, filename: string, mimeType: string): void {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.setAttribute('href', url);
-  link.setAttribute('download', filename);
-  link.style.visibility = 'hidden';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+export function downloadTextFile(content: string, filename: string, mimeType: string): Promise<boolean> {
+  return saveFile(new Blob([content], { type: mimeType }), filename);
 }
 
-/**
- * Create and download a CSV file
- */
-export function downloadCSV(content: string, filename: string): void {
-  downloadTextFile(content, filename, 'text/csv;charset=utf-8;');
+/** A CSV as a file, for a screen that saves two of them at once. */
+export function csvFile(content: string, fileName: string): FileToSave {
+  return { blob: new Blob([content], { type: 'text/csv;charset=utf-8' }), fileName };
+}
+
+/** Give a person one CSV. */
+export function downloadCSV(content: string, fileName: string): Promise<boolean> {
+  return saveFiles([csvFile(content, fileName)]);
 }

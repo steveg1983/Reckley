@@ -37,15 +37,17 @@ import { CAN_EXPORT_SPREADSHEETS, SpreadsheetExport } from '@spreadsheet';
 // From the FORMAT module, not from `backupService`: this page collects its
 // bundle through `dataPort` and only needs the file's own vocabulary, while
 // `backupService` opens with a Supabase client. See docs/edition-gating.md.
-import { downloadBackupBundle, type ExportProgress } from '../services/backup/format';
-import { encryptBackupBundle, downloadEncryptedBackup } from '../services/backup/encryption';
+import { downloadBackupBundle, downloadEncryptedBackup } from '../services/backup/download';
+import type { ExportProgress } from '../services/backup/format';
+import { encryptBackupBundle } from '../services/backup/encryption';
 import { selectExportData, describeExportRange, type AccountsScope } from '../utils/exportSelection';
 import { generateDataExportPDF } from '../utils/pdfExport';
+import { saveFiles, type FileToSave } from '../utils/saveFile';
 import { getDateLocale } from '../utils/dateFormatter';
 import {
   exportTransactionsToCSV,
   exportAccountsToCSV,
-  downloadCSV,
+  csvFile,
   downloadTextFile
 } from '../utils/csvExport';
 import { formatCount } from '../utils/localeFormat';
@@ -181,8 +183,9 @@ export default function ExportManager(): React.JSX.Element {
     try {
       const stem = `reckley-export-${isoDay(new Date())}`;
 
+      let saved: boolean;
       if (format === 'pdf') {
-        await generateDataExportPDF({
+        saved = await generateDataExportPDF({
           title: 'Reckley export',
           dateRange: rangeDescription,
           currency: displayCurrency,
@@ -196,30 +199,33 @@ export default function ExportManager(): React.JSX.Element {
         // A CSV holds exactly ONE table, so each ticked section gets its own
         // well-formed file rather than being stapled below the other with a
         // second header row that no spreadsheet can read.
+        const files: FileToSave[] = [];
         if (selection.transactions) {
-          downloadCSV(
+          files.push(csvFile(
             exportTransactionsToCSV(selection.transactions, everyAccount, categories),
             `${stem}-transactions.csv`
-          );
+          ));
         }
         if (selection.accounts) {
-          downloadCSV(exportAccountsToCSV(selection.accounts), `${stem}-accounts.csv`);
+          files.push(csvFile(exportAccountsToCSV(selection.accounts), `${stem}-accounts.csv`));
         }
+        saved = await saveFiles(files);
       } else if (format === 'qif') {
         const qif = exportService.exportToQIF({
           transactions: selection.transactions ?? [],
           accounts: selection.accounts ?? [],
           categories
         });
-        downloadTextFile(qif, `${stem}.qif`, 'application/qif');
+        saved = await downloadTextFile(qif, `${stem}.qif`, 'application/qif');
       } else {
         const ofx = exportService.exportToOFX({
           transactions: selection.transactions ?? [],
           accounts: selection.accounts ?? []
         });
-        downloadTextFile(ofx, `${stem}.ofx`, 'application/x-ofx');
+        saved = await downloadTextFile(ofx, `${stem}.ofx`, 'application/x-ofx');
       }
 
+      if (!saved) return;
       showSuccess(
         format === 'csv' && selection.transactions && selection.accounts
           ? 'Two files were written: one for transactions, one for accounts.'
@@ -261,21 +267,24 @@ export default function ExportManager(): React.JSX.Element {
     setBackupProgress(null);
     try {
       const bundle = await dataPort.collectBackup({ onProgress: setBackupProgress });
+      let saved: boolean;
       if (protectBackup) {
         // Key derivation is deliberately slow — 600,000 PBKDF2 rounds, about
         // half a second — so the button has to say what it is doing or it
         // reads as hung right at the end of a long read.
         setBackupProgress(null);
         setIsProtecting(true);
-        downloadEncryptedBackup(await encryptBackupBundle(bundle, backupPassword));
+        saved = await downloadEncryptedBackup(await encryptBackupBundle(bundle, backupPassword));
       } else {
-        downloadBackupBundle(bundle);
+        saved = await downloadBackupBundle(bundle);
       }
+      if (!saved) setBackupError('The backup was not saved. Press the button again and choose where to keep it.');
     } catch (error) {
       exportManagerLogger.error('Full backup failed', error);
       // Say what the database said. A half-read backup that downloads anyway is
       // the failure mode this whole feature exists to remove.
-      setBackupError(error instanceof Error ? error.message : 'The backup could not be completed.');
+      const reason = error instanceof Error ? error.message : 'The backup could not be completed.';
+      setBackupError(`The backup stopped and no file was written: ${reason}`);
     } finally {
       setIsBackingUp(false);
       setIsProtecting(false);
@@ -711,7 +720,7 @@ export default function ExportManager(): React.JSX.Element {
 
                 {backupError && (
                   <p className="text-body text-red-600 dark:text-red-400 mt-3">
-                    The backup stopped and no file was written: {backupError}
+                    {backupError}
                   </p>
                 )}
               </div>

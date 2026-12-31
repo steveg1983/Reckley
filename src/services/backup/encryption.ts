@@ -241,16 +241,3 @@ export function encryptedBackupFileName(exportedAt: string): string {
   const stamp = exportedAt.slice(0, 10);
   return `reckley-backup-${stamp}-encrypted.json`;
 }
-
-/** The sibling of `downloadBackupBundle`, kept beside what it writes. */
-export function downloadEncryptedBackup(envelope: EncryptedBackupEnvelope): void {
-  const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = encryptedBackupFileName(envelope.exportedAt);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}

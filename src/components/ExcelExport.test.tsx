@@ -37,7 +37,11 @@ vi.mock('./common/Modal', () => ({
 }));
 
 // Mock XLSX library
-const mockWriteFile = vi.fn();
+const mockSaveFile = vi.fn((_file: Blob, _fileName: string) => Promise.resolve(true));
+vi.mock('../utils/saveFile', async importOriginal => ({
+  ...await importOriginal<typeof import('../utils/saveFile')>(),
+  saveFile: (file: Blob, fileName: string) => mockSaveFile(file, fileName)
+}));
 const mockJsonToSheet = vi.fn(() => ({}));
 const mockSheetAddJson = vi.fn();
 const mockBookNew = vi.fn(() => ({}));
@@ -51,7 +55,7 @@ vi.mock('xlsx', () => ({
       sheet_add_json: mockSheetAddJson,
       book_append_sheet: mockBookAppendSheet
     },
-    writeFile: mockWriteFile
+    write: () => new ArrayBuffer(8)
   }
 }));
 
@@ -354,7 +358,7 @@ describe('ExcelExport', () => {
           sheet_add_json: mockSheetAddJson,
           book_append_sheet: mockBookAppendSheet
         },
-        writeFile: mockWriteFile
+        write: () => new ArrayBuffer(8)
       };
       
       vi.doMock('xlsx', () => ({ default: mockXLSX }));
@@ -393,7 +397,7 @@ describe('ExcelExport', () => {
           sheet_add_json: mockSheetAddJson,
           book_append_sheet: mockBookAppendSheet
         },
-        writeFile: mockWriteFile
+        write: () => new ArrayBuffer(8)
       };
       
       // Use simple mock for dynamic import
@@ -402,7 +406,7 @@ describe('ExcelExport', () => {
       fireEvent.click(exportButton);
       
       await waitFor(() => {
-        expect(mockWriteFile).toHaveBeenCalled();
+        expect(mockSaveFile).toHaveBeenCalled();
       });
       
       expect(mockBookNew).toHaveBeenCalled();
@@ -422,7 +426,7 @@ describe('ExcelExport', () => {
           sheet_add_json: mockSheetAddJson,
           book_append_sheet: mockBookAppendSheet
         },
-        writeFile: mockWriteFile
+        write: () => new ArrayBuffer(8)
       };
       
       global.import = vi.fn(() => Promise.resolve({ default: mockXLSX }));
@@ -430,10 +434,10 @@ describe('ExcelExport', () => {
       fireEvent.click(exportButton);
       
       await waitFor(() => {
-        expect(mockWriteFile).toHaveBeenCalled();
+        expect(mockSaveFile).toHaveBeenCalled();
       });
       
-      const filename = mockWriteFile.mock.calls[0][1];
+      const filename = mockSaveFile.mock.calls[0][1];
       expect(filename).toMatch(/^reckley-export-\d{4}-\d{2}-\d{2}\.xlsx$/);
     });
 
@@ -449,7 +453,7 @@ describe('ExcelExport', () => {
           sheet_add_json: mockSheetAddJson,
           book_append_sheet: mockBookAppendSheet
         },
-        writeFile: mockWriteFile
+        write: () => new ArrayBuffer(8)
       };
       
       global.import = vi.fn(() => Promise.resolve({ default: mockXLSX }));
@@ -466,7 +470,7 @@ describe('ExcelExport', () => {
       
       const exportButton = screen.getByRole('button', { name: /Export to Excel/i });
       
-      mockWriteFile.mockImplementationOnce(() => {
+      mockSaveFile.mockImplementationOnce(() => {
         throw new Error('Failed to write file');
       });
       
@@ -501,7 +505,7 @@ describe('ExcelExport', () => {
       fireEvent.click(screen.getByRole('button', { name: /Export to Excel/i }));
 
       await waitFor(() => {
-        expect(mockWriteFile).toHaveBeenCalled();
+        expect(mockSaveFile).toHaveBeenCalled();
       });
 
       const rows = mockJsonToSheet.mock.calls
@@ -523,7 +527,7 @@ describe('ExcelExport', () => {
       fireEvent.click(screen.getByRole('button', { name: /Export to Excel/i }));
 
       await waitFor(() => {
-        expect(mockWriteFile).toHaveBeenCalled();
+        expect(mockSaveFile).toHaveBeenCalled();
       });
 
       const rows = mockJsonToSheet.mock.calls
@@ -545,7 +549,7 @@ describe('ExcelExport', () => {
       try {
         render(<ExcelExport isOpen={true} onClose={mockOnClose} />);
         fireEvent.click(screen.getByRole('button', { name: /Export to Excel/i }));
-        await waitFor(() => { expect(mockWriteFile).toHaveBeenCalled(); });
+        await waitFor(() => { expect(mockSaveFile).toHaveBeenCalled(); });
         const rows = mockJsonToSheet.mock.calls.map(call => call[0]).flat() as Array<Record<string, unknown>>;
         expect(rows.find(row => row['Budget Amount'] === 1200)).toMatchObject({ Category: 'Spending', Spent: 300, Remaining: 900 });
       } finally {
@@ -575,7 +579,7 @@ describe('ExcelExport', () => {
           sheet_add_json: mockSheetAddJson,
           book_append_sheet: mockBookAppendSheet
         },
-        writeFile: mockWriteFile
+        write: () => new ArrayBuffer(8)
       };
       
       global.import = vi.fn(() => Promise.resolve({ default: mockXLSX }));
@@ -604,7 +608,7 @@ describe('ExcelExport', () => {
           sheet_add_json: mockSheetAddJson,
           book_append_sheet: mockBookAppendSheet
         },
-        writeFile: mockWriteFile
+        write: () => new ArrayBuffer(8)
       };
       
       global.import = vi.fn(() => Promise.resolve({ default: mockXLSX }));

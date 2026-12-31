@@ -46,12 +46,12 @@ export default function ReportExportBar({
 }): React.JSX.Element {
   const [isGenerating, setIsGenerating] = useState(false);
 
-  const exportCSV = (): void => {
+  const exportCSV = async (): Promise<void> => {
     try {
       // categories resolve the Category column to a name — a UUID in a
       // spreadsheet is worthless.
       const csv = exportTransactionsToCSV(rows, accounts, categories);
-      downloadCSV(csv, `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${todayIsoDay()}.csv`);
+      await downloadCSV(csv, `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${todayIsoDay()}.csv`);
     } catch (error) {
       exportLogger.error('Error exporting CSV', error);
       tellUser('The CSV was not made', 'Nothing was downloaded. Please try again.');

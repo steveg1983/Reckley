@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-31',
+    area: 'iPhone app',
+    title: 'Exports and backups can be saved from the iPhone app',
+    body: 'An export, a report or a full backup now opens the phone’s own share sheet, so you can save it to Files or send it on. The iPhone app is in TestFlight.',
+  },
+  {
+    date: '2026-12-31',
     area: 'App',
     title: 'More you can do with receipts and invoices',
     body: 'You can choose files while you are adding a transaction, and they are attached when it is saved. A paperclip marks a transaction that has one, and a PDF opens in the app as a picture does. Documents, under Manage, has Download all, which saves every attached file in one zip, and counts files in the Trash in the space you have used.',

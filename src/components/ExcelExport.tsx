@@ -31,6 +31,8 @@ import type { Transaction } from '../types';
 import { formatDecimal } from '../utils/decimal-format';
 import { compareText } from '../utils/localeFormat';
 import { tellUser } from '../utils/askUser';
+import { saveFile } from '../utils/saveFile';
+import { spreadsheetFile } from '../utils/spreadsheetFile';
 import { todayIsoDay } from '../utils/futureDate';
 import { ledgerDate, ledgerDayOf } from '../utils/dayKey';
 
@@ -453,8 +455,11 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
       
       const wb = createStyledWorkbook();
       const filename = `reckley-export-${todayIsoDay()}.xlsx`;
-      XLSX.writeFile(wb, filename);
-      onClose();
+      const saved = await saveFile(
+        spreadsheetFile(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })),
+        filename
+      );
+      if (saved) onClose();
     } catch (error) {
       console.error('Failed to export Excel file:', error);
       tellUser('The spreadsheet was not made', 'Nothing was downloaded. Please try again.');

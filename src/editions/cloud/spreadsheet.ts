@@ -21,6 +21,8 @@
  */
 
 import { lazyWithRecovery } from '../../utils/lazyWithRecovery';
+import { saveFile } from '../../utils/saveFile';
+import { spreadsheetFile } from '../../utils/spreadsheetFile';
 import type {
   SpreadsheetExportDialog,
   SpreadsheetSupport,
@@ -58,11 +60,10 @@ export const SpreadsheetExport: SpreadsheetExportDialog = lazyWithRecovery(
 /**
  * Rows in, .xlsx out.
  *
- * `writeFile` rather than a Blob and an anchor because that is what the code
- * this replaced did, and because SheetJS's own writer is what knows how to name
- * a sheet, escape a cell and pick a codepage. The extension is appended HERE —
- * see the contract's last paragraph, which is a bundle-grep argument rather than
- * a stylistic one.
+ * SheetJS writes the bytes and `utils/saveFile` hands them over: its own
+ * `writeFile` is a download, which the iPhone app does not have. The extension is
+ * appended HERE: see the contract's last paragraph, which is a bundle-grep
+ * argument rather than a stylistic one.
  */
 export const writeSpreadsheet: WriteSpreadsheet = async ({ stem, sheets }) => {
   const XLSX = await import('xlsx');
@@ -70,5 +71,5 @@ export const writeSpreadsheet: WriteSpreadsheet = async ({ stem, sheets }) => {
   for (const sheet of sheets) {
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(sheet.rows), sheet.name);
   }
-  XLSX.writeFile(workbook, `${stem}.xlsx`);
+  return saveFile(spreadsheetFile(XLSX.write(workbook, { type: 'array', bookType: 'xlsx' })), `${stem}.xlsx`);
 };

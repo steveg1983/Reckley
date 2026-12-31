@@ -110,7 +110,8 @@ export interface SpreadsheetWorkbook {
 }
 
 /**
- * Write the workbook to the user's disk, or refuse in words.
+ * Give the person the workbook, or refuse in words. Answers whether it was kept
+ * (`utils/saveFile`).
  *
  * The device half refuses rather than resolving quietly, for R-8's reason one
  * layer up: a writer that succeeded at doing nothing would be a download button
@@ -119,4 +120,4 @@ export interface SpreadsheetWorkbook {
  * refusal is what makes that a bug rather than a silence if it ever stops being
  * true.
  */
-export type WriteSpreadsheet = (workbook: SpreadsheetWorkbook) => Promise<void>;
+export type WriteSpreadsheet = (workbook: SpreadsheetWorkbook) => Promise<boolean>;

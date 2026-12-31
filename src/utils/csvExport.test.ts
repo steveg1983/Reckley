@@ -3,8 +3,8 @@
  * Tests for CSV export utilities for transactions and accounts
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { exportTransactionsToCSV, exportAccountsToCSV, downloadCSV, csvRow } from './csvExport';
+import { describe, it, expect } from 'vitest';
+import { exportTransactionsToCSV, exportAccountsToCSV, csvFile, csvRow } from './csvExport';
 import { toDecimal } from './decimal';
 import type { Transaction, Account } from '../types';
 import type { DecimalTransaction, DecimalAccount } from '../types/decimal-types';
@@ -452,106 +452,11 @@ describe('CSV Export', () => {
     });
   });
 
-  describe('downloadCSV', () => {
-    let mockCreateObjectURL: any;
-    let mockRevokeObjectURL: any;
-    let mockDocument: any;
-    let mockLink: any;
-
-    beforeEach(() => {
-      // Mock Blob constructor
-      global.Blob = vi.fn((content, options) => ({
-        size: content[0].length,
-        type: options.type
-      })) as any;
-
-      // Mock URL methods
-      mockCreateObjectURL = vi.fn(() => 'mock-blob-url');
-      mockRevokeObjectURL = vi.fn();
-      global.URL = {
-        createObjectURL: mockCreateObjectURL,
-        revokeObjectURL: mockRevokeObjectURL
-      } as any;
-
-      // Mock DOM elements
-      mockLink = {
-        setAttribute: vi.fn(),
-        click: vi.fn(),
-        style: {}
-      };
-
-      mockDocument = {
-        createElement: vi.fn(() => mockLink),
-        body: {
-          appendChild: vi.fn(),
-          removeChild: vi.fn()
-        }
-      };
-
-      global.document = mockDocument as any;
-    });
-
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
-
-    it('creates and downloads a CSV file', () => {
-      const content = 'Name,Value\nTest,123';
-      const filename = 'test-export.csv';
-
-      downloadCSV(content, filename);
-
-      // Check that blob is created correctly
-      expect(global.Blob).toHaveBeenCalledWith([content], { type: 'text/csv;charset=utf-8;' });
-      
-      // Check that object URL is created
-      expect(mockCreateObjectURL).toHaveBeenCalledWith(expect.any(Object));
-      
-      // Check that link element is created and configured
-      expect(mockDocument.createElement).toHaveBeenCalledWith('a');
-      expect(mockLink.setAttribute).toHaveBeenCalledWith('href', 'mock-blob-url');
-      expect(mockLink.setAttribute).toHaveBeenCalledWith('download', filename);
-      expect(mockLink.style.visibility).toBe('hidden');
-      
-      // Check that link is added to DOM, clicked, and removed
-      expect(mockDocument.body.appendChild).toHaveBeenCalledWith(mockLink);
-      expect(mockLink.click).toHaveBeenCalled();
-      expect(mockDocument.body.removeChild).toHaveBeenCalledWith(mockLink);
-      
-      // Check that URL is revoked
-      expect(mockRevokeObjectURL).toHaveBeenCalledWith('mock-blob-url');
-    });
-
-    it('handles empty content', () => {
-      const content = '';
-      const filename = 'empty-export.csv';
-
-      expect(() => downloadCSV(content, filename)).not.toThrow();
-      
-      expect(mockCreateObjectURL).toHaveBeenCalled();
-      expect(mockLink.click).toHaveBeenCalled();
-    });
-
-    it('handles special characters in filename', () => {
-      const content = 'test content';
-      const filename = 'export with spaces & symbols.csv';
-
-      downloadCSV(content, filename);
-
-      expect(mockLink.setAttribute).toHaveBeenCalledWith('download', filename);
-    });
-
-    it('handles large CSV content', () => {
-      // Create a large CSV content
-      const largeContent = Array(10000).fill('line,data,content').join('\n');
-      const filename = 'large-export.csv';
-
-      expect(() => downloadCSV(largeContent, filename)).not.toThrow();
-      
-      expect(mockCreateObjectURL).toHaveBeenCalled();
-      expect(mockLink.click).toHaveBeenCalled();
-      expect(mockRevokeObjectURL).toHaveBeenCalled();
-    });
+  it('makes a CSV file under the name it was given', () => {
+    const { blob, fileName } = csvFile('Name,Value\nTest,123', 'spaces & symbols.csv');
+    expect(fileName).toBe('spaces & symbols.csv');
+    expect(blob.type).toBe('text/csv;charset=utf-8');
+    expect(blob.size).toBe(19);
   });
 
   describe('integration tests', () => {

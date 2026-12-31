@@ -58,7 +58,7 @@ function Question({ question }: { question: PendingQuestion }): React.JSX.Elemen
               ref={cancelRef}
               type="button"
               onClick={() => question.answer(false)}
-              className="px-4 py-2 whitespace-nowrap border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+              className="justify-center px-4 py-2 whitespace-nowrap border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
             >
               Cancel
             </button>
@@ -67,7 +67,7 @@ function Question({ question }: { question: PendingQuestion }): React.JSX.Elemen
             ref={confirmRef}
             type="button"
             onClick={() => question.answer(true)}
-            className={`px-4 py-2 rounded-lg ${
+            className={`justify-center px-4 py-2 rounded-lg ${
               question.destructive
                 ? 'bg-red-600 text-white hover:bg-red-700'
                 : 'bg-primary-action text-on-primary-action hover:bg-primary-action-hover'
