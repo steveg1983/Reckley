@@ -41,6 +41,13 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-31',
     area: 'App',
+    title: 'The search box looks in notes, tags and split payments',
+    body:
+      'Search now finds a payment by its notes, its tags, or the group its category is in, and a split payment by any of the categories it is split into. Claude, on Pro, finds split payments by category too.',
+  },
+  {
+    date: '2026-12-31',
+    area: 'App',
     title: 'Every answer you have given is remembered',
     body: 'If you had answered more than a thousand suggestions, the oldest answers were not read: pairs you had said are not duplicates came back, and some payments you had confirmed as regular were missing from your forecast. All of them are now used. If they cannot be loaded, the app says so.',
   },

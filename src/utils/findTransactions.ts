@@ -11,13 +11,11 @@
  * treadmill (see FIND_RESULT_CAP).
  *
  * ─ WHAT IT SEARCHES, AND WHY ONLY THAT ─────────────────────────────────────
- * The description and the amount. Those are the two things a person actually
- * remembers about a transaction they are hunting for — "the ironmongers", "the
- * one for a hundred and forty-one fifty" — and keeping the field list short is
- * what makes an empty result trustworthy: the view can state exactly what was
- * searched, so "no matches" means something. Category, tags and notes belong to
- * the register's own filter, where the user has already narrowed to one account
- * and is looking at those columns.
+ * The description, the amount, what the Category column reads, the tags and the
+ * notes: what the search box at the top of every page looks in, because its last
+ * line opens this list and the two must find the same payments. The page says
+ * which they are, so "no matches" means something. Several words must all be
+ * found, though not all in one place: "tesco picnic" is a payee and a note.
  *
  * ─ THE AMOUNT RULE (two halves, both needed) ───────────────────────────────
  * 1. SUBSTRING. The account register and the reconcile list ask
@@ -167,13 +165,16 @@ export function matchesFindText(transaction: Transaction, text: string): boolean
 export function findTransactions(
   transactions: readonly Transaction[],
   criteria: FindCriteria,
-  cap: number = FIND_RESULT_CAP
+  cap: number = FIND_RESULT_CAP,
+  /** What a row's Category column reads. */
+  categoryLabel: (transaction: Transaction) => string = () => ''
 ): FindOutcome {
   if (isFindCriteriaEmpty(criteria)) {
     return { rows: [], total: 0, capped: false };
   }
 
   const { from, to } = dayWindow(criteria);
+  const words = criteria.text.toLowerCase().split(/\s+/).filter(word => word !== '');
   const matches: Transaction[] = [];
 
   for (const transaction of transactions) {
@@ -187,7 +188,11 @@ export function findTransactions(
       if (to !== null && !(when <= to)) continue;
     }
 
-    if (!matchesFindText(transaction, criteria.text)) continue;
+    if (!matchesFindText(transaction, criteria.text)) {
+      const read = [categoryLabel(transaction), transaction.type, transaction.notes ?? '', ...(transaction.tags ?? [])]
+        .map(field => field.toLowerCase());
+      if (!words.every(word => matchesFindText(transaction, word) || read.some(field => field.includes(word)))) continue;
+    }
 
     matches.push(transaction);
   }

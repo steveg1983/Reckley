@@ -4,7 +4,8 @@ import React, {
   useEffect,
   useImperativeHandle,
   forwardRef,
-  useCallback
+  useCallback,
+  useMemo
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -15,12 +16,16 @@ import {
 } from './icons';
 import { useGlobalSearch, type SearchResult } from '../hooks/useGlobalSearch';
 import { useDebounce } from '../hooks/useDebounce';
+import { formatCount } from '../utils/localeFormat';
 import { isDemoModeRuntimeAllowed } from '../utils/runtimeMode';
 import { buildTransactionRegisterPath } from '../utils/transactionDeepLink';
 
 export interface GlobalSearchHandle {
   focusInput: () => void;
 }
+
+/** The best matches the panel draws. The rest are in Find. */
+const RESULTS_DRAWN = 50;
 
 interface GlobalSearchProps {
   placeholder?: string;
@@ -121,7 +126,8 @@ const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(
     const [isHoveringResults, setIsHoveringResults] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const debouncedQuery = useDebounce(query, 250);
-    const { results, hasResults, resultCount } = useGlobalSearch(debouncedQuery);
+    const { results: everyResult, hasResults, resultCount } = useGlobalSearch(debouncedQuery);
+    const results = useMemo(() => everyResult.slice(0, RESULTS_DRAWN), [everyResult]);
     const navigate = useNavigate();
     const containerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -189,7 +195,7 @@ const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(
     }, [navigate, carryDemo, dismiss]);
 
     /**
-     * "See all N results" — the drop-down is a shortlist, Find is the answer.
+     * "See matching transactions in Find": the drop-down is a shortlist, Find is the answer.
      *
      * The panel shows what it can fit; a search that matches ninety rows has to
      * be able to go somewhere, and that somewhere is Find, carrying the words
@@ -289,7 +295,8 @@ const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(
             {showResultsPanel && (
               <div className="py-2">
                 <div className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400 px-4 pb-2">
-                  {resultCount} result{resultCount !== 1 ? 's' : ''}
+                  {formatCount(resultCount)} result{resultCount !== 1 ? 's' : ''}
+                  {resultCount > RESULTS_DRAWN && `, best ${RESULTS_DRAWN} shown`}
                 </div>
                 <ul role="listbox" aria-label="Search results" className="max-h-80 overflow-y-auto">
                   {results.map((result, index) => {
@@ -338,7 +345,7 @@ const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(
                     // no hover ink to state (stock-blue ruling, 28 Aug 2026).
                     className="w-full px-4 py-2.5 text-left text-sm font-medium text-primary hover:bg-[#c5cfdf] dark:hover:bg-gray-700/70 transition-colors"
                   >
-                    See all {resultCount} result{resultCount !== 1 ? 's' : ''} in Find
+                    See matching transactions in Find
                   </button>
                 </div>
               </div>

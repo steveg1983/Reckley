@@ -89,7 +89,7 @@ const openFind = (entry = '/find'): void => {
   );
 };
 
-const box = (): HTMLElement => screen.getByLabelText('Find transactions by description or amount');
+const box = (): HTMLElement => screen.getByLabelText('Find transactions by description, amount, category, tag or note');
 
 const type = (text: string): void => {
   fireEvent.change(box(), { target: { value: text } });

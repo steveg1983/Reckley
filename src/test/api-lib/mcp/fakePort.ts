@@ -81,10 +81,11 @@ const dayOf = (date: Date | string): string => new Date(date).toISOString().slic
 /** Newest-first over ISO days and ids: a code-point order, no locale involved. */
 const byCodePoint = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);
 
-function matches(t: Transaction, filter: TransactionFilter): boolean {
+function matches(t: Transaction, filter: TransactionFilter, lines: readonly TransactionSplit[]): boolean {
   if (filter.text && !t.description.toLowerCase().includes(filter.text.toLowerCase())) return false;
   if (filter.accountId && t.accountId !== filter.accountId) return false;
-  if (filter.categoryId && t.category !== filter.categoryId) return false;
+  if (filter.categoryId && t.category !== filter.categoryId &&
+    !lines.some(line => line.transactionId === t.id && line.category === filter.categoryId)) return false;
   if (filter.from && dayOf(t.date) < filter.from) return false;
   if (filter.to && dayOf(t.date) > filter.to) return false;
   if (filter.minAmount !== undefined && t.amount < filter.minAmount) return false;
@@ -116,7 +117,7 @@ export function fakePort(over: Partial<{ accounts: PortAccount[]; transactions: 
     async preferenceValues() { return over.preferences ?? {}; },
     async searchTransactions(filter, page) {
       const all = rows
-        .filter(t => matches(t, filter))
+        .filter(t => matches(t, filter, lines))
         .sort((a, b) => byCodePoint(dayOf(b.date), dayOf(a.date)) || byCodePoint(b.id, a.id));
       if (page.oldestFirst) all.reverse();
       return { rows: all.slice(page.offset, page.offset + page.limit), total: all.length };
