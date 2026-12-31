@@ -134,6 +134,23 @@ describe('Layout', () => {
     });
   });
 
+  it('"/" goes to the search, and stays a character while somebody is typing', async () => {
+    renderWithProviders(<Layout />);
+    const searchInput = await screen.findByPlaceholderText('Search...');
+    const box = document.body.appendChild(document.createElement('textarea'));
+    try {
+      box.focus();
+      fireEvent.keyDown(box, { key: '/' });
+      expect(document.activeElement).toBe(box);
+      box.blur();
+
+      fireEvent.keyDown(document.body, { key: '/' });
+      await waitFor(() => { expect(document.activeElement).toBe(searchInput); });
+    } finally {
+      box.remove();
+    }
+  });
+
   it('leaves the search results room to hang below the box', async () => {
     renderWithProviders(<Layout />);
 

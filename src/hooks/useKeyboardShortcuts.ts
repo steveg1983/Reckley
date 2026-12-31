@@ -242,15 +242,6 @@ export function useGlobalKeyboardShortcuts(onHelpOpen?: () => void): UseGlobalKe
         return;
       }
 
-      // Handle '/' for search focus
-      if (event.key === '/' && !event.ctrlKey && !event.altKey && !event.metaKey) {
-        event.preventDefault();
-        const searchInput = document.querySelector('[data-search-input]') as HTMLInputElement;
-        if (searchInput) {
-          searchInput.focus();
-        }
-      }
-      
       // Handle '?' for help
       if (event.key === '?' && !event.ctrlKey && !event.altKey && !event.metaKey) {
         event.preventDefault();
@@ -294,14 +285,14 @@ export function getAllShortcuts(): KeyboardShortcut[] {
     { key: 'n b', description: 'New Budget', category: 'Quick Actions', action: () => {} },
     
     // Global shortcuts
-    { key: 'Alt+N', description: 'Add new transaction (from any page)', category: 'Global', action: () => {}, altKey: true },
-    { key: 'Ctrl+K', description: 'Open global search', category: 'Global', action: () => {}, ctrlKey: true },
-    { key: '/', description: 'Focus search input', category: 'Global', action: () => {} },
+    { key: 'n', description: 'Add new transaction (from any page)', category: 'Global', action: () => {}, altKey: true },
+    { key: 'k', description: 'Open global search', category: 'Global', action: () => {}, ctrlKey: true },
+    { key: '/', description: 'Open global search, when not typing', category: 'Global', action: () => {} },
     { key: '?', description: 'Show keyboard shortcuts', category: 'Global', action: () => {} },
     { key: 'Escape', description: 'Close modal/dialog', category: 'Global', action: () => {} },
     
     // Utility
-    { key: 'Ctrl+R', description: 'Refresh data', category: 'Utility', action: () => {}, ctrlKey: true },
-    { key: 'Ctrl+P', description: 'Print', category: 'Utility', action: () => {}, ctrlKey: true },
+    { key: 'r', description: 'Refresh data', category: 'Utility', action: () => {}, ctrlKey: true },
+    { key: 'p', description: 'Print', category: 'Utility', action: () => {}, ctrlKey: true },
   ];
 }

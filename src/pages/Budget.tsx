@@ -367,6 +367,18 @@ function BudgetView() {
     if (alerts.length > 0) checkBudgetAlerts(alerts);
   }, [warnable, mutedBudgets, alertThreshold, checkBudgetAlerts]);
 
+  // The "New Budget" shortcut lands on /budget?action=add, as the Accounts
+  // page's does on its own. Read and taken off the address, so a reload or
+  // Back does not open the form again.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('action') !== 'add') return;
+    setEditingBudget(null);
+    setIsModalOpen(true);
+    params.delete('action');
+    navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
+  }, [location.pathname, location.search, navigate]);
+
   const handleEdit = (budget: Budget) => {
     setEditingBudget(budget);
     setIsModalOpen(true);

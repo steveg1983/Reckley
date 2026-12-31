@@ -117,6 +117,14 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
   const [isSplitMode, setIsSplitMode] = useState(false);
   const [splitLines, setSplitLines] = useState<SplitLineDraft[]>([]);
   const [splitsLoading, setSplitsLoading] = useState(false);
+  /**
+   * The stored lines could not be read. An empty editor over a split payment
+   * looks like a split with nothing in it, and unticking the box and saving
+   * would have deleted the real lines, so nothing is saved until they are here.
+   */
+  const [splitsFailed, setSplitsFailed] = useState(false);
+  const [splitsAttempt, setSplitsAttempt] = useState(0);
+  const splitsUnread = splitsLoading || splitsFailed;
   // Money-style transfer flow: converting an existing row into a transfer
   // (via a To/From category or the Transfer type) opens a match-or-create
   // confirmation instead of writing blindly.
@@ -185,6 +193,9 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
         const advanceDirection = advanceDirectionRef.current;
         advanceDirectionRef.current = null;
         try {
+          if (splitsUnread) {
+            throw new Error('The split lines have not loaded yet, so nothing was saved.');
+          }
           const isTransfer = data.type === 'transfer';
           // A freshly-chosen outgoing transfer encodes its target in the
           // category ('transfer:<id>'); an existing transfer being edited keeps
@@ -687,9 +698,12 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
   // split state so batch mode (Save & Next) never leaks lines between rows.
   useEffect(() => {
     let cancelled = false;
+    setSplitsFailed(false);
     if (transaction?.isSplit) {
       setIsSplitMode(true);
       setSplitsLoading(true);
+      // Never the last payment's lines while this one's are on their way.
+      setSplitLines([]);
       getTransactionSplits(transaction.id)
         .then(splits => {
           if (cancelled) return;
@@ -713,6 +727,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
         .catch(error => {
           if (!cancelled) {
             logger.error('Failed to load transaction splits', error as Error);
+            setSplitsFailed(true);
           }
         })
         .finally(() => {
@@ -728,7 +743,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
     return () => {
       cancelled = true;
     };
-  }, [transaction, getTransactionSplits, logger, splitDirectionFor]);
+  }, [transaction, getTransactionSplits, logger, splitDirectionFor, splitsAttempt]);
 
   const handleSplitToggle = (checked: boolean): void => {
     setIsSplitMode(checked);
@@ -1350,7 +1365,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
                     // Un-splitting deletes every line, and one of these lines is
                     // half of a transfer — the row on the other side would be
                     // left pointing at nothing.
-                    disabled={splitHasLinkedLeg}
+                    disabled={splitHasLinkedLeg || splitsUnread}
                     title={splitHasLinkedLeg
                       ? 'One of these lines is a transfer — delete that transfer first to un-split this transaction'
                       : undefined}
@@ -1438,6 +1453,17 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
                 <div className="space-y-2">
                   {splitsLoading ? (
                     <p className="text-sm text-gray-500 dark:text-gray-400 py-2">Loading splits…</p>
+                  ) : splitsFailed ? (
+                    <div role="alert" className="text-sm text-gray-700 dark:text-gray-300 py-2">
+                      <p>The lines of this split could not be loaded, so it cannot be saved yet. Nothing has changed.</p>
+                      <button
+                        type="button"
+                        onClick={() => setSplitsAttempt(attempt => attempt + 1)}
+                        className="mt-1 text-primary hover:text-secondary"
+                      >
+                        Try again
+                      </button>
+                    </div>
                   ) : (
                     <>
                       {splitLines.map((line, index) => {
@@ -1831,7 +1857,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
               {transaction && onSaveAndPrevious && (
                 <button
                   type="submit"
-                  disabled={isSubmitting || splitValidationMessage !== null}
+                  disabled={isSubmitting || splitsUnread || splitValidationMessage !== null}
                   onClick={() => { advanceDirectionRef.current = 'previous'; }}
                   className="flex-auto sm:flex-none px-2 sm:px-4 py-2 text-sm leading-tight whitespace-normal sm:whitespace-nowrap bg-[#2d3a4d] text-white rounded-lg hover:bg-[#3a4a5f] disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Save this transaction and move to the previous one in the list"
@@ -1841,7 +1867,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
               )}
               <button
                 type="submit"
-                disabled={isSubmitting || splitValidationMessage !== null}
+                disabled={isSubmitting || splitsUnread || splitValidationMessage !== null}
                 className="flex-auto sm:flex-none px-2 sm:px-4 py-2 text-sm leading-tight whitespace-normal sm:whitespace-nowrap bg-[#1a2332] text-white rounded-lg hover:bg-secondary disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? 'Saving…' : transaction ? 'Save Changes' : 'Add Transaction'}
@@ -1849,7 +1875,7 @@ export default function EditTransactionModal({ isOpen, onClose, transaction, def
               {transaction && onSaveAndNext && (
                 <button
                   type="submit"
-                  disabled={isSubmitting || splitValidationMessage !== null}
+                  disabled={isSubmitting || splitsUnread || splitValidationMessage !== null}
                   onClick={() => { advanceDirectionRef.current = 'next'; }}
                   className="flex-auto sm:flex-none px-2 sm:px-4 py-2 text-sm leading-tight whitespace-normal sm:whitespace-nowrap bg-[#2d3a4d] text-white rounded-lg hover:bg-[#3a4a5f] disabled:opacity-50 disabled:cursor-not-allowed"
                   title="Save this transaction and move to the next one in the list"

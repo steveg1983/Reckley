@@ -251,6 +251,14 @@ export default function Layout(): React.JSX.Element {
         && (e.target.isContentEditable || e.target.matches('input, textarea, select'));
       const pressed = inTextBox ? e.key : shortcutKey(e);
 
+      // "/" opens the search too, as the shortcuts list says. Not in a text
+      // box, where it is a character, and not over an open dialog.
+      if (e.key === '/' && !inTextBox && !e.ctrlKey && !e.metaKey && !e.altKey
+        && document.querySelector('[role="dialog"]') === null) {
+        e.preventDefault();
+        focusSearch();
+      }
+
       // Alt + N to open Add Transaction (global shortcut)
       if (e.altKey && !e.ctrlKey && pressed === 'n') {
         e.preventDefault();

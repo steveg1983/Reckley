@@ -476,6 +476,7 @@ function AccountsList() {
 
   const topLevelAccounts = useMemo(() => selectTopLevelAccounts(openAccounts), [openAccounts]);
   const [closedAccounts, setClosedAccounts] = useState<Account[]>([]);
+  const [closedAccountsFailed, setClosedAccountsFailed] = useState(false);
   const [showClosedAccounts, setShowClosedAccounts] = useState(false);
   const [reopeningId, setReopeningId] = useState<string | null>(null);
 
@@ -496,10 +497,13 @@ function AccountsList() {
   const loadClosedAccounts = useCallback(async () => {
     try {
       const closed = await dataPort.listClosedAccounts();
-      if (isMountedRef.current) setClosedAccounts(closed);
+      if (isMountedRef.current) {
+        setClosedAccounts(closed);
+        setClosedAccountsFailed(false);
+      }
     } catch {
-      // Non-fatal: the section simply shows empty; a retry happens on next open.
-      if (isMountedRef.current) setClosedAccounts([]);
+      // Said on the page: with no band at all, closed accounts look deleted.
+      if (isMountedRef.current) setClosedAccountsFailed(true);
     }
   }, []);
 
@@ -3257,6 +3261,18 @@ function AccountsList() {
           Here it would be worse than a fold — the band would be a closed door
           with a count on it, and the count would be the only evidence the
           search had found anything at all. */}
+      {closedAccountsFailed && (
+        <p role="alert" className="mt-6 px-4 text-sm text-gray-700 dark:text-gray-300">
+          Your closed accounts could not be loaded. Nothing has been lost.{' '}
+          <button
+            type="button"
+            onClick={() => void loadClosedAccounts()}
+            className="text-primary hover:text-secondary"
+          >
+            Try again
+          </button>
+        </p>
+      )}
       {matchedClosedAccounts.length > 0 && (
         <div className="mt-6 bg-white dark:bg-gray-800 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-700 overflow-hidden">
           <button

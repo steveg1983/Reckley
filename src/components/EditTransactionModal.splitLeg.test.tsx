@@ -311,3 +311,68 @@ describe('EditTransactionModal — split lines that are transfers', () => {
     });
   });
 });
+
+describe('EditTransactionModal: a split whose lines have not been read', () => {
+  const OTHER = '44444444-4444-4444-8444-444444444444';
+  const PLAIN_LINES: TransactionSplit[] = [
+    { id: 'line-1', transactionId: TXN, category: 'det-tax', amount: -300, sortOrder: 1 },
+    { id: 'line-2', transactionId: TXN, category: 'det-tax', amount: -100, sortOrder: 2 },
+  ];
+  const SPLIT: Transaction = { ...EXPENSE, category: '', isSplit: true };
+  const saveButton = (): HTMLElement => screen.getByRole('button', { name: 'Save Changes' });
+  const modal = (transaction: Transaction) => (
+    <EditTransactionModal isOpen onClose={vi.fn()} transaction={transaction} />
+  );
+
+  beforeEach(() => {
+    mocks.app.accounts = [account(CURRENT, 'Current Account'), account(SAVINGS, 'Savings')];
+    mocks.app.categories = categories;
+    mocks.app.transactions = [SPLIT];
+    mocks.app.updateTransaction.mockClear();
+    mocks.app.setTransactionSplits.mockClear();
+    mocks.app.getTransactionSplits.mockReset();
+  });
+
+  it('says so, and neither saves nor lets the split be taken off', async () => {
+    mocks.app.getTransactionSplits.mockRejectedValue(new Error('offline'));
+    render(modal(SPLIT));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded');
+    expect(saveButton()).toBeDisabled();
+    expect(splitToggle()).toBeDisabled();
+
+    fireEvent.submit(saveButton());
+    await Promise.resolve();
+    expect(mocks.app.updateTransaction).not.toHaveBeenCalled();
+    expect(mocks.app.setTransactionSplits).not.toHaveBeenCalled();
+  });
+
+  it('reads them again when asked, and then saves as usual', async () => {
+    mocks.app.getTransactionSplits
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(PLAIN_LINES);
+    render(modal(SPLIT));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByLabelText('Split line 1 amount')).toHaveValue('300.00');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    expect(splitToggle()).toBeEnabled();
+  });
+
+  it('never shows one payment\'s lines while the next one\'s are on their way', async () => {
+    mocks.app.getTransactionSplits
+      .mockResolvedValueOnce(PLAIN_LINES)
+      .mockRejectedValue(new Error('offline'));
+    const { rerender } = render(modal(SPLIT));
+    expect(await screen.findByLabelText('Split line 1 amount')).toBeInTheDocument();
+
+    rerender(modal({ ...SPLIT, id: OTHER }));
+
+    expect(screen.queryByLabelText('Split line 1 amount')).not.toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Split line 1 amount')).not.toBeInTheDocument();
+  });
+});

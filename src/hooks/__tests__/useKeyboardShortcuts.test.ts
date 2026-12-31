@@ -349,32 +349,6 @@ describe('useGlobalKeyboardShortcuts', () => {
     expect(result.current.activeSequence).toBeNull();
   });
 
-  it('handles search focus shortcut', () => {
-    renderHook(() => useGlobalKeyboardShortcuts(), {
-      wrapper: AllProviders
-    });
-
-    const mockFocus = vi.fn();
-    const mockSearchInput = document.createElement('input');
-    mockSearchInput.focus = mockFocus;
-    
-    vi.spyOn(document, 'querySelector').mockReturnValue(mockSearchInput);
-
-    // Press '/' to focus search
-    triggerKeydown({
-      key: '/',
-      ctrlKey: false,
-      altKey: false,
-      shiftKey: false,
-      metaKey: false,
-      preventDefault: vi.fn(),
-      stopPropagation: vi.fn(),
-      target: document.body
-    });
-
-    expect(mockFocus).toHaveBeenCalled();
-  });
-
   it('handles help shortcut', () => {
     const mockHelpOpen = vi.fn();
     renderHook(() => useGlobalKeyboardShortcuts(mockHelpOpen), {

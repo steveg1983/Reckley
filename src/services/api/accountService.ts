@@ -164,6 +164,9 @@ class AccountServiceImpl {
    * Closed (deactivated) accounts — the Microsoft Money model: closing hides
    * an account and its transfer category but preserves every transaction, and
    * it can be reopened at any time from the Closed Accounts section.
+   *
+   * A read that failed THROWS. It used to answer an empty list, so the page of
+   * a closed account said the account no longer existed.
    */
   async getClosedAccounts(userId: string): Promise<Account[]> {
     if (!this.isSupabaseReady()) {
@@ -188,7 +191,7 @@ class AccountServiceImpl {
       return (data || []).map(mapAccountFromDb);
     } catch (error) {
       this.logger.error('AccountService.getClosedAccounts error:', error as Error);
-      return [];
+      throw error;
     }
   }
 

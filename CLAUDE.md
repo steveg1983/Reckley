@@ -1197,6 +1197,16 @@ is which, check every line, save the ones that are ready.
 - `utils/ledgerDaysAnywhere.test.ts` holds it in eleven zones. A test that builds a row with
   `new Date('2026-03-01')` skips the boundary, and passes only because the machine is in the UK.
 
+### A read that failed is never "nothing there" (2026‑12‑31)
+
+- ⚠️ **`autoSyncService.checkCloudData` throws when it cannot tell.** "The account is empty" is what sends
+  the browser's own ledger up into it at sign-in, and a failed read used to answer exactly that.
+- **`getClosedAccounts` throws too.** The hooks that only name or total still fall back to the open accounts;
+  the two pages about accounts say it could not be loaded, with Try again.
+- **The transaction form saves nothing while a split's lines are unread** (`splitsUnread`), and never shows the
+  last payment's lines in the meantime: unticking Split over an empty editor would have deleted them.
+- `?action=add` opens the form on `/budget`, as it does on `/accounts`.
+
 ### Tags are kept (2026‑12‑28)
 
 - **A tag's colour and description are an account setting** (`tags.defined.v1`,

@@ -292,6 +292,21 @@ describe('AccountService (deterministic fallback)', () => {
     });
   });
 
+  it('getClosedAccounts throws when the read fails, rather than answering "none"', async () => {
+    const order = vi.fn(async () => ({ data: null, error: { message: 'offline' } }));
+    const from = vi.fn(() => ({ select: () => ({ eq: () => ({ eq: () => ({ order }) }) }) }));
+    const service = createAccountService({
+      isSupabaseConfigured: () => true,
+      storageAdapter: createStorage(),
+      logger,
+      now,
+      uuid,
+      supabaseClient: { from } as never
+    });
+
+    await expect(service.getClosedAccounts('user-1')).rejects.toThrow();
+  });
+
   describe('creating an account in the cloud', () => {
     // Invented throughout: no real bank, no real sort code, no real number.
     const newAccount = (overrides: Partial<Account> = {}): Omit<Account, 'id'> => {
