@@ -1398,6 +1398,14 @@ is which, check every line, save the ones that are ready.
 - **No double casts are left outside tests.** A `transactions` row is read by `toTransaction`, which refuses
   an answer with no id.
 
+### A bank can send a person back signed out (2026‑12‑31)
+
+- **A phone's banking app returns to the phone's own browser**, not to the Reckley app, and that browser has its
+  own sign-in. `/auth/callback` asks for it and comes back to the same address, code and all.
+- ⚠️ **Never finish a connection without the sign-in**, whatever the signed state says: the person approving at the
+  bank may not be the one who started it, and their bank would land in somebody else's account.
+- The code works once and the state lasts ten minutes. Going back into the app itself needs an iPhone build.
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 **LIVE since 26 Dec 2026, and proven with real money.** That night the owner
