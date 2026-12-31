@@ -68,11 +68,11 @@ async function handler(req: VercelRequest, res: VercelResponse) {
 
     const statePayload = decodeStateToken(body.state);
     if (!statePayload) {
-      return createErrorResponse(res, 400, 'Invalid or expired state token', 'invalid_state');
+      return createErrorResponse(res, 400, 'This connection took too long to finish, so the bank has to be asked again. Start again from Open Banking.', 'invalid_state');
     }
 
     if (statePayload.userId !== auth.userId) {
-      return createErrorResponse(res, 403, 'State token does not match user', 'invalid_state');
+      return createErrorResponse(res, 403, 'This connection was started from a different Reckley account. Sign in with that one, or start again from Open Banking.', 'invalid_state');
     }
 
     const userId = auth.userId;
