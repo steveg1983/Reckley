@@ -12,6 +12,9 @@ const logger = createScopedLogger('BankingCallback');
 
 type Status = 'idle' | 'working' | 'success' | 'error';
 
+/** This page has no app bar over it, so in the iPhone app it pays the status bar itself. */
+const UNDER_THE_CLOCK = { paddingTop: 'calc(1rem + var(--wt-status-bar-inset, 0px))' };
+
 /**
  * Where a bank sends a person back to, with a code that works once.
  *
@@ -143,11 +146,11 @@ export default function BankingCallback() {
     }
   }, [code, state, error, errorDescription, isLoaded, isSignedIn, beganSignedOut, offerTheApp, finish, notifyOpener, closeIfPopup]);
 
-  const primary = 'px-4 py-2 border border-transparent dark:border-white/20 bg-[#1a2332] text-white rounded-lg hover:bg-[#2d3a4d]';
+  const primary = 'flex items-center justify-center px-4 py-2 border border-transparent dark:border-white/20 bg-[#1a2332] text-white rounded-lg hover:bg-[#2d3a4d]';
 
   if (offerTheApp) {
     return (
-      <div className="p-4">
+      <div className="p-4" style={UNDER_THE_CLOCK}>
         <PageWrapper title="Bank Connection">
           <div className="max-w-xl mx-auto bg-white dark:bg-gray-800 rounded-2xl shadow p-8 text-center space-y-4">
             <h2 className="text-2xl font-semibold text-gray-900 dark:text-white">Return to the Reckley app</h2>
@@ -176,7 +179,7 @@ export default function BankingCallback() {
 
   if (beganSignedOut && status === 'idle' && code && state) {
     return (
-      <div className="p-4">
+      <div className="p-4" style={UNDER_THE_CLOCK}>
         <PageWrapper title="Bank Connection">
           <div className="max-w-xl mx-auto bg-white dark:bg-gray-800 rounded-2xl shadow p-8 text-center space-y-4">
             <h2 className="text-2xl font-semibold text-gray-900 dark:text-white">
@@ -205,7 +208,7 @@ export default function BankingCallback() {
   }
 
   return (
-    <div className="p-4">
+    <div className="p-4" style={UNDER_THE_CLOCK}>
       <PageWrapper title="Bank Connection">
         <div className="max-w-xl mx-auto bg-white dark:bg-gray-800 rounded-2xl shadow p-8 text-center space-y-4">
           <h2 className="text-2xl font-semibold text-gray-900 dark:text-white">
@@ -231,7 +234,7 @@ export default function BankingCallback() {
             </button>
             <button
               onClick={() => navigate('/accounts')}
-              className="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
+              className="flex items-center justify-center px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
             >
               Not now
             </button>
