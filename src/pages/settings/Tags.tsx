@@ -12,6 +12,7 @@ import { replaceTag } from '../../utils/tagDefinitions';
 import { askToConfirm, tellUser } from '../../utils/askUser';
 import { formatCount } from '../../utils/localeFormat';
 import { importRulesService } from '../../services/importRulesService';
+import { tellTagLeftBehind, type LeftBehind } from '../../utils/leftBehindByMerge';
 import { useToast } from '../../contexts/ToastContext';
 
 interface TagFormData {
@@ -99,23 +100,33 @@ export default function Tags() {
     return failed;
   };
 
-  /** Import rules and saved reports hold the name too, and would go on using the old one. */
-  const renameEverywhereElse = async (from: string, to: string): Promise<void> => {
-    await importRulesService.hydrate();
-    for (const rule of importRulesService.getRules()) {
-      if (!rule.actions.some(action => action.type === 'addTag' && action.value === from)) continue;
-      importRulesService.updateRule(rule.id, {
-        actions: rule.actions.map(action =>
-          action.type === 'addTag' && action.value === from ? { ...action, value: to } : action)
-      });
-    }
+  /**
+   * Import rules and saved reports hold the name too, and would go on using
+   * the old one. Answers with what could not be changed.
+   */
+  const renameEverywhereElse = async (from: string, to: string): Promise<LeftBehind> => {
+    const followed = await importRulesService.change(saves => {
+      for (const rule of importRulesService.getRules()) {
+        if (!rule.actions.some(action => action.type === 'addTag' && action.value === from)) continue;
+        importRulesService.updateRule(rule.id, {
+          actions: rule.actions.map(action =>
+            action.type === 'addTag' && action.value === from ? { ...action, value: to } : action)
+        }, saves);
+      }
+    });
+    const reports: string[] = [];
     for (const report of customReports) {
       if (!report.filters.tags?.includes(from)) continue;
-      await saveCustomReport({
-        ...report,
-        filters: { ...report.filters, tags: replaceTag(report.filters.tags, from, to) }
-      });
+      try {
+        await saveCustomReport({
+          ...report,
+          filters: { ...report.filters, tags: replaceTag(report.filters.tags, from, to) }
+        });
+      } catch {
+        reports.push(report.name);
+      }
     }
+    return { importRules: !followed, reports };
   };
 
   const renameTag = async (from: string, details: TagFormData): Promise<void> => {
@@ -130,7 +141,7 @@ export default function Tags() {
       return;
     }
     updateTag(from, details);
-    await renameEverywhereElse(from, details.name);
+    tellTagLeftBehind(from, await renameEverywhereElse(from, details.name));
   };
 
   const handleSubmit = async (e: React.FormEvent): Promise<void> => {

@@ -99,13 +99,36 @@ export class ImportRulesService {
     return this.hydrated;
   }
 
+  /** The account keeps rules and they have not been read, so what is in memory is not known to be all of them. */
+  isUnread(): boolean {
+    return defaultRulesStore() !== null && !this.hydrated;
+  }
+
   /**
-   * Write one change through to the store, if there is one.
+   * Make changes a person asked for, and answer whether they were kept.
    *
-   * Failures are reported rather than thrown: the change is already in memory
-   * and in localStorage, so the user's next import behaves as they expect —
-   * but a rule that looks saved and is not is precisely what this move was
-   * meant to end, so it must not pass in silence.
+   * All of `work`'s changes go through `saves`. If one was not saved, the rules
+   * go back to what they were: a rule that looks saved and is not would be gone
+   * at the next load. Nothing is changed while the account's rules are unread,
+   * because reading them replaces what is in memory, a rule just added included.
+   */
+  async change(work: (saves: Promise<boolean>[]) => void): Promise<boolean> {
+    if (this.isUnread()) await this.hydrate();
+    if (this.isUnread()) return false;
+    const before = [...this.rules];
+    const saves: Promise<boolean>[] = [];
+    work(saves);
+    if ((await Promise.all(saves)).every(Boolean)) return true;
+    this.rules = before;
+    this.saveRules();
+    // Of several changes some may have been saved; the account knows which.
+    await this.hydrate();
+    return false;
+  }
+
+  /**
+   * Write one change through to the store, if there is one, and answer whether
+   * it was kept.
    */
   private async persist(what: string, change: (store: RulesStore) => Promise<void>): Promise<boolean> {
     const store = defaultRulesStore();
@@ -149,7 +172,7 @@ export class ImportRulesService {
     return this.rules.find(rule => rule.id === id);
   }
 
-  addRule(rule: Omit<ImportRule, 'id' | 'createdAt' | 'updatedAt'>): ImportRule {
+  addRule(rule: Omit<ImportRule, 'id' | 'createdAt' | 'updatedAt'>, saves: Promise<boolean>[] = []): ImportRule {
     const timestamp = this.nowProvider();
     const newRule: ImportRule = {
       ...rule,
@@ -157,39 +180,32 @@ export class ImportRulesService {
       createdAt: timestamp,
       updatedAt: timestamp
     };
-    this.rules.push(newRule);
+    this.rules = [...this.rules, newRule];
     this.saveRules();
     // The store mints the real id. Swap it in when it arrives, so the next
     // edit or delete addresses the row that exists rather than the timestamp
     // this browser invented.
-    void this.persist('that rule', async store => {
+    saves.push(this.persist('that rule', async store => {
       const saved = await store.insert(rule);
-      const index = this.rules.findIndex(r => r.id === newRule.id);
-      if (index !== -1) {
-        this.rules[index] = saved;
-        this.saveRules();
-      }
-    });
+      this.rules = this.rules.map(r => (r.id === newRule.id ? saved : r));
+      this.saveRules();
+    }));
     return newRule;
   }
 
-  updateRule(id: string, updates: Partial<Omit<ImportRule, 'id' | 'createdAt'>>): void {
-    const index = this.rules.findIndex(rule => rule.id === id);
-    if (index !== -1) {
-      this.rules[index] = {
-        ...this.rules[index],
-        ...updates,
-        updatedAt: this.nowProvider()
-      };
+  updateRule(id: string, updates: Partial<Omit<ImportRule, 'id' | 'createdAt'>>, saves: Promise<boolean>[] = []): void {
+    if (this.rules.some(rule => rule.id === id)) {
+      this.rules = this.rules.map(rule =>
+        rule.id === id ? { ...rule, ...updates, updatedAt: this.nowProvider() } : rule);
       this.saveRules();
-      void this.persist('that change', store => store.update(id, updates));
+      saves.push(this.persist('that change', store => store.update(id, updates)));
     }
   }
 
-  deleteRule(id: string): void {
+  deleteRule(id: string, saves: Promise<boolean>[] = []): void {
     this.rules = this.rules.filter(rule => rule.id !== id);
     this.saveRules();
-    void this.persist('that deletion', store => store.remove(id));
+    saves.push(this.persist('that deletion', store => store.remove(id)));
   }
 
   /**
@@ -201,8 +217,7 @@ export class ImportRulesService {
     await this.hydrate();
     const saves: Promise<boolean>[] = [];
     for (const [from, to] of joined) this.remapCategory(from, to, saves);
-    const read = this.hydrated || !defaultRulesStore();
-    return (await Promise.all(saves)).every(Boolean) && read;
+    return (await Promise.all(saves)).every(Boolean) && !this.isUnread();
   }
 
   /**

@@ -36,3 +36,34 @@ describe('import rules after two categories are joined', () => {
     await expect(service().followJoinedCategories(joined)).resolves.toBe(false);
   });
 });
+
+describe('a change to the rules that a person asked for', () => {
+  const draft = { name: 'New', enabled: true, priority: 2, conditions: [], actions: [] };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    store.list.mockResolvedValue([rule]);
+    store.insert.mockResolvedValue({ ...rule, ...draft, id: 'from-the-account' });
+  });
+
+  it('is kept, under the id the account gave it, by the time it answers', async () => {
+    const rules = service();
+    await expect(rules.change(saves => { rules.addRule(draft, saves); })).resolves.toBe(true);
+    expect(rules.getRules().map(r => r.id)).toEqual(['r-1', 'from-the-account']);
+  });
+
+  it('leaves the rules as they were when it could not be saved', async () => {
+    store.insert.mockRejectedValue(new Error('offline'));
+    const rules = service();
+    await expect(rules.change(saves => { rules.addRule(draft, saves); })).resolves.toBe(false);
+    expect(rules.getRules().map(r => r.id)).toEqual(['r-1']);
+  });
+
+  it('is not made at all while the account’s own rules are unread', async () => {
+    store.list.mockRejectedValue(new Error('offline'));
+    const rules = service();
+    await expect(rules.change(saves => { rules.addRule(draft, saves); })).resolves.toBe(false);
+    expect(store.insert).not.toHaveBeenCalled();
+    expect(rules.getRules()).toEqual([]);
+  });
+});

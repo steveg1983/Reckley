@@ -65,20 +65,24 @@ export default function SubscriptionPage({
     cameBackFromCheckout() ? 'arriving' : 'none'
   );
 
-  const loadCurrentSubscription = useCallback(async (token?: string) => {
+  /**
+   * No sign-in token is a check that could not be made, never "no plan": this
+   * page used to answer it with the plans, or with "No plan" in the iPhone app,
+   * to somebody who holds one.
+   */
+  const loadCurrentSubscription = useCallback(async (): Promise<void> => {
     setIsLoading(true);
     setError(null);
-    
+
     try {
+      const token = await session?.getToken();
       if (!token) {
-        console.warn('No auth token available');
-        setIsLoading(false);
-        return;
+        throw new Error('No sign-in token was available to read the plan with');
       }
-      
+
       const subscription = await StripeService.getCurrentSubscription(token, { withScheduledChange: true });
       setCurrentSubscription(subscription);
-      
+
       // A bought plan opens on its billing. The sign-up trial has no billing
       // (nothing paid, no card, no Stripe customer), so it stays on the plans.
       if (subscription && !isAppTrial(trialFactsOf(subscription)) && defaultView === 'plans') {
@@ -90,30 +94,14 @@ export default function SubscriptionPage({
     } finally {
       setIsLoading(false);
     }
-  }, [defaultView]);
+  }, [defaultView, session]);
 
   useEffect(() => {
-    const getSessionToken = async () => {
-      if (isSignedIn && session) {
-        try {
-          // Get the Clerk session token
-          const token = await session.getToken();
-          if (token) {
-            loadCurrentSubscription(token);
-          } else {
-            setIsLoading(false);
-          }
-        } catch (err) {
-          console.error('Error getting auth token:', err);
-          setIsLoading(false);
-        }
-      } else {
-        setIsLoading(false);
-      }
-    };
-    
-    getSessionToken();
-  }, [isSignedIn, session, loadCurrentSubscription]);
+    // Undefined is Clerk still starting: neither signed in nor signed out yet.
+    if (isSignedIn === undefined) return;
+    if (isSignedIn) void loadCurrentSubscription();
+    else setIsLoading(false);
+  }, [isSignedIn, loadCurrentSubscription]);
 
   // The plan asked for again after a return from checkout, until the webhook
   // has written it or the asking has gone on long enough.
@@ -131,6 +119,7 @@ export default function SubscriptionPage({
         if (stopped) return;
         if (boughtPlan(subscription)) {
           setCurrentSubscription(subscription);
+          setError(null);
           setCurrentView('billing');
           setCheckoutReturn('arrived');
           return;
@@ -231,7 +220,7 @@ export default function SubscriptionPage({
     return 'free';
   };
 
-  if (!isSignedIn) {
+  if (isSignedIn === false) {
     return (
       <div className={`text-center py-12 ${className}`}>
         <div className="max-w-md mx-auto">
@@ -275,7 +264,10 @@ export default function SubscriptionPage({
           </div>
           {error ? (
             <p role="alert" className="text-red-800 dark:text-red-200">
-              Your plan could not be checked just now. Nothing has changed about it. Reload to try again.
+              Your plan could not be checked just now. Nothing has changed about it.{' '}
+              <button type="button" onClick={() => void loadCurrentSubscription()} className="font-semibold underline hover:no-underline">
+                Try again
+              </button>
             </p>
           ) : currentSubscription ? (
             <BillingDashboard subscription={currentSubscription} onSeePlans={() => undefined} />
@@ -351,14 +343,14 @@ export default function SubscriptionPage({
         {error && (
           <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4 mb-6">
             <p className="text-red-800 dark:text-red-200">
-              Your plan could not be checked just now, so what is shown below may not be your real
-              plan. Nothing has changed about your subscription. Reload to try again.
+              Your plan could not be checked just now. Nothing has changed about your subscription.
             </p>
             <button
-              onClick={() => setError(null)}
+              type="button"
+              onClick={() => void loadCurrentSubscription()}
               className="text-red-600 dark:text-red-400 underline text-sm mt-1 hover:no-underline"
             >
-              Dismiss
+              Try again
             </button>
           </div>
         )}
@@ -392,7 +384,8 @@ export default function SubscriptionPage({
           </div>
         )}
 
-        {renderContent()}
+        {/* No plans to buy under a check that failed: the reader may hold one. */}
+        {!error && renderContent()}
       </div>
     </div>
   );

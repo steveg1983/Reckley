@@ -90,6 +90,12 @@ describe('renaming a tag', () => {
     importRulesService.deleteRule(rule.id);
   });
 
+  it('names a saved report that could not be changed', async () => {
+    saveCustomReport.mockRejectedValueOnce(new Error('refused'));
+    rename('Trips', 'Holidays');
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(/The tag was renamed\. These saved reports still look for “Trips”/);
+  });
+
   it('keeps both names, and says so, when a transaction could not be changed', async () => {
     updateTransaction.mockRejectedValueOnce(new Error('refused'));
     rename('Trips', 'Holidays');

@@ -1,20 +1,28 @@
 import React, { useState } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
+import { bumpInvestmentValuation, useUnreadValuation } from '../services/investments/valuationSignal';
 
 /**
  * Said at the top of the page when the figures below may be wrong because
  * something could not be read. What was on screen stays there.
  *
- * One at a time, the wider one first: a re-read that worked puts both right.
+ * One at a time, the wider one first.
  */
 export default function LedgerNotice(): React.JSX.Element | null {
   const { refreshFailed, unreadAtBoot, refreshAccountsAndTransactions } = useApp();
   const [trying, setTrying] = useState(false);
-  const splitsUnread = unreadAtBoot.includes('splits');
+  const valuation = useUnreadValuation();
+  const ledgerUnread = refreshFailed || unreadAtBoot.includes('splits');
 
-  if (!refreshFailed && !splitsUnread) return null;
+  if (!ledgerUnread && valuation === null) return null;
+
+  const busy = ledgerUnread ? trying : valuation === 'trying';
 
   const tryAgain = async (): Promise<void> => {
+    if (!ledgerUnread) {
+      bumpInvestmentValuation();
+      return;
+    }
     setTrying(true);
     await refreshAccountsAndTransactions();
     setTrying(false);
@@ -27,14 +35,16 @@ export default function LedgerNotice(): React.JSX.Element | null {
     >
       {refreshFailed
         ? 'Your accounts could not be refreshed, so what you see may be out of date. Nothing has been lost.'
-        : 'The lines of your split payments could not be loaded, so totals by category may be wrong. Nothing has been lost.'}{' '}
+        : ledgerUnread
+          ? 'The lines of your split payments could not be loaded, so totals by category may be wrong. Nothing has been lost.'
+          : 'Your holdings or their prices could not be loaded, so what your investments are worth may be wrong here. Nothing has been lost.'}{' '}
       <button
         type="button"
         onClick={() => void tryAgain()}
-        disabled={trying}
+        disabled={busy}
         className="font-semibold underline hover:no-underline disabled:opacity-60"
       >
-        {trying ? 'Trying…' : 'Try again'}
+        {busy ? 'Trying…' : 'Try again'}
       </button>
     </div>
   );

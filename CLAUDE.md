@@ -1218,6 +1218,14 @@ is which, check every line, save the ones that are ready.
   `components/LedgerNotice` says it, and says when split lines were not read (`unreadAtBoot`, `'splits'`).
 - **A refresh re-reads the split lines too**: a split put back from the Trash had none until the next load.
 - **Joining categories answers what could not follow** (`utils/leftBehindByMerge`): import rules, saved reports.
+- **A valuation whose read failed is said** by the same notice (`services/investments/valuationSignal`), on the pages
+  that show one. The last good valuation stays; with none, investments are at cost.
+- ⚠️ **One Supabase request answers with at most 1,000 rows and does not say it stopped.** Prices grow by one a share a
+  night, and in date order the newest are the ones cut off. Trades and prices go through `services/api/everyPage`;
+  a new read of a table that grows must too, ordered with no ties.
+- ⚠️ **Change an import rule through `importRulesService.change`.** It reads the account's rules first, answers whether
+  every change was kept, and puts them back if not.
+- **The Subscription page draws no plans under a check that failed**, a missing sign-in token included.
 
 ### Tags are kept (2026‑12‑28)
 

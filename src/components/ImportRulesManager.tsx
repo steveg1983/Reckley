@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { useApp } from '../contexts/AppContextSupabase';
 import { importRulesService } from '../services/importRulesService';
 import MoneyInput from './common/MoneyInput';
@@ -19,7 +19,7 @@ import type { ImportRule, ImportRuleCondition, ImportRuleAction } from '../types
 import { isFeedSafeAction, hasActionAFeedIgnores } from '../services/banking/feedRules';
 import type { Category, Account } from '../types';
 import { isTransferFiling } from '../utils/transferCoherence';
-import { askToConfirm } from '../utils/askUser';
+import { askToConfirm, tellUser } from '../utils/askUser';
 
 const CONDITION_FIELDS: ReadonlyArray<ImportRuleCondition['field']> = ['description', 'amount', 'accountId', 'date'];
 const AMOUNT_OPERATORS: ReadonlyArray<ImportRuleCondition['operator']> = ['equals', 'greaterThan', 'lessThan', 'between'];
@@ -78,21 +78,51 @@ export default function ImportRulesManager() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestions, setSuggestions] = useState<Partial<ImportRule>[]>([]);
 
-  useEffect(() => {
-    loadRules();
-  }, []);
+  /** 'failed' when the account's rules could not be read: never "none configured". */
+  const [reading, setReading] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [saving, setSaving] = useState(false);
 
-  const loadRules = () => {
+  const loadRules = (): void => {
     setRules(importRulesService.getRules());
   };
 
-  const handleSaveRule = (rule: Partial<ImportRule>) => {
-    if (editingRule) {
-      importRulesService.updateRule(editingRule.id, rule);
-    } else {
-      importRulesService.addRule(rule as Omit<ImportRule, 'id' | 'createdAt' | 'updatedAt'>);
-    }
+  const readRules = useCallback(async (): Promise<void> => {
+    setReading('loading');
+    await importRulesService.hydrate();
+    setRules(importRulesService.getRules());
+    setReading(importRulesService.isUnread() ? 'failed' : 'ready');
+  }, []);
+
+  useEffect(() => {
+    void readRules();
+  }, [readRules]);
+
+  /** Answers whether it was kept, and says so when it was not. */
+  const makeChange = async (work: (saves: Promise<boolean>[]) => void): Promise<boolean> => {
+    if (saving) return false;
+    setSaving(true);
+    const kept = await importRulesService.change(work);
+    setSaving(false);
     loadRules();
+    if (!kept) {
+      tellUser(
+        'That was not saved',
+        'Your change could not be saved to your account, so your rules are as they were. Check your connection and try again.'
+      );
+    }
+    return kept;
+  };
+
+  const handleSaveRule = async (rule: Partial<ImportRule>): Promise<void> => {
+    const kept = await makeChange(saves => {
+      if (editingRule) {
+        importRulesService.updateRule(editingRule.id, rule, saves);
+      } else {
+        importRulesService.addRule(rule as Omit<ImportRule, 'id' | 'createdAt' | 'updatedAt'>, saves);
+      }
+    });
+    // Left open when it was not kept, so what was typed is still there.
+    if (!kept) return;
     setEditingRule(null);
     setShowAddRule(false);
   };
@@ -105,13 +135,11 @@ export default function ImportRulesManager() {
       destructive: true
     });
     if (!confirmed) return;
-    importRulesService.deleteRule(id);
-    loadRules();
+    await makeChange(saves => importRulesService.deleteRule(id, saves));
   };
 
   const handleToggleRule = (id: string, enabled: boolean) => {
-    importRulesService.updateRule(id, { enabled });
-    loadRules();
+    void makeChange(saves => importRulesService.updateRule(id, { enabled }, saves));
   };
 
   const handleChangePriority = (id: string, direction: 'up' | 'down') => {
@@ -124,12 +152,12 @@ export default function ImportRulesManager() {
 
     // Swap priorities with adjacent rule
     const swapIndex = rules.findIndex(r => r.priority === newPriority);
-    if (swapIndex !== -1) {
-      importRulesService.updateRule(rules[swapIndex].id, { priority: rules[index].priority });
-    }
-    
-    importRulesService.updateRule(id, { priority: newPriority });
-    loadRules();
+    void makeChange(saves => {
+      if (swapIndex !== -1) {
+        importRulesService.updateRule(rules[swapIndex].id, { priority: rules[index].priority }, saves);
+      }
+      importRulesService.updateRule(id, { priority: newPriority }, saves);
+    });
   };
 
   const testRule = (rule: ImportRule) => {
@@ -157,10 +185,11 @@ export default function ImportRulesManager() {
     setShowSuggestions(true);
   };
 
-  const applySuggestion = (suggestion: Partial<ImportRule>) => {
-    importRulesService.addRule(suggestion as Omit<ImportRule, 'id' | 'createdAt' | 'updatedAt'>);
-    loadRules();
-    setShowSuggestions(false);
+  const applySuggestion = async (suggestion: Partial<ImportRule>): Promise<void> => {
+    const kept = await makeChange(saves => {
+      importRulesService.addRule(suggestion as Omit<ImportRule, 'id' | 'createdAt' | 'updatedAt'>, saves);
+    });
+    if (kept) setShowSuggestions(false);
   };
 
   return (
@@ -170,14 +199,16 @@ export default function ImportRulesManager() {
         <div className="flex gap-2">
           <button
             onClick={generateSuggestions}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+            disabled={reading !== 'ready'}
+            className="disabled:opacity-50 flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
           >
             <MagicWandIcon size={16} />
             Suggest Rules
           </button>
           <button
             onClick={() => setShowAddRule(true)}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-primary-action text-on-primary-action hover:bg-primary-action-hover transition-colors"
+            disabled={reading !== 'ready'}
+            className="disabled:opacity-50 flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-primary-action text-on-primary-action hover:bg-primary-action-hover transition-colors"
           >
             <PlusIcon size={16} />
             Add Rule
@@ -192,7 +223,16 @@ export default function ImportRulesManager() {
       </div>
 
       {/* Rules List */}
-      {rules.length === 0 ? (
+      {reading === 'loading' ? (
+        <p className="text-center py-8 text-gray-600 dark:text-gray-400">Loading your rules…</p>
+      ) : reading === 'failed' ? (
+        <p role="alert" className="text-center py-8 text-gray-700 dark:text-gray-300">
+          Your rules could not be loaded. Nothing has been lost.{' '}
+          <button type="button" onClick={() => void readRules()} className="font-semibold underline hover:no-underline">
+            Try again
+          </button>
+        </p>
+      ) : rules.length === 0 ? (
         <div className="text-center py-8">
           <p className="text-gray-600 dark:text-gray-400 mb-4">No import rules configured</p>
           <button
@@ -290,6 +330,7 @@ export default function ImportRulesManager() {
                 <div className="flex items-center gap-2 ml-4">
                   <button
                     onClick={() => handleChangePriority(rule.id, 'up')}
+                    aria-label={`Move ${rule.name} up`}
                     className="p-1 text-gray-600 dark:text-gray-400 hover:text-primary"
                     disabled={rule.priority === 1}
                   >
@@ -297,6 +338,7 @@ export default function ImportRulesManager() {
                   </button>
                   <button
                     onClick={() => handleChangePriority(rule.id, 'down')}
+                    aria-label={`Move ${rule.name} down`}
                     className="p-1 text-gray-600 dark:text-gray-400 hover:text-primary"
                     disabled={rule.priority === rules.length}
                   >
@@ -304,6 +346,7 @@ export default function ImportRulesManager() {
                   </button>
                   <button
                     onClick={() => testRule(rule)}
+                    aria-label={`Test ${rule.name}`}
                     className="p-2 text-gray-600 dark:text-gray-400 hover:text-primary"
                     title="Test rule"
                   >
@@ -311,18 +354,21 @@ export default function ImportRulesManager() {
                   </button>
                   <button
                     onClick={() => setEditingRule(rule)}
+                    aria-label={`Edit ${rule.name}`}
                     className="p-2 text-gray-600 dark:text-gray-400 hover:text-primary"
                   >
                     <EditIcon size={16} />
                   </button>
                   <button
                     onClick={() => handleToggleRule(rule.id, !rule.enabled)}
+                    aria-label={rule.enabled ? `Turn off ${rule.name}` : `Turn on ${rule.name}`}
                     className="p-2 text-gray-600 dark:text-gray-400 hover:text-primary"
                   >
                     {rule.enabled ? <CheckIcon size={16} /> : <XIcon size={16} />}
                   </button>
                   <button
                     onClick={() => handleDeleteRule(rule.id)}
+                    aria-label={`Delete ${rule.name}`}
                     className="p-2 text-gray-600 dark:text-gray-400 hover:text-red-600"
                   >
                     <DeleteIcon size={16} />
@@ -340,7 +386,7 @@ export default function ImportRulesManager() {
           rule={editingRule}
           categories={categories}
           accounts={accounts}
-          onSave={handleSaveRule}
+          onSave={rule => void handleSaveRule(rule)}
           onClose={() => {
             setShowAddRule(false);
             setEditingRule(null);
@@ -385,7 +431,7 @@ export default function ImportRulesManager() {
                           </p>
                         </div>
                         <button
-                          onClick={() => applySuggestion(suggestion)}
+                          onClick={() => void applySuggestion(suggestion)}
                           className="px-3 py-1 bg-[#1a2332] text-white rounded hover:bg-secondary text-sm"
                         >
                           Apply
