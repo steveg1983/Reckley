@@ -989,3 +989,29 @@ describe('Budget page: the "New Budget" shortcut', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });
+
+describe('Budget page: budgets that could not be read', () => {
+  afterEach(() => { __resetAppContextValue(); });
+
+  it('says so, and offers no way to set them up a second time', async () => {
+    __setAppContextValue({
+      accounts: ACCOUNTS, categories: CATEGORIES, transactions: [], transactionSplits: [], budgets: [], unreadAtBoot: ['budgets'],
+    });
+    renderBudget('/budget?open=wizard');
+
+    expect(await screen.findByText("Your budgets couldn't be loaded")).toBeInTheDocument();
+    expect(screen.queryByText('No budgets yet')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create a budget' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Set up budgets' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('budget-wizard')).not.toBeInTheDocument();
+  });
+
+  it('does not say there are none while they are still on their way', () => {
+    __setAppContextValue({
+      accounts: ACCOUNTS, categories: CATEGORIES, transactions: [], transactionSplits: [], budgets: [], isLoading: true,
+    });
+    renderBudget('/budget');
+
+    expect(screen.queryByText('No budgets yet')).not.toBeInTheDocument();
+  });
+});

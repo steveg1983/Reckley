@@ -6,7 +6,7 @@ import { createSimpleAccountService } from '../api/simpleAccountService';
 import { registerSupabaseTokenGetter } from '../../lib/supabaseToken';
 import { buildBackupBundle } from '../backupService';
 import { LOCAL_WIPE_CONFIRMATION } from '../localBackupService';
-import type { Account, Budget, Category, Goal, Transaction, TransactionSplit } from '../../types';
+import type { Account, Budget, Category, CustomReport, Goal, Transaction, TransactionSplit } from '../../types';
 import { STORAGE_KEYS } from '../storageAdapter';
 
 const createStorage = (initial: Record<string, unknown> = {}) => {
@@ -262,6 +262,42 @@ describe('DataService (deterministic fallback)', () => {
     await expect(service.listAccounts()).resolves.toHaveLength(1);
     expect(accountService.getAccounts).toHaveBeenCalledTimes(1);
     expect(accountService.getAccounts).toHaveBeenCalledWith('db-user-1');
+  });
+
+  it('the boot names the list it could not read, and still brings the others', async () => {
+    const report = { id: 'report-1' } as CustomReport;
+    const service = createDataService({
+      isSupabaseConfigured: () => true,
+      hasCloudSession: () => true,
+      planningService: {
+        mergeCategories: vi.fn(),
+        getBudgets: vi.fn(async (): Promise<Budget[]> => { throw new Error('offline'); }),
+        getGoals: vi.fn(async () => [] as Goal[]),
+        getCustomReports: vi.fn(async () => [report]),
+        ensureCategories: vi.fn(async () => [] as Category[])
+      },
+      accountService: {
+        getAccounts: vi.fn(async () => []), getClosedAccounts: vi.fn(async () => []),
+        createAccount: vi.fn(), updateAccount: vi.fn(), deleteAccount: vi.fn()
+      },
+      // Nothing to read with: that half of the boot keeps its own floor.
+      transactionService: {} as never,
+      storageAdapter: createStorage(),
+      logger,
+      uuid,
+      now,
+      userIdService: {
+        ensureUserExists: vi.fn(),
+        getCurrentDatabaseUserId: vi.fn(() => 'db-user-1'),
+        getCurrentUserIds: vi.fn(() => ({ clerkId: 'clerk-user-1', databaseId: 'db-user-1' }))
+      }
+    });
+
+    const boot = await service.loadBoot();
+
+    expect(boot.unread).toEqual(['budgets']);
+    expect(boot.budgets).toEqual([]);
+    expect(boot.customReports).toEqual([report]);
   });
 
   it('asks the planning service for budgets and goals with the resolved database id, never with null', async () => {
@@ -3353,6 +3389,9 @@ describe('DataService.wipeAllFinancialData (which store gets erased, and how muc
     cloudBackup: options.cloud,
     deviceBackup: options.device,
     msMoneyEngine: options.money,
+    banking: { bankConnectionService: {
+      refreshConnections: async () => [], areConnectionsKnown: () => true, disconnect: vi.fn()
+    } },
     cloudClient: client
   });
 

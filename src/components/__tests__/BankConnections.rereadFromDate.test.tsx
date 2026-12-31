@@ -40,6 +40,7 @@ const connection = {
 vi.mock('../../services/bankConnectionService', () => ({
   bankConnectionService: {
     setAuthTokenProvider: vi.fn(),
+    areConnectionsKnown: () => true,
     refreshConnections: async () => undefined,
     getConnections: () => [connection],
     refreshConfigStatus: async () => undefined,

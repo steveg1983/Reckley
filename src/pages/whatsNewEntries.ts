@@ -40,6 +40,18 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-31',
+    area: 'Bank feeds',
+    title: 'Bank connections say when something went wrong',
+    body: 'If your bank cannot be opened when you connect or renew it, the page now says so, and that nothing was connected or renewed. If your list of banks cannot be loaded, it says that and offers to try again. Before, it said that you had no banks. Budgets and custom reports that cannot be loaded say so too.',
+  },
+  {
+    date: '2026-12-31',
+    area: 'Reports',
+    title: 'Regular payments from a closed account have stopped',
+    body: 'On Recurring Payments, a regular payment from an account you have closed is now listed under Stopped and marked as such. It is no longer in the yearly total, and no next payment is expected from it.',
+  },
+  {
+    date: '2026-12-31',
     area: 'App',
     title: 'The app says when something did not load',
     body: 'If the lines of a split payment cannot be loaded, the form says so, offers to try again and saves nothing until they are there. Before, it showed an empty split. If your closed accounts cannot be loaded, the Accounts page says so, and the page of a closed account no longer says that the account does not exist.',

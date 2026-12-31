@@ -363,8 +363,12 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
   // seen to hide evidence). It moves to the collapsed band at the foot.
   const dismissed = detections.filter(d => storedKeyOf(d, notRecurringKeys) !== null);
   const considered = detections.filter(d => storedKeyOf(d, notRecurringKeys) === null);
-  const activeAll = considered.filter(d => !d.stopped);
-  const stopped = considered.filter(d => d.stopped);
+  // Nothing more can leave an account that has been closed, so a pattern in
+  // one has stopped, however recent its last payment. It stays on the page.
+  const inClosedAccount = (d: RecurringDetection): boolean => !accounts.some(a => a.id === d.accountId);
+  const hasStopped = (d: RecurringDetection): boolean => d.stopped || inClosedAccount(d);
+  const activeAll = considered.filter(d => !hasStopped(d));
+  const stopped = considered.filter(hasStopped);
   // "Committed each year" and the cadence bands read commitments ONLY.
   const active = activeAll.filter(isCommitment);
   const incomeActive = activeAll.filter(isIncome);
@@ -831,7 +835,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
                   </span>
                 </h2>
                 <span className="text-dense text-gray-500 dark:text-gray-400">
-                  Ran on a rhythm, then didn't — cancelled, or worth a look
+                  Ran on a rhythm, then didn't: cancelled, in a closed account, or worth a look
                 </span>
               </div>
               <ul>
@@ -852,6 +856,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
                       <p className="text-dense text-gray-500 dark:text-gray-400">
                         {d.count} payments, {d.cadenceLabel} · last seen {dayMonth(d.lastDate)} {d.lastDate.getFullYear()}
                         {accountName.get(d.accountId) && <> · {accountName.get(d.accountId)}</>}
+                        {inClosedAccount(d) && <> · account closed</>}
                       </p>
                     </div>
                     <p className="text-dense tabular-nums text-gray-500 dark:text-gray-400 shrink-0">

@@ -353,17 +353,14 @@ export class PlanningService {
       .eq('user_id', userId)
       .order('created_at', { ascending: true });
     if (error) {
-      // A FAILED CLOUD READ IS NO BUDGETS, NOT SOMEBODY ELSE'S. This used to
-      // fall back to browser storage, and for a signed-in session that is a
-      // store the cloud path never writes: demo data, or an old signed-out
-      // session's budgets, served as this account's with nothing on screen to
-      // say so — and editing one of those rows then fails against a cloud id
-      // that does not exist. Empty is the honest answer; the boot survives it
-      // (the whole load shares one catch, and a rejection here would replace
-      // the app with "Failed to load data" over a budget list); and the line
-      // below is where the failure is visible.
-      logger.error('getBudgets cloud read failed — returning no budgets', error);
-      return [];
+      // A FAILED CLOUD READ IS NOBODY ELSE'S BUDGETS, AND IT IS NOT "NONE".
+      // This used to fall back to browser storage, which for a signed-in
+      // session holds demo data or an old signed-out session's budgets. Then
+      // it answered an empty list, and the Budget page invited somebody with
+      // twenty budgets to set them up again. It throws; the boot catches it on
+      // its own and names it (`BootSnapshot.unread`), so the app still opens.
+      logger.error('getBudgets cloud read failed', error);
+      throw new Error(`Your budgets could not be read: ${error.message}`);
     }
     return ((data ?? []) as Row[]).map(budgetFromDb);
   }
@@ -539,8 +536,8 @@ export class PlanningService {
       .eq('user_id', userId)
       .order('created_at', { ascending: true });
     if (error) {
-      logger.error('getCustomReports cloud read failed — returning no reports', error);
-      return [];
+      logger.error('getCustomReports cloud read failed', error);
+      throw new Error(`Your reports could not be read: ${error.message}`);
     }
     return ((data ?? []) as Row[]).map(customReportFromDb);
   }

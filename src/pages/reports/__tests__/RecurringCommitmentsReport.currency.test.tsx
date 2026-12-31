@@ -66,3 +66,31 @@ describe('recurring payments in another currency', () => {
     expect(document.body.textContent).not.toContain('£360.00');
   });
 });
+
+describe('a regular payment in an account that has been closed', () => {
+  afterEach(() => { __resetAppContextValue(); });
+
+  it('has stopped: it is in no total, and it is still on the page', async () => {
+    rates = { GBP: 1 };
+    __setAppContextValue({
+      accounts: [account('Pounds', 'GBP')],
+      transactions: [...monthly('Northgate Gym', 10, 'Pounds'), ...monthly('Old Magazine', 30, 'Closed one')],
+      isLoading: false,
+      suggestionDismissals: [],
+      suggestionDismissalsStatus: 'ready',
+      dismissSuggestion: vi.fn(async () => {}),
+      restoreSuggestion: vi.fn(async () => {}),
+    });
+    render(
+      <MemoryRouter><PreferencesProvider><ToastProvider><RecurringCommitmentsReport /></ToastProvider></PreferencesProvider></MemoryRouter>
+    );
+
+    const row = (await screen.findByText('Old Magazine')).closest('li');
+    expect(row).toHaveTextContent('account closed');
+    expect(row).not.toHaveTextContent('next expected');
+    const page = document.body.textContent ?? '';
+    // £120 a year from the open account; not £480 with the closed one's.
+    expect(page).toContain('£120.00');
+    expect(page).not.toContain('£480.00');
+  });
+});

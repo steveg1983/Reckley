@@ -48,6 +48,7 @@ export type {
   DataPortBoot,
   DataPortBulkWrites,
   DataPortCapabilities,
+  UnreadAtBoot,
   DataPortCapabilityDescriptor,
   DataPortDismissalWrites,
   DataPortLifecycle,

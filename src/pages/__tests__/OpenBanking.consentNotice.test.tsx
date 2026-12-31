@@ -39,6 +39,7 @@ const refreshConnections = vi.fn();
 vi.mock('../../services/bankConnectionService', () => ({
   bankConnectionService: {
     setAuthTokenProvider: vi.fn(),
+    areConnectionsKnown: () => true,
     refreshConnections: () => refreshConnections(),
     disconnect: (connectionId: string) => disconnect(connectionId)
   }

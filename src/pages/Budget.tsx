@@ -110,7 +110,6 @@ function BudgetView() {
       else next.add(id);
       return next;
     });
-  const [isLoading, setIsLoading] = useState(true);
   const { formatCurrency, displayCurrency } = useCurrencyDecimal();
   // "Negatives in red" (owner, 14 Nov 2026): one setting for the whole app.
   // Nearly every figure here already has a colour with a meaning — over or
@@ -123,7 +122,9 @@ function BudgetView() {
   };
 
   // Get data from context
-  const { budgets, updateBudget, deleteBudget, transactions, transactionSplits, categories, accounts } = useApp();
+  const { budgets, updateBudget, deleteBudget, transactions, transactionSplits, categories, accounts, unreadAtBoot, isLoading } = useApp();
+  // Not "none yet": they could not be read, so nothing here offers to make one.
+  const budgetsUnread = unreadAtBoot.includes('budgets');
   const { checkBudgetAlerts, alertThreshold } = useNotifications();
   const [mutedBudgets] = useMutedBudgets();
   const { showError } = useToast();
@@ -326,13 +327,6 @@ function BudgetView() {
     }
   }, [budgetsWithSpent, budgetOrder, getBudgetCategoryLabel, groupNameOfCategory]);
 
-  // Set loading to false when data is loaded
-  useEffect(() => {
-    if (budgets !== undefined && transactions !== undefined && categories !== undefined) {
-      setIsLoading(false);
-    }
-  }, [budgets, transactions, categories]);
-
   // What can be warned about. A budget that has finished, or has not begun, is
   // not: its figure is history or nothing. The figures are the cards' own
   // evaluation, over the stretch chosen for warnings in Settings.
@@ -512,7 +506,7 @@ function BudgetView() {
   return (
     <PageWrapper
       title="Budget"
-      rightContent={
+      rightContent={budgetsUnread ? undefined : (
         <div className="flex items-center gap-2">
         {/* The evidence-first way in (owner, 29 Aug): a budget set against
             what you actually spent beats one guessed at a blank box. Offered
@@ -540,7 +534,7 @@ function BudgetView() {
           Create a budget
         </button>
         </div>
-      }
+      )}
     >
 
       <div className="flex flex-wrap items-center justify-end gap-3 mb-2">
@@ -877,7 +871,16 @@ function BudgetView() {
               Forecast's twelve-month category P&L, which is precisely the
               reading a first budget wants (turning it INTO budgets stays an
               explicit act on that page, per the promotion rule). */}
-          {budgets.length === 0 && !isLoading && (
+          {budgetsUnread && !isLoading && (
+            <div className="md:col-span-2">
+              <EmptyState
+                title="Your budgets couldn't be loaded"
+                description="Nothing has been lost. Trying again reloads the app."
+                action={{ label: 'Try again', onClick: () => window.location.reload() }}
+              />
+            </div>
+          )}
+          {budgets.length === 0 && !budgetsUnread && !isLoading && (
             <div className="md:col-span-2">
               <EmptyState
                 title="No budgets yet"
@@ -939,7 +942,7 @@ function BudgetView() {
 
       {/* Mounted only once asked for: the wizard is a lazy chunk, and mounting
           it unconditionally would fetch it for every visit to this page. */}
-      {isSetupOpen && (
+      {isSetupOpen && !budgetsUnread && (
         <Suspense fallback={null}>
           <BudgetWizard isOpen onClose={() => setIsSetupOpen(false)} />
         </Suspense>
@@ -953,7 +956,7 @@ function BudgetView() {
       )}
 
       <BudgetModal
-        isOpen={isModalOpen}
+        isOpen={isModalOpen && !budgetsUnread}
         onClose={handleModalClose}
         budget={editingBudget || undefined}
         // One line per category (Money's model): when the chosen category

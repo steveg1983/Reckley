@@ -84,6 +84,7 @@ const baseValue = {
   // False here means "the boot delivered the ledger" — the healthy state every
   // suite assumes. The register's couldn't-load state flips it on explicitly.
   transactionsLoadFailed: false,
+  unreadAtBoot: [],
   capabilities: deviceCapabilities,
   resetLoadedData: asyncNoop,
   // Async and counting, like the real thing: callers await it and read the

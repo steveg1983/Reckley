@@ -51,13 +51,17 @@ function OpenBankingPage(): React.JSX.Element {
   // still standing at the bank would be the wrong sentence entirely.
   const [notice, setNotice] = useState<{ title: string; body: string } | null>(null);
 
+  /** The list could not be read, which is not the same as having no banks. */
+  const [connectionsFailed, setConnectionsFailed] = useState(false);
+
   const loadConnections = useCallback(async () => {
     try {
       bankConnectionService.setAuthTokenProvider(() => getToken());
       const result = await bankConnectionService.refreshConnections();
       setConnections(result);
+      setConnectionsFailed(!bankConnectionService.areConnectionsKnown());
     } catch {
-      // Silent fail - connections list will be empty
+      setConnectionsFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -325,6 +329,13 @@ function OpenBankingPage(): React.JSX.Element {
         <h3 className="text-card font-semibold mb-4 text-gray-900 dark:text-white">Connected Banks</h3>
         {isLoading ? (
           <p className="text-gray-500 dark:text-gray-400">Loading connections…</p>
+        ) : connectionsFailed ? (
+          <p role="alert" className="text-gray-700 dark:text-gray-300">
+            Your bank connections could not be loaded. Nothing has been disconnected.{' '}
+            <button type="button" onClick={() => void loadConnections()} className="text-primary hover:text-secondary">
+              Try again
+            </button>
+          </p>
         ) : connections.length === 0 ? (
           <p className="text-gray-500 dark:text-gray-400">No bank connections yet. Click &ldquo;Connect Bank Account&rdquo; to get started.</p>
         ) : (
@@ -494,7 +505,7 @@ function OpenBankingPage(): React.JSX.Element {
           pre-pass palette). The "Bank-Level Security" marketing card that
           used to end this page is gone outright; its one factual sentence
           lives under the Connect button, where the decision is made. */}
-      {!isLoading && connections.length === 0 && (
+      {!isLoading && !connectionsFailed && connections.length === 0 && (
         <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6 mb-6">
           <h3 className="text-card font-semibold mb-4 text-gray-900 dark:text-white">How it works</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
