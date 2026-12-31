@@ -163,29 +163,30 @@ export class AutoSyncService {
   }
 
   /**
-   * Check if user has any data in the cloud
+   * Check if user has any data in the cloud.
+   *
+   * THROWS WHEN IT CANNOT TELL. "No" is what sends this browser's own ledger
+   * up into the account, so a read that failed answering "no" would put a
+   * second copy of everything into a ledger that already has it. `initialize`
+   * catches the throw, changes nothing, and the next load asks again.
    */
   private async checkCloudData(userId: string): Promise<boolean> {
     if (!supabase) return false;
 
-    try {
-      // Use centralized userIdService for ID conversion
-      const databaseUserId = await userIdService.getDatabaseUserId(userId);
+    // The boot has already made sure this person has a row (session.ts), so no
+    // id here is a lookup that failed, never a new customer.
+    const databaseUserId = await userIdService.getDatabaseUserId(userId);
+    if (!databaseUserId) throw new Error('The account could not be looked up');
 
-      if (!databaseUserId) return false;
+    // Check for any accounts (simplest check)
+    const { data: accounts, error } = await supabase
+      .from('accounts')
+      .select('id')
+      .eq('user_id', databaseUserId)
+      .limit(1);
+    if (error) throw new Error(error.message);
 
-      // Check for any accounts (simplest check)
-      const { data: accounts } = await supabase
-        .from('accounts')
-        .select('id')
-        .eq('user_id', databaseUserId)
-        .limit(1);
-
-      return (accounts && accounts.length > 0) || false;
-    } catch (error) {
-      this.logger.error('[AutoSync] Error checking cloud data:', error);
-      return false;
-    }
+    return (accounts?.length ?? 0) > 0;
   }
 
   /**

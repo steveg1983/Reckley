@@ -39,6 +39,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    date: '2026-12-31',
+    area: 'App',
+    title: 'The app says when something did not load',
+    body: 'If the lines of a split payment cannot be loaded, the form says so, offers to try again and saves nothing until they are there. Before, it showed an empty split. If your closed accounts cannot be loaded, the Accounts page says so, and the page of a closed account no longer says that the account does not exist.',
+  },
+  {
+    date: '2026-12-31',
+    area: 'App',
+    title: 'Three keyboard shortcuts put right',
+    body: 'Pressing / opens the search from any page. N and then B opens the form for a new budget, not only the Budget page. The list of shortcuts shows each key once, and names the Option key on a Mac.',
+  },
+  {
     date: '2026-12-30',
     area: 'App',
     title: 'Dates are right when you are west of the UK',

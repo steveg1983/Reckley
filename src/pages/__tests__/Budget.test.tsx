@@ -976,3 +976,16 @@ describe("Budget page — a click on a card's figure shows the transactions behi
     expect(within(dialog).queryByText('synthetic earlier shop')).not.toBeInTheDocument();
   });
 });
+
+describe('Budget page: the "New Budget" shortcut', () => {
+  afterEach(() => { __resetAppContextValue(); });
+
+  it('?action=add opens the form for a new budget, once', async () => {
+    __setAppContextValue({ accounts: ACCOUNTS, categories: CATEGORIES, transactions: [], transactionSplits: [], budgets: [] });
+    renderBudget('/budget?action=add');
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+});

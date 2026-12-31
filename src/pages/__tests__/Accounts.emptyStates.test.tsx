@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { PreferencesProvider } from '../../contexts/PreferencesContext';
 import { ToastProvider } from '../../contexts/ToastContext';
@@ -117,5 +117,21 @@ describe('an accounts list emptied by the search is not an empty accounts list',
 
     expect(screen.getByRole('heading', { level: 3, name: 'Natwest Current Account' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'No accounts match your search' })).not.toBeInTheDocument();
+  });
+});
+
+describe('closed accounts that could not be read', () => {
+  it('are said to be unread, and are asked for again', async () => {
+    vi.spyOn(DataService, 'listClosedAccounts')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue([]);
+    renderAccounts();
+
+    const notice = await screen.findByText(/Your closed accounts could not be loaded/);
+    fireEvent.click(within(notice).getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Your closed accounts could not be loaded/)).not.toBeInTheDocument();
+    });
   });
 });

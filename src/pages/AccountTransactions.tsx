@@ -131,7 +131,7 @@ type TransactionWithBalance = Transaction & { balance: number };
  * one's. 'idle' means the question never arose — the account is open.
  */
 type ClosedAccountLookup =
-  | { status: 'idle' | 'loading' }
+  | { status: 'idle' | 'loading' | 'failed' }
   | { status: 'done'; account: Account | null };
 
 interface OpeningBalanceRow {
@@ -467,6 +467,7 @@ export default function AccountTransactions() {
   // Asked for only on a miss, and only once the open list has arrived, so an
   // ordinary register costs no extra request.
   const [closedLookup, setClosedLookup] = useState<ClosedAccountLookup>({ status: 'idle' });
+  const [closedLookupAttempt, setClosedLookupAttempt] = useState(0);
   const [reopening, setReopening] = useState(false);
 
   /**
@@ -474,7 +475,8 @@ export default function AccountTransactions() {
    * the register shows NOTHING rather than a flash of grey bars — see
    * useDelayedFlag, and DESIGN_PASS §4.
    */
-  const registerIsResolving = !account && (isLoading || closedLookup.status !== 'done');
+  const registerIsResolving = !account
+    && (isLoading || (closedLookup.status !== 'done' && closedLookup.status !== 'failed'));
   const showRegisterSkeleton = useDelayedFlag(registerIsResolving);
 
   useEffect(() => {
@@ -492,12 +494,12 @@ export default function AccountTransactions() {
         }
       })
       .catch(() => {
-        // A failed lookup says nothing about the account; "not in the open
-        // list, and we cannot check" reads as no longer existing.
-        if (!cancelled) setClosedLookup({ status: 'done', account: null });
+        // A failed lookup says nothing about the account, so the page says
+        // that, and never that the account no longer exists.
+        if (!cancelled) setClosedLookup({ status: 'failed' });
       });
     return () => { cancelled = true; };
-  }, [accountId, accountIsOpen, isLoading]);
+  }, [accountId, accountIsOpen, isLoading, closedLookupAttempt]);
 
   // Closed accounts have no register — the Accounts page's rule — so the way
   // through is to re-open the account, offered here where the need arises.
@@ -3241,6 +3243,15 @@ export default function AccountTransactions() {
     // Still finding out which of the three it is — the open list may not have
     // arrived, or the closed lookup may be in flight. Saying "not found" here
     // would flash an error at an account that exists.
+    if (!isLoading && closedLookup.status === 'failed') {
+      return (
+        <EmptyState
+          title="This account couldn't be loaded"
+          description="It is not one of your open accounts, and your closed ones could not be read just now. Nothing has been lost."
+          action={{ label: 'Try again', onClick: () => setClosedLookupAttempt(attempt => attempt + 1) }}
+        />
+      );
+    }
     // Spelled out rather than read off registerIsResolving, which carries the
     // same answer but does not narrow closedLookup for the branches below it.
     if (isLoading || closedLookup.status !== 'done') {
@@ -3334,8 +3345,12 @@ export default function AccountTransactions() {
                 // Still closed: the lookup's copy is what this page renders,
                 // so refetch it and show the saved facts rather than the old
                 // ones — the same read the lookup itself makes.
-                const list = await dataPort.listClosedAccounts();
-                setClosedLookup({ status: 'done', account: list.find(a => a.id === accountId) ?? null });
+                // The save has already landed: a read that fails after it
+                // must not be reported as a save that did.
+                const list = await dataPort.listClosedAccounts().catch(() => null);
+                setClosedLookup(list === null
+                  ? { status: 'failed' }
+                  : { status: 'done', account: list.find(a => a.id === accountId) ?? null });
               }
               if (updates.isActive !== undefined || updates.name !== undefined) {
                 await refreshCategories();

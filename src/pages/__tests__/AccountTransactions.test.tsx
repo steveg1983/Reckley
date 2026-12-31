@@ -157,6 +157,19 @@ describe('Account register — open, closed, and gone', () => {
     expect(screen.queryByRole('button', { name: 'Re-open and view' })).not.toBeInTheDocument();
   });
 
+  it('says it could not check, never that the account is gone, and asks again', async () => {
+    vi.spyOn(DataService, 'listClosedAccounts')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue([CLOSED_ACCOUNT]);
+    renderRegister('/accounts/acc-closed');
+
+    expect(await screen.findByText("This account couldn't be loaded")).toBeInTheDocument();
+    expect(screen.queryByText('This account no longer exists')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Retired Savings' })).toBeInTheDocument();
+  });
+
   it('waits for the closed list rather than flashing an error at an account that exists', async () => {
     let release: (accounts: Account[]) => void = () => {};
     vi.spyOn(DataService, 'listClosedAccounts').mockReturnValue(

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { XIcon, KeyboardIcon } from './icons';
 import { getAllShortcuts, type KeyboardShortcut } from '../hooks/useKeyboardShortcuts';
 
@@ -9,6 +9,18 @@ interface KeyboardShortcutsHelpProps {
 
 export default function KeyboardShortcutsHelp({ isOpen, onClose }: KeyboardShortcutsHelpProps): React.JSX.Element | null {
   const shortcuts = getAllShortcuts();
+  // The key a Mac calls Option is the one every other keyboard calls Alt.
+  const altName = /Mac/.test(window.navigator.userAgent) ? 'Option' : 'Alt';
+
+  // The list says Escape closes a dialog, and this is one.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   const formatShortcut = (shortcut: KeyboardShortcut): string => {
     // Handle two-key sequences like 'g h'
@@ -19,7 +31,7 @@ export default function KeyboardShortcutsHelp({ isOpen, onClose }: KeyboardShort
     const keys = [];
     
     if (shortcut.ctrlKey) keys.push('Ctrl');
-    if (shortcut.altKey) keys.push('Alt');
+    if (shortcut.altKey) keys.push(altName);
     if (shortcut.shiftKey) keys.push('Shift');
     if (shortcut.metaKey) keys.push('Cmd');
     
@@ -43,7 +55,12 @@ export default function KeyboardShortcutsHelp({ isOpen, onClose }: KeyboardShort
 
   return (
     <div className="fixed inset-0 z-50 bg-black bg-opacity-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Keyboard shortcuts"
+        className="bg-white dark:bg-gray-800 rounded-lg shadow-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden"
+      >
         <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-600">
           <div className="flex items-center space-x-3">
             <KeyboardIcon size={24} className="text-[var(--color-primary)]" />
