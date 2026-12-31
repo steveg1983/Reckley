@@ -61,7 +61,7 @@ describe('ReconciliationTransactionList', () => {
     renderWithProviders(
       <ReconciliationTransactionList
         transactions={txns}
-        categories={[]}
+        categoryLabel={() => ''}
         openingBalance={0}
         onToggleCleared={onToggleCleared}
         onBulkSetCleared={onBulkSetCleared}
@@ -222,7 +222,7 @@ describe('ReconciliationTransactionList — the working filter', () => {
     renderWithProviders(
       <ReconciliationTransactionList
         transactions={txns}
-        categories={[]}
+        categoryLabel={() => ''}
         openingBalance={0}
         onToggleCleared={onToggleCleared}
         onBulkSetCleared={onBulkSetCleared}
@@ -269,7 +269,7 @@ describe('ReconciliationTransactionList — the working filter', () => {
     rerender(
       <ReconciliationTransactionList
         transactions={transactions.map(t => ({ ...t, cleared: true, reconciled: false }))}
-        categories={[]}
+        categoryLabel={() => ''}
         openingBalance={0}
         onToggleCleared={onToggleCleared}
         onBulkSetCleared={onBulkSetCleared}
@@ -314,7 +314,7 @@ describe('ReconciliationTransactionList — the working filter', () => {
     rerender(
       <ReconciliationTransactionList
         transactions={transactions.map(t => ({ ...t, cleared: false }))}
-        categories={[]}
+        categoryLabel={() => ''}
         openingBalance={0}
         onToggleCleared={onToggleCleared}
         onBulkSetCleared={onBulkSetCleared}

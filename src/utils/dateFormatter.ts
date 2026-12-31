@@ -326,3 +326,12 @@ export function getDayNames(format: 'long' | 'short' | 'narrow' = 'long'): strin
   
   return days;
 }
+
+/**
+ * Whether a ledger day (YYYY-MM-DD) falls in a range picked by a person, both
+ * ends included. An end left empty is no limit, and leaves the other standing.
+ */
+export function isDayWithin(day: string, start: Date | null, end: Date | null): boolean {
+  return (start === null || day >= formatDateForInput(start))
+    && (end === null || day <= formatDateForInput(end));
+}

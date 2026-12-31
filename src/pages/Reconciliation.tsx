@@ -27,6 +27,7 @@ import { toDecimal } from '../utils/decimal';
 import type { Transaction } from '../types';
 import { preferences } from '../services/preferencesService';
 import { readProvenance, returnState } from '../utils/navigationProvenance';
+import { useCategoryLabel } from '../hooks/useCategoryLabel';
 import { STICKY_UNDER_APP_BAR } from '../components/layout/chromeOffsets';
 import { formatCount, compareText } from '../utils/localeFormat';
 
@@ -46,7 +47,7 @@ const needsAttention = (s: ReconciliationSummary): boolean =>
 
 export default function Reconciliation() {
   const {
-    transactions, accounts, categories, addTransaction, updateAccount,
+    transactions, accounts, addTransaction, updateAccount,
     setTransactionsCleared, finalizeReconciliation
   } = useApp();
   const { showSuccess, showError } = useToast();
@@ -213,6 +214,7 @@ export default function Reconciliation() {
         : [],
     [overlaidTransactions, selectedAccountId]
   );
+  const { categoryLabel } = useCategoryLabel(accountTransactions);
 
   const accountBalance = selectedAccountId ? computeAccountBalance(selectedAccountId) : 0;
   const clearedBalance = selectedAccountId ? computeClearedBalance(selectedAccountId) : 0;
@@ -814,7 +816,7 @@ export default function Reconciliation() {
       {/* Transaction List */}
       <ReconciliationTransactionList
         transactions={accountTransactions}
-        categories={categories}
+        categoryLabel={categoryLabel}
         currency={selectedAccount?.currency}
         openingBalance={selectedAccount?.openingBalance ?? 0}
         pendingClearedIds={pendingCleared}

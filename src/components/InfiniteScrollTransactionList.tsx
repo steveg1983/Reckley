@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, memo, type ReactNode } from 'react';
 import { SwipeableTransactionRow } from './SwipeableTransactionRow';
-import type { Transaction, Account, Category } from '../types';
+import type { Transaction, Account } from '../types';
 import { LoadingSpinner } from './LoadingSpinner';
 import { TableSkeleton, type TableSkeletonColumn } from './loading/TableSkeleton';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
-import { createCategoryLabeller } from '../utils/categoryLabel';
+import type { CategoryLabelSubject } from '../utils/categoryLabel';
 
 /**
  * What a transaction card is shaped like, for the placeholder that waits in
@@ -69,16 +69,15 @@ const jumpLabelFor = (jumpTo: 'top' | 'bottom', newestEnd?: 'start' | 'end'): st
 
 interface InfiniteScrollTransactionListProps {
   transactions: Transaction[];
-  /**
-   * The accounts the app knows — needed to READ the rows, not only to name
-   * them: a transfer's category says only that it is a transfer, so the other
-   * side's name is where "Transfer > Rainy Day Savings" comes from. Passing an
-   * empty array here is how a correctly filed transfer came to read
-   * *Uncategorised* on a phone (1 Sep 2026). Whether a card also names its own
-   * account is decided from the rows, not from this.
-   */
+  /** The accounts the app knows. Whether a card names its own is decided from the rows. */
   accounts: Account[];
-  categories: Category[];
+  /**
+   * The register's own answer for a row's Category, handed in so that a card
+   * and the table beside it cannot read differently. This list once worked it
+   * out for itself and called correctly filed transfers *Uncategorised*
+   * (1 Sep 2026).
+   */
+  categoryLabel: (subject: CategoryLabelSubject) => string;
   formatCurrency: (amount: number) => string;
   onEdit: (transaction: Transaction) => void;
   onDelete: (id: string) => void;
@@ -159,7 +158,7 @@ interface InfiniteScrollTransactionListProps {
 export const InfiniteScrollTransactionList = memo(function InfiniteScrollTransactionList({
   transactions,
   accounts,
-  categories,
+  categoryLabel,
   formatCurrency,
   onEdit,
   onDelete,
@@ -178,28 +177,6 @@ export const InfiniteScrollTransactionList = memo(function InfiniteScrollTransac
   // explaining renders NOTHING, which is not an element.
 }: InfiniteScrollTransactionListProps): React.JSX.Element | null {
   const [displayedItems, setDisplayedItems] = useState(itemsPerBatch);
-
-  /**
-   * What a card's category line says — THE register's own resolver, not a
-   * second one.
-   *
-   * This was `new Map(categories.map(c => [c.id, c.name]))`, and a transfer's
-   * category is the literal `'transfer-out'`/`'transfer-in'`, which is no
-   * category's id. So every hand-entered transfer missed the lookup and the
-   * card printed an italic *Uncategorised* over a row that was filed
-   * perfectly — twelve of them on one phone screen, reported 1 Sep 2026, while
-   * the desktop register beside it read "Transfer > Current Account" for the
-   * same rows. A leaf-only map also dropped the parent from every other row:
-   * "Groceries" here, "Food > Groceries" there, one register.
-   *
-   * `createCategoryLabeller` is the answer the register already had — read its
-   * header for why it is a factory and why it is memoised on exactly the two
-   * arrays it reads.
-   */
-  const categoryLabel = useMemo(
-    () => createCategoryLabeller(categories, accounts),
-    [categories, accounts]
-  );
 
   /**
    * Does a card name the account its row belongs to?

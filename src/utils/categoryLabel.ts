@@ -1,4 +1,8 @@
-import type { Account, Category, Transaction } from '../types';
+import type { Account, Category, Transaction, TransactionSplit } from '../types';
+import { splitsByTransaction } from './transactionSplits';
+
+/** What a split payment is called, before its categories or without them. */
+export const SPLIT_LABEL = 'Split';
 
 /**
  * Everything a row needs to say what its Category column reads.
@@ -12,6 +16,10 @@ export interface CategoryLabelSubject {
   category: string;
   type?: Transaction['type'];
   transferAccountId?: string;
+  id?: string;
+  isSplit?: boolean;
+  /** One line of a split, drawn as a row of its own: it has a category. */
+  isSplitLine?: boolean;
 }
 
 /**
@@ -47,15 +55,23 @@ export interface CategoryLabelSubject {
  *
  * The cache is keyed by what the answer depends on and nothing else, so it can
  * never hand back another row's label. Hold the returned function no longer
- * than the arrays it was built from (the register memoises it on exactly those
- * two), or it will keep answering with categories that have since been renamed.
+ * than the arrays it was built from (the register memoises it on exactly
+ * those), or it will keep answering with categories that have since been renamed.
+ *
+ * ─ A SPLIT ─────────────────────────────────────────────────────────────────
+ * A split payment holds no category of its own: its lines do. Without the lines
+ * it was labelled as nothing, which every list then called uncategorised. It
+ * reads "Split: Food > Groceries, Home > Garden", and plain "Split" when its
+ * lines could not be read.
  */
 export function createCategoryLabeller(
   categories: readonly Category[],
-  accounts: readonly Account[]
+  accounts: readonly Account[],
+  splits: readonly TransactionSplit[]
 ): (subject: CategoryLabelSubject) => string {
   const categoryById = new Map(categories.map(category => [category.id, category] as const));
   const accountNameById = new Map(accounts.map(account => [account.id, account.name] as const));
+  const linesByParent = splitsByTransaction(splits);
   const cache = new Map<string, string>();
 
   const resolve = (subject: CategoryLabelSubject): string => {
@@ -89,7 +105,7 @@ export function createCategoryLabeller(
     return category.name;
   };
 
-  return (subject: CategoryLabelSubject): string => {
+  const labelOf = (subject: CategoryLabelSubject): string => {
     if (!subject.category) return '';
     // The transfer branch is the only one that reads a second field, so it is
     // the only one that needs a second part to its key. The two shapes are
@@ -104,4 +120,26 @@ export function createCategoryLabeller(
     cache.set(key, label);
     return label;
   };
+
+  const splitLabelOf = (parentId: string | undefined): string => {
+    const key = `split:${parentId ?? ''}`;
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
+    const lines = parentId === undefined ? [] : linesByParent.get(parentId) ?? [];
+    const names = lines
+      .map(line => labelOf({
+        category: line.category,
+        type: line.transferAccountId ? 'transfer' : undefined,
+        transferAccountId: line.transferAccountId,
+      }))
+      .filter(name => name !== '');
+    const label = names.length === 0 ? SPLIT_LABEL : `${SPLIT_LABEL}: ${[...new Set(names)].join(', ')}`;
+    cache.set(key, label);
+    return label;
+  };
+
+  return (subject: CategoryLabelSubject): string =>
+    subject.isSplit === true && subject.isSplitLine !== true
+      ? splitLabelOf(subject.id)
+      : labelOf(subject);
 }

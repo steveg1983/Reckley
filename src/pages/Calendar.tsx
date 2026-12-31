@@ -19,7 +19,7 @@ import { aboutAmount } from '../utils/aboutAmount';
 import { useCalendarShowsTransfers } from '../hooks/useCalendarShowsTransfers';
 import { useViewSwitch } from '../hooks/useViewChoice';
 import { CALENDAR_NET_WORTH } from '../utils/viewChoices';
-import { computeIncomeExpense, buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
+import { computeIncomeExpense, buildCategoryKindLookup, classifyFlow, classifyWholeRow } from '../utils/incomeExpense';
 import { useTotalsConvert } from '../hooks/useFlowConvert';
 import { useKnownAccountNames } from '../hooks/useAccountNames';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
@@ -29,7 +29,7 @@ import { dailyFactorLookup } from '../utils/netWorthSeries';
 import { Modal, ModalBody } from '../components/common/Modal';
 import EditTransactionModal from '../components/EditTransactionModal';
 import type { Transaction } from '../types';
-import type { SplitExpandedTransaction } from '../utils/transactionSplits';
+import { splitsByTransaction, type SplitExpandedTransaction } from '../utils/transactionSplits';
 import { createCategoryLabeller } from '../utils/categoryLabel';
 import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsContext';
 import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRedContext';
@@ -391,7 +391,7 @@ function CalendarView() {
    * that would then claim to be complete.
    */
   /** One labeller and one kind-lookup, shared by every breakdown below. */
-  const labeller = useMemo(() => createCategoryLabeller(categories, historicalAccounts), [categories, historicalAccounts]);
+  const labeller = useMemo(() => createCategoryLabeller(categories, historicalAccounts, transactionSplits), [categories, historicalAccounts, transactionSplits]);
   const categoryKinds = useMemo(() => buildCategoryKindLookup(categories), [categories]);
 
   const weekBreakdown = useMemo(() => {
@@ -451,18 +451,13 @@ function CalendarView() {
         return time >= visibleWindow.from.getTime() && time <= visibleWindow.to.getTime();
       })
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-    const groups = { income: [] as Transaction[], expense: [] as Transaction[], transfer: [] as Transaction[], uncategorized: [] as Transaction[] };
+    const groups = { income: [] as Transaction[], expense: [] as Transaction[], transfer: [] as Transaction[], mixed: [] as Transaction[], revaluation: [] as Transaction[], uncategorized: [] as Transaction[] };
+    const linesByParent = splitsByTransaction(transactionSplits);
     for (const row of rows) {
-      const kind = classifyFlow(row, categoryKinds);
-      if (kind === 'income') groups.income.push(row);
-      else if (kind === 'expense') groups.expense.push(row);
-      else if (kind === 'transfer') groups.transfer.push(row);
-      // Revaluations are ledger arithmetic, not spending; they sit with the
-      // unfiled so the day still accounts for every movement it counted.
-      else groups.uncategorized.push(row);
+      groups[classifyWholeRow(row, linesByParent.get(row.id) ?? [], categoryKinds)].push(row);
     }
     return groups;
-  }, [view, transactions, visibleWindow, categoryKinds]);
+  }, [view, transactions, transactionSplits, visibleWindow, categoryKinds]);
 
   /**
    * THE DRILL (owner, 18 Aug: "Month view, income and expenditure, click
@@ -1096,6 +1091,8 @@ function CalendarView() {
               { key: 'income', title: 'Income', rows: dayRows.income },
               { key: 'expense', title: 'Expenditure', rows: dayRows.expense },
               { key: 'transfer', title: TRANSFERS_LABEL, rows: dayRows.transfer },
+              { key: 'mixed', title: 'Split between more than one kind', rows: dayRows.mixed },
+              { key: 'revaluation', title: 'Revaluation', rows: dayRows.revaluation },
               { key: 'uncategorized', title: UNFILED_LABEL, rows: dayRows.uncategorized },
             ] as const).map(section => (
               (section.key === 'income' || section.key === 'expense' || section.rows.length > 0) && (
@@ -1127,7 +1124,7 @@ function CalendarView() {
                               </span>
                             </span>
                             <span className={`text-sm tabular-nums shrink-0 ${
-                              section.key === 'transfer' || section.key === 'uncategorized'
+                              section.key !== 'income' && section.key !== 'expense'
                                 ? negativeTone(row.amount, 'text-gray-600 dark:text-gray-300')
                                 : row.amount >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
                             }`}>

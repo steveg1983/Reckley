@@ -24,7 +24,9 @@ const decimalString = z.string().refine(
 
 // Transaction validation schemas
 export const transactionSchema = z.object({
-  id: z.string().uuid().optional(),
+  // Ids are the ledger's own, and not every ledger's are UUIDs: the demo's are
+  // names. The database is what knows whether an id exists.
+  id: z.string().optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format'),
   description: z.string()
     .min(1, 'Description is required')
@@ -41,7 +43,7 @@ export const transactionSchema = z.object({
   // account separately in the transaction modals.
   category: z.string().optional().default(''),
   subcategory: z.string().optional(),
-  accountId: z.string().uuid('Invalid account ID'),
+  accountId: z.string().min(1, 'Please choose an account'),
   tags: z.array(z.string().transform(tag => sanitizeText(tag))).optional(),
   notes: z.string()
     .max(1000, 'Notes must be less than 1000 characters')
@@ -297,6 +299,13 @@ export class ValidationService {
     return formatted;
   }
   
+  /** What was wrong, in sentences, for a form with one place to say it. A ZodError's own message is code. */
+  static describeErrors(error: z.ZodError): string {
+    return [...new Set(Object.values(this.formatErrors(error)))]
+      .map(sentence => (/[.!?]$/.test(sentence) ? sentence : `${sentence}.`))
+      .join(' ');
+  }
+
   // Convert technical validation messages to user-friendly ones
   private static getUserFriendlyValidationMessage(message: string, field: string): string {
     const messageMap: Record<string, string> = {

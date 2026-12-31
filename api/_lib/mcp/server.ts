@@ -238,7 +238,7 @@ function rowLine(row: DescribedRow): string {
     row.cleared ? 'cleared' : null,
     row.is_split ? 'split' : null,
   ].filter((flag): flag is string => flag !== null);
-  const filed = row.category ?? 'no category';
+  const filed = row.category ?? (row.is_split ? 'split between categories' : 'no category');
   return `- ${row.date} · ${row.account} · ${row.description} · ${row.amount} · ${filed}` +
     (flags.length > 0 ? ` · ${flags.join(', ')}` : '') +
     ` · id ${row.id}`;

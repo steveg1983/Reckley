@@ -13,7 +13,7 @@ const cats: Category[] = [
  * The register hands in the very function its cell renders with; a test that
  * built its own would be proving something nothing on screen does.
  */
-const label = createCategoryLabeller(cats, []);
+const label = createCategoryLabeller(cats, [], []);
 
 const t = (over: Partial<Transaction>): Transaction => ({
   id: 'x',
@@ -77,7 +77,7 @@ describe('compareTransactions', () => {
     // kinds were laid out together by date — the owner's report, in one line.
     const labelWithAccounts = createCategoryLabeller(cats, [
       { id: 'acc-savings', name: 'Savings', type: 'savings', balance: 0, currency: 'GBP', lastUpdated: new Date('2024-01-01') }
-    ]);
+    ], []);
     const list = [
       t({ id: 'blank', category: '' }),
       t({ id: 'transfer', category: 'transfer-out', type: 'transfer', transferAccountId: 'acc-savings' }),

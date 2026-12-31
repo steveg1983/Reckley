@@ -4,7 +4,7 @@ import { expandSplitTransactions } from '../utils/transactionSplits';
 import { buildCategoryNameLookup } from '../utils/categoryNames';
 import { Modal } from './common/Modal';
 import DatePicker from './common/DatePicker';
-import { formatDateForInput, formatShortDate } from '../utils/dateFormatter';
+import { formatDateForInput, formatShortDate, isDayWithin } from '../utils/dateFormatter';
 import {
   DownloadIcon,
   FileTextIcon,
@@ -32,7 +32,7 @@ import { formatDecimal } from '../utils/decimal-format';
 import { compareText } from '../utils/localeFormat';
 import { tellUser } from '../utils/askUser';
 import { todayIsoDay } from '../utils/futureDate';
-import { ledgerDate } from '../utils/dayKey';
+import { ledgerDate, ledgerDayOf } from '../utils/dayKey';
 
 interface ExcelExportProps {
   isOpen: boolean;
@@ -121,14 +121,8 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
     }
   });
 
-  const filterTransactionsByDate = (transactions: Transaction[]) => {
-    if (!options.dateRange.start || !options.dateRange.end) return transactions;
-    
-    return transactions.filter(t => {
-      const tDate = t.date instanceof Date ? t.date : new Date(t.date);
-      return tDate >= options.dateRange.start! && tDate <= options.dateRange.end!;
-    });
-  };
+  const filterTransactionsByDate = (transactions: Transaction[]) =>
+    transactions.filter(t => isDayWithin(ledgerDayOf(t.date), options.dateRange.start, options.dateRange.end));
 
   const generateSummaryData = () => {
     const filtered = filterTransactionsByDate(transactions);

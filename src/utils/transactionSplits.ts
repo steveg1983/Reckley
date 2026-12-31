@@ -226,7 +226,7 @@ export interface SplitExpandedTransaction extends Transaction {
 }
 
 /** Group splits by their parent transaction id, in sort order. */
-export function splitsByTransaction(splits: TransactionSplit[]): Map<string, TransactionSplit[]> {
+export function splitsByTransaction(splits: readonly TransactionSplit[]): Map<string, TransactionSplit[]> {
   const map = new Map<string, TransactionSplit[]>();
   for (const split of splits) {
     const list = map.get(split.transactionId);

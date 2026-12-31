@@ -44,7 +44,7 @@ import EnteredRowHint from '../components/EnteredRowHint';
 import { useIsMobileViewport } from '../hooks/useMediaQuery';
 import { TableSkeleton } from '../components/loading/TableSkeleton';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
-import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
+import { useCategoryLabel } from '../hooks/useCategoryLabel';
 import { usePendingAtBank } from '../hooks/usePendingAtBank';
 import PendingAtBankList from '../components/banking/PendingAtBankList';
 import { useExpectedItems } from '../hooks/useExpectedItems';
@@ -55,7 +55,6 @@ import { addDays } from '../utils/expectedItems';
 import EmptyState from '../components/EmptyState';
 import FilteredEmptyState from '../components/FilteredEmptyState';
 import { compareChronological, compareTransactions, type TransactionSortField } from '../utils/transactionSort';
-import { createCategoryLabeller } from '../utils/categoryLabel';
 import { orderColumnKeys, moveColumnKey } from '../utils/columnLayout';
 import { ledgerDayOf, ledgerDate } from '../utils/dayKey';
 import { computeArchiveWindow, ARCHIVE_PRESETS, type ArchiveRange } from '../utils/archiveRange';
@@ -988,18 +987,7 @@ export default function AccountTransactions() {
    * coming back — see createCategoryLabeller, and CategoryLabelFor for the
    * whole account of it.
    */
-  // A transfer to a closed account is named like any other. The closed list is
-  // asked for only when a row here needs it, so an ordinary register still
-  // costs no extra request.
-  const namesClosedAccount = useMemo(() => {
-    const open = new Set(accounts.map(a => a.id));
-    return fullAccountTransactions.some(t => t.transferAccountId && !open.has(t.transferAccountId));
-  }, [accounts, fullAccountTransactions]);
-  const everyAccount = useHistoricalAccounts(accounts, namesClosedAccount);
-  const categoryLabel = useMemo(
-    () => createCategoryLabeller(categories, everyAccount),
-    [categories, everyAccount]
-  );
+  const { categoryLabel, accounts: everyAccount } = useCategoryLabel(fullAccountTransactions);
 
   // Get account-specific transactions
   const accountTransactions = useMemo<Transaction[]>(() => {
@@ -4052,7 +4040,7 @@ export default function AccountTransactions() {
              list now derives that from the rows themselves, so passing the
              real accounts adds the labels without adding the repetition. */
           accounts={everyAccount}
-          categories={categories}
+          categoryLabel={categoryLabel}
           // A phone is still looking at the REGISTER, with the same To Review
           // box above it and the same filter, so it gets the same bold. A list
           // that offers neither — a report, a Find result — gets the default
