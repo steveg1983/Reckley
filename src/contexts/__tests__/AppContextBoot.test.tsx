@@ -299,7 +299,7 @@ describe('the boot', () => {
     const { result } = renderHook(() => useApp(), { wrapper });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.syncError).toBe('Failed to load data. Using offline mode.');
+    expect(result.current.syncError).toMatch(/could not be loaded. Nothing has been lost/);
   });
 
   it('does not let a slow balances round trip hold up the transactions', async () => {

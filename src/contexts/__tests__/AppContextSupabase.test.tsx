@@ -838,6 +838,34 @@ describe('AppContextSupabase live provider', () => {
   });
 });
 
+describe('a re-read of the ledger that fails', () => {
+  beforeEach(() => {
+    memoryStore.clear();
+    vi.spyOn(DataService, 'getAccountBalances').mockResolvedValue(new Map<string, AccountBalanceSnapshot>());
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('keeps what was on screen, says so, and is put right by the next one that works', async () => {
+    const { result } = await renderApp();
+    const account = await act(async () => result.current.addAccount(createAccountInput()));
+    await act(async () => { await result.current.addTransaction(createTransactionInput(account.id)); });
+
+    const read = vi.spyOn(DataService, 'listAccounts').mockRejectedValue(new Error('offline'));
+    await act(async () => { await result.current.refreshAccountsAndTransactions(); });
+
+    expect(result.current.accounts.map(a => a.id)).toEqual([account.id]);
+    expect(result.current.transactions).toHaveLength(1);
+    expect(result.current.refreshFailed).toBe(true);
+    // Not the error that replaces the whole app: a half-typed form survives.
+    expect(result.current.syncError).toBeNull();
+
+    read.mockRestore();
+    await act(async () => { await result.current.refreshAccountsAndTransactions(); });
+    expect(result.current.refreshFailed).toBe(false);
+    expect(result.current.accounts.map(a => a.id)).toEqual([account.id]);
+  });
+});
+
 describe('merging a category', () => {
   beforeEach(() => {
     memoryStore.clear();
@@ -900,7 +928,7 @@ describe('merging a category', () => {
     expect(ids).not.toContain(food);
     expect(ids).not.toContain(fruit);
     expect(result.current.categories.find(c => c.id === snacks)?.parentId).toBe(house);
-    expect(remap.mock.calls).toEqual([[food, house], [fruit, veg]]);
+    expect(remap.mock.calls.map(([from, to]) => [from, to])).toEqual([[food, house], [fruit, veg]]);
   });
 });
 

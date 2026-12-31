@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { tellLeftBehind } from '../../utils/leftBehindByMerge';
 import { Modal } from '../common/Modal';
 import { useApp } from '../../contexts/AppContextSupabase';
 import { useToast } from '../../contexts/ToastContext';
@@ -81,6 +82,7 @@ export default function MergeGroupModal({ source, filedCounts, onClose }: MergeG
         'Groups merged'
       );
       onClose();
+      tellLeftBehind(result);
     } catch (error) {
       showError(error);
       setIsMerging(false);

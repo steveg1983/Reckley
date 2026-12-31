@@ -568,7 +568,7 @@ class DataServiceImpl implements DataPort {
       budgets: [],
       goals: [],
       customReports: [],
-      unread: ['budgets', 'customReports'],
+      unread: ['splits', 'budgets', 'customReports'],
       phases
     };
 
@@ -601,11 +601,12 @@ class DataServiceImpl implements DataPort {
       // aggregation whole. The catch is here rather than on the seam because,
       // unlike the boot's transactions, this read has no "empty is an honest
       // answer" story to tell — the refresh paths make the same choice.
+      const unread: UnreadAtBoot[] = [];
       try {
         snapshot.splits = await this.listTransactionSplits();
       } catch (splitError) {
         this.logger.error('Failed to load transaction splits', splitError as Error);
-        snapshot.splits = [];
+        unread.push('splits');
       }
       markPhase('splits');
 
@@ -625,7 +626,6 @@ class DataServiceImpl implements DataPort {
         this.listCustomReports()
       ]);
       if (goals.status === 'fulfilled') snapshot.goals = goals.value;
-      const unread: UnreadAtBoot[] = [];
       if (budgets.status === 'fulfilled') snapshot.budgets = budgets.value;
       else unread.push('budgets');
       if (customReports.status === 'fulfilled') snapshot.customReports = customReports.value;

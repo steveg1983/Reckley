@@ -13,6 +13,7 @@
  * spent for ever after), and that flow now runs through the same merge.
  */
 
+import AskUserHost from '../../components/common/AskUserHost';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -102,6 +103,8 @@ const mergeCategories = vi.fn(async (sourceId: string, targetId: string) => ({
   recurring: 0,
   expectedItems: 0,
   forecastFigures: 0,
+  importRules: false,
+  reports: new Array<string>(),
 }));
 
 const deleteCategory = vi.fn();
@@ -228,6 +231,23 @@ describe('Categories settings — merge', () => {
       'Categories merged'
     ));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('names what could not follow the category, after saying the join worked', async () => {
+    const answer = await mergeCategories(SOURCE, TARGET);
+    mergeCategories.mockClear();
+    mergeCategories.mockResolvedValueOnce({ ...answer, importRules: true, reports: ['Yearly food'] });
+    setup();
+    render(<AskUserHost />);
+    enterMergeMode();
+    fireEvent.click(screen.getByTitle('Merge "Food Shopping" into another category'));
+    chooseTarget('Groceries');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Merge' }));
+
+    const message = await screen.findByText(/The categories were joined/);
+    expect(message).toHaveTextContent(/import rules could not be updated/);
+    expect(message).toHaveTextContent(/Yearly food/);
+    expect(toast.showSuccess).toHaveBeenCalled();
   });
 
   it('surfaces the database’s own refusal rather than a generic failure', async () => {

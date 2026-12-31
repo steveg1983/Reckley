@@ -134,6 +134,11 @@ class AccountServiceImpl {
     return accountNumberUpdateForStorage(updates, storedType);
   }
 
+  /**
+   * The open accounts. A read that failed THROWS. It used to answer with the
+   * browser's own copy, which for somebody signed in is usually empty, so one
+   * dropped request took every account off the screen.
+   */
   async getAccounts(userId: string): Promise<Account[]> {
     if (!this.isSupabaseReady()) {
       return this.readAccounts();
@@ -156,7 +161,7 @@ class AccountServiceImpl {
       return (data || []).map(mapAccountFromDb);
     } catch (error) {
       this.logger.error('AccountService.getAccounts error:', error as Error);
-      return this.readAccounts();
+      throw error;
     }
   }
 

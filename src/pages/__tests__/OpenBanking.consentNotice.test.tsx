@@ -139,3 +139,15 @@ describe('when there is nothing to warn about', () => {
     expect(screen.queryByText(/may still hold this authorisation/i)).toBeNull();
   });
 });
+
+describe('when disconnecting could not be confirmed', () => {
+  it('says so, and the bank stays on the list', async () => {
+    disconnect.mockRejectedValue(new Error('offline'));
+
+    renderPage();
+    await pressDisconnect();
+
+    expect(await screen.findByText('Disconnecting could not be confirmed')).toBeInTheDocument();
+    expect(screen.getByText('Wistful Building Society')).toBeInTheDocument();
+  });
+});

@@ -107,12 +107,17 @@ export class ImportRulesService {
    * but a rule that looks saved and is not is precisely what this move was
    * meant to end, so it must not pass in silence.
    */
-  private persist(what: string, change: (store: RulesStore) => Promise<void>): void {
+  private async persist(what: string, change: (store: RulesStore) => Promise<void>): Promise<boolean> {
     const store = defaultRulesStore();
-    if (!store || !this.hydrated) return;
-    void change(store).catch(error =>
-      this.logger.error(`Could not save ${what} to your account:`, error as Error)
-    );
+    if (!store) return true;
+    if (!this.hydrated) return false;
+    try {
+      await change(store);
+      return true;
+    } catch (error) {
+      this.logger.error(`Could not save ${what} to your account:`, error as Error);
+      return false;
+    }
   }
 
   private loadRules(): void {
@@ -157,7 +162,7 @@ export class ImportRulesService {
     // The store mints the real id. Swap it in when it arrives, so the next
     // edit or delete addresses the row that exists rather than the timestamp
     // this browser invented.
-    this.persist('that rule', async store => {
+    void this.persist('that rule', async store => {
       const saved = await store.insert(rule);
       const index = this.rules.findIndex(r => r.id === newRule.id);
       if (index !== -1) {
@@ -177,14 +182,27 @@ export class ImportRulesService {
         updatedAt: this.nowProvider()
       };
       this.saveRules();
-      this.persist('that change', store => store.update(id, updates));
+      void this.persist('that change', store => store.update(id, updates));
     }
   }
 
   deleteRule(id: string): void {
     this.rules = this.rules.filter(rule => rule.id !== id);
     this.saveRules();
-    this.persist('that deletion', store => store.remove(id));
+    void this.persist('that deletion', store => store.remove(id));
+  }
+
+  /**
+   * Take the rules along when categories have been joined, and answer whether
+   * the account's own copy followed. False when it could not be read or saved:
+   * a rule there may still file under a category that has gone.
+   */
+  async followJoinedCategories(joined: ReadonlyMap<string, string>): Promise<boolean> {
+    await this.hydrate();
+    const saves: Promise<boolean>[] = [];
+    for (const [from, to] of joined) this.remapCategory(from, to, saves);
+    const read = this.hydrated || !defaultRulesStore();
+    return (await Promise.all(saves)).every(Boolean) && read;
   }
 
   /**
@@ -201,7 +219,7 @@ export class ImportRulesService {
    *
    * Nothing is written when no rule refers to `fromCategoryId`.
    */
-  remapCategory(fromCategoryId: string, toCategoryId: string): number {
+  remapCategory(fromCategoryId: string, toCategoryId: string, saves: Promise<boolean>[] = []): number {
     if (!fromCategoryId || !toCategoryId || fromCategoryId === toCategoryId) {
       return 0;
     }
@@ -230,7 +248,7 @@ export class ImportRulesService {
       // longer exists — on every device, not just this one.
       for (const rule of this.rules) {
         if (rule.actions.some(a => a.type === 'setCategory' && a.value === toCategoryId)) {
-          this.persist('that re-pointed rule', store => store.update(rule.id, { actions: rule.actions }));
+          saves.push(this.persist('that re-pointed rule', store => store.update(rule.id, { actions: rule.actions })));
         }
       }
     }

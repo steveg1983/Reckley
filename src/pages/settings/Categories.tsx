@@ -37,6 +37,7 @@ import PageWrapper from '../../components/PageWrapper';
 import { formatCount } from '../../utils/localeFormat';
 import { groupMergeBlockedReason } from '../../utils/categoryGroupMerge';
 import { askToConfirm, tellUser } from '../../utils/askUser';
+import { tellLeftBehind, type LeftBehind } from '../../utils/leftBehindByMerge';
 import { importRulesService } from '../../services/importRulesService';
 
 interface Category {
@@ -745,7 +746,7 @@ export default function CategoriesSettings() {
   const runMerge = async (sourceId: string, targetId: string): Promise<void> => {
     const sourceName = categories.find(c => c.id === sourceId)?.name ?? 'that category';
     const targetName = categories.find(c => c.id === targetId)?.name ?? 'the new category';
-    const result: CategoryMergeResult = await mergeCategories(sourceId, targetId);
+    const result: CategoryMergeResult & LeftBehind = await mergeCategories(sourceId, targetId);
     const moved = movingClause(result.transactions, result.splitLines, result.budgets);
     showSuccess(
       moved
@@ -753,6 +754,7 @@ export default function CategoriesSettings() {
         : `"${sourceName}" was empty, so it has simply been removed.`,
       'Categories merged'
     );
+    tellLeftBehind(result);
   };
 
   const handleCategoryClick = (categoryId: string, categoryName: string) => {

@@ -292,6 +292,21 @@ describe('AccountService (deterministic fallback)', () => {
     });
   });
 
+  it('getAccounts throws when the read fails, rather than answering with this browser’s copy', async () => {
+    const order = vi.fn(async () => ({ data: null, error: { message: 'offline' } }));
+    const from = vi.fn(() => ({ select: () => ({ eq: () => ({ eq: () => ({ order }) }) }) }));
+    const service = createAccountService({
+      isSupabaseConfigured: () => true,
+      storageAdapter: createStorage([baseAccount({ id: 'an-old-copy' })]),
+      logger,
+      now,
+      uuid,
+      supabaseClient: { from } as never
+    });
+
+    await expect(service.getAccounts('user-1')).rejects.toThrow();
+  });
+
   it('getClosedAccounts throws when the read fails, rather than answering "none"', async () => {
     const order = vi.fn(async () => ({ data: null, error: { message: 'offline' } }));
     const from = vi.fn(() => ({ select: () => ({ eq: () => ({ eq: () => ({ order }) }) }) }));

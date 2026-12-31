@@ -280,7 +280,7 @@ export interface AccountBalanceSnapshot {
  * almost always shorter than the accounts.
  */
 /** What the boot can fail to read without the app looking broken. */
-export type UnreadAtBoot = 'budgets' | 'customReports';
+export type UnreadAtBoot = 'splits' | 'budgets' | 'customReports';
 
 export interface BootSnapshot {
   accounts: Account[];

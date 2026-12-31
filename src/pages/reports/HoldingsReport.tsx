@@ -15,6 +15,7 @@
  * today's over a past date. One currency, the common case, shows one total.
  */
 import { useEffect, useMemo, useState } from 'react';
+import EmptyState from '../../components/EmptyState';
 import { dataPort } from '@data';
 import { useApp } from '../../contexts/AppContextSupabase';
 import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
@@ -48,6 +49,8 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
   const accounts = useHistoricalAccounts(openAccounts);
 
   const [events, setEvents] = useState<InvestmentEvent[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [holdings, setHoldings] = useState<InvestmentHolding[]>([]);
   const [prices, setPrices] = useState<SymbolPricePoint[]>([]);
   const [sort, setSort] = useState<SortKey>('value');
@@ -57,6 +60,7 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
 
   useEffect(() => {
     let cancelled = false;
+    setFailed(false);
     void (async () => {
       try {
         const [e, p, h] = await Promise.all([
@@ -69,13 +73,12 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
         setPrices(p);
         setHoldings(h);
       } catch {
-        // Degrades to "nothing held" rather than refusing to render — the
-        // page still says what it knows, which is nothing.
-        if (!cancelled) { setEvents([]); setPrices([]); setHoldings([]); }
+        // Never "nothing held": that is a claim about somebody's money.
+        if (!cancelled) setFailed(true);
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [attempt]);
 
   const asAt = picker.range.to ?? new Date();
   const asAtDay = dayKeyOf(asAt);
@@ -318,7 +321,13 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
           </div>
         </div>
 
-        {events === null ? (
+        {failed ? (
+          <EmptyState
+            title="Your holdings couldn't be loaded"
+            description="Nothing has been lost."
+            action={{ label: 'Try again', onClick: () => setAttempt(n => n + 1) }}
+          />
+        ) : events === null ? (
           <p className="text-center py-16 text-gray-400">Reading your holdings…</p>
         ) : rows.length === 0 ? (
           <p className="text-center py-16 text-gray-500 dark:text-gray-400">

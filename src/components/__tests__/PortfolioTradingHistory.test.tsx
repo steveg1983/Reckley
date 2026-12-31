@@ -71,6 +71,18 @@ describe('PortfolioTradingHistory', () => {
     await waitFor(() => expect(screen.queryByText('Securities traded')).not.toBeInTheDocument());
   });
 
+  it('does not say there were none when the trades could not be read', async () => {
+    mockListEvents.mockRejectedValueOnce(new Error('offline'));
+    render(<PortfolioTradingHistory accountId="acct-1" hasHoldings={false} />);
+    expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
+    expect(screen.queryByText(/No holdings were recorded/)).not.toBeInTheDocument();
+
+    mockListEvents.mockResolvedValue([event()]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Alphabet Soup Holdings (ABC.L)')).toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded/)).not.toBeInTheDocument();
+  });
+
   it('tells the no-history closed card its honest sentence', async () => {
     mockListEvents.mockResolvedValue([]);
 

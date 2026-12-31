@@ -280,8 +280,8 @@ describe('DataService (deterministic fallback)', () => {
         getAccounts: vi.fn(async () => []), getClosedAccounts: vi.fn(async () => []),
         createAccount: vi.fn(), updateAccount: vi.fn(), deleteAccount: vi.fn()
       },
-      // Nothing to read with: that half of the boot keeps its own floor.
-      transactionService: {} as never,
+      // No transactions to read with: that half of the boot keeps its own floor.
+      transactionService: { getAllTransactionSplits: async () => [] } as never,
       storageAdapter: createStorage(),
       logger,
       uuid,
@@ -298,6 +298,29 @@ describe('DataService (deterministic fallback)', () => {
     expect(boot.unread).toEqual(['budgets']);
     expect(boot.budgets).toEqual([]);
     expect(boot.customReports).toEqual([report]);
+  });
+
+  it('accounts that could not be read are a failed load, never a ledger with no accounts', async () => {
+    const service = createDataService({
+      isSupabaseConfigured: () => true,
+      hasCloudSession: () => true,
+      accountService: { getAccounts: async () => { throw new Error('offline'); } } as never,
+      storageAdapter: createStorage(),
+      logger,
+      uuid,
+      now,
+      userIdService: {
+        ensureUserExists: vi.fn(),
+        getCurrentDatabaseUserId: vi.fn(() => 'db-user-1'),
+        getCurrentUserIds: vi.fn(() => ({ clerkId: 'clerk-user-1', databaseId: 'db-user-1' }))
+      }
+    });
+
+    const boot = await service.loadBoot();
+
+    // The two together are what the app turns into its "could not be loaded" page.
+    expect(boot.accounts).toEqual([]);
+    expect(boot.transactionStats.fullFetchReason).toBe('load failed');
   });
 
   it('asks the planning service for budgets and goals with the resolved database id, never with null', async () => {
