@@ -1238,6 +1238,17 @@ is which, check every line, save the ones that are ready.
 - ⚠️ **`ValidationService` must not ask for a UUID**: the demo's accounts are `demo-account-…`, and neither full form
   could save there. A ZodError's `message` is code: a form with one place to say it uses `describeErrors`.
 
+### A list that grows is read in pages (2026‑12‑31)
+
+- ⚠️ **Answers to suggestions stopped at the newest 1,000.** `suggestion_dismissals` also holds the
+  payments confirmed as regular, so somebody with more than 1,000 answers lost some of those from every
+  forecast, and was asked again about pairs already refused.
+- `src/test/growingListsAreRead.test.ts` fails on a read of a growing table that neither pages
+  (`readEveryPage`) nor is bounded. A new table that grows goes in its list; an exception needs its reason.
+- The feed's three "is it already here?" reads are paged too: a row past the thousandth would be added twice.
+- **`LedgerNotice` says when regular or expected payments could not be read**, and the Forecast tab never
+  says "none confirmed" until both lists have been.
+
 ### Tags are kept (2026‑12‑28)
 
 - **A tag's colour and description are an account setting** (`tags.defined.v1`,

@@ -14,6 +14,7 @@
 
 import { supabase, handleSupabaseError } from './supabaseClient';
 import { createScopedLogger } from '../../loggers/scopedLogger';
+import { readEveryPage } from './everyPage';
 import type { DismissalKind, SuggestionDismissal } from '../../types';
 
 const KINDS: readonly DismissalKind[] = [
@@ -58,15 +59,25 @@ const UNIQUE_VIOLATION = '23505';
 export class SuggestionDismissalService {
   private static logger = createScopedLogger('SuggestionDismissalService');
 
-  /** Everything this user has told the sweeps to stop offering. */
+  /**
+   * Everything this user has told the sweeps to stop offering, and every
+   * payment they have confirmed as regular.
+   *
+   * Paged, because one tidy-up can refuse hundreds of pairs. Read in one go,
+   * the list stopped at the newest thousand without saying so: older refusals
+   * came back as suggestions, and older regular payments left the forecast.
+   */
   static async list(userId: string): Promise<SuggestionDismissal[]> {
-    if (!supabase) return [];
+    const client = supabase;
+    if (!client) return [];
 
-    const { data, error } = await supabase
+    const { rows: stored, error } = await readEveryPage((from, to) => client
       .from('suggestion_dismissals')
       .select('id, kind, subject_key, subject_ids, dismissed_at')
       .eq('user_id', userId)
-      .order('dismissed_at', { ascending: false });
+      .order('dismissed_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, to));
 
     if (error) {
       this.logger.error('Failed to load suggestion dismissals', error);
@@ -74,7 +85,7 @@ export class SuggestionDismissalService {
     }
 
     const rows: SuggestionDismissal[] = [];
-    for (const row of data ?? []) {
+    for (const row of stored) {
       const dismissal = toDismissal(row);
       if (dismissal) rows.push(dismissal);
     }

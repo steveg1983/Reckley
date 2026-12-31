@@ -81,7 +81,7 @@ interface BalanceForecastPanelProps {
 }
 
 export default function BalanceForecastPanel({ initialAccountId = null }: BalanceForecastPanelProps): React.JSX.Element {
-  const { accounts, transactions } = useApp();
+  const { accounts, transactions, suggestionDismissalsStatus, expectedPlansStatus } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
   const negativeTone = useNegativeTone();
   const location = useLocation();
@@ -106,6 +106,9 @@ export default function BalanceForecastPanel({ initialAccountId = null }: Balanc
 
   const items = useExpectedItems(accountId, today, until);
   const pending = usePendingAtBank(accountId);
+  // Until both lists are read, an empty answer is not "you confirmed none".
+  const failed = suggestionDismissalsStatus === 'error' || expectedPlansStatus === 'error';
+  const plansRead = suggestionDismissalsStatus === 'ready' && expectedPlansStatus === 'ready';
 
   const forecast = useMemo(() => {
     if (!account) return null;
@@ -240,7 +243,11 @@ export default function BalanceForecastPanel({ initialAccountId = null }: Balanc
         </div>
       </div>
 
-      {items.patternCount === 0 && items.handMadeCount === 0 ? (
+      {items.patternCount === 0 && items.handMadeCount === 0 && !plansRead ? (
+        <p role="status" className="text-body text-gray-500 dark:text-gray-400">
+          {failed ? 'This forecast could not be loaded.' : 'Loading…'}
+        </p>
+      ) : items.patternCount === 0 && items.handMadeCount === 0 ? (
         <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6" data-testid="forecast-no-patterns">
           <h2 className="text-card font-semibold text-theme-heading dark:text-white">Nothing to forecast yet</h2>
           <p className="text-body text-gray-500 dark:text-gray-400 mt-1">

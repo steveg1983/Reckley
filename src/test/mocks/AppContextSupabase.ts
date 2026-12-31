@@ -155,6 +155,9 @@ const baseValue = {
   // test that says nothing about dismissals means "nothing is dismissed".
   suggestionDismissals: [] as SuggestionDismissal[],
   suggestionDismissalsStatus: 'ready' as 'idle' | 'loading' | 'ready' | 'error',
+  expectedPlans: { items: [], says: [] },
+  expectedPlansStatus: 'ready' as 'idle' | 'loading' | 'ready' | 'error',
+  refreshExpectedPlans: async () => {},
   refreshSuggestionDismissals: asyncNoop,
   dismissSuggestion: async (_kind: DismissalKind, _subjectKey: string, _subjectIds: string[]) => {},
   restoreSuggestion: async (_kind: DismissalKind, _subjectKey: string) => {},

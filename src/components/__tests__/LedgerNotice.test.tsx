@@ -29,6 +29,21 @@ describe('LedgerNotice', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/lines of your split payments could not be loaded/);
   });
 
+  it('says regular payments are missing, and reads again only the list that failed', async () => {
+    const answers = vi.fn(async () => {});
+    const plans = vi.fn(async () => {});
+    __setAppContextValue({
+      suggestionDismissalsStatus: 'error', refreshSuggestionDismissals: answers,
+      expectedPlansStatus: 'ready', refreshExpectedPlans: plans
+    });
+    render(<LedgerNotice />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/regular and expected payments could not be loaded/);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(answers).toHaveBeenCalledTimes(1));
+    expect(plans).not.toHaveBeenCalled();
+  });
+
   it('leaves unread budgets to their own page', () => {
     __setAppContextValue({ unreadAtBoot: ['budgets'] });
     const { container } = render(<LedgerNotice />);

@@ -12,6 +12,7 @@
  * screen: identity and the database client are cloud ideas.
  */
 import { supabase } from '../api/supabaseClient';
+import { readEveryPage } from '../api/everyPage';
 import { transactionFromDbRow } from '../api/transactionService';
 import type { Transaction } from '../../types';
 import type { ImportRun, ImportRunDraft, ImportRunKind, ImportRunRow, TrashEntry } from '../../types/undo';
@@ -70,14 +71,17 @@ const READ_IMPORTS_FAILED = 'Past imports could not be read. Check the connectio
 
 /** Every entry in the Trash, newest first. A copy that cannot be read as a transaction is left out. */
 export async function listTrash(owner: string): Promise<TrashEntry[]> {
-  const { data, error } = await requireClient()
+  const client = requireClient();
+  const { rows, error } = await readEveryPage((from, to) => client
     .from('deleted_transactions')
     .select('id, account_id, row_data, splits, counterpart_id, import_run_id, deleted_at')
     .eq('user_id', owner)
-    .order('deleted_at', { ascending: false });
+    .order('deleted_at', { ascending: false })
+    .order('id', { ascending: true })
+    .range(from, to));
   if (error) throw new UndoError(READ_TRASH_FAILED);
 
-  return (data ?? []).flatMap(row => {
+  return rows.flatMap(row => {
     const id = text(row.id);
     const accountId = text(row.account_id);
     const deletedAt = moment(row.deleted_at);
@@ -108,10 +112,10 @@ export async function restoreFromTrash(owner: string, id: string): Promise<Trans
 /** Remove entries for good: the ones named, or every one. Resolves with how many went. */
 export async function emptyTrash(owner: string, ids?: readonly string[]): Promise<number> {
   if (ids !== undefined && ids.length === 0) return 0;
-  const base = requireClient().from('deleted_transactions').delete().eq('user_id', owner);
-  const { data, error } = await (ids === undefined ? base : base.in('id', [...ids])).select('id');
+  const base = requireClient().from('deleted_transactions').delete({ count: 'exact' }).eq('user_id', owner);
+  const { count, error } = await (ids === undefined ? base : base.in('id', [...ids]));
   if (error) throw new UndoError('The Trash could not be emptied. Check the connection and try again.');
-  return (data ?? []).length;
+  return count ?? 0;
 }
 
 /** Record that a file is about to be imported into an account. Resolves with the import's id. */
@@ -145,19 +149,33 @@ const tally = (rows: ReadonlyArray<Record<string, unknown>>): Map<string, number
 export async function listImportRuns(owner: string): Promise<ImportRun[]> {
   const client = requireClient();
   const [runs, inLedger, inTrash] = await Promise.all([
-    client
+    readEveryPage((from, to) => client
       .from('import_runs')
       .select('id, account_id, kind, file_name, created_at, undone_at')
       .eq('user_id', owner)
-      .order('created_at', { ascending: false }),
-    client.from('transactions').select('import_run_id').eq('user_id', owner).not('import_run_id', 'is', null),
-    client.from('deleted_transactions').select('import_run_id').eq('user_id', owner).not('import_run_id', 'is', null)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, to)),
+    readEveryPage((from, to) => client
+      .from('transactions')
+      .select('import_run_id')
+      .eq('user_id', owner)
+      .not('import_run_id', 'is', null)
+      .order('id', { ascending: true })
+      .range(from, to)),
+    readEveryPage((from, to) => client
+      .from('deleted_transactions')
+      .select('import_run_id')
+      .eq('user_id', owner)
+      .not('import_run_id', 'is', null)
+      .order('id', { ascending: true })
+      .range(from, to))
   ]);
   if (runs.error || inLedger.error || inTrash.error) throw new UndoError(READ_IMPORTS_FAILED);
 
-  const ledgerCounts = tally(inLedger.data ?? []);
-  const trashCounts = tally(inTrash.data ?? []);
-  return (runs.data ?? []).flatMap(row => {
+  const ledgerCounts = tally(inLedger.rows);
+  const trashCounts = tally(inTrash.rows);
+  return runs.rows.flatMap(row => {
     const id = text(row.id);
     const accountId = text(row.account_id);
     const createdAt = moment(row.created_at);
@@ -184,15 +202,17 @@ const AUDIT_BATCH = 200;
  */
 export async function listImportRunRows(owner: string, runId: string): Promise<ImportRunRow[]> {
   const client = requireClient();
-  const { data, error } = await client
+  const { rows, error } = await readEveryPage((from, to) => client
     .from('transactions')
     .select('*')
     .eq('user_id', owner)
     .eq('import_run_id', runId)
-    .order('date', { ascending: true });
+    .order('date', { ascending: true })
+    .order('id', { ascending: true })
+    .range(from, to));
   if (error) throw new UndoError(READ_IMPORTS_FAILED);
 
-  const current = (data ?? []).flatMap(row => transactionFromDbRow(row) ?? []);
+  const current = rows.flatMap(row => transactionFromDbRow(row) ?? []);
   const asImported = new Map<string, Transaction>();
   for (let start = 0; start < current.length; start += AUDIT_BATCH) {
     const ids = current.slice(start, start + AUDIT_BATCH).map(row => row.id);

@@ -31,7 +31,7 @@ vi.mock('../../../api/_lib/supabase.js', () => ({
     from: (table: string) => ({
       select: () => {
         const answer = { data: table === 'investments' ? db.held : db.byHand, error: null };
-        const chain = { eq: () => chain, limit: async () => answer, then: (done: (a: typeof answer) => void) => done(answer) };
+        const chain = { eq: () => chain, order: () => chain, range: async () => answer, then: (done: (a: typeof answer) => void) => done(answer) };
         return chain;
       },
       update: (values: Row) => {

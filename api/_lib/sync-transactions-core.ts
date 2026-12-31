@@ -13,6 +13,7 @@ import {
 import type { TrueLayerTransaction } from './truelayer.js';
 import { fetchCardTransactions, fetchTransactions } from './truelayer.js';
 import { SyncRefusal } from './sync-outcome.js';
+import { readEveryPage } from '../../src/services/api/everyPage.js';
 import { cardAmountToAppSigned } from '../../src/services/banking/cardNormalization.js';
 import { resolveIdChurn, type ExistingBankRow } from '../../src/services/banking/idChurn.js';
 import { resolveTransferAdoption } from '../../src/services/banking/transferAdoption.js';
@@ -407,20 +408,24 @@ export const runTransactionSync = async (
   let insertCandidates = unknownIdCandidates;
   let idChurnRepaired = 0;
   if (unknownIdCandidates.length > 0) {
-    const windowRowsResult = await supabase
+    // Paged, like the two adoption reads below: a row past the first thousand
+    // would read as one the ledger does not have, and be added a second time.
+    const windowRowsResult = await readEveryPage((from, to) => supabase
       .from('transactions')
       .select('id, external_transaction_id, account_id, date, amount, metadata')
       .eq('connection_id', connection.id)
       .eq('user_id', userId)
       .gte('date', dateRange.from.slice(0, 10))
       .lte('date', dateRange.to.slice(0, 10))
-      .not('external_transaction_id', 'is', null);
+      .not('external_transaction_id', 'is', null)
+      .order('id', { ascending: true })
+      .range(from, to));
 
     if (windowRowsResult.error) {
       throw new Error(`Failed to load window transactions for churn check: ${windowRowsResult.error.message}`);
     }
 
-    const windowRows = (windowRowsResult.data ?? []) as Array<ExistingBankRow & {
+    const windowRows = windowRowsResult.rows as Array<ExistingBankRow & {
       metadata: Record<string, unknown> | null;
     }>;
     const metadataByRowId = new Map(windowRows.map((row) => [row.id, row.metadata]));
@@ -473,7 +478,7 @@ export const runTransactionSync = async (
       d.setUTCDate(d.getUTCDate() + days);
       return d.toISOString().slice(0, 10);
     };
-    const legsResult = await supabase
+    const legsResult = await readEveryPage((from, to) => supabase
       .from('transactions')
       .select('id, account_id, date, amount, metadata')
       .eq('user_id', userId)
@@ -481,11 +486,13 @@ export const runTransactionSync = async (
       .is('external_transaction_id', null)
       .in('account_id', candidateAccountIds)
       .gte('date', widen(dateRange.from.slice(0, 10), -3))
-      .lte('date', widen(dateRange.to.slice(0, 10), 3));
+      .lte('date', widen(dateRange.to.slice(0, 10), 3))
+      .order('id', { ascending: true })
+      .range(from, to));
     if (legsResult.error) {
       throw new Error(`Failed to load transfer legs for adoption check: ${legsResult.error.message}`);
     }
-    const legs = (legsResult.data ?? []) as Array<{
+    const legs = legsResult.rows as Array<{
       id: string; account_id: string; date: string; amount: number;
       metadata: Record<string, unknown> | null;
     }>;
@@ -541,7 +548,7 @@ export const runTransactionSync = async (
     // without the column, and every row keeps the one-day rule.
     const fromDay = widenBy(dateRange.from.slice(0, 10), -EXPECTED_ENTRY_ADOPTION_DAYS);
     const toDay = widenBy(dateRange.to.slice(0, 10), EXPECTED_ENTRY_ADOPTION_DAYS);
-    const withOrigin = await supabase
+    const withOrigin = await readEveryPage((from, to) => supabase
       .from('transactions')
       .select('id, account_id, date, amount, metadata, origin')
       .eq('user_id', userId)
@@ -549,9 +556,11 @@ export const runTransactionSync = async (
       .is('external_transaction_id', null)
       .in('account_id', adoptionAccountIds)
       .gte('date', fromDay)
-      .lte('date', toDay);
+      .lte('date', toDay)
+      .order('id', { ascending: true })
+      .range(from, to));
     const importedRowsResult = withOrigin.error?.code === '42703'
-      ? await supabase
+      ? await readEveryPage((from, to) => supabase
         .from('transactions')
         .select('id, account_id, date, amount, metadata')
         .eq('user_id', userId)
@@ -560,11 +569,13 @@ export const runTransactionSync = async (
         .in('account_id', adoptionAccountIds)
         .gte('date', fromDay)
         .lte('date', toDay)
+        .order('id', { ascending: true })
+        .range(from, to))
       : withOrigin;
     if (importedRowsResult.error) {
       throw new Error(`Failed to load imported rows for adoption check: ${importedRowsResult.error.message}`);
     }
-    const importedRows = (importedRowsResult.data ?? []) as Array<{
+    const importedRows = importedRowsResult.rows as Array<{
       id: string; account_id: string; date: string; amount: number;
       origin?: string | null;
       metadata: Record<string, unknown> | null;
