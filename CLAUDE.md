@@ -688,21 +688,46 @@ ended plan can still open, download and delete; the desktop edition later.
   transaction). A chosen file is saved AT ONCE: neither Save nor Cancel on
   the editor decides whether it stays. The demo says it has no account to
   keep a file with.
-- **The desktop edition draws neither.** Both members answer nothing,
-  `/documents` is on `AWAITING_THE_MOUNT` (the first entry since it emptied),
-  and `CHROME_HAS_ATTACHMENTS` keeps the frame from linking to it. Its answer
-  is files in a folder beside the ledger file, a slice of its own.
+- **The desktop edition keeps them in a folder** (31 Dec 2026, below).
 - **Files the old page left in a browser** are listed on `/documents` while
   any remain (`components/attachments/BrowserHeldFiles`): download or remove.
   They belong to no transaction, so nothing moves them for anybody.
-- **PDFs are downloaded, not shown.** The CSP's `frame-src` does not admit
-  `blob:`; a picture is shown in place through `img-src blob:`.
+- **A PDF is shown in place by the browser's own viewer** (31 Dec 2026), which
+  is why `frame-src` admits `blob:` in `vercel.json` and `security/csp.ts`.
 - Proof: `scripts/local-db/attachments.test.sql`, as the `authenticated`
   role, against a stand-in for the storage schema that `up.sh` creates.
   ⚠️ **Unproven until the migration is applied and a file is attached on the
   live site**: that Supabase's storage API honours the two policies with the
   Clerk session token, as the tables do.
 - **The owner applies the migration**: `npm run db:migrate` from the worktree.
+
+### Attachments on the desktop, and four additions to both (2026‑12‑31)
+
+- **The screens are one set and take a store** (`AttachmentStore`,
+  `services/attachments/attachmentPlace`). `CloudAttachments` hands them the
+  account's; `src/desktop/DeviceAttachments` a folder's. `CHROME_KEEPS_ATTACHMENTS`
+  says which, for the dialogs that talk about backups.
+- **`My money.db` keeps its files in `My money attachments`** beside it, one file
+  per row of the ledger's `attachments` table (schema **version 11**), named by the
+  row's id. The shell alone touches the folder (`src-tauri/src/attachments.rs`): the
+  window sends bytes or an id, never a path. There is no command that records an
+  attachment, because the shell has to write the file first.
+- ⚠️ **A file is removed only when `attachment_removals` names it**, which a trigger
+  does when its row goes, however it goes. Never tidy files the ledger does not
+  know: that is what an older copy of a ledger looks like beside a newer folder.
+- ⚠️ **Neither a backup nor a copy of the `.db` alone holds the files.** The folder
+  has to be copied, moved or renamed with the ledger; Documents and Export say so,
+  and a file that is not there says which folder it should be in.
+- **Files chosen in an add form are attached after the save** (`hooks/useChosenFiles`),
+  and `attachTo` never rejects: by then the money is in, and a form that reported a
+  failure would be pressed again.
+- **The paperclip** is `AttachmentMark`, from one list asked for once
+  (`createAttachmentMarks`). A list that fails draws none and says nothing.
+- **`utils/saveFile` is how a file is given to a person.** In the iPhone app it opens
+  the share sheet, because a WebView has no downloads. ⚠️ Exports and backups do not
+  use it yet, and neither has been tried on a phone.
+- **A failed read is never also "No files attached"**, and the space used counts files
+  whose transactions are in the Trash.
 
 ### Undo: the Trash, and a file import as one thing (2026‑12‑04)
 
