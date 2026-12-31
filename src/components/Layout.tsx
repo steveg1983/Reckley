@@ -42,6 +42,7 @@ import { shortcutKey } from '../utils/shortcutKey';
 import {
   APP_BAR_HEIGHT_VAR,
   SAFE_AREA_TOP,
+  STICKY_UNDER_APP_BAR,
   TOP_CHROME_OFFSET,
   BOTTOM_CHROME_OFFSET,
   SIDE_INSET_LEFT,
@@ -679,10 +680,16 @@ export default function Layout(): React.JSX.Element {
         </div>
       </header>
 
+      {/* Parked under the app bar, never in the page's flow: the flow starts at
+          the top of the window, behind the bar, so what was typed could not be
+          seen, and a scrolled page had no search box at all. Between the
+          toolbars pages park here (z-30) and the bar (z-40), whose bell
+          opens its list over this. */}
       {isMobileSearchVisible && (
         <div
           data-testid="mobile-search-container"
-          className="lg:hidden px-4 pb-3 bg-white dark:bg-gray-800 shadow-sm"
+          className="lg:hidden fixed left-0 right-0 z-[35] py-3 bg-white dark:bg-gray-800 shadow-sm"
+          style={{ top: STICKY_UNDER_APP_BAR, ...sidePadding('1rem') }}
         >
           <GlobalSearch
             ref={mobileSearchRef}

@@ -1343,6 +1343,12 @@ is which, check every line, save the ones that are ready.
 - **`ReportFilterPicker`**: nothing ticked means everything. Ticking a category stands for
   all beneath it, so theirs are shown ticked and greyed and only the parent is stored.
 
+### The phone's search box is parked under the bar (2026‑12‑31)
+
+- ⚠️ **The page's flow starts at the top of the window, behind the fixed bar.** The narrow search row was in
+  it, so it opened unseen on every phone and narrow window. Anything the bar opens is `fixed` at
+  `STICKY_UNDER_APP_BAR`, at `z-[35]`: over the toolbars pages park there (30), under the bar's own lists (40).
+
 ### Stripe: a go‑live, not a rename (2026‑10‑12)
 
 **LIVE since 26 Dec 2026, and proven with real money.** That night the owner
