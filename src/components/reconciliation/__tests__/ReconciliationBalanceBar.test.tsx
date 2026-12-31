@@ -350,7 +350,7 @@ describe('ReconciliationBalanceBar', () => {
       // w-full the input would be narrower than the figure it replaced.
       renderBar(220);
       openEditor();
-      const form = screen.getByLabelText('Closing balance').parentElement;
+      const form = screen.getByLabelText('Closing balance').closest('form');
       expect(form).toHaveClass('w-full');
     });
   });

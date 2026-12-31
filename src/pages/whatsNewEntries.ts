@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2026-12-31',
+    area: 'App',
+    title: 'Easier amounts, and more file types, on a phone',
+    body: 'A phone’s number pad has no minus key, so an amount that can be negative now has a +/− button while you type it: a card’s balance, a split line, the closing balance when you reconcile. The box you are typing in stays above the keyboard. Batch Import on an iPhone lets you choose OFX, QFX and QIF files as well as CSV.',
+  },
+  {
+    date: '2026-12-31',
     area: 'iPhone app',
     title: 'Exports and backups can be saved from the iPhone app',
     body: 'An export, a report or a full backup now opens the phone’s own share sheet, so you can save it to Files or send it on. The iPhone app is in TestFlight.',

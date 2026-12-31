@@ -1,10 +1,11 @@
-import { forwardRef, useCallback, useEffect, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from 'react';
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from 'react';
 import {
   formatMoneyForDisplay,
   reflectsEmittedValue,
   sanitizeMoneyKeystroke,
   stripGrouping
 } from '../../utils/moneyInput';
+import { isTouchScreen } from '../../utils/touchScreen';
 
 // Everything a caller can still pass through to the underlying <input>. The
 // money behaviour owns value/onChange/type/inputMode, and step/min/max are
@@ -22,6 +23,8 @@ export interface MoneyInputProps extends PassThroughInputProps {
   onChange: (rawValue: string) => void;
   /** Permit a leading minus. Off by default: most money fields are non-negative. */
   allowNegative?: boolean;
+  /** The width of a field that takes a minus, which has a box round it for its +/− button. */
+  boxClassName?: string;
   /** Decimal places shown when idle, and the cap while typing. */
   decimals?: number;
   /** Select the whole amount on focus so typing replaces it (house behaviour). */
@@ -34,6 +37,9 @@ export interface MoneyInputProps extends PassThroughInputProps {
  * It reformats on blur rather than under the caret, matching the Edit
  * Transaction amount field — live regrouping fights the caret on every
  * thousands boundary.
+ *
+ * A phone's number pad has no minus key, so a field that takes one shows a
+ * +/− button above itself while it is being typed in.
  */
 const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(function MoneyInput(
   {
@@ -44,6 +50,7 @@ const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(function MoneyI
     selectOnFocus = true,
     placeholder = '0.00',
     className = '',
+    boxClassName = '',
     onBlur,
     onFocus,
     ...inputProps
@@ -56,6 +63,9 @@ const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(function MoneyI
   const [draft, setDraft] = useState<string | null>(null);
   const lastEmitted = useRef<string | null>(null);
   const localRef = useRef<HTMLInputElement | null>(null);
+  const [offersSign, setOffersSign] = useState(false);
+  /** Set while a change of sign waits to be drawn: whether every digit was selected. */
+  const signChanged = useRef<{ allSelected: boolean } | null>(null);
 
   const setRefs = useCallback(
     (node: HTMLInputElement | null) => {
@@ -79,17 +89,42 @@ const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(function MoneyI
     }
   }, [value]);
 
-  const handleChange = (event: ChangeEvent<HTMLInputElement>): void => {
-    const sanitized = sanitizeMoneyKeystroke(event.target.value, { allowNegative, decimals });
+  // Drawing a new value moves the caret, so the selection is put back: an amount
+  // that typing would have replaced still is, and keeps its new sign.
+  useLayoutEffect(() => {
+    const change = signChanged.current;
+    const input = localRef.current;
+    if (!change || !input) return;
+    signChanged.current = null;
+    const end = input.value.length;
+    input.setSelectionRange(change.allSelected ? Number(input.value.startsWith('-')) : end, end);
+  });
+
+  const enter = (typed: string): void => {
+    const sanitized = sanitizeMoneyKeystroke(typed, { allowNegative, decimals });
     const raw = stripGrouping(sanitized);
     setDraft(sanitized);
     lastEmitted.current = raw;
     onChange(raw);
   };
 
+  const handleChange = (event: ChangeEvent<HTMLInputElement>): void => enter(event.target.value);
+
+  const changeSign = (): void => {
+    const input = localRef.current;
+    if (!input) return;
+    const digits = input.value.replace(/^-/, '');
+    const start = input.value.length - digits.length;
+    signChanged.current = {
+      allSelected: digits !== '' && (input.selectionStart ?? 0) <= start && input.selectionEnd === input.value.length
+    };
+    enter(start === 0 ? `-${digits}` : digits);
+  };
+
   const handleBlur = (event: FocusEvent<HTMLInputElement>): void => {
     // Hand the field back to `value`, which renders grouped.
     setDraft(null);
+    setOffersSign(false);
     lastEmitted.current = null;
     onBlur?.(event);
   };
@@ -98,10 +133,11 @@ const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(function MoneyI
     if (selectOnFocus) {
       localRef.current?.select();
     }
+    setOffersSign(allowNegative && isTouchScreen());
     onFocus?.(event);
   };
 
-  return (
+  const field = (
     <input
       // A caller may still ask for autofill; everything below the spread is
       // what makes this a money field and is not negotiable.
@@ -126,6 +162,29 @@ const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(function MoneyI
       placeholder={placeholder}
       className={className}
     />
+  );
+  if (!allowNegative) return field;
+
+  return (
+    // The field itself is left unpositioned: a caller may lay a currency symbol over it.
+    <span className={`block ${boxClassName}`}>
+      {offersSign && (
+        <span className="relative block h-0">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Switch between plus and minus"
+            // Pressing it must not take the caret, or the keyboard would close.
+            onMouseDown={event => event.preventDefault()}
+            onClick={changeSign}
+            className="absolute bottom-full right-0 z-10 mb-1 flex min-w-[44px] items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-base font-semibold text-gray-900 shadow-md dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+          >
+            +/−
+          </button>
+        </span>
+      )}
+      {field}
+    </span>
   );
 });
 

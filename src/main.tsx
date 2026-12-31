@@ -19,6 +19,7 @@ import { initializeSecurity } from './security'
 import { checkEnvironmentVariables } from './utils/env-check'
 import { captureMessage, initSentry } from './lib/sentry'
 import { createScopedLogger } from './loggers/scopedLogger'
+import { keepFieldInView } from './utils/keepFieldInView'
 import {
   persistRuntimeControlSanitizationSignal,
   sanitizeRuntimeControlSearchWithDetails,
@@ -180,6 +181,8 @@ initializeSecurity();
   window.addEventListener('orientationchange', () => detectInstalledApp('orientation'));
   window.visualViewport?.addEventListener('resize', () => detectInstalledApp('vv-resize'));
 }
+
+keepFieldInView()
 
 // Initialize Sentry error tracking
 try {

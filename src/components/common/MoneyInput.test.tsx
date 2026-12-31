@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { parseMoneyInput } from '../../utils/decimal';
@@ -203,5 +203,74 @@ describe('MoneyInput', () => {
     expect(input).toHaveAttribute('inputmode', 'decimal');
     expect(input).toBeRequired();
     expect(input).toHaveClass('w-full');
+  });
+});
+
+describe('the +/− button', () => {
+  const sign = () => screen.queryByRole('button', { name: 'Switch between plus and minus' });
+  const touch = (matches: boolean) =>
+    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({ ...new EventTarget(), matches, media: query }) as MediaQueryList);
+
+  beforeEach(() => { touch(true); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('shows on a touch screen, while a field that takes a minus is being typed in', () => {
+    render(<ControlledString allowNegative />);
+    expect(sign()).not.toBeInTheDocument();
+    fireEvent.focus(field());
+    expect(sign()).toBeInTheDocument();
+    blurField();
+    expect(sign()).not.toBeInTheDocument();
+  });
+
+  it('is never drawn with a keyboard, or where a minus means nothing', () => {
+    const { unmount } = render(<ControlledString />);
+    fireEvent.focus(field());
+    expect(sign()).not.toBeInTheDocument();
+    unmount();
+    touch(false);
+    render(<ControlledString allowNegative />);
+    fireEvent.focus(field());
+    expect(sign()).not.toBeInTheDocument();
+  });
+
+  it('changes the sign of what is there, and back', () => {
+    const onEmit = vi.fn();
+    render(<ControlledString initial="1234.5" allowNegative onEmit={onEmit} />);
+    fireEvent.focus(field());
+    fireEvent.click(sign()!);
+    expect(onEmit).toHaveBeenLastCalledWith('-1234.50');
+    fireEvent.click(sign()!);
+    expect(onEmit).toHaveBeenLastCalledWith('1234.50');
+  });
+
+  it('starts an empty field with a minus', () => {
+    render(<ControlledString allowNegative />);
+    fireEvent.focus(field());
+    fireEvent.click(sign()!);
+    expect(field().value).toBe('-');
+    expect(field().selectionStart).toBe(1);
+  });
+
+  it('leaves an untouched amount selected behind its new sign, so typing replaces it', () => {
+    render(<ControlledString initial="50" allowNegative />);
+    fireEvent.focus(field());
+    fireEvent.click(sign()!);
+    expect([field().value, field().selectionStart, field().selectionEnd]).toEqual(['-50.00', 1, 6]);
+  });
+
+  it('leaves the caret at the end of an amount part typed', () => {
+    render(<ControlledString allowNegative />);
+    fireEvent.focus(field());
+    type('12');
+    field().setSelectionRange(2, 2);
+    fireEvent.click(sign()!);
+    expect([field().value, field().selectionStart, field().selectionEnd]).toEqual(['-12', 3, 3]);
+  });
+
+  it('keeps the caret in the field, so the keyboard stays open', () => {
+    render(<ControlledString allowNegative />);
+    fireEvent.focus(field());
+    expect(fireEvent.mouseDown(sign()!)).toBe(false);
   });
 });

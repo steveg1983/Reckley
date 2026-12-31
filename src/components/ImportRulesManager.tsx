@@ -639,7 +639,8 @@ function RuleFormModal({ rule, categories, accounts, onSave, onClose }: RuleForm
                         onChange={(value) => updateCondition(index, { value: parseMoneyInput(value) ?? 0 })}
                         placeholder="Value"
                         aria-label={`Condition ${index + 1} amount`}
-                        className="flex-1 px-2 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-sm"
+                        boxClassName="flex-1 min-w-0"
+                        className="w-full px-2 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-sm"
                       />
                     ) : (
                       <input
@@ -658,7 +659,8 @@ function RuleFormModal({ rule, categories, accounts, onSave, onClose }: RuleForm
                         onChange={(value) => updateCondition(index, { value2: parseMoneyInput(value) ?? 0 })}
                         placeholder="Max value"
                         aria-label={`Condition ${index + 1} maximum amount`}
-                        className="px-2 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-sm w-24"
+                        boxClassName="w-24"
+                        className="w-full px-2 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded text-sm"
                       />
                     )}
 

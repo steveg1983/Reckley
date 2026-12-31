@@ -39,6 +39,7 @@ import type { MnyPriceHistory } from '../services/import/msMoney/mnyPrices';
 import type { MnyEventHistory, MnyEventRow, OpenPosition } from '../services/import/msMoney/mnyEvents';
 import { formatCount, compareText } from '../utils/localeFormat';
 import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
+import { fileAccept } from '../utils/fileAccept';
 
 type Step =
   | { at: 'idle' }
@@ -250,7 +251,7 @@ export default function MnyHistoryImportCard(): React.JSX.Element {
         <input
           ref={fileRef}
           type="file"
-          accept=".mny"
+          accept={fileAccept('.mny')}
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];

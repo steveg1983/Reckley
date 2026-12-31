@@ -23,6 +23,7 @@ import { createScopedLogger } from '../loggers/scopedLogger';
 import { useRowMoney } from '../hooks/useRowMoney';
 import { formatCount } from '../utils/localeFormat';
 import { tellUser } from '../utils/askUser';
+import { fileAccept } from '../utils/fileAccept';
 
 interface QIFImportModalProps {
   isOpen: boolean;
@@ -411,7 +412,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
                 Select QIF File
                 <input
                   type="file"
-                  accept=".qif"
+                  accept={fileAccept('.qif')}
                   onChange={handleFileUpload}
                   className="sr-only"
                   id="qif-upload"

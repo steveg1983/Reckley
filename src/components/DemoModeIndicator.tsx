@@ -77,10 +77,10 @@ export const DemoModeIndicator: React.FC = () => {
             part that matters before a visitor types anything. */}
         <span className="hidden sm:inline">A sample ledger. Change anything: nothing is saved, and a reload starts it again.</span>
         <span className="sm:hidden">A sample: nothing is saved.</span>
-        <a href="/" className="underline hover:no-underline">
+        <a href="/" className="inline-flex items-center underline hover:no-underline">
           Create an account
         </a>
-        <a href="/" className="underline hover:no-underline">
+        <a href="/" className="inline-flex items-center underline hover:no-underline">
           Leave the demo
         </a>
       </div>

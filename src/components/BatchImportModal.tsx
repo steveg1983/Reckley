@@ -10,6 +10,7 @@ import {
   AlertCircleIcon,
   PlayIcon
 } from './icons';
+import { fileAccept } from '../utils/fileAccept';
 
 /**
  * Batch Import — a QUEUE, and nothing else.
@@ -189,7 +190,7 @@ export default function BatchImportModal({ isOpen, onClose }: BatchImportModalPr
                   <input
                     type="file"
                     multiple
-                    accept=".csv,.ofx,.qfx,.qif"
+                    accept={fileAccept('.csv,.ofx,.qfx,.qif')}
                     onChange={handleSelect}
                     className="sr-only"
                   />
