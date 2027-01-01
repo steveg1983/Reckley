@@ -1521,7 +1521,6 @@ const VERBS = {
        ${set('type', text('type'))},
        ${set('currency', text('currency'))},
        ${set('balance', `(${text('balance')})::numeric`)},
-       ${set('initial_balance', `(${text('initial_balance')})::numeric`)},
        ${set('is_active', `(${text('is_active')})::boolean`)},
        ${set('institution', text('institution'))},
        ${set('sort_code', text('sort_code'))},
@@ -1549,6 +1548,14 @@ const VERBS = {
      WHERE a.id = (${payloadLiteral}::jsonb->>'id')::uuid
        AND (NULLIF(${payloadLiteral}::jsonb->>'user_id','') IS NULL
             OR a.user_id = (${payloadLiteral}::jsonb->>'user_id')::uuid);
+     -- An opening balance goes through its own function, which moves the
+     -- balance with it (20270101200000).
+     IF ${has('initial_balance')} THEN
+       PERFORM public.set_opening_balance(
+         (${payloadLiteral}::jsonb->>'id')::uuid,
+         (${text('initial_balance')})::numeric,
+         NULLIF(${payloadLiteral}::jsonb->>'user_id','')::uuid);
+     END IF;
      SELECT ${ACCOUNT_JSON} INTO v_row
        FROM public.accounts a
       WHERE a.id = (${payloadLiteral}::jsonb->>'id')::uuid;`;

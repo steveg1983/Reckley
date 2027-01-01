@@ -62,3 +62,14 @@ export function owedFlipWords(
   const moved = toDecimal(after).minus(toDecimal(before)).abs().toNumber();
   return `This changes the opening balance from ${sideWords(before, money)} to ${sideWords(after, money)}. The account's balance will move by ${money(moved)}.`;
 }
+
+/** What changing an opening balance does to the account, said before it is saved. Null for no change. */
+export function openingMoveWords(
+  before: number,
+  after: number,
+  money: (amount: number) => string,
+): string | null {
+  const moved = toDecimal(after).minus(toDecimal(before));
+  if (moved.isZero()) return null;
+  return `Saving this moves the account's balance ${moved.greaterThan(0) ? 'up' : 'down'} by ${money(moved.abs().toNumber())}.`;
+}

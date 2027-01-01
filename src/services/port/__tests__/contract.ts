@@ -1314,6 +1314,23 @@ export function runDataPortContract(name: string, harness: DataPortContractHarne
 
       rule(
         ['createAccount', 'updateAccount', 'listAccounts'],
+        'moves the balance with a changed opening balance, and only then',
+        async () => {
+          // Two accounts were left out by the size of a correction (1 Jan 2027).
+          const { port, read } = await harness.create({ accounts: [] });
+          const created = await port.createAccount({
+            name: 'Everyday', type: 'current', balance: 100.1, currency: 'GBP',
+            isActive: true, lastUpdated: AT('2025-01-01'), openingBalance: 100.1
+          });
+          const changed = await port.updateAccount(created.id, { openingBalance: -20.25 });
+          expect([changed.balance, changed.openingBalance]).toEqual([-20.25, -20.25]);
+          await port.updateAccount(created.id, { notes: 'renamed nothing' });
+          expect((await read()).accounts[0].balance).toBe(-20.25);
+        }
+      );
+
+      rule(
+        ['createAccount', 'updateAccount', 'listAccounts'],
         'keeps an interest rate, keeps 0% as a rate, and clears it to "not said"',
         async () => {
           // The rate a loan's payoff estimate is drawn from (owner, 1 Dec 2026).

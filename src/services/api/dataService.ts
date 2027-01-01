@@ -37,6 +37,7 @@ import { usesMemoryLedger } from '../../utils/runtimeMode';
 import { userIdService } from '../userIdService';
 // This engine's own boot-snapshot cache. See `wipeAllFinancialData`.
 import { transactionCache } from '../transactionCache';
+import { balanceMovedBy } from './accountMapping';
 import { toDecimal, type DecimalInstance } from '../../utils/decimal';
 import { normalizeTransactionDates, toDateValue } from '../../utils/dateBoundary';
 import {
@@ -697,7 +698,8 @@ class DataServiceImpl implements DataPort {
 
     accounts[index] = {
       ...accounts[index],
-      ...accountNumberUpdateForStorage(updates, accounts[index].type)
+      ...accountNumberUpdateForStorage(updates, accounts[index].type),
+      ...balanceMovedBy(accounts[index], updates)
     } as Account;
     await this.persistCollection(STORAGE_KEYS.ACCOUNTS, accounts);
     return accounts[index];

@@ -18,6 +18,7 @@ import {
   asksOwedDirection,
   directionOfBalance,
   openingBalanceLabel,
+  openingMoveWords,
   owedFlipWords,
   signedOpeningBalance,
   withoutSign,
@@ -318,11 +319,13 @@ export default function AccountSettingsModal({
         if (data.openingBalance !== '') {
           // A loan's field holds no sign; the answer above it decides. Every
           // other type is saved as typed (signedOpeningBalance passes it through).
-          updates.openingBalance = signedOpeningBalance(
+          // Sent only when it changed: it moves the account's balance with it.
+          const opening = signedOpeningBalance(
             data.type,
             data.owedDirection,
             parseMoneyInput(data.openingBalance) ?? 0
           );
+          if (opening !== (account.openingBalance ?? null)) updates.openingBalance = opening;
         }
         if (data.openingBalanceDate) {
           updates.openingBalanceDate = ledgerDate(data.openingBalanceDate);
@@ -437,13 +440,13 @@ export default function AccountSettingsModal({
 
   const asksDirection = asksOwedDirection(formData.type);
   const typedOpening = parseMoneyInput(formData.openingBalance);
-  const flipWords = asksDirection && account.openingBalance != null && typedOpening != null
-    ? owedFlipWords(
-        account.openingBalance,
-        signedOpeningBalance(formData.type, formData.owedDirection, typedOpening),
-        amount => formatCurrency(amount, formData.currency)
-      )
-    : null;
+  const openingBefore = account.openingBalance ?? 0;
+  const openingAfter = typedOpening == null
+    ? openingBefore
+    : signedOpeningBalance(formData.type, formData.owedDirection, typedOpening);
+  const inItsCurrency = (amount: number): string => formatCurrency(amount, formData.currency);
+  const flipWords = asksDirection ? owedFlipWords(openingBefore, openingAfter, inItsCurrency) : null;
+  const moveWords = flipWords ? null : openingMoveWords(openingBefore, openingAfter, inItsCurrency);
 
   // A closed account reaches this modal from the Closed Accounts list, and
   // everything here works on it: the fields load from the account itself and
@@ -599,6 +602,9 @@ export default function AccountSettingsModal({
                 className="w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300/50 dark:border-gray-600/50 rounded-xl focus:border-transparent dark:text-white"
                 aria-label="Opening balance amount"
               />
+              {moveWords && (
+                <p role="status" className="text-label text-gray-600 dark:text-gray-300">{moveWords}</p>
+              )}
               <DatePicker
                 id="opening-balance-date"
                 value={formData.openingBalanceDate}

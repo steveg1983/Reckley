@@ -33,6 +33,7 @@
 import type { Account, AccountUpdate } from '../../types';
 import type { AccountType } from '../../types/accountType';
 import { dateFrom } from '../../utils/dayKey';
+import { toDecimal } from '../../utils/decimal';
 
 /**
  * The database spells a current account 'checking' (the accounts_type_check
@@ -281,3 +282,21 @@ export function loanTermColumns(
     loanTermMonths: account.loanTermMonths ?? undefined,
   });
 }
+
+/**
+ * The balance a changed opening balance leaves, for the browser's own store.
+ * The balance holds the opening balance, so one moves with the other; the
+ * database does the same in `set_opening_balance`. A stated balance is obeyed.
+ */
+export const balanceMovedBy = (
+  before: Pick<Account, 'balance' | 'openingBalance'>,
+  updates: AccountUpdate
+): Pick<Account, 'balance'> | Record<string, never> =>
+  updates.openingBalance === undefined || updates.balance !== undefined
+    ? {}
+    : {
+        balance: toDecimal(before.balance || 0)
+          .plus(updates.openingBalance || 0)
+          .minus(before.openingBalance || 0)
+          .toNumber()
+      };

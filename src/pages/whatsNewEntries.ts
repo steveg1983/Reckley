@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
+    area: 'App',
+    title: 'Changing an opening balance changes the balance',
+    body: 'Correcting an account\'s opening balance in Account Settings now moves the account\'s balance with it, and says by how much before you save. It used to leave the balance where it was.',
+  },
+  {
+    date: '2027-01-01',
     area: 'Reports',
     title: 'Plan and the reports give the same income and spending',
     body: 'Plan was adding refunds to your spending instead of taking them off, and counting the whole of a split payment. Its figures now match the income and expenses report for the same months, and payments with no category are listed beneath the totals. The Calendar’s week by category is put right too.',

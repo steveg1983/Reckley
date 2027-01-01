@@ -35,7 +35,7 @@ Every one of them refuses to run without what it needs rather than skipping.
 | Contract | `npm run test:local-contract` | ✅ | 176 checks, 5 files — the real crate against real SQLite files through `DataPort` |
 | Admission | `npm run test:local-admission` | ✅ | 117 specs: the shipping TypeScript against the Rust port of it |
 | Constraint parity | `npm run test:local-sqlite` | ✅ | 74 specs, 16 declared divergences. **Needs `bash scripts/local-db/up.sh`** |
-| Verb parity | `npm run test:local-verbs` | ✅ | 561 specs, 32 declared divergences, 26 single-engine. Same cluster |
+| Verb parity | `npm run test:local-verbs` | ✅ | 561 specs, 31 declared divergences, 26 single-engine. Same cluster |
 
 **Where they run.** The desktop renderer trio, the Rust core suites, contract
 and admission are on **every PR**. The two differential lanes and
@@ -1545,6 +1545,15 @@ is which, check every line, save the ones that are ready.
 - ⚠️ **A wrapping row asks for its unwrapped width**, and takes it from the name beside it. Give it a `max-w`.
 - A `select`'s room for its arrow is in `index.css` and outweighs `px-3`; only a `pr-` of its own changes it.
 - To see it: a 768px pane, with the `(pointer: coarse)` rules switched on by setting their `mediaText` to `all`.
+
+### An opening balance moves the balance (2027‑01‑01)
+
+- **A balance is the opening balance plus the rows.** Account Settings wrote the opening balance alone, so a correction left the
+  balance out by its own size. `set_opening_balance` (migration `20270101200000`) moves both in one statement; the browser's
+  store does it in `balanceMovedBy`; the desktop always had.
+- ⚠️ **A function, never a trigger.** The bank feed's first import moves the opening balance alone on purpose.
+- ⚠️ **Apply the migration BEFORE the code.** A changed opening balance saves through it and nothing else.
+- It corrects nothing already stored. `scripts/repair-balance-drift.mjs --strategy=trust-ledger` is for that, on the owner's word.
 
 ### A statement file's amount (2027‑01‑01)
 
