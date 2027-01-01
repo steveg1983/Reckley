@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
     area: 'App',
+    title: 'Plan opens with the answer, on a phone',
+    body: 'On a phone, Plan now opens with your income, your expenditure and what is left, with the months they cover chosen from a list just above. Category and payee names are shown in full, and the other ways of showing the figures are behind More.',
+  },
+  {
+    date: '2027-01-01',
+    area: 'App',
     title: 'Recurring Payments and Investments, on a phone',
     body: 'On a phone, each recurring payment is now its name, its cost, when it is next due and any change in price, with its history behind the dots. Investments opens with its four figures, a line each, and the period and portfolio they cover are chosen just above them. On a tablet, the amounts on Recurring Payments line up down the right-hand side.',
   },

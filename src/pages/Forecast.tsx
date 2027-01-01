@@ -5,6 +5,7 @@ import MixedCurrencyDisclosure from '../components/MixedCurrencyDisclosure';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { useRowMoney } from '../hooks/useRowMoney';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { toDecimal } from '../utils/decimal';
 import { getDateLocale } from '../utils/dateFormatter';
 import { buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
@@ -22,6 +23,14 @@ import { useLedgerFlowConvert } from '../hooks/useLedgerFlowConvert';
 import type { Transaction } from '../types';
 import { compareNames } from '../utils/localeFormat';
 import BalanceForecastPanel from '../components/forecast/BalanceForecastPanel';
+
+/** Which months the figures can read over. */
+const WINDOW_CHOICES: ReadonlyArray<readonly [PlWindowKind, string]> = [
+  ['last-12', 'Last 12 months'],
+  ['calendar-year', 'Calendar year'],
+  ['tax-year', 'Tax year'],
+  ['custom', 'Custom'],
+];
 
 /**
  * CURRENT AND FORECAST — a P&L of what happened, and the room the scenario
@@ -164,6 +173,11 @@ function ForecastStatement(): React.JSX.Element {
   /** Group headings the user has folded shut — everything is open until asked. */
   const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set());
   const [showMonths, setShowMonths] = useState(false);
+  // ON A PHONE the answer comes first: income, expenditure and what is left,
+  // which the statement says at its foot, four screens down. How the page is
+  // shown is behind More, and what the figures leave out is said at the end.
+  const isPhoneWidth = useMediaQuery('(max-width: 639.98px)');
+  const [showMore, setShowMore] = useState(false);
   /** Which category's rows are open, as `${side}:${entryKey}:${categoryId}`. */
   const [openCategory, setOpenCategory] = useState<string | null>(null);
 
@@ -364,12 +378,12 @@ function ForecastStatement(): React.JSX.Element {
   const TransactionRows = ({ rows }: { rows: Transaction[] }): React.JSX.Element => (
     <ul className="pb-2 pl-2">
       {rows.map(row => (
-        <li key={row.id} className="py-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-t border-gray-50 dark:border-gray-700/50 first:border-0">
-          <span className="min-w-0 flex items-baseline gap-2">
-            <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400 w-16 shrink-0">
+        <li key={row.id} className="py-1.5 flex sm:flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-t border-gray-50 dark:border-gray-700/50 first:border-0">
+          <span className="min-w-0 flex flex-wrap sm:flex-nowrap items-baseline gap-x-2">
+            <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400 sm:w-16 shrink-0">
               {new Date(row.date).toLocaleDateString(getDateLocale(), { day: 'numeric', month: 'short', year: '2-digit' })}
             </span>
-            <span className="text-sm text-gray-900 dark:text-white truncate">{row.description}</span>
+            <span className="max-sm:order-first w-full sm:w-auto text-sm text-gray-900 dark:text-white [overflow-wrap:anywhere] sm:truncate">{row.description}</span>
             {accountNameOf(row.accountId) && (
               <span className="text-xs text-gray-400 dark:text-gray-500 truncate">
                 {accountNameOf(row.accountId)}
@@ -386,20 +400,25 @@ function ForecastStatement(): React.JSX.Element {
     </ul>
   );
 
-  /** One category line in the list layout — drillable to its rows. */
-  const CategoryLine = ({ side, category, drillKey }: {
-    side: 'in' | 'out'; category: StatementCategory; drillKey: string;
-  }): React.JSX.Element => {
+  /**
+   * One category line in the list layout — drillable to its rows. This and
+   * `sectionList` are functions, not components: a component made in here is a
+   * new one on every render, so each press rebuilt the whole statement and the
+   * pressed button lost its focus.
+   */
+  const categoryLine = (
+    side: 'in' | 'out', category: StatementCategory, drillKey: string
+  ): React.JSX.Element => {
     const rowsOpen = openCategory === drillKey;
     return (
-      <li className="border-t border-gray-50 dark:border-gray-700/50 first:border-0">
+      <li key={drillKey} className="border-t border-gray-50 dark:border-gray-700/50 first:border-0">
         <button
           type="button"
           onClick={() => setOpenCategory(rowsOpen ? null : drillKey)}
           aria-expanded={rowsOpen}
           className="w-full py-2 flex items-baseline justify-between gap-4 text-left hover:bg-gray-50 dark:hover:bg-gray-700/40 rounded"
         >
-          <span className={`text-sm truncate ${
+          <span className={`min-w-0 text-sm [overflow-wrap:anywhere] sm:truncate ${
             category.categoryId === null
               ? 'text-gray-500 dark:text-gray-400'
               : 'text-gray-900 dark:text-white'
@@ -422,9 +441,9 @@ function ForecastStatement(): React.JSX.Element {
   };
 
   /** One P&L section in the list layout — heading, group headings, categories. */
-  const SectionList = ({ side, title, entries, total }: {
-    side: 'in' | 'out'; title: string; entries: SideEntry[]; total: number;
-  }): React.JSX.Element => {
+  const sectionList = (
+    side: 'in' | 'out', title: string, entries: SideEntry[], total: number
+  ): React.JSX.Element => {
     const open = sectionOpen[side];
     return (
       <div className="border-t border-gray-100 dark:border-gray-700/60 first:border-0">
@@ -461,14 +480,7 @@ function ForecastStatement(): React.JSX.Element {
             <ul className="pb-1 pl-4">
               {entries.map(entry => {
                 if (entry.kind === 'single') {
-                  return (
-                    <CategoryLine
-                      key={entry.key}
-                      side={side}
-                      category={entry.category}
-                      drillKey={`${side}:${entry.key}`}
-                    />
-                  );
+                  return categoryLine(side, entry.category, `${side}:${entry.key}`);
                 }
                 const groupKey = `${side}:${entry.key}`;
                 const groupOpen = !closedGroups.has(groupKey);
@@ -497,14 +509,9 @@ function ForecastStatement(): React.JSX.Element {
                     </div>
                     {groupOpen && (
                       <ul className="pl-5">
-                        {entry.categories.map(category => (
-                          <CategoryLine
-                            key={category.categoryId ?? category.label}
-                            side={side}
-                            category={category}
-                            drillKey={`${side}:${entry.key}:${category.categoryId ?? category.label}`}
-                          />
-                        ))}
+                        {entry.categories.map(category =>
+                          categoryLine(side, category, `${side}:${entry.key}:${category.categoryId ?? category.label}`)
+                        )}
                       </ul>
                     )}
                   </li>
@@ -657,6 +664,47 @@ function ForecastStatement(): React.JSX.Element {
     );
   };
 
+  const explanation = (
+      <div className="bg-white dark:bg-gray-800 rounded-lg p-4 sm:p-6 border border-line dark:border-gray-700">
+        <h2 className="text-label uppercase tracking-wider font-medium text-gray-500 dark:text-gray-400">
+          Your profit and loss
+        </h2>
+        {/* TWO SHORT LINES, not four dense ones (Claude Design, 22 Aug
+            §10): every sentence was worth keeping, which was the
+            problem — good writing at a density that makes it skippable.
+            The period statement and the exclusions stay here, where the
+            numbers are. The Budget-relationship sentence moved to the
+            Forecast tab's scenario placeholder, and left with it on
+            2 Dec 2026: the balance forecast promotes nothing to Budget,
+            so there is no point of action for it to reassure at. */}
+        <p className="text-dense text-gray-500 dark:text-gray-400 mt-1">
+          {plWindow.label} — {windowSentence[windowKind]}. Category by
+          category, exactly as the register holds them.
+        </p>
+        <p className="text-dense text-gray-500 dark:text-gray-400 mt-2">
+          Transfers between your accounts are not income or spending and are
+          left out{statement.transfers > 0 && <> ({statement.transfers} in this stretch)</>}
+          {statement.revaluations > 0 && <>; {statement.revaluations} revaluations — ledger arithmetic — likewise</>}.
+        </p>
+      </div>
+  );
+
+  const phoneSummary = (
+    <div className="bg-white dark:bg-gray-800 rounded-lg px-4 py-3 border border-line dark:border-gray-700" data-testid="plan-phone-summary">
+      <h2 className="text-dense text-gray-500 dark:text-gray-400">{plWindow.label}</h2>
+      {([
+        ['Income', flowText('in', statement.incomeTotal), sideColour('in', statement.incomeTotal)],
+        ['Expenditure', flowText('out', statement.expenseTotal), sideColour('out', statement.expenseTotal)],
+        [netLabel, netText(statement.net), netColour],
+      ] as const).map(([label, figure, colour]) => (
+        <p key={label} className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 last:mt-2 last:border-t last:border-gray-200 dark:last:border-gray-600 last:pt-2">
+          <span className="text-body text-gray-500 dark:text-gray-400">{label}</span>
+          <span className={`text-card font-bold tabular-nums ${colour}`}>{figure}</span>
+        </p>
+      ))}
+    </div>
+  );
+
   return (
     /* PLAN, not Forecast (Claude Design 22 Aug §9, owner-approved): the page
        is two things — a twelve-month actuals P&L and a projection from it —
@@ -665,7 +713,7 @@ function ForecastStatement(): React.JSX.Element {
        matches the nav group; the tabs say what each side holds. "Current"
        also went — what that side shows is history, so it says Actuals. */
     <PageWrapper title="Plan">
-      <div className="max-w-[1400px] mx-auto space-y-6">
+      <div className="max-w-[1400px] mx-auto space-y-3 sm:space-y-6">
         {/* Every figure converts at its row's own day, and the basis is said;
             a currency with no rate is left out of the totals, by name.
             Nothing for a single-currency ledger. */}
@@ -697,15 +745,23 @@ function ForecastStatement(): React.JSX.Element {
             ))}
           </div>
 
-          {tab === 'current' && (
+          {tab === 'current' && isPhoneWidth && (
+            <select
+              value={windowKind}
+              onChange={event => {
+                const chosen = WINDOW_CHOICES.find(([kind]) => kind === event.target.value);
+                if (chosen) setWindowKind(chosen[0]);
+              }}
+              aria-label="Which months the figures read over"
+              className="min-w-0 flex-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 pl-3 pr-8 py-1.5 text-sm font-medium text-gray-900 dark:text-white"
+            >
+              {WINDOW_CHOICES.map(([kind, name]) => <option key={kind} value={kind}>{name}</option>)}
+            </select>
+          )}
+          {tab === 'current' && (!isPhoneWidth || windowKind === 'custom') && (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center rounded-lg bg-gray-100 dark:bg-gray-700 p-0.5" role="group" aria-label="Which months the figures read over">
-                {([
-                  ['last-12', 'Last 12 months'],
-                  ['calendar-year', 'Calendar year'],
-                  ['tax-year', 'Tax year'],
-                  ['custom', 'Custom'],
-                ] as const).map(([kind, name]) => (
+              {!isPhoneWidth && <div className="flex items-center rounded-lg bg-gray-100 dark:bg-gray-700 p-0.5" role="group" aria-label="Which months the figures read over">
+                {WINDOW_CHOICES.map(([kind, name]) => (
                   <button
                     key={kind}
                     type="button"
@@ -720,9 +776,9 @@ function ForecastStatement(): React.JSX.Element {
                     {name}
                   </button>
                 ))}
-              </div>
+              </div>}
               {windowKind === 'custom' && (
-                <span className="flex items-center gap-2 text-dense text-gray-500 dark:text-gray-400">
+                <span className="flex flex-wrap items-center gap-2 text-dense text-gray-500 dark:text-gray-400">
                   <label className="flex items-center gap-1.5">
                     From
                     <input
@@ -749,28 +805,7 @@ function ForecastStatement(): React.JSX.Element {
 
         {tab === 'current' ? (
           <>
-            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 border border-line dark:border-gray-700">
-              <h2 className="text-label uppercase tracking-wider font-medium text-gray-500 dark:text-gray-400">
-                Your profit and loss
-              </h2>
-              {/* TWO SHORT LINES, not four dense ones (Claude Design, 22 Aug
-                  §10): every sentence was worth keeping, which was the
-                  problem — good writing at a density that makes it skippable.
-                  The period statement and the exclusions stay here, where the
-                  numbers are. The Budget-relationship sentence moved to the
-                  Forecast tab's scenario placeholder, and left with it on
-                  2 Dec 2026: the balance forecast promotes nothing to Budget,
-                  so there is no point of action for it to reassure at. */}
-              <p className="text-dense text-gray-500 dark:text-gray-400 mt-1">
-                {plWindow.label} — {windowSentence[windowKind]}. Category by
-                category, exactly as the register holds them.
-              </p>
-              <p className="text-dense text-gray-500 dark:text-gray-400 mt-2">
-                Transfers between your accounts are not income or spending and are
-                left out{statement.transfers > 0 && <> ({statement.transfers} in this stretch)</>}
-                {statement.revaluations > 0 && <>; {statement.revaluations} revaluations — ledger arithmetic — likewise</>}.
-              </p>
-            </div>
+            {isPhoneWidth ? phoneSummary : explanation}
 
             <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
@@ -806,7 +841,19 @@ function ForecastStatement(): React.JSX.Element {
                       : <ArrowUpIcon size={12} className="shrink-0" />}
                   </button>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {isPhoneWidth && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMore(shown => !shown)}
+                    aria-expanded={showMore}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400"
+                  >
+                    More
+                    <span className="sr-only"> controls: how the figures are shown</span>
+                    {showMore ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+                  </button>
+                )}
+                {(!isPhoneWidth || showMore) && <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <NegativesInRedToggle />
                   <WholePoundsToggle />
                   <button
@@ -820,7 +867,7 @@ function ForecastStatement(): React.JSX.Element {
                       : <ChevronRightIcon size={14} className="shrink-0" />}
                     {showMonths ? 'Hide the months' : 'Show the months'}
                   </button>
-                </div>
+                </div>}
               </div>
 
               {showMonths ? (
@@ -862,8 +909,8 @@ function ForecastStatement(): React.JSX.Element {
                 </div>
               ) : (
                 <div>
-                  <SectionList side="in" title="Income" entries={statement.income} total={statement.incomeTotal} />
-                  <SectionList side="out" title="Expenditure" entries={statement.expense} total={statement.expenseTotal} />
+                  {sectionList('in', 'Income', statement.income, statement.incomeTotal)}
+                  {sectionList('out', 'Expenditure', statement.expense, statement.expenseTotal)}
                   <div className="mt-1 pt-3 border-t-2 border-gray-200 dark:border-gray-600 flex items-baseline justify-between gap-4">
                     <span className="text-card font-semibold text-theme-heading dark:text-white">{netLabel}</span>
                     <span className="text-right shrink-0">
@@ -878,6 +925,7 @@ function ForecastStatement(): React.JSX.Element {
                 </div>
               )}
             </div>
+            {isPhoneWidth && explanation}
           </>
         ) : (
           <BalanceForecastPanel initialAccountId={searchParams.get('account')} />
