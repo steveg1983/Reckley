@@ -465,3 +465,46 @@ describe('Forecast — whole pounds, this page\'s own checkbox', () => {
     expect(screen.getAllByText('+£24,000.00')).toHaveLength(2);
   });
 });
+
+describe('the statement on a phone', () => {
+  const original = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = (query: string) => ({ ...original(query), matches: query.includes('639.98px') });
+  });
+  afterEach(() => {
+    window.matchMedia = original;
+    __resetAppContextValue();
+  });
+
+  it('opens with income, expenditure and what is left, and explains itself after the statement', () => {
+    renderForecast();
+    const summary = screen.getByTestId('plan-phone-summary');
+    // 12 x £2,000 in; 12 x £100 and the £5,000 roof out.
+    expect(summary).toHaveTextContent('Income+£24,000.00');
+    expect(summary).toHaveTextContent('Expenditure(£6,200.00)');
+    expect(summary).toHaveTextContent('Net income+£17,800.00');
+    const sections = screen.getByRole('button', { name: 'Income' });
+    const explained = screen.getByText(/Transfers between your accounts are not income/);
+    expect(summary.compareDocumentPosition(sections) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sections.compareDocumentPosition(explained) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('chooses the months from a list, and keeps how it is shown behind More', () => {
+    renderForecast();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Which months the figures read over' }), { target: { value: 'custom' } });
+    expect(screen.getByLabelText('From')).toBeInTheDocument();
+
+    expect(screen.queryByText('Show the months')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    expect(screen.getByText('Show the months')).toBeInTheDocument();
+  });
+
+  it('a fold keeps its focus when it is pressed', () => {
+    renderForecast();
+    const fold = screen.getByRole('button', { name: 'Living' });
+    fold.focus();
+    fireEvent.click(fold);
+    expect(fold).toHaveFocus();
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+  });
+});

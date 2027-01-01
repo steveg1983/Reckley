@@ -1476,6 +1476,13 @@ is which, check every line, save the ones that are ready.
   rebuilt every row and the pressed button lost its focus.
 - Investments puts its period above the figures on a phone, because all four figures follow it.
 
+### On a phone, Plan opens with the answer (2027‑01‑01)
+
+- **Income, expenditure and what is left come first** on the Actuals tab; the statement says them again at its foot, four
+  screens down. What the figures leave out is said after the statement there, and before it on anything wider.
+- `categoryLine` and `sectionList` are functions, not components, for the reason `detectionRow` is one.
+- The Forecast tab is unchanged: it already fitted.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other
