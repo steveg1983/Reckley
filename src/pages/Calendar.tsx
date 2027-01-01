@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { useRowMoney } from '../hooks/useRowMoney';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { dayCellFigure } from '../utils/dayCellFigure';
 import { preserveDemoParam } from '../utils/navigation';
-import { ChevronLeftIcon, ChevronRightIcon } from '../components/icons';
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '../components/icons';
 import PageWrapper from '../components/PageWrapper';
+import { STICKY_UNDER_APP_BAR } from '../components/layout/chromeOffsets';
 import MixedCurrencyDisclosure from '../components/MixedCurrencyDisclosure';
 import PageTip from '../components/PageTip';
 import { toDecimal } from '../utils/decimal';
@@ -33,7 +36,12 @@ import { splitsByTransaction, type SplitExpandedTransaction } from '../utils/tra
 import { createCategoryLabeller } from '../utils/categoryLabel';
 import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsContext';
 import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRedContext';
-import { compareText } from '../utils/localeFormat';
+import { compareText, formatCount } from '../utils/localeFormat';
+
+/** A figure above the month: a tile, and on a phone a line of one card. */
+const FIGURE_TILE = 'flex flex-wrap items-baseline justify-between gap-x-3 w-full py-1 text-left '
+  + 'sm:block sm:px-4 sm:py-2 sm:bg-white sm:dark:bg-gray-800 sm:rounded-lg sm:shadow-sm sm:border sm:border-gray-100 sm:dark:border-gray-700 '
+  + 'sm:hover:border-gray-300 sm:dark:hover:border-gray-500 transition-colors';
 
 interface DayData {
   date: Date;
@@ -87,6 +95,11 @@ function CalendarView() {
   const navigate = useNavigate();
   const location = useLocation();
   const [currentDate, setCurrentDate] = useState(new Date());
+  // ON A PHONE the month comes straight after its figures, with what is due
+  // below it; how the page is shown is behind More.
+  const isPhoneWidth = useMediaQuery('(max-width: 639.98px)');
+  const [showMore, setShowMore] = useState(false);
+  const calendarCard = useRef<HTMLDivElement>(null);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -572,16 +585,20 @@ function CalendarView() {
     else setCurrentDate(new Date(year, month + direction, 1));
   };
 
-  /** "10–16 August 2026", crossing a month or a year honestly when it does. */
+  /**
+   * "10–16 August 2026", crossing a month or a year honestly when it does.
+   * Short months on a phone, here and for a day, so that the title and Today
+   * keep to one line.
+   */
   const weekTitle = (): string => {
     const { from, to } = visibleWindow;
     const locale = getDateLocale();
     if (from.getMonth() === to.getMonth()) {
-      return `${from.getDate()}–${to.getDate()} ${from.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}`;
+      return `${from.getDate()}–${to.getDate()} ${from.toLocaleDateString(locale, { month: isPhoneWidth ? 'short' : 'long', year: 'numeric' })}`;
     }
     const fromText = from.toLocaleDateString(locale, {
       day: 'numeric', month: 'short',
-      ...(from.getFullYear() !== to.getFullYear() ? { year: 'numeric' } : {}),
+      ...(from.getFullYear() !== to.getFullYear() && !isPhoneWidth ? { year: 'numeric' } : {}),
     });
     return `${fromText} – ${to.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })}`;
   };
@@ -606,12 +623,148 @@ function CalendarView() {
   const windowTitle =
     view === 'year' ? String(year)
       : view === 'week' ? weekTitle()
-      : view === 'day' ? currentDate.toLocaleDateString(getDateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+      : view === 'day' ? currentDate.toLocaleDateString(getDateLocale(), isPhoneWidth
+        ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }
+        : { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
       : `${monthNames[month]} ${year}`;
 
   /** A summary tile opens the drill on its own figure (owner, 19 Aug). */
   const openFlowDrill = (bucket: 'in' | 'out' | 'net'): void =>
     setDrill({ from: visibleWindow.from, to: visibleWindow.to, label: windowTitle, bucket, scope: 'flows' });
+
+  /**
+   * What pressing a day does: Find, on that day. On a phone it opens the day
+   * here instead. The figures in a cell are too small there to be doors of
+   * their own, so the whole day is one, and coming back from Find would start
+   * the calendar again at this month.
+   */
+  const openDay = (day: DayData): void => {
+    if (!isPhoneWidth) {
+      handleDayClick(day);
+      return;
+    }
+    setCurrentDate(day.date);
+    setView('day');
+    // The date it opened is at the top of the card, often above the screen.
+    calendarCard.current?.scrollIntoView({ block: 'start' });
+  };
+
+  const todayButton = (
+    <button
+      onClick={goToToday}
+      className="max-[389.98px]:order-1 px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+    >
+      Today
+    </button>
+  );
+
+  /* ─ DUE NEXT — the forward panel (Design handover §1, §8 step 3) ────
+      Confirmed patterns only, and it says so: an unconfirmed detection
+      is an opinion and never sits here looking like a payment that will
+      happen. Every figure is an EXPECTATION — neutral, worded "due",
+      never joining the actual-money hues around it (P8: an inference is
+      not a figure the user entered). */
+  const dueSection = (
+    <section
+      aria-labelledby="due-next-heading"
+      className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-100 dark:border-gray-700 px-4 py-3 max-sm:mt-3 sm:mb-4"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="due-next-heading" className="text-sm font-semibold text-gray-900 dark:text-white">
+          Due in the next 30 days
+          {dueNext.length > 0 && (
+            <span className="ml-2 text-xs font-normal text-gray-400 dark:text-gray-500">
+              {dueNext.length}
+            </span>
+          )}
+        </h2>
+        <label className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={showTransfers}
+            onChange={event => setShowTransfers(event.target.checked)}
+            className="rounded border-gray-300 dark:border-gray-600"
+          />
+          Show transfers between my accounts
+        </label>
+        <span className="text-xs text-gray-400 dark:text-gray-500">
+          Patterns you have confirmed on{' '}
+          <Link
+            to={preserveDemoParam('/recurring-payments', location.search)}
+            className="text-primary hover:underline"
+          >
+            What I&rsquo;m committed to
+          </Link>
+          , and what you added as expected
+        </span>
+      </div>
+      {dueNext.length === 0 ? (
+        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          Nothing confirmed yet — open{' '}
+          <Link
+            to={preserveDemoParam('/recurring-payments', location.search)}
+            className="text-primary hover:underline"
+          >
+            Recurring Payments
+          </Link>
+          {' '}under Plan and confirm a pattern: it appears here before it
+          falls due. You can also mark any payment in a register as
+          recurring.
+        </p>
+      ) : (
+        <>
+          <ul className="mt-2 divide-y divide-gray-50 dark:divide-gray-700/50">
+            {dueNext.map((item) => (
+              <li
+                key={`${item.key}-${item.accountId}-${item.date}`}
+                className="py-1.5 flex items-baseline justify-between gap-x-4"
+              >
+                <span className="min-w-0 flex items-baseline gap-2">
+                  <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400 w-14 shrink-0">
+                    {formatDate(`${item.date}T00:00:00`, { day: 'numeric', month: 'short' })}
+                  </span>
+                  {/* The account sits UNDER the payee on a phone. Beside it,
+                      the two cut each other short and pushed the amount to
+                      a line of its own, away from what it was for. */}
+                  <span className="min-w-0 flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
+                    <span className="text-sm text-gray-900 dark:text-white truncate">
+                      {item.label}
+                    </span>
+                    {item.state === 'late' && (
+                      <span className="text-xs text-gray-500 dark:text-gray-400">Expected, not yet seen</span>
+                    )}
+                    {accountNameOf(item.accountId) && (
+                      <span className="text-xs text-gray-400 dark:text-gray-500 truncate">
+                        {accountNameOf(item.accountId)}
+                        {item.kind === 'transfer' && item.counterpartAccountId && accountNameOf(item.counterpartAccountId) && (
+                          <> {item.direction === 'out' ? 'to' : 'from'} {accountNameOf(item.counterpartAccountId)}</>
+                        )}
+                      </span>
+                    )}
+                  </span>
+                </span>
+                {/* An expected OUTGOING wears the expense convention —
+                    red, (£X) — like every other expense figure in the app
+                    (owner, 18 Aug). Expected income is green with its +.
+                    A varying payment's median is said to be "about". A
+                    transfer is neither income nor spending: your own money
+                    moving, so it wears no colour. */}
+                <span className={`text-sm tabular-nums shrink-0 ${
+                  item.kind === 'transfer'
+                    ? 'text-gray-700 dark:text-gray-300'
+                    : item.direction === 'out'
+                      ? 'text-red-600 dark:text-red-400'
+                      : 'text-green-600 dark:text-green-400'
+                }`}>
+                  {dueFigure(item)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
 
   return (
     <PageWrapper title="Calendar">
@@ -629,11 +782,16 @@ function CalendarView() {
       {/* Month summary bar — each figure tile is a DRILL into what made it
           up, the same popup the day cells open (owner, 19 Aug: "the
           'Income' / 'Expenditure' / 'Net' should be clickable"). */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+      <div className="sm:grid sm:grid-cols-4 sm:gap-3 mb-3 sm:mb-4 max-sm:px-4 max-sm:py-2 max-sm:rounded-lg max-sm:border max-sm:border-gray-100 max-sm:dark:border-gray-700 max-sm:bg-white max-sm:dark:bg-gray-800">
+        {isPhoneWidth && (
+          <p className="text-dense text-gray-500 dark:text-gray-400">
+            {windowTitle} · {formatCount(windowSummary.totalTransactions)} transaction{windowSummary.totalTransactions === 1 ? '' : 's'}
+          </p>
+        )}
         <button
           type="button"
           onClick={() => openFlowDrill('in')}
-          className="block w-full bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-100 dark:border-gray-700 px-4 py-2 text-left hover:border-gray-300 dark:hover:border-gray-500 transition-colors"
+          className={FIGURE_TILE}
         >
           <span className="text-sm text-gray-500 dark:text-gray-400">Income</span>
           <p className="text-lg font-semibold text-green-600 dark:text-green-400">{formatCurrency(windowSummary.totalIncome)}</p>
@@ -641,7 +799,7 @@ function CalendarView() {
         <button
           type="button"
           onClick={() => openFlowDrill('out')}
-          className="block w-full bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-100 dark:border-gray-700 px-4 py-2 text-left hover:border-gray-300 dark:hover:border-gray-500 transition-colors"
+          className={FIGURE_TILE}
         >
           <span className="text-sm text-gray-500 dark:text-gray-400">Expenditure</span>
           {/* `dark:text-red-400` is not decoration — without it this figure is
@@ -662,127 +820,29 @@ function CalendarView() {
         <button
           type="button"
           onClick={() => openFlowDrill('net')}
-          className="block w-full bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-100 dark:border-gray-700 px-4 py-2 text-left hover:border-gray-300 dark:hover:border-gray-500 transition-colors"
+          className={FIGURE_TILE}
         >
           <span className="text-sm text-gray-500 dark:text-gray-400">Net</span>
           <p className={`text-lg font-semibold ${toDecimal(windowSummary.totalIncome).minus(toDecimal(windowSummary.totalExpense)).greaterThanOrEqualTo(0) ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
             {formatCurrency(toDecimal(windowSummary.totalIncome).minus(toDecimal(windowSummary.totalExpense)).toNumber())}
           </p>
         </button>
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-100 dark:border-gray-700 px-4 py-2">
-          <span className="text-sm text-gray-500 dark:text-gray-400">Transactions</span>
-          <p className="text-lg font-semibold text-gray-900 dark:text-white">{windowSummary.totalTransactions}</p>
-        </div>
+        {!isPhoneWidth && (
+          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-100 dark:border-gray-700 px-4 py-2">
+            <span className="text-sm text-gray-500 dark:text-gray-400">Transactions</span>
+            <p className="text-lg font-semibold text-gray-900 dark:text-white">{windowSummary.totalTransactions}</p>
+          </div>
+        )}
       </div>
 
-      {/* ─ DUE NEXT — the forward panel (Design handover §1, §8 step 3) ────
-          Confirmed patterns only, and it says so: an unconfirmed detection
-          is an opinion and never sits here looking like a payment that will
-          happen. Every figure is an EXPECTATION — neutral, worded "due",
-          never joining the actual-money hues around it (P8: an inference is
-          not a figure the user entered). */}
-      <section
-        aria-labelledby="due-next-heading"
-        className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-100 dark:border-gray-700 px-4 py-3 mb-4"
-      >
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="due-next-heading" className="text-sm font-semibold text-gray-900 dark:text-white">
-            Due in the next 30 days
-            {dueNext.length > 0 && (
-              <span className="ml-2 text-xs font-normal text-gray-400 dark:text-gray-500">
-                {dueNext.length}
-              </span>
-            )}
-          </h2>
-          <label className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={showTransfers}
-              onChange={event => setShowTransfers(event.target.checked)}
-              className="rounded border-gray-300 dark:border-gray-600"
-            />
-            Show transfers between my accounts
-          </label>
-          <span className="text-xs text-gray-400 dark:text-gray-500">
-            Patterns you have confirmed on{' '}
-            <Link
-              to={preserveDemoParam('/recurring-payments', location.search)}
-              className="text-primary hover:underline"
-            >
-              What I&rsquo;m committed to
-            </Link>
-            , and what you added as expected
-          </span>
-        </div>
-        {dueNext.length === 0 ? (
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Nothing confirmed yet — open{' '}
-            <Link
-              to={preserveDemoParam('/recurring-payments', location.search)}
-              className="text-primary hover:underline"
-            >
-              Recurring Payments
-            </Link>
-            {' '}under Plan and confirm a pattern: it appears here before it
-            falls due. You can also mark any payment in a register as
-            recurring.
-          </p>
-        ) : (
-          <>
-            <ul className="mt-2 divide-y divide-gray-50 dark:divide-gray-700/50">
-              {dueNext.map((item) => (
-                <li
-                  key={`${item.key}-${item.accountId}-${item.date}`}
-                  className="py-1.5 flex items-baseline justify-between gap-x-4"
-                >
-                  <span className="min-w-0 flex items-baseline gap-2">
-                    <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400 w-14 shrink-0">
-                      {formatDate(`${item.date}T00:00:00`, { day: 'numeric', month: 'short' })}
-                    </span>
-                    {/* The account sits UNDER the payee on a phone. Beside it,
-                        the two cut each other short and pushed the amount to
-                        a line of its own, away from what it was for. */}
-                    <span className="min-w-0 flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
-                      <span className="text-sm text-gray-900 dark:text-white truncate">
-                        {item.label}
-                      </span>
-                      {item.state === 'late' && (
-                        <span className="text-xs text-gray-500 dark:text-gray-400">Expected, not yet seen</span>
-                      )}
-                      {accountNameOf(item.accountId) && (
-                        <span className="text-xs text-gray-400 dark:text-gray-500 truncate">
-                          {accountNameOf(item.accountId)}
-                          {item.kind === 'transfer' && item.counterpartAccountId && accountNameOf(item.counterpartAccountId) && (
-                            <> {item.direction === 'out' ? 'to' : 'from'} {accountNameOf(item.counterpartAccountId)}</>
-                          )}
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                  {/* An expected OUTGOING wears the expense convention —
-                      red, (£X) — like every other expense figure in the app
-                      (owner, 18 Aug). Expected income is green with its +.
-                      A varying payment's median is said to be "about". A
-                      transfer is neither income nor spending: your own money
-                      moving, so it wears no colour. */}
-                  <span className={`text-sm tabular-nums shrink-0 ${
-                    item.kind === 'transfer'
-                      ? 'text-gray-700 dark:text-gray-300'
-                      : item.direction === 'out'
-                        ? 'text-red-600 dark:text-red-400'
-                        : 'text-green-600 dark:text-green-400'
-                  }`}>
-                    {dueFigure(item)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
+      {!isPhoneWidth && dueSection}
 
       {/* Calendar header with navigation */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
+      <div
+        ref={calendarCard}
+        style={{ scrollMarginTop: `calc(${STICKY_UNDER_APP_BAR} + 0.5rem)` }}
+        className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden"
+      >
         {/* WRAPS, AND THE ARROWS TRAVEL WITH THE TITLE.
 
             On a 375px phone this row measured 524px wide inside a card that
@@ -799,8 +859,10 @@ function CalendarView() {
             OTHER pair ("apple style buttons for week / Month / Year on the
             left hand side of the 'Today' button") and is untouched: those
             two stay adjacent, in that order, and now wrap as one unit. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 sm:px-6 py-4 border-b border-gray-100 dark:border-gray-700">
-          <div className="flex items-center gap-1 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 sm:px-6 py-3 sm:py-4 border-b border-gray-100 dark:border-gray-700">
+          {/* On a phone the title has a share of the row, not its own width, so a
+              long date can never push Today and the views onto other rows. */}
+          <div className="flex items-center sm:gap-1 min-w-0 min-[390px]:max-sm:basis-3/5 min-[390px]:max-sm:grow">
             <button
               onClick={() => step(-1)}
               className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors flex-shrink-0"
@@ -808,7 +870,7 @@ function CalendarView() {
             >
               <ChevronLeftIcon size={20} className="text-gray-600 dark:text-gray-400" />
             </button>
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-white truncate">
+            <h2 className="text-base sm:text-xl font-semibold text-gray-900 dark:text-white sm:truncate">
               {windowTitle}
             </h2>
             <button
@@ -819,18 +881,19 @@ function CalendarView() {
               <ChevronRightIcon size={20} className="text-gray-600 dark:text-gray-400" />
             </button>
           </div>
-          <div className="flex items-center gap-2">
+          {isPhoneWidth && todayButton}
+          <div className="max-sm:contents sm:flex sm:items-center sm:gap-2">
             {/* The view, chosen the way Apple Calendar chooses it — a
                 segmented control beside Today (owner, 19 Aug). The chosen
                 segment presses in; the URL carries it (see setView). */}
-            <div className="flex items-center rounded-lg bg-gray-100 dark:bg-gray-700 p-0.5" role="group" aria-label="Calendar view">
+            <div className="flex items-center rounded-lg bg-gray-100 dark:bg-gray-700 p-0.5 max-[389.98px]:w-full" role="group" aria-label="Calendar view">
               {(['day', 'week', 'month', 'year'] as const).map(option => (
                 <button
                   key={option}
                   type="button"
                   onClick={() => setView(option)}
                   aria-pressed={view === option}
-                  className={`px-3 py-1 text-sm font-medium rounded-md transition-colors ${
+                  className={`max-[389.98px]:flex-1 px-3 py-1 text-sm font-medium rounded-md transition-colors ${
                     view === option
                       ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm'
                       : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100'
@@ -840,18 +903,25 @@ function CalendarView() {
                 </button>
               ))}
             </div>
-            <button
-              onClick={goToToday}
-              className="px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-            >
-              Today
-            </button>
+            {!isPhoneWidth && todayButton}
+            {isPhoneWidth && (
+              <button
+                type="button"
+                onClick={() => setShowMore(shown => !shown)}
+                aria-expanded={showMore}
+                className="max-[389.98px]:order-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400"
+              >
+                More
+                <span className="sr-only"> controls: how the calendar is shown</span>
+                {showMore ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+              </button>
+            )}
           </div>
         </div>
 
         {/* Display choices, every view: whole pounds always; the daily
             net-worth line is month-view's own (owner: not a default). */}
-        <div className="flex justify-end items-center gap-4 px-4 py-1.5 border-b border-gray-100 dark:border-gray-700">
+        {(!isPhoneWidth || showMore) && <div className="flex flex-wrap sm:justify-end items-center gap-x-4 gap-y-1 px-4 py-1.5 border-b border-gray-100 dark:border-gray-700">
           <NegativesInRedToggle />
           <WholePoundsToggle />
           {view === 'month' && (
@@ -865,12 +935,12 @@ function CalendarView() {
               Daily net worth
             </label>
           )}
-        </div>
+        </div>}
         {view === 'month' && (<>
         {/* Day headers */}
         <div className="grid grid-cols-7 border-b border-gray-100 dark:border-gray-700">
           {dayNames.map(day => (
-            <div key={day} className="px-2 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+            <div key={day} className="sm:px-2 py-2 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
               {day}
             </div>
           ))}
@@ -884,16 +954,17 @@ function CalendarView() {
           {calendarData.map((day, i) => (
             <div
               key={i}
-              onClick={day.transactionCount > 0 ? () => handleDayClick(day) : undefined}
+              onClick={day.transactionCount > 0 ? () => openDay(day) : undefined}
               role={day.transactionCount > 0 ? 'button' : undefined}
               tabIndex={day.transactionCount > 0 ? 0 : undefined}
               aria-label={day.transactionCount > 0
-                ? `Day ${day.day}, ${day.transactionCount} transaction${day.transactionCount === 1 ? '' : 's'}`
+                ? `Day ${day.day}, ${day.transactionCount} transaction${day.transactionCount === 1 ? '' : 's'}${
+                  isPhoneWidth ? `, ${formatCurrency(day.income)} in, ${formatCurrency(day.expense)} out` : ''}`
                 : undefined}
               onKeyDown={day.transactionCount > 0 ? (e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  handleDayClick(day);
+                  openDay(day);
                 }
               } : undefined}
               /* THE CELL'S OWN TODAY-RING. The 24 Aug ruling moved the day
@@ -935,7 +1006,17 @@ function CalendarView() {
                   (owner: "click either and get a pop up with a list of the
                   categories"). stopPropagation keeps the figure's click from
                   also being the cell's open-in-Find click. */}
-              {day.isCurrentMonth && day.income > 0 && (
+              {isPhoneWidth && day.isCurrentMonth && (
+                <span className="block text-[11px] leading-tight font-medium tabular-nums">
+                  {day.income > 0 && (
+                    <span className="block text-green-600 dark:text-green-400">+{dayCellFigure(day.income)}</span>
+                  )}
+                  {day.expense > 0 && (
+                    <span className="block text-red-600 dark:text-red-400">({dayCellFigure(day.expense)})</span>
+                  )}
+                </span>
+              )}
+              {!isPhoneWidth && day.isCurrentMonth && day.income > 0 && (
                 <button
                   type="button"
                   onClick={(e) => {
@@ -954,7 +1035,7 @@ function CalendarView() {
                   +{formatCurrency(day.income)}
                 </button>
               )}
-              {day.isCurrentMonth && day.expense > 0 && (
+              {!isPhoneWidth && day.isCurrentMonth && day.expense > 0 && (
                 <button
                   type="button"
                   onClick={(e) => {
@@ -992,7 +1073,8 @@ function CalendarView() {
                 <div className={`text-xs pt-1 font-medium truncate ${
                   day.runningBalance < 0 ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'
                 }`}>
-                  {formatCurrency(day.runningBalance)}
+                  {!isPhoneWidth ? formatCurrency(day.runningBalance)
+                    : day.runningBalance < 0 ? `(${dayCellFigure(day.runningBalance)})` : dayCellFigure(day.runningBalance)}
                 </div>
               )}
 
@@ -1009,6 +1091,11 @@ function CalendarView() {
             </div>
           ))}
         </div>
+        {isPhoneWidth && (
+          <p className="px-3 py-2 text-xs text-gray-500 dark:text-gray-400">
+            Amounts in the month are rounded. Tap a day for its payments and exact figures.
+          </p>
+        )}
         </>)}
 
         {/* THE WEEK, BY CATEGORY — income one side, expenditure the other
@@ -1122,7 +1209,7 @@ function CalendarView() {
                             className="w-full py-2 flex items-baseline justify-between gap-4 text-left hover:bg-gray-50 dark:hover:bg-gray-700/40 rounded"
                           >
                             <span className="min-w-0">
-                              <span className="block text-sm text-gray-900 dark:text-white truncate">{row.description}</span>
+                              <span className="block text-sm text-gray-900 dark:text-white [overflow-wrap:anywhere] sm:truncate">{row.description}</span>
                               <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">
                                 {labeller(row) || 'Uncategorised'}
                                 {accountNameOf(row.accountId) && <> · {accountNameOf(row.accountId)}</>}
@@ -1180,6 +1267,8 @@ function CalendarView() {
           </div>
         )}
       </div>
+
+      {isPhoneWidth && dueSection}
 
       {/* THE DRILL — level one is the categories that composed the clicked
           figure (transfers and the unfiled as named lines, so the list sums
@@ -1270,7 +1359,7 @@ function CalendarView() {
                           className="w-full py-2 flex items-baseline justify-between gap-4 text-left hover:bg-gray-50 dark:hover:bg-gray-700/40 rounded"
                         >
                           <span className="min-w-0">
-                            <span className="block text-sm text-gray-900 dark:text-white truncate">{row.description}</span>
+                            <span className="block text-sm text-gray-900 dark:text-white [overflow-wrap:anywhere] sm:truncate">{row.description}</span>
                             <span className="block text-xs text-gray-500 dark:text-gray-400">
                               {new Date(row.date).toLocaleDateString(getDateLocale(), { day: 'numeric', month: 'short' })}
                               {accountNameOf(row.accountId) && <> · {accountNameOf(row.accountId)}</>}

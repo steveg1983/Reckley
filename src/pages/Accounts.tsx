@@ -79,6 +79,7 @@ import {
   AccountRowEmptyCell,
   AccountRowActionSlot,
   ACCOUNT_ROW_SELECTED_CLASS,
+  ACCOUNT_ROW_NAME_CLASS,
   ACCOUNT_ROW_NAME_LINK_CLASS,
 } from '../components/AccountRowColumns';
 import { useArrivalRowFocus } from '../hooks/useArrivalFocus';
@@ -1650,7 +1651,7 @@ function AccountsList() {
                               className={`${ACCOUNT_ROW_NAME_LINK_CLASS} text-gray-900 dark:text-white`}
                               title={`Open ${account.name}`}
                             >
-                              {account.name}
+                              <span className={ACCOUNT_ROW_NAME_CLASS}>{account.name}</span>
                             </Link>
                           </h3>
                           {/* The figure the card exists to show, where a
@@ -2039,7 +2040,7 @@ function AccountsList() {
                                   className={`${ACCOUNT_ROW_NAME_LINK_CLASS} text-gray-800 dark:text-gray-200`}
                                   title={`Open ${child.name}`}
                                 >
-                                  {childName}
+                                  <span className={ACCOUNT_ROW_NAME_CLASS}>{childName}</span>
                                 </Link>
                               </p>
                               <p className="text-[11px] text-gray-500 dark:text-gray-400">Cash account</p>

@@ -140,6 +140,9 @@ export const ACCOUNT_ROW_SELECTED_CLASS =
   'shadow-[0_4px_6px_-1px_rgba(0,0,0,0.1),0_10px_15px_-3px_rgba(0,0,0,0.1)] ' +
   'dark:shadow-[0_4px_6px_-1px_rgba(0,0,0,0.3),0_10px_15px_-3px_rgba(0,0,0,0.3)]';
 
+/** The name's own words, inside the link: see the link's note below. */
+export const ACCOUNT_ROW_NAME_CLASS = 'block truncate';
+
 /**
  * The account NAME as a link — one definition, worn by both kinds of row.
  *
@@ -154,15 +157,23 @@ export const ACCOUNT_ROW_SELECTED_CLASS =
  * wider, at whatever length that name happens to be. Everything past the last
  * character is row background, and row background selects.
  *
- * ─ THE OTHER THREE ARE NOT DECORATION ──────────────────────────────────────
- * `block`      an inline <a> cannot be clipped at all (overflow does not apply
- *              to a non-replaced inline box), so a long name could not ellipse.
+ * ─ THE NAME IS CLIPPED BY A SPAN INSIDE, NEVER BY THE LINK ─────────────────
+ * ⚠️ The words go in `<span className={ACCOUNT_ROW_NAME_CLASS}>`. Clipped by
+ * the link itself, beside the tap area `touch-target-small` adds to it, an
+ * iPhone measures the link about half a pixel narrower than its own text and
+ * cuts the name: "Cash - £" read "Cash ..." with the rest of the row empty
+ * (owner, 1 Jan 2027). Safari on a Mac and Chrome do not do it, so only an
+ * iPhone or its simulator can show whether a change here is safe. The link's
+ * own clipping had also been cutting off that tap area.
+ *
+ * ─ THE OTHERS ARE NOT DECORATION ───────────────────────────────────────────
+ * `block`      `w-fit` and `max-w-full` do nothing to an inline box.
  * `max-w-full` fit-content of a nowrap line is the FULL text width however long
  *              it runs, so without a cap a long name would sail out over the
  *              figures to its right instead of truncating.
- * `truncate`   the ellipsis itself — which only has an edge to break against
- *              because of the cap above.
- * Drop any one of the four and either the hit area or the truncation goes.
+ * The span's `truncate` is the ellipsis itself, which only has an edge to break
+ * against because of the cap above.
+ * Drop any one of them and either the hit area or the truncation goes.
  *
  * ─ WHAT IS DELIBERATELY NOT IN HERE ────────────────────────────────────────
  * The type/wallet icon beside the name stays OUTSIDE the link. Clicking an
@@ -214,7 +225,7 @@ export const ACCOUNT_ROW_NAME_LINK_CLASS =
   // So the underline is the whole hover, which is what it was carrying anyway —
   // an underline IS the link (see design-system/linkBlue.ts), and a colour
   // change on top of one is decoration.
-  'block w-fit max-w-full truncate rounded transition-colors font-semibold ' +
+  'block w-fit max-w-full rounded transition-colors font-semibold ' +
   'min-h-0 touch-target-small ' +
   'hover:underline';
 
