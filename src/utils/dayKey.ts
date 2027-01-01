@@ -21,6 +21,9 @@ export const dayOf = (date: Date | string): string =>
     ? date.slice(0, 10)
     : isoDay(date.getFullYear(), date.getMonth() + 1, date.getDate());
 
+/** YYYY-MM-DD days, earliest first. Days are digits, so no language's order is involved. */
+export const compareDays = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /**
  * Whether this device is WEST of Greenwich for any of the year. There, UTC
  * midnight on 1 March is still the evening of 28 February.

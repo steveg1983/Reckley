@@ -29,6 +29,7 @@ const EXAMPLES = [
   'How much did we spend on eating out this year?',
   'Which budgets are over this month?',
   'How has my net worth changed since January?',
+  'What are my investments worth, and which has done best?',
 ];
 
 export default function AskAssistant(): React.JSX.Element | null {

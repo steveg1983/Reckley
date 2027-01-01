@@ -38,3 +38,21 @@ export function fitPage<T, R extends { text: string }>(items: T[], render: (page
   }
   return result;
 }
+
+/** What a tool that only reads says of itself. */
+export const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+
+/** What a tool gives back. */
+export type Answer = { content: { type: 'text'; text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
+
+/** Why there is no answer, in words for the person. */
+export const refuse = (text: string): Answer => ({ content: [{ type: 'text', text }], isError: true });
+
+/** The body as JSON, or the lines as text, whichever was asked for. */
+export const answered = (body: Record<string, unknown>, lines: string[], format: string): Answer & { text: string } => {
+  const text = format === ResponseFormat.JSON ? JSON.stringify(body, null, 2) : lines.join('\n');
+  return { text, content: [{ type: 'text', text }], ...(format === ResponseFormat.JSON ? { structuredContent: body } : {}) };
+};
+
+/** {@link fitPage} measures the text; the answer does not carry it twice. */
+export const withoutText = ({ text: _text, ...answer }: Answer & { text: string }): Answer => answer;

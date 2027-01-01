@@ -19,14 +19,15 @@ import {
   type TransactionFilter,
 } from '../../../../api/_lib/mcp/port';
 import type { ForecastLedger } from '../../../../api/_lib/forecast-ledger';
+import type { InvestmentLedger } from '../../../../api/_lib/investment-ledger';
 
 export const accounts: PortAccount[] = [
   // Each balance is opening + every row below (the register's identity), so
   // the net-worth walk can start from it: the current account's rows sum to
   // 1257.50, hence an opening of −22.94 for a balance of 1234.56.
-  { id: 'acc-current', name: 'Current Account', type: 'checking', currency: 'GBP', isActive: true, institution: 'Example Bank', balance: 1234.56, openingBalance: -22.94, openingBalanceDate: '2026-01-01', bankBalance: 1230.00, bankBalanceDate: '2026-10-14', lastReconciledDate: '2026-09-30', lowBalanceAlertEnabled: false, lowBalanceThreshold: null },
-  { id: 'acc-savings', name: 'Savings', type: 'savings', currency: 'GBP', isActive: true, institution: null, balance: 5000, openingBalance: 5000, openingBalanceDate: null, bankBalance: null, bankBalanceDate: null, lastReconciledDate: null, lowBalanceAlertEnabled: false, lowBalanceThreshold: null },
-  { id: 'acc-old', name: 'Old Card', type: 'credit', currency: 'GBP', isActive: false, institution: null, balance: 0, openingBalance: 0, openingBalanceDate: null, bankBalance: null, bankBalanceDate: null, lastReconciledDate: null, lowBalanceAlertEnabled: false, lowBalanceThreshold: null },
+  { id: 'acc-current', name: 'Current Account', type: 'checking', currency: 'GBP', isActive: true, parentAccountId: null, institution: 'Example Bank', balance: 1234.56, openingBalance: -22.94, openingBalanceDate: '2026-01-01', bankBalance: 1230.00, bankBalanceDate: '2026-10-14', lastReconciledDate: '2026-09-30', lowBalanceAlertEnabled: false, lowBalanceThreshold: null },
+  { id: 'acc-savings', name: 'Savings', type: 'savings', currency: 'GBP', isActive: true, parentAccountId: null, institution: null, balance: 5000, openingBalance: 5000, openingBalanceDate: null, bankBalance: null, bankBalanceDate: null, lastReconciledDate: null, lowBalanceAlertEnabled: false, lowBalanceThreshold: null },
+  { id: 'acc-old', name: 'Old Card', type: 'credit', currency: 'GBP', isActive: false, parentAccountId: null, institution: null, balance: 0, openingBalance: 0, openingBalanceDate: null, bankBalance: null, bankBalanceDate: null, lastReconciledDate: null, lowBalanceAlertEnabled: false, lowBalanceThreshold: null },
 ];
 
 export const categories: Category[] = [
@@ -97,7 +98,7 @@ function matches(t: Transaction, filter: TransactionFilter, lines: readonly Tran
   return true;
 }
 
-export function fakePort(over: Partial<{ accounts: PortAccount[]; transactions: Transaction[]; splits: TransactionSplit[]; budgets: Budget[]; preferences: Record<string, string>; forecast: Partial<ForecastLedger> | null }> = {}): ReckleyPort {
+export function fakePort(over: Partial<{ accounts: PortAccount[]; transactions: Transaction[]; splits: TransactionSplit[]; budgets: Budget[]; preferences: Record<string, string>; forecast: Partial<ForecastLedger> | null; investments: Partial<InvestmentLedger> | null }> = {}): ReckleyPort {
   const rows = (over.transactions ?? transactions).map(t => ({ ...t }));
   const lines = over.splits ?? splits;
   const plans = over.budgets ?? budgets;
@@ -131,6 +132,9 @@ export function fakePort(over: Partial<{ accounts: PortAccount[]; transactions: 
     async forecastLedger() {
       if (over.forecast === null) return null;
       return { transactions: rows, confirmedKeys: new Set<string>(), handMade: [], says: [], pendingTotals: new Map<string, number>(), ...over.forecast };
+    },
+    async investmentLedger() {
+      return over.investments === null ? null : { holdings: [], events: [], prices: [], ...over.investments };
     },
     async listCategories() { return categories; },
     async listBudgets() { return plans; },

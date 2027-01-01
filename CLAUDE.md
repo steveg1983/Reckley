@@ -1362,7 +1362,18 @@ is which, check every line, save the ones that are ready.
 - ⚠️ A forecast holds no everyday spending. The tools and Ask's instructions both say so; keep it said.
 - ⚠️ **A model must never add figures up.** Asked what was due, Ask added the transfers on itself and got two totals wrong. Any
   total a question is likely to want is worked out in the tool, and Ask's instructions forbid the rest.
-- Investment holdings are not readable by either yet.
+
+### Claude can read investments (2027‑01‑01)
+
+- **Two read tools** (`api/_lib/mcp/holdingsTools`), for Ask and the connector: what is held and what it is worth, today or on
+  a past day, and the trades with the gain on each sale. They run `buildHoldingsAsAt`, `buildInvestmentValuation` and
+  `buildSecurityRegister`, so a figure is the Holdings report's or the Investments page's. `api/_lib/investment-ledger` is the
+  one reader; null means not read whole, and nothing is given.
+- ⚠️ **The other tools still count investments at cost** (`reckley_net_worth`, `reckley_list_accounts`), so net worth from
+  Claude differs from the Dashboard's. Each says so, and Ask is told to.
+- `reckley_spending_by_category` lists income by category too: it is how dividends, interest and rent are asked about.
+- `services/investments` now loads on the server: `.js` on imports, days compared with `compareDays`, and anything in the
+  reader's own alphabet (`holdingOrder`) kept apart. `buildHoldingsAsAt` answers in no order; whoever draws it sorts.
 
 ### Plan's Actuals are the reports' figures (2027‑01‑01)
 

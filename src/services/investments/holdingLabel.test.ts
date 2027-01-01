@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { holdingLabel, inLabelOrder, nameWithSymbol } from './holdingLabel';
+import { holdingLabel, nameWithSymbol } from './holdingLabel';
+import { inLabelOrder } from './holdingOrder';
 
 // Every security invented.
 describe('what a holding is called', () => {

@@ -39,12 +39,12 @@
  * must ride the same conversion.
  */
 
-import { toDecimal } from '../../utils/decimal';
-import type { DecimalInstance } from '../../utils/decimal';
-import { addsUnits, removesUnits, splitFactor, unitsAfterSplit, type InvestmentEvent, type InvestmentEventKind } from './events';
-import type { InvestmentHolding } from './holding';
-import { compareText } from '../../utils/localeFormat';
-import { priceInMoney, type DayRates } from './priceConversion';
+import { toDecimal } from '../../utils/decimal.js';
+import type { DecimalInstance } from '../../utils/decimal.js';
+import { addsUnits, removesUnits, splitFactor, unitsAfterSplit, type InvestmentEvent, type InvestmentEventKind } from './events.js';
+import type { InvestmentHolding } from './holding.js';
+import { compareDays } from '../../utils/dayKey.js';
+import { priceInMoney, type DayRates } from './priceConversion.js';
 
 /** A dated price with its symbol and currency — the user-wide price read. */
 export interface SymbolPricePoint {
@@ -174,7 +174,7 @@ export function buildInvestmentValuation(
     (pricesBySymbol.get(point.symbol) ?? pricesBySymbol.set(point.symbol, []).get(point.symbol)!).push(point);
   }
   for (const series of pricesBySymbol.values()) {
-    series.sort((a, b) => compareText(a.date, b.date));
+    series.sort((a, b) => compareDays(a.date, b.date));
   }
 
   // ── each position folds into a delta step function; accounts sum theirs ───
@@ -185,7 +185,7 @@ export function buildInvestmentValuation(
   let convertedPositions = 0;
 
   for (const position of positions.values()) {
-    position.moves.sort((a, b) => compareText(a.day, b.day));
+    position.moves.sort((a, b) => compareDays(a.day, b.day));
 
     const recorded = position.symbol === null ? [] : pricesBySymbol.get(position.symbol) ?? [];
     let series: Array<{ date: string; price: DecimalInstance }> = [];

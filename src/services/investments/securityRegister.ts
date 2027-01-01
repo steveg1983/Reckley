@@ -32,11 +32,11 @@
  *     means somebody's data does not).
  */
 
-import { toDecimal } from '../../utils/decimal';
-import type { DecimalInstance } from '../../utils/decimal';
-import { addsUnits, splitFactor, unitsAfterSplit, type InvestmentEvent } from './events';
-import type { HoldingPricePoint } from './holdingRegister';
-import { compareText } from '../../utils/localeFormat';
+import { toDecimal } from '../../utils/decimal.js';
+import type { DecimalInstance } from '../../utils/decimal.js';
+import { addsUnits, splitFactor, unitsAfterSplit, type InvestmentEvent } from './events.js';
+import type { HoldingPricePoint } from './holdingRegister.js';
+import { compareDays } from '../../utils/dayKey.js';
 
 export interface SecurityRegisterLine {
   kind: 'buy' | 'reinvest' | 'sell' | 'write_off' | 'split' | 'revaluation';
@@ -108,7 +108,7 @@ export function buildSecurityRegister(
   /** The symbol's price series, any order; empty for a symbol-less security. */
   series: readonly HoldingPricePoint[]
 ): SecurityRegister {
-  const orderedEvents = events.slice().sort((a, b) => compareText(a.date, b.date));
+  const orderedEvents = events.slice().sort((a, b) => compareDays(a.date, b.date));
   const skipped = { pricesBeforeFirstTrade: 0, pricesWhileNothingHeld: 0, pricesInOtherCurrency: 0, soldMoreThanHeld: 0 };
   // The register speaks the EVENTS' currency (account money). A price point
   // that declares another currency is not arithmetic with these figures.
@@ -121,7 +121,7 @@ export function buildSecurityRegister(
       skipped.pricesInOtherCurrency += 1;
       return false;
     })
-    .sort((a, b) => compareText(a.date, b.date));
+    .sort((a, b) => compareDays(a.date, b.date));
 
   const lines: SecurityRegisterLine[] = [];
 

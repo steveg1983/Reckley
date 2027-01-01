@@ -23,7 +23,7 @@ import { localDay } from '../budget-status.js';
 import type { ForecastLedger } from '../forecast-ledger.js';
 import { usableTimeZone } from '../widget-budgets.js';
 import type { PortAccount, ReckleyPort } from './port.js';
-import { byCodePoint, fitPage, money, ResponseFormat, responseFormat } from './toolText.js';
+import { answered, byCodePoint, fitPage, money, READ_ONLY, refuse, responseFormat, withoutText, type Answer } from './toolText.js';
 
 export const FORECAST_TOOL_NAMES = [
   'reckley_balance_forecast',
@@ -36,12 +36,6 @@ const MAX_DAYS = 366;
 
 const NEVER_IN_A_BALANCE =
   'These are predictions, from recurring payments the person confirmed and items they added by hand. None is in any balance, and everyday spending is not predicted.';
-
-const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
-
-type Answer = { content: { type: 'text'; text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
-
-const refuse = (text: string): Answer => ({ content: [{ type: 'text', text }], isError: true });
 
 const NOT_READ_WHOLE = 'The ledger could not be read in full, so nothing was forecast: part of it would give a wrong figure.';
 
@@ -89,13 +83,6 @@ const LINE_STATUS: Record<ForecastLine['kind'], string> = {
   expected: 'expected',
 };
 
-const answered = (body: Record<string, unknown>, lines: string[], format: string): Answer & { text: string } => {
-  const text = format === ResponseFormat.JSON ? JSON.stringify(body, null, 2) : lines.join('\n');
-  return { text, content: [{ type: 'text', text }], ...(format === ResponseFormat.JSON ? { structuredContent: body } : {}) };
-};
-
-const withoutText = ({ text: _text, ...answer }: Answer & { text: string }): Answer => answer;
-
 export function registerForecastTools(server: McpServer, port: ReckleyPort, now: () => Date): void {
   const days = (preset: number) => z.number().int().min(1).max(MAX_DAYS).default(preset).describe(`How many days ahead to look, up to ${MAX_DAYS}`);
 
@@ -111,7 +98,7 @@ It is built only from recurring payments the person confirmed and items they add
         days: days(90),
         response_format: responseFormat,
       }),
-      annotations,
+      annotations: READ_ONLY,
     },
     async ({ account_id, days: ahead, response_format }) => {
       const ready = await read(port, now, account_id);
@@ -188,7 +175,7 @@ A transfer between the person's own accounts is listed once for each account it 
         days: days(30),
         response_format: responseFormat,
       }),
-      annotations,
+      annotations: READ_ONLY,
     },
     async ({ account_id, days: ahead, response_format }) => {
       const ready = await read(port, now, account_id);
@@ -289,7 +276,7 @@ Only confirmed ones are here. The app may have found others the person has not a
         account_id: z.string().min(1).optional().describe('Only this open account'),
         response_format: responseFormat,
       }),
-      annotations,
+      annotations: READ_ONLY,
     },
     async ({ account_id, response_format }) => {
       const ready = await read(port, now, account_id);

@@ -93,6 +93,14 @@ describe('HoldingsReport across currencies', () => {
     expect(names).toEqual(['STERLING', 'KRONA', 'UNPRICED']);
   });
 
+  it('sorts by name when asked', async () => {
+    render(<HoldingsReport picker={picker} />);
+    await screen.findByText(/Everything in GBP/);
+    fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+    const names = within(screen.getAllByRole('rowgroup')[1]).getAllByRole('button').map((b) => b.textContent);
+    expect(names).toEqual(['KRONA', 'STERLING', 'UNPRICED']);
+  });
+
   it('gives no combined total when a rate is missing', async () => {
     mocks.rates.mockReturnValue({
       loading: false,

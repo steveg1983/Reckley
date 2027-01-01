@@ -115,7 +115,7 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
     const filtered = chosenAccounts.size === 0
       ? held.positions
       : held.positions.filter(p => chosenAccounts.has(rootIdOf.get(p.accountId) ?? p.accountId));
-    const sorted = [...filtered];
+    const sorted = [...filtered].sort((a, b) => compareText(a.securityName, b.securityName));
     if (sort === 'value') {
       sorted.sort((a, b) => {
         // An unvalued position sorts last: it has no place on a value ladder,

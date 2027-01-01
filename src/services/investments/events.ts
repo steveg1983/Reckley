@@ -29,7 +29,7 @@
  * new kind met by that sentence would have been folded as a sale.
  */
 
-import { toDecimal, type DecimalInstance } from '../../utils/decimal';
+import { toDecimal, type DecimalInstance } from '../../utils/decimal.js';
 
 export type InvestmentEventKind = 'buy' | 'reinvest' | 'sell' | 'write_off' | 'split';
 

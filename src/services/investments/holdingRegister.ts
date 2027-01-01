@@ -29,9 +29,9 @@
  * revaluations of a position that did not yet exist.
  */
 
-import { toDecimal } from '../../utils/decimal';
-import type { DecimalInstance } from '../../utils/decimal';
-import { compareText } from '../../utils/localeFormat';
+import { toDecimal } from '../../utils/decimal.js';
+import type { DecimalInstance } from '../../utils/decimal.js';
+import { compareDays } from '../../utils/dayKey.js';
 
 export interface HoldingPricePoint {
   /** YYYY-MM-DD. */
@@ -89,7 +89,7 @@ export function buildHoldingRegister(
   const usable = series
     .filter((p) => purchaseDate === null || p.date >= purchaseDate)
     .slice()
-    .sort((a, b) => compareText(a.date, b.date));
+    .sort((a, b) => compareDays(a.date, b.date));
   const pricesBeforePurchase = series.length - usable.length;
 
   const lines: RegisterLine[] = [

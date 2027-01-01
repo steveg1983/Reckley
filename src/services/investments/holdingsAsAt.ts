@@ -26,13 +26,13 @@
  * which is one click away.
  */
 
-import { toDecimal } from '../../utils/decimal';
-import type { DecimalInstance } from '../../utils/decimal';
-import { addsUnits, removesUnits, splitFactor, unitsAfterSplit, type InvestmentEvent } from './events';
-import type { InvestmentHolding } from './holding';
-import type { SymbolPricePoint } from './investmentValuation';
-import { compareText } from '../../utils/localeFormat';
-import { priceInMoney, type DayRates } from './priceConversion';
+import { toDecimal } from '../../utils/decimal.js';
+import type { DecimalInstance } from '../../utils/decimal.js';
+import { addsUnits, removesUnits, splitFactor, unitsAfterSplit, type InvestmentEvent } from './events.js';
+import type { InvestmentHolding } from './holding.js';
+import type { SymbolPricePoint } from './investmentValuation.js';
+import { compareDays } from '../../utils/dayKey.js';
+import { priceInMoney, type DayRates } from './priceConversion.js';
 
 export interface HeldPosition {
   /** Stable key for a row: account + security. */
@@ -57,6 +57,7 @@ export interface HeldPosition {
 }
 
 export interface HoldingsAsAt {
+  /** In no order: a list of names is sorted by whoever draws it, in the reader's own language. */
   positions: HeldPosition[];
   /** Positions counted at cost because nothing priced them. */
   unpriced: number;
@@ -122,7 +123,7 @@ export function buildHoldingsAsAt(
   const ordered = events
     .filter((event) => event.date <= asAt)
     .slice()
-    .sort((a, b) => compareText(a.date, b.date));
+    .sort((a, b) => compareDays(a.date, b.date));
 
   for (const event of ordered) {
     const security = event.symbol ?? `name:${event.securityName}`;
@@ -223,6 +224,5 @@ export function buildHoldingsAsAt(
     });
   }
 
-  positions.sort((a, b) => compareText(a.securityName, b.securityName));
   return { positions, unpriced, currencyMismatches };
 }

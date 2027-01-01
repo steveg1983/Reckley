@@ -56,6 +56,7 @@ import { flowConvertFor, type LoadRates } from '../flow-rates.js';
 import { foreignCurrencyAccountIds } from '../../../src/utils/budgetSpending.js';
 import { balancesAt, netWorthSeriesByCurrency, type SeriesAccount } from './netWorthSeries.js';
 import { FORECAST_TOOL_NAMES, registerForecastTools } from './forecastTools.js';
+import { HOLDINGS_TOOL_NAMES, registerHoldingsTools } from './holdingsTools.js';
 import { byCodePoint, CHARACTER_LIMIT, fitPage, money, ResponseFormat, responseFormat } from './toolText.js';
 
 export { CHARACTER_LIMIT, money };
@@ -269,6 +270,7 @@ export function createReckleyServer(options: ReckleyServerOptions): McpServer {
   // ── Read tools: every listing ────────────────────────────────────────────
 
   registerForecastTools(server, port, now);
+  registerHoldingsTools(server, port, now, options.loadRates);
 
   server.registerTool(
     'reckley_list_accounts',
@@ -521,8 +523,8 @@ Use reckley_get_transaction for one row's full detail, and reckley_spending_by_c
   server.registerTool(
     'reckley_spending_by_category',
     {
-      title: 'Spending by category',
-      description: `Total spending per category over a date range, biggest first, with income and the net for the same days.
+      title: 'Spending and income by category',
+      description: `Total spending per category over a date range, biggest first, with income per category and the net for the same days. Use it for "what did I spend on food" and for "how much did I get in dividends" or interest or rent.
 
 Uses the same arithmetic as the app's reports: refunds filed to a category reduce its spend, transfers between the person's own accounts are not spending, and rows with no category are counted separately and reported as such.
 
@@ -555,14 +557,20 @@ Give from and to as YYYY-MM-DD, inclusive. For individual rows use reckley_searc
       for (const row of flows.expenseRows) {
         totals.set(row.category, (totals.get(row.category) ?? toDecimal(0)).minus(toDecimal(row.amount)));
       }
-      const listed = Array.from(totals, ([categoryId, spent]) => ({
-        category_id: categoryId,
-        category: categoryPath(categoryId, look.categories) ?? categoryId,
-        spent,
-      }))
-        .filter(entry => !entry.spent.isZero())
-        .sort((a, b) => b.spent.comparedTo(a.spent))
-        .slice(0, limit);
+      const largestFirst = (sums: ReadonlyMap<string, ReturnType<typeof toDecimal>>) =>
+        Array.from(sums, ([categoryId, amount]) => ({
+          category_id: categoryId,
+          category: categoryPath(categoryId, look.categories) ?? categoryId,
+          amount,
+        }))
+          .filter(entry => !entry.amount.isZero())
+          .sort((a, b) => b.amount.comparedTo(a.amount))
+          .slice(0, limit);
+      const listed = largestFirst(totals);
+      const received = new Map<string, ReturnType<typeof toDecimal>>();
+      for (const row of flows.incomeRows) {
+        received.set(row.category, (received.get(row.category) ?? toDecimal(0)).plus(toDecimal(row.amount)));
+      }
       const expenses = flows.expenses;
       const body = {
         from,
@@ -575,8 +583,13 @@ Give from and to as YYYY-MM-DD, inclusive. For individual rows use reckley_searc
         categories: listed.map(entry => ({
           category_id: entry.category_id,
           category: entry.category,
-          spent: money(entry.spent.toNumber(), currency),
-          share: expenses.isZero() ? 0 : Number(entry.spent.dividedBy(expenses).times(100).toFixed(1)),
+          spent: money(entry.amount.toNumber(), currency),
+          share: expenses.isZero() ? 0 : Number(entry.amount.dividedBy(expenses).times(100).toFixed(1)),
+        })),
+        income_categories: largestFirst(received).map(entry => ({
+          category_id: entry.category_id,
+          category: entry.category,
+          received: money(entry.amount.toNumber(), currency),
         })),
         ...(own.other_currencies === 'none' ? {} : { other_currencies: own.other_currencies, ...(own.leftOut > 0 ? { left_out_rows: own.leftOut } : {}) }),
         ...(range.capped ? { partial: `Only the first ${AGGREGATE_ROW_CAP} rows in the range were read; narrow the dates for exact totals.` } : {}),
@@ -593,6 +606,9 @@ Give from and to as YYYY-MM-DD, inclusive. For individual rows use reckley_searc
       ];
       lines.push(...body.categories.map(entry => `- ${entry.category}: ${entry.spent} (${entry.share}%)`));
       if (body.categories.length === 0) lines.push('No spending in this range.');
+      if (body.income_categories.length > 0) {
+        lines.push('', '## Income', ...body.income_categories.map(entry => `- ${entry.category}: ${entry.received}`));
+      }
       if (body.partial) lines.push('', body.partial);
       return { content: [{ type: 'text', text: lines.join('\n') }] };
     }
@@ -1558,6 +1574,7 @@ export const READ_TOOL_NAMES = [
   'reckley_review_queue',
   'reckley_budget_status',
   ...FORECAST_TOOL_NAMES,
+  ...HOLDINGS_TOOL_NAMES,
 ] as const;
 
 /** The names only the Complete Access listing registers, and only for a token with the write scope. */

@@ -7,9 +7,8 @@
  * nobody knows it by (26 Dec 2026). A share's ticker is how people know it, so
  * that still comes first.
  */
-import { compareNames } from '../../utils/localeFormat';
-import { hasLivePrice } from './livePrice';
-import type { InvestmentAssetType } from './holding';
+import { hasLivePrice } from './livePrice.js';
+import type { InvestmentAssetType } from './holding.js';
 
 export interface HoldingLabel {
   /** What to call it. */
@@ -37,11 +36,6 @@ export function holdingLabel(holding: {
   const nameFirst = assetType === 'mutual_fund' || CODE.test(plain(symbol)) || !hasLivePrice(symbol);
   return nameFirst ? { title: name, detail: symbol } : { title: symbol, detail: name };
 }
-
-/** Holdings in the order of what they are called; the ledger gives them by symbol. */
-export const inLabelOrder = <T extends { symbol: string; name: string; assetType?: InvestmentAssetType }>(
-  holdings: readonly T[]
-): T[] => holdings.slice().sort((a, b) => compareNames(holdingLabel(a).title, holdingLabel(b).title));
 
 /** "Name (SYMBOL)", or the name alone when the symbol would only repeat it. */
 export const nameWithSymbol = (name: string, symbol: string | null): string =>

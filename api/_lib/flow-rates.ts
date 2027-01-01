@@ -9,6 +9,7 @@
  */
 
 import { fetchRange, fxDayKey, rateLookup, SERIES_EPOCH, type RateOn } from '../../src/services/fx/referenceRates.js';
+import type { DayRates } from '../../src/services/investments/priceConversion.js';
 import type { FlowFactorResolver } from '../../src/utils/incomeExpense.js';
 import { toDecimal } from '../../src/utils/decimal.js';
 
@@ -61,6 +62,31 @@ export async function flowConvertFor(
     // Units per pound on both sides, as everywhere in the app.
     const perPoundFrom = rateOn(date, currency);
     const perPoundTo = rateOn(date, displayCurrency);
+    return perPoundFrom && perPoundTo ? toDecimal(perPoundTo).dividedBy(toDecimal(perPoundFrom)) : null;
+  };
+}
+
+/** Local midday: the published rates are read by a date's local day. */
+const middayOf = (day: string): Date => new Date(`${day}T12:00:00`);
+
+/**
+ * The browser's `usePriceRates` for the server: one currency in another on a
+ * day, from `from` onwards. Null when there is only one currency, or no rates.
+ */
+export async function dayRatesFor(
+  currencies: readonly string[],
+  from: string,
+  to: string,
+  loadRates: LoadRates = loadPublishedRates
+): Promise<DayRates | null> {
+  const wanted = [...new Set(currencies)];
+  if (wanted.length < 2) return null;
+  const rateOn = await loadRates(wanted, middayOf(from), middayOf(to));
+  if (rateOn === null) return null;
+  return (source, target, day) => {
+    const date = middayOf(day);
+    const perPoundFrom = rateOn(date, source);
+    const perPoundTo = rateOn(date, target);
     return perPoundFrom && perPoundTo ? toDecimal(perPoundTo).dividedBy(toDecimal(perPoundFrom)) : null;
   };
 }
