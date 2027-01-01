@@ -65,8 +65,8 @@ export default function LargeTransactionAlertSettings() {
             </div>
             
             {/* Quick presets */}
-            <div className="flex gap-2">
-              <span className="text-sm text-gray-600 dark:text-gray-400">Quick set:</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-full sm:w-auto text-sm text-gray-600 dark:text-gray-400">Quick set:</span>
               {[100, 250, 500, 1000, 2500].map(amount => (
                 <button
                   key={amount}

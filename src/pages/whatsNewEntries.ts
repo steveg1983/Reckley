@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
     area: 'App',
+    title: 'Settings, tags and the Trash, on a phone',
+    body: 'On a phone, the Trash, Past imports, attached files and the Archive settings show each name in full, with the buttons beneath. Tag colours and the quick amounts for large payment warnings no longer run off the edge.',
+  },
+  {
+    date: '2027-01-01',
+    area: 'App',
     title: 'Categorising and tidying payees, on a phone',
     body: 'Suggested categories are named in full, with Confirm and Not these underneath. Payee cleanup shows each name with its number of transactions and its total, which used to run off the edge.',
   },

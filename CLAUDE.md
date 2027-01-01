@@ -1514,6 +1514,13 @@ is which, check every line, save the ones that are ready.
 - **Payee cleanup has one column below `md`**, and "Order by" stands in for the headings. ⚠️ A list over 100 rows draws each at
   exactly `PHONE_ROW_HEIGHT`: a line added to the row raises it, or rows lie over each other.
 
+### Settings, Trash and files on a phone (2027‑01‑01)
+
+- ⚠️ **Words beside buttons shrink to nothing**, because the words can and the buttons cannot: the Trash spelled a name one
+  letter to a line, and only for SHORT names, so look with a short one. One side takes the whole row below `sm`
+  (`basis-full sm:basis-0` or `w-full sm:w-auto`). `listsFitAPhone.test.ts` names the lists held to it.
+- The demo's Trash and Past imports start empty and Documents needs an account, so they pass any walk. Put rows in first.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other

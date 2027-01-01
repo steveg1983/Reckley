@@ -157,8 +157,9 @@ export default function PastImports(): React.JSX.Element {
               return (
                 <li key={run.id} className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                    {/* The words have the row on a phone; the button takes the next. */}
+                    <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
+                      <p className="text-sm font-medium text-gray-900 dark:text-white break-words sm:truncate">
                         {run.fileName ?? `A ${KIND_NAMES[run.kind]} file`}
                       </p>
                       <p className="text-xs text-gray-600 dark:text-gray-400">
@@ -195,15 +196,17 @@ export default function PastImports(): React.JSX.Element {
                           <ul className="mt-2 space-y-1">
                             {review.untouched.map(({ transaction }) => (
                               <li key={transaction.id}>
-                                <label className="flex items-center gap-3 text-sm text-gray-800 dark:text-gray-200">
+                                <label className="flex items-start sm:items-center gap-3 text-sm text-gray-800 dark:text-gray-200">
                                   <input
                                     type="checkbox"
                                     checked={chosen.has(transaction.id)}
                                     onChange={() => toggle(transaction.id)}
                                     className="rounded"
                                   />
-                                  <span className="w-24 shrink-0 text-gray-600 dark:text-gray-400">{formatDate(transaction.date)}</span>
-                                  <span className="min-w-0 flex-1 truncate">{transaction.description}</span>
+                                  <span className="min-w-0 flex-1 sm:flex sm:gap-3">
+                                    <span className="block sm:w-24 shrink-0 text-gray-600 dark:text-gray-400">{formatDate(transaction.date)}</span>
+                                    <span className="block min-w-0 sm:flex-1 break-words sm:truncate">{transaction.description}</span>
+                                  </span>
                                   <span className="tabular-nums">{formatCurrency(transaction.amount, account?.currency)}</span>
                                 </label>
                               </li>
@@ -230,10 +233,12 @@ export default function PastImports(): React.JSX.Element {
                                     onChange={() => toggle(row.transaction.id)}
                                     className="rounded mt-0.5"
                                   />
-                                  <span className="w-24 shrink-0 text-gray-600 dark:text-gray-400">{formatDate(row.transaction.date)}</span>
-                                  <span className="min-w-0 flex-1">
-                                    <span className="block truncate">{row.transaction.description}</span>
-                                    <span className="block text-xs text-gray-600 dark:text-gray-400">{changes.join(', ')}</span>
+                                  <span className="min-w-0 flex-1 sm:flex sm:gap-3">
+                                    <span className="block sm:w-24 shrink-0 text-gray-600 dark:text-gray-400">{formatDate(row.transaction.date)}</span>
+                                    <span className="block min-w-0 sm:flex-1">
+                                      <span className="block break-words sm:truncate">{row.transaction.description}</span>
+                                      <span className="block text-xs text-gray-600 dark:text-gray-400">{changes.join(', ')}</span>
+                                    </span>
                                   </span>
                                   <span className="tabular-nums">{formatCurrency(row.transaction.amount, account?.currency)}</span>
                                 </label>

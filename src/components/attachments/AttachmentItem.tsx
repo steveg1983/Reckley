@@ -93,14 +93,15 @@ export default function AttachmentItem({ store, attachment, onDeleted, detail }:
   return (
     <li className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+        {/* The name has the row on a phone; its buttons take the next. */}
+        <div className="flex items-center gap-2 min-w-0 basis-full sm:basis-0 sm:flex-1">
           {picture ? (
             <ImageIcon size={18} className="shrink-0 text-gray-500 dark:text-gray-400" />
           ) : (
             <FileTextIcon size={18} className="shrink-0 text-gray-500 dark:text-gray-400" />
           )}
           <div className="min-w-0">
-            <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{attachment.fileName}</p>
+            <p className="text-sm font-medium text-gray-900 dark:text-white break-words sm:truncate">{attachment.fileName}</p>
             <p className="text-xs text-gray-600 dark:text-gray-400">
               {formatBytes(attachment.sizeBytes)}
               {detail ? <> · {detail}</> : null}

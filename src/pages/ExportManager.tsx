@@ -525,12 +525,12 @@ export default function ExportManager(): React.JSX.Element {
                 </div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="flex flex-wrap items-center gap-3">
+              {/* Action Buttons: two by two on a phone, a row from `sm`. */}
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 sm:gap-3">
                 <button
                   onClick={() => { void handleExport(); }}
                   disabled={isLoading || !hasSomethingToExport}
-                  className="flex items-center gap-2 px-6 py-3 bg-[var(--color-primary)] text-white rounded-lg hover:bg-[var(--color-primary)]/90 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex items-center justify-center gap-2 px-2 sm:px-6 py-3 bg-[var(--color-primary)] text-white rounded-lg hover:bg-[var(--color-primary)]/90 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isLoading ? <RefreshCwIcon size={16} className="animate-spin" /> : <DownloadIcon size={16} />}
                   {isLoading ? 'Generating...' : 'Export Now'}
@@ -551,7 +551,7 @@ export default function ExportManager(): React.JSX.Element {
                 {CAN_EXPORT_SPREADSHEETS && (
                   <button
                     onClick={() => setShowExcelExport(true)}
-                    className="flex items-center gap-2 px-4 py-3 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700"
+                    className="flex items-center justify-center gap-2 px-2 sm:px-4 py-3 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700"
                   >
                     <FileSpreadsheetIcon size={16} />
                     Excel Export
@@ -560,7 +560,7 @@ export default function ExportManager(): React.JSX.Element {
 
                 <button
                   onClick={() => setNamingTemplate(true)}
-                  className="flex items-center gap-2 px-4 py-3 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700"
+                  className="flex items-center justify-center gap-2 px-2 sm:px-4 py-3 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700"
                 >
                   <FileTextIcon size={16} />
                   Save as Template

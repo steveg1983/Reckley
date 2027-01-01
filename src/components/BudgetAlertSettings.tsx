@@ -32,7 +32,7 @@ export default function BudgetAlertSettings() {
 
       <div className="space-y-6">
         {/* Enable/Disable Alerts */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-4">
           <div>
             <h3 className="font-medium text-gray-900 dark:text-white">Enable Budget Alerts</h3>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">

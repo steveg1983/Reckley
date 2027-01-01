@@ -263,19 +263,22 @@ export default function Tags() {
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Colour
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex items-start gap-2">
                 <input
                   type="color"
                   value={formData.color}
                   onChange={(e) => setFormData({ ...formData, color: e.target.value })}
-                  className="w-12 h-10 border border-gray-300 dark:border-gray-600 rounded-lg cursor-pointer"
+                  className="w-12 h-10 border border-gray-300 dark:border-gray-600 rounded-lg cursor-pointer flex-shrink-0"
+                  aria-label="Choose any colour"
                 />
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1 min-w-0">
                   {predefinedColors.map((color) => (
                     <button
                       key={color}
                       type="button"
                       onClick={() => setFormData({ ...formData, color })}
+                      aria-label={`Use the colour ${color}`}
+                      aria-pressed={formData.color === color}
                       className={`w-8 h-8 rounded-lg border-2 ${
                         formData.color === color ? 'border-gray-900 dark:border-white' : 'border-gray-300 dark:border-gray-600'
                       }`}
@@ -354,7 +357,7 @@ export default function Tags() {
                   onClick={() => openTagDrill(tag.name)}
                   className={`p-4 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors ${usageCount > 0 ? 'cursor-pointer' : ''}`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-3">
                     <button
                       type="button"
                       onClick={event => {
@@ -363,13 +366,13 @@ export default function Tags() {
                       }}
                       disabled={usageCount === 0}
                       aria-label={`${tag.name}: show its ${usageCount} transaction${usageCount !== 1 ? 's' : ''}`}
-                      className="flex items-center gap-3 text-left disabled:cursor-default"
+                      className="flex items-center gap-3 min-w-0 text-left disabled:cursor-default"
                     >
                       <div
-                        className="w-4 h-4 rounded-full"
+                        className="w-4 h-4 rounded-full flex-shrink-0"
                         style={{ backgroundColor: tag.color }}
                       />
-                      <div>
+                      <div className="min-w-0 break-words">
                         <h3 className="font-medium text-gray-900 dark:text-white">
                           {tag.name}
                         </h3>
@@ -381,7 +384,7 @@ export default function Tags() {
                       </div>
                     </button>
 
-                    <div className="flex items-center gap-4" onClick={event => event.stopPropagation()}>
+                    <div className="flex flex-col items-end sm:flex-row sm:items-center sm:gap-4 flex-shrink-0" onClick={event => event.stopPropagation()}>
                       <div className="text-sm text-gray-500 dark:text-gray-400">
                         {usageCount} transaction{usageCount !== 1 ? 's' : ''}
                       </div>
@@ -421,12 +424,12 @@ export default function Tags() {
             <AlertCircleIcon size={20} />
             Tag Usage Statistics
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-3 gap-2 md:gap-4">
             {/* A count of what exists and a count of what is in use need no
                 colour — they are not asking to be looked at (stock-blue ruling,
                 28 Aug 2026). The unused count keeps its amber: that one is the
                 only tile with anything to act on. */}
-            <div className="text-center p-4 bg-gray-50 dark:bg-gray-700/50 rounded-2xl">
+            <div className="text-center px-1 py-3 md:p-4 bg-gray-50 dark:bg-gray-700/50 rounded-2xl">
               <div className="text-page font-bold text-gray-900 dark:text-white">
                 {tags.length}
               </div>
@@ -434,7 +437,7 @@ export default function Tags() {
                 Total Tags
               </div>
             </div>
-            <div className="text-center p-4 bg-gray-50 dark:bg-gray-700/50 rounded-2xl">
+            <div className="text-center px-1 py-3 md:p-4 bg-gray-50 dark:bg-gray-700/50 rounded-2xl">
               <div className="text-page font-bold text-gray-900 dark:text-white">
                 {tags.filter(tag => getTagUsageCount(tag.name) > 0).length}
               </div>
@@ -442,7 +445,7 @@ export default function Tags() {
                 Used Tags
               </div>
             </div>
-            <div className="text-center p-4 bg-orange-50 dark:bg-orange-900/20 rounded-2xl">
+            <div className="text-center px-1 py-3 md:p-4 bg-orange-50 dark:bg-orange-900/20 rounded-2xl">
               <div className="text-page font-bold text-orange-600 dark:text-orange-400">
                 {tags.filter(tag => getTagUsageCount(tag.name) === 0).length}
               </div>

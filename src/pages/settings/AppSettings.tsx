@@ -113,12 +113,12 @@ export default function AppSettings() {
           <label className="block text-body font-medium text-gray-700 dark:text-gray-300 mb-3">
             Theme
           </label>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {themeOptions.map(({ value, label, icon: Icon }) => (
               <button
                 key={value}
                 onClick={() => setTheme(value as 'light' | 'dark' | 'auto' | 'scheduled')}
-                className={`flex items-center justify-center gap-2 px-4 py-3 rounded-lg border-2 transition-colors ${
+                className={`flex items-center justify-center gap-2 px-2 py-3 rounded-lg border-2 transition-colors ${
                   /* The selected state used to read, in dark mode,
                      `dark:bg-primary/20 dark:text-primary` — and produced
                      NEITHER. `--color-primary` is the near-black navy, so the

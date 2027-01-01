@@ -157,7 +157,7 @@ export default function Trash(): React.JSX.Element {
                 >
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                      <p className="text-sm font-medium text-gray-900 dark:text-white break-words sm:truncate">
                         {entry.transaction.description}
                       </p>
                       <p className="text-xs text-gray-600 dark:text-gray-400">
@@ -168,7 +168,7 @@ export default function Trash(): React.JSX.Element {
                       {formatCurrency(entry.transaction.amount, account?.currency)}
                     </span>
                     {confirming === entry.id ? (
-                      <div className="flex items-center gap-2" role="group" aria-label={`Remove ${entry.transaction.description} for good?`}>
+                      <div className="flex items-center gap-2 w-full sm:w-auto" role="group" aria-label={`Remove ${entry.transaction.description} for good?`}>
                         <span className="text-sm text-gray-700 dark:text-gray-300">Remove for good?</span>
                         <button type="button" onClick={() => void removeForGood([entry.id])} disabled={busy !== null} className={`${quiet} text-red-700 dark:text-red-400`}>
                           {busy === entry.id ? 'Removing…' : 'Yes, remove'}
@@ -178,7 +178,9 @@ export default function Trash(): React.JSX.Element {
                         </button>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2">
+                      /* A line of their own on a phone: beside the words
+                         they left a short name one letter wide. */
+                      <div className="flex items-center gap-2 w-full sm:w-auto">
                         <button
                           type="button"
                           onClick={() => void putBack(entry)}
