@@ -23,6 +23,7 @@ export const WIDGET_CHART_HEIGHT = 'h-52';
 /**
  * The one line under the title. Fixed height, so a card whose line is a big
  * money figure and one whose line is a sentence still end up the same size.
- * h-7 is the line box of the tallest of them (text-xl).
+ * h-7 is the line box of the tallest of them (text-xl). On a phone the cards
+ * stack, so there is nothing to line up with and a long sentence may wrap.
  */
-export const WIDGET_SUBTITLE_SLOT = 'h-7 flex items-center gap-2 min-w-0';
+export const WIDGET_SUBTITLE_SLOT = 'min-h-7 sm:h-7 flex items-center gap-2 min-w-0';

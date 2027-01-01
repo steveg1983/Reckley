@@ -22,9 +22,10 @@ import type { UsePeriodResult } from '../hooks/usePeriod';
  * `label` is required, unlike PeriodPicker's own: a control this far from what
  * it governs has to say so out loud for anyone who cannot see the layout.
  */
-export default function PeriodBar({ picker, label }: {
+export default function PeriodBar({ picker, label, beside }: {
   picker: UsePeriodResult;
   label: string;
+  beside?: React.ReactNode;
 }): React.JSX.Element {
   return (
     /* No calendar glyph since 15 August. It was `aria-hidden`, so it said
@@ -32,8 +33,8 @@ export default function PeriodBar({ picker, label }: {
        month / Last month / Tax year" — a picture of a calendar next to the
        word "month" is the definition of decoration charged against the page
        (P1). On a phone it also cost 26px of the row the pills wrap inside. */
-    <div data-period-bar className="flex items-center gap-2">
-      <PeriodPicker picker={picker} label={label} />
+    <div data-period-bar className="flex w-full items-center gap-2 sm:w-auto">
+      <PeriodPicker picker={picker} label={label} beside={beside} />
     </div>
   );
 }

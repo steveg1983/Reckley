@@ -1433,6 +1433,15 @@ is which, check every line, save the ones that are ready.
 - `NetWorthSummary` puts net worth over its two halves on a phone, on every page that draws it.
 - `window.matchMedia` in tests is a plain function: as a `vi.fn`, `restoreAllMocks()` emptied it.
 
+### On a phone, the Dashboard opens with net worth (2027‑01‑01)
+
+- **The period sits under net worth there**, above the figures it governs; net worth is today's whatever the period. The
+  two display choices are behind More, as on Accounts. From `sm` up the page is as it was.
+- **"Needs Your Attention" comes straight after net worth on a phone** (owner), and stays last on anything wider.
+- **`PeriodPicker` is a list on a phone**, so Reports and Export have it too. Seven buttons took three rows.
+- Income and expenses are a line each, at the size the owner asked for twice: never shrink them to sit side by side.
+- A budget's name wraps on a phone. Cut short, two budgets in one group read the same.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other
