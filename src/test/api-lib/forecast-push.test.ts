@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   forecastNote,
-  ledgerRowFrom,
   pushForecastWarnings,
   type ForecastLedger,
   type ForecastPushDeps,
   type ForecastWatchedAccount,
 } from '../../../api/_lib/forecast-push';
+import { ledgerRowFrom } from '../../../api/_lib/forecast-ledger';
 import { BANK_AUTO_SYNC_PREFS_KEY } from '../../../api/_lib/reminder-push';
 import { DEVICE_TIME_ZONE_KEY, PHONE_NOTIFICATION_PREFS_KEY } from '../../../src/services/push/prefs';
 import { forecastWarningDay } from '../../../src/utils/forecastWarning';

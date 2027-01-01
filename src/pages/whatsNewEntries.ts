@@ -47,6 +47,18 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
     area: 'Reports',
+    title: 'A Cashflow report',
+    body: 'Did your cash go up or down, and why? It follows your current and savings accounts month by month. Money moved between them is left out, a transfer to any other account is cash out, and a credit card counts when you pay it. Every figure opens the payments behind it.',
+  },
+  {
+    date: '2027-01-01',
+    area: 'Claude',
+    title: 'Ask about what is coming up',
+    body: 'Ask, and Claude when you connect it, can now read an account’s forecast, the payments you are expecting and the recurring payments you have confirmed. Try “what bills are due this week?” or “what do my subscriptions cost a year?”. They can only read these, and a forecast does not include everyday spending.',
+  },
+  {
+    date: '2027-01-01',
+    area: 'Reports',
     title: 'Plan and the reports give the same income and spending',
     body: 'Plan was adding refunds to your spending instead of taking them off, and counting the whole of a split payment. Its figures now match the income and expenses report for the same months, and payments with no category are listed beneath the totals. The Calendar’s week by category is put right too.',
   },

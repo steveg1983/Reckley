@@ -168,6 +168,8 @@ export const PORTABLE_PREFERENCE_KEYS: readonly string[] = [
   ...periodPreferenceKeys('reportsPeriod'),
   ...periodPreferenceKeys('exportPeriod'),
   'reportsAccountFilterIds',
+  'reportsCashflowAlso',
+  'reportsCashflowNot',
   'reportsShowRevaluations',
   'reportsMatrixSubcategories',
   'reportsShowTopTransactions',
