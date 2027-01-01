@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
+    area: 'Budgets',
+    title: 'Budgets sooner, on a phone',
+    body: 'The Budget page on a phone shows what you budgeted, spent and have left in one small table, with your budgets straight after it. Each budget takes less room, and its Active, Edit and Delete buttons open from the three dots beside its name. How longer budgets are read and the display choices are behind More.',
+  },
+  {
+    date: '2027-01-01',
     area: 'App',
     title: 'Net worth first, on a phone',
     body: 'The Dashboard on a phone opens with your net worth, then anything that needs your attention, then what came in and went out. The period is one list above the figures it applies to, instead of three rows of buttons, and the two display choices are behind More. Reports choose their period from the same list.',

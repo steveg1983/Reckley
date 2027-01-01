@@ -1015,3 +1015,65 @@ describe('Budget page: budgets that could not be read', () => {
     expect(screen.queryByText('No budgets yet')).not.toBeInTheDocument();
   });
 });
+
+describe('the Budget page on a phone', () => {
+  const width = window.matchMedia;
+
+  beforeEach(() => {
+    window.matchMedia = (query) => ({ ...width(query), matches: query.includes('639.98px') });
+    __setAppContextValue({
+      accounts: ACCOUNTS,
+      categories: CATEGORIES,
+      transactions: [txn({ id: 't-1', amount: -40 })],
+      transactionSplits: [],
+      budgets: [
+        budget({ id: 'bud-groceries', categoryId: 'det-groceries', amount: 200 }),
+        budget({ id: 'bud-household', categoryId: 'det-household', amount: 2400, period: 'yearly' })
+      ]
+    });
+  });
+
+  afterEach(() => {
+    window.matchMedia = width;
+    __resetAppContextValue();
+  });
+
+  it('puts the three totals in one table, a month never added to a year', () => {
+    renderBudget();
+    const totals = screen.getByRole('table', { name: 'Budget totals' });
+    expect(within(totals).getByRole('row', { name: '£200.00 £40.00 £160.00' })).toBeInTheDocument();
+    expect(within(totals).getByRole('row', { name: '£2,400.00 £0.00 £2,400.00' })).toBeInTheDocument();
+    expect(screen.queryByText('Total Budgeted')).not.toBeInTheDocument();
+  });
+
+  it('keeps how budgets are read, the display choices and the setup behind More', () => {
+    renderBudget();
+    expect(screen.getByRole('combobox', { name: 'Order' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Set up budgets' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    expect(screen.getByRole('combobox', { name: 'Read longer budgets' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Hide decimals/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set up budgets' })).toBeInTheDocument();
+  });
+
+  it('opens one card\'s buttons at a time from its dots', () => {
+    renderBudget();
+    const dots = (name: string): HTMLElement => screen.getByRole('button', { name: `Buttons for ${name}` });
+    const buttonsOf = (name: string): HTMLElement => {
+      const id = dots(name).getAttribute('aria-controls');
+      const element = id === null ? null : document.getElementById(id);
+      if (!element) throw new Error(`No buttons for ${name}`);
+      return element;
+    };
+    expect(buttonsOf('Groceries')).toHaveClass('hidden');
+
+    fireEvent.click(dots('Groceries'));
+    expect(buttonsOf('Groceries')).not.toHaveClass('hidden');
+    expect(within(buttonsOf('Groceries')).getByRole('button', { name: 'Delete Budget' })).toBeInTheDocument();
+
+    fireEvent.click(dots('Household'));
+    expect(buttonsOf('Groceries')).toHaveClass('hidden');
+    expect(buttonsOf('Household')).not.toHaveClass('hidden');
+  });
+});
