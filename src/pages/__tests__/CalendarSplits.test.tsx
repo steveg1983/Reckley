@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Calendar from '../Calendar';
 
@@ -14,6 +14,7 @@ vi.mock('../../contexts/AppContextSupabase', () => ({
     transactions: [
       { id: 'shop', date: new Date(), amount: -30, type: 'expense', description: 'Big shop', accountId: 'a', category: '', isSplit: true },
       { id: 'both', date: new Date(), amount: -50, type: 'expense', description: 'Cash and a charge', accountId: 'a', category: '', isSplit: true },
+      { id: 'refund', date: new Date(), amount: 8, type: 'income', description: 'Money back', accountId: 'a', category: 'food' },
       { id: 'value', date: new Date(), amount: 10, type: 'income', description: 'House value', accountId: 'a', category: 'reval' },
     ],
     accounts: [
@@ -36,7 +37,7 @@ vi.mock('../../contexts/AppContextSupabase', () => ({
 }));
 
 vi.mock('../../hooks/useCurrencyDecimal', () => ({
-  useCurrencyDecimal: () => ({ formatCurrency: (amount: number) => `£${Number(amount).toFixed(2)}` }),
+  useCurrencyDecimal: () => ({ displayCurrency: 'GBP', formatCurrency: (amount: number) => `£${Number(amount).toFixed(2)}` }),
 }));
 
 describe('Calendar, a day with split payments', () => {
@@ -49,5 +50,20 @@ describe('Calendar, a day with split payments', () => {
     expect(day.getByText(/Split: Food, Transfer > Wallet/)).toBeInTheDocument();
     expect(day.getByText('Revaluation')).toBeInTheDocument();
     expect(day.queryByText(/not yet filed/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Calendar, a week by category', () => {
+  it('takes a refund off its category, and opens on the payments that figure comes to', () => {
+    render(<MemoryRouter initialEntries={['/calendar?view=week']}><Calendar /></MemoryRouter>);
+    // Food: 20 and 5 inside two splits, less 8 back.
+    const food = within(screen.getByLabelText('Week by category')).getByRole('button', { name: /^Food/ });
+    expect(food).toHaveTextContent('£-17.00');
+
+    fireEvent.click(food);
+    const opened = within(screen.getByRole('dialog'));
+    for (const name of ['Big shop', 'Cash and a charge', 'Money back']) {
+      expect(opened.getByText(name)).toBeInTheDocument();
+    }
   });
 });

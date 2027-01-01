@@ -46,6 +46,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   },
   {
     date: '2027-01-01',
+    area: 'Reports',
+    title: 'Plan and the reports give the same income and spending',
+    body: 'Plan was adding refunds to your spending instead of taking them off, and counting the whole of a split payment. Its figures now match the income and expenses report for the same months, and payments with no category are listed beneath the totals. The Calendar’s week by category is put right too.',
+  },
+  {
+    date: '2027-01-01',
     area: 'App',
     title: 'Accounts, reconciling and budgets, on an iPad held upright',
     body: 'Accounts shows each account\'s balance again at that size, with its name in full. The reconcile lists have room for whole descriptions and put each figure under its own heading, and a budget\'s buttons are behind its dots.',

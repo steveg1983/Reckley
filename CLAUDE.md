@@ -1342,6 +1342,14 @@ is which, check every line, save the ones that are ready.
 - ⚠️ A forecast holds no everyday spending. The tools and Ask's instructions both say so; keep it said.
 - Investment holdings are not readable by either yet.
 
+### Plan's Actuals are the reports' figures (2027‑01‑01)
+
+- **What is income and what is spending is `computeIncomeExpense`'s answer, on every page.** Plan summed for itself, by size:
+  money back was ADDED to spending and a split went in whole, so it disagreed with the income and expenses report.
+- ⚠️ **Never `.abs()` a row before adding it up.** The side decides the sign: income as stored, spending negated.
+- A payment with no category is in neither total on Plan, as on the reports; it is listed beneath them.
+- The Calendar's week by category had the same fault, and now opens on the rows its figure comes to.
+
 ### Custom reports show their figures (2026‑12‑28)
 
 - **`generateReportData` is handed the splits** and expands them itself. Until this
