@@ -6,7 +6,7 @@ import { useApp } from '../contexts/AppContextSupabase';
 import { useToast } from '../contexts/ToastContext';
 import { expandSplitTransactions, type SplitExpandedTransaction } from '../utils/transactionSplits';
 import { buildCategoryKindLookup, classifyFlow, computeIncomeExpense } from '../utils/incomeExpense';
-import { formatDateTime, formatShortDate } from '../utils/dateFormatter';
+import { formatDateForInput, formatDateTime, formatShortDate } from '../utils/dateFormatter';
 import { formatCount } from '../utils/localeFormat';
 import { budgetsForPeriod } from '../services/reports/budgetsForPeriod';
 import type { ReportRangeType } from '../services/reports/reportPeriods';
@@ -15,7 +15,7 @@ import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
 import { leftOutOfTotals } from '../utils/ratesWords';
 import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import type { Transaction } from '../types';
-import { format, startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths } from 'date-fns';
+import { startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths } from 'date-fns';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { formatDecimal } from '../utils/decimal-format';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
@@ -402,7 +402,7 @@ export default function EnhancedExportManager(): React.JSX.Element {
       const transactionData = [
         ['Date', 'Description', 'Category', 'Account', 'Amount', 'Type', 'Currency'],
         ...filteredTransactions.map(t => [
-          format(new Date(t.date), 'yyyy-MM-dd'),
+          formatDateForInput(new Date(t.date)),
           t.description,
           categoryName(t.category),
           accountOf.get(t.accountId)?.name || 'Unknown',
@@ -496,7 +496,7 @@ export default function EnhancedExportManager(): React.JSX.Element {
     return csvDocument([
       ['Date', 'Description', 'Category', 'Account', 'Amount', 'Type', 'Currency'],
       ...filteredTransactions.map(t => [
-        format(new Date(t.date), 'yyyy-MM-dd'),
+        formatDateForInput(new Date(t.date)),
         t.description,
         categoryName(t.category),
         accountOf.get(t.accountId)?.name || 'Unknown',
@@ -515,7 +515,7 @@ export default function EnhancedExportManager(): React.JSX.Element {
   };
 
   const getFileName = () => {
-    const date = format(new Date(), 'yyyy-MM-dd');
+    const date = formatDateForInput(new Date());
     const type = options.reportType;
     return `reckley-${type}-${date}`;
   };

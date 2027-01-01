@@ -2,11 +2,11 @@ import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BellIcon, CreditCardIcon, TargetIcon, PiggyBankIcon, XIcon } from './icons';
 import { useActivityTracking, ActivityItem } from '../hooks/useActivityTracking';
-import { formatDistanceToNow } from 'date-fns';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { carryDemoFlag } from '../utils/navigation';
 import { askToConfirm } from '../utils/askUser';
+import { formatTimeSince } from '../utils/attentionItems';
 
 interface ActivityGroup {
   date: string;
@@ -392,7 +392,7 @@ export default function EnhancedNotificationBell(): React.JSX.Element {
                                   </p>
                                 )}
                                 <p className="text-xs text-gray-500 dark:text-gray-500 mt-1">
-                                  {formatDistanceToNow(activity.timestamp, { addSuffix: true })}
+                                  {formatTimeSince(activity.timestamp, new Date())}
                                 </p>
                               </div>
 

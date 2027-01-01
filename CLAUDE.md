@@ -1483,6 +1483,16 @@ is which, check every line, save the ones that are ready.
 - `categoryLine` and `sectionList` are functions, not components, for the reason `detectionRow` is one.
 - The Forecast tab is unchanged: it already fitted.
 
+### The Calendar on a phone, and names cut short (2027‑01‑01)
+
+- **The month comes before what is due.** Its amounts are rounded (`utils/dayCellFigure`) and the page says so. A day is one
+  button: it opens Day view in place, because coming back from Find starts the Calendar at this month again.
+- ⚠️ **Never `truncate` an element that is also `touch-target-small`.** iOS then measures it about half a pixel narrower than
+  its own words and cuts the name with room to spare ("Cash ..."). Clip a span inside it. Mac Safari and Chrome do not show it,
+  and a page made for testing can miss it: measure the real page in the iPhone simulator.
+- date-fns's `format` and `formatDistanceToNow` are gone from the bell, the exports and the bank screens: use
+  `utils/dateFormatter` and `formatTimeSince`.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other

@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { formatDateTime } from '../utils/dateFormatter';
 import type { BankingApiError } from '../services/bankConnectionService';
 import type { BankingAuditDateRangePreset } from '../utils/bankingOpsUrlState';
 
@@ -50,7 +50,7 @@ export const formatTimestamp = (value: string | null): string => {
   if (Number.isNaN(timestamp.getTime())) {
     return value;
   }
-  return format(timestamp, 'MMM d, yyyy HH:mm');
+  return formatDateTime(timestamp);
 };
 
 export const parseAuditDateRangePreset = (value: string): AuditDateRangePreset => (
