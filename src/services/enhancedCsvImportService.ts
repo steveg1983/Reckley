@@ -2,7 +2,7 @@ import type { Transaction, Account, Category } from '../types';
 import { smartCategorizationService } from './smartCategorizationService';
 import { importRulesService } from './importRulesService';
 import type { JsonValue } from '../types/common';
-import { toDecimal, toNumber } from '../utils/decimal';
+import { AMOUNT_NOT_A_NUMBER, readStatementAmount } from '../utils/statementAmount';
 import { signTransactionAmount } from '../utils/transactionAmount';
 import { isAfterToday, todayIsoDay } from '../utils/futureDate';
 import { tokenizeCsv, type CsvRecord } from '../utils/csvTokenizer';
@@ -72,7 +72,6 @@ export interface EnhancedCsvImportServiceOptions {
 export interface ColumnMapping {
   sourceColumn: string;
   targetField: string;
-  transform?: (value: string) => JsonValue;
 }
 
 /**
@@ -1597,8 +1596,7 @@ export class EnhancedCsvImportService {
         claimed.add(index);
         mappings.push({
           sourceColumn: headers[index],
-          targetField: 'amount',
-          transform: (value: string) => this.parseAmount(value)
+          targetField: 'amount'
         });
       }
     } else {
@@ -1608,8 +1606,7 @@ export class EnhancedCsvImportService {
         claimed.add(amountIndex);
         mappings.push({
           sourceColumn: headers[amountIndex],
-          targetField: 'amount',
-          transform: (value: string) => this.parseAmount(value)
+          targetField: 'amount'
         });
       }
     }
@@ -1735,20 +1732,6 @@ export class EnhancedCsvImportService {
   }
 
   /**
-   * Parse amount with currency symbol handling
-   */
-  private parseAmount(value: string): number {
-    // Remove currency symbols and spaces
-    const cleaned = value.replace(/[£$€¥,\s]/g, '');
-
-    // Handle parentheses for negative amounts
-    const isNegative = cleaned.startsWith('(') || cleaned.startsWith('-');
-    const amount = Math.abs(toNumber(toDecimal(cleaned.replace(/[()]/g, ''))));
-
-    return isNegative ? -amount : amount;
-  }
-
-  /**
    * Classify an amount column by its source column name: money-out (debit),
    * money-in (credit), or a single SIGNED amount column.
    */
@@ -1843,7 +1826,11 @@ export class EnhancedCsvImportService {
 
       // Special handling for amount fields
       if (mapping.targetField === 'amount') {
-        const parsedAmount = this.parseAmount(value);
+        const read = readStatementAmount(value);
+        // A dash in the Debit column of a credit row is that bank's empty cell.
+        if (read.kind === 'blank') continue;
+        if (read.kind === 'unreadable') return { ok: false, error: AMOUNT_NOT_A_NUMBER };
+        const parsedAmount = read.value;
         // Keep the parsed sign — orientation is applied in the resolution
         // step below so reversals (negative debit / negative credit cells)
         // survive.
@@ -1865,8 +1852,7 @@ export class EnhancedCsvImportService {
         // Explicit type column (e.g. the Mint profile). Normalized here and
         // honoured in the resolution step instead of writing the raw cell
         // (values like 'debit' are not valid Transaction types).
-        const rawType = mapping.transform ? mapping.transform(value) : value;
-        explicitType = typeof rawType === 'string' ? this.normalizeTypeCell(rawType) : null;
+        explicitType = this.normalizeTypeCell(value);
       } else if (mapping.targetField === 'date') {
         // THE CELL, NOT THE TRANSFORM. A date is the one field where a
         // transform could quietly substitute today's date for a cell nobody
@@ -1876,8 +1862,6 @@ export class EnhancedCsvImportService {
         // cell is kept and resolved once, below, where a failure can be
         // reported as a failure.
         dateCell = value;
-      } else if (mapping.transform) {
-        (transaction as Record<string, JsonValue>)[mapping.targetField] = mapping.transform(value);
       } else {
         (transaction as Record<string, JsonValue>)[mapping.targetField] = value;
       }
@@ -2785,21 +2769,14 @@ export class EnhancedCsvImportService {
     });
 
     return rows.map((row, rowIndex) => {
-      try {
-        const built = this.buildTransactionFromRow(
-          row, mappings, columnIndices, dateFormat, options.chargePositive === true
-        );
-        if (!built.ok) return built;
-        return {
-          ok: true as const,
-          transaction: { ...built.transaction, id: this.createId('preview', rowIndex) }
-        };
-      } catch (error) {
-        return {
-          ok: false as const,
-          error: error instanceof Error ? error.message : 'Unknown error'
-        };
-      }
+      const built = this.buildTransactionFromRow(
+        row, mappings, columnIndices, dateFormat, options.chargePositive === true
+      );
+      if (!built.ok) return built;
+      return {
+        ok: true as const,
+        transaction: { ...built.transaction, id: this.createId('preview', rowIndex) }
+      };
     });
   }
 

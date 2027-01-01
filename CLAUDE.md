@@ -1423,6 +1423,16 @@ is which, check every line, save the ones that are ready.
   in a table cell with no width of its own.
 - Find draws date, account and category on a small line under the description on a phone.
 
+### A statement file's amount (2027‑01‑01)
+
+- **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other
+  column counts), or unreadable. ⚠️ It never throws: `new Decimal('abc')` used to stop a whole file after the
+  preview had said the other rows would go in.
+- "12,50" is 12.50, not 1,250. ⚠️ For files only: in a box being typed in, "1,25" is "1,250" after one backspace,
+  so `parseMoneyInput` must not do this.
+- **The CSV preview's count is what the import writes**: rows dated after today and rows already held are taken
+  off it, each with its reason. The wizard's steps share one scroller, set back to the top at each step.
+
 ### Every window is the shared one (2026‑12‑31)
 
 - **A window is `common/Modal`.** Fourteen were drawn by hand, most with no name for a screen reader and no

@@ -159,6 +159,41 @@ describe('EnhancedCsvImportService (deterministic)', () => {
     expect(result.errors).toEqual([{ line: 2, error: 'No amount in this row' }]);
   });
 
+  it('imports the rest of a file when one amount cannot be read', async () => {
+    const service = createService();
+    const csv = [
+      'Date,Description,Amount',
+      '2024-01-02,Shop,-45.20',
+      '2024-01-03,Broken,abc',
+      '2024-01-04,Cafe,"-3,50"'
+    ].join('\n');
+    const mappings: ColumnMapping[] = [
+      { sourceColumn: 'Date', targetField: 'date' },
+      { sourceColumn: 'Description', targetField: 'description' },
+      { sourceColumn: 'Amount', targetField: 'amount' }
+    ];
+
+    const result = await service.importTransactions(csv, mappings, [], new Map(), { skipDuplicates: false });
+
+    expect(result.items.map(item => item.amount)).toEqual([-45.2, -3.5]);
+    expect(result.errors).toEqual([{ line: 3, error: 'The amount is not a number' }]);
+  });
+
+  it('reads a dash in the other column as nothing there', async () => {
+    const service = createService();
+    const csv = ['Date,Description,Debit,Credit', '2024-01-02,Shop,45.20,-', '2024-01-03,Pay,-,100.00'].join('\n');
+    const mappings: ColumnMapping[] = [
+      { sourceColumn: 'Date', targetField: 'date' },
+      { sourceColumn: 'Description', targetField: 'description' },
+      { sourceColumn: 'Debit', targetField: 'amount' },
+      { sourceColumn: 'Credit', targetField: 'amount' }
+    ];
+
+    const result = await service.importTransactions(csv, mappings, [], new Map(), { skipDuplicates: false });
+
+    expect(result.items.map(item => item.amount)).toEqual([-45.2, 100]);
+  });
+
   /**
    * A CSV's category column is the user's own data — they chose the file and
    * they told the wizard which column it is. The smart categoriser's guess is

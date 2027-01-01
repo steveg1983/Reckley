@@ -2815,7 +2815,7 @@ function AccountsList() {
           <div className="grid grid-flow-col auto-cols-fr grow shrink-0 sm:flex-none sm:inline-flex rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-0.5">
             <button
               onClick={() => handleSortChange('default')}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md whitespace-nowrap transition-colors ${
+              className={`justify-center px-3 py-1.5 text-sm font-medium rounded-md whitespace-nowrap transition-colors ${
                 sortMode === 'default'
                   ? 'bg-[#1a2332] dark:bg-[#2d3a4d] text-white'
                   : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
@@ -2827,7 +2827,7 @@ function AccountsList() {
               // Pressing it again flips the direction, exactly as Value does
               // one pill along (owner, 16 August: "you cannot flip to Z–A").
               onClick={() => handleSortChange(sortMode === 'name' ? 'name-desc' : 'name')}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md whitespace-nowrap transition-colors ${
+              className={`justify-center px-3 py-1.5 text-sm font-medium rounded-md whitespace-nowrap transition-colors ${
                 sortMode === 'name' || sortMode === 'name-desc'
                   ? 'bg-[#1a2332] dark:bg-[#2d3a4d] text-white'
                   : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
@@ -2842,7 +2842,7 @@ function AccountsList() {
                 : sortMode === 'balance-asc'
                   ? 'Sorted lowest value first — click for highest first'
                   : 'Sort by account value'}
-              className={`px-3 py-1.5 text-sm font-medium rounded-md whitespace-nowrap transition-colors ${
+              className={`justify-center px-3 py-1.5 text-sm font-medium rounded-md whitespace-nowrap transition-colors ${
                 sortMode === 'balance-desc' || sortMode === 'balance-asc'
                   ? 'bg-[#1a2332] dark:bg-[#2d3a4d] text-white'
                   : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'

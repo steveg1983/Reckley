@@ -557,10 +557,10 @@ describe('CSVImportWizard', () => {
   describe('a statement with separate Debit and Credit columns', () => {
     const LLOYDS_HEADERS = ['Date', 'Description', 'Debit Amount', 'Credit Amount'];
     const LLOYDS_ROWS = [
-      ['2025-06-01', 'CORNER SHOP', '50.00', ''],
-      ['2025-06-02', 'SALARY', '', '100.00'],
-      ['2025-06-03', 'REFUNDED CHARGE', '-12.50', ''],
-      ['2025-06-04', 'ZERO ROW', '0.00', ''],
+      ['2025-01-01', 'CORNER SHOP', '50.00', ''],
+      ['2025-01-02', 'SALARY', '', '100.00'],
+      ['2025-01-03', 'REFUNDED CHARGE', '-12.50', ''],
+      ['2025-01-04', 'ZERO ROW', '0.00', ''],
     ];
     const LLOYDS_MAPPINGS = [
       { sourceColumn: 'Date', targetField: 'date' },
@@ -569,10 +569,10 @@ describe('CSVImportWizard', () => {
       { sourceColumn: 'Credit Amount', targetField: 'amount' },
     ];
 
-    const previewLloydsFile = async (): Promise<void> => {
+    const previewLloydsFile = async (rows: string[][] = LLOYDS_ROWS): Promise<void> => {
       const user = userEvent.setup();
       vi.mocked(enhancedCsvImportService.parseCSV).mockReturnValueOnce(
-        parsedCsv(LLOYDS_HEADERS, LLOYDS_ROWS)
+        parsedCsv(LLOYDS_HEADERS, rows)
       );
       vi.mocked(enhancedCsvImportService.suggestMappings).mockReturnValueOnce(LLOYDS_MAPPINGS);
 
@@ -589,6 +589,17 @@ describe('CSVImportWizard', () => {
       await chooseDestinationAccount();
       await user.click(screen.getByText('Next'));
     };
+
+    it('does not promise a row dated after today', async () => {
+      await previewLloydsFile([
+        ['2025-01-01', 'CORNER SHOP', '50.00', ''],
+        ['2025-06-02', 'NEXT SUMMER', '20.00', ''],
+      ]);
+
+      expect(screen.getByText(/1 of 2 rows/)).toBeInTheDocument();
+      expect(screen.getByText(/1 left out: dated after today/)).toBeInTheDocument();
+      expect(screen.getByText('NEXT SUMMER').closest('tr')).toHaveTextContent('After today: will be left out');
+    });
 
     it('previews a credit row with its positive amount, not a blank', async () => {
       await previewLloydsFile();

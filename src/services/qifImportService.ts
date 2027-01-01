@@ -2,7 +2,7 @@ import type { Transaction, Category } from '../types';
 import { smartCategorizationService } from './smartCategorizationService';
 import { buildCategoryMatcher } from '../utils/qifCategoryMatch';
 import { isSelfTransferCategory } from '../utils/transferMatch';
-import { toDecimal, toNumber } from '../utils/decimal';
+import { readStatementAmount } from '../utils/statementAmount';
 import type { StatementDuplicateMatch } from '../utils/statementDuplicates';
 import {
   findStatementDuplicatesUpToToday,
@@ -30,6 +30,8 @@ export interface QIFParseResult {
   dateOrder: QIFDateOrder;
   /** Rows dropped because their date could not be parsed (never guessed). */
   invalidDateCount: number;
+  /** Rows dropped because they have no amount that can be read. */
+  noAmountCount: number;
 }
 
 /**
@@ -79,6 +81,7 @@ export class QIFImportService {
     let currentTransaction: Partial<QIFTransaction> = {};
     let accountType: string | undefined;
     let inAccountHeader = false;
+    let noAmountCount = 0;
 
     for (const line of lines) {
       if (line.startsWith('!Account')) {
@@ -107,6 +110,8 @@ export class QIFImportService {
         // End of transaction
         if (currentTransaction.date && currentTransaction.amount !== undefined) {
           rawTransactions.push(currentTransaction as QIFTransaction);
+        } else if (currentTransaction.date) {
+          noAmountCount++;
         }
         currentTransaction = {};
         continue;
@@ -127,7 +132,11 @@ export class QIFImportService {
           break;
         case 'T': // Amount
         case 'U': // Amount (investment)
-          currentTransaction.amount = this.parseAmount(value);
+          {
+            const read = readStatementAmount(value);
+            // A U beside a T repeats it, so one readable line is enough.
+            if (read.kind === 'amount') currentTransaction.amount = read.value;
+          }
           break;
         case 'P': // Payee
           currentTransaction.payee = value;
@@ -150,6 +159,8 @@ export class QIFImportService {
     // Add last transaction if exists
     if (currentTransaction.date && currentTransaction.amount !== undefined) {
       rawTransactions.push(currentTransaction as QIFTransaction);
+    } else if (currentTransaction.date) {
+      noAmountCount++;
     }
 
     // Second pass: infer the date order from every raw date, then resolve each
@@ -168,7 +179,7 @@ export class QIFImportService {
       transactions.push(trx);
     }
 
-    return { transactions, accountType, dateOrder, invalidDateCount };
+    return { transactions, accountType, dateOrder, invalidDateCount, noAmountCount };
   }
   
   /**
@@ -300,23 +311,6 @@ export class QIFImportService {
     }
     const dt = new Date(Date.UTC(year, month - 1, day));
     return dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day;
-  }
-  
-  /**
-   * Parse amount, handling negative values
-   */
-  private parseAmount(value: string): number {
-    // Remove currency symbols and spaces
-    value = value.replace(/[£$€¥,\s]/g, '');
-    
-    // Check for negative amount
-    const isNegative = value.startsWith('-') || value.startsWith('(') || value.endsWith(')');
-    
-    // Remove parentheses and negative sign
-    value = value.replace(/[()+-]/g, '');
-
-    const amount = toNumber(toDecimal(value));
-    return isNegative ? -Math.abs(amount) : Math.abs(amount);
   }
   
   /** What the register will call this row: the payee, then the memo when it adds anything. */

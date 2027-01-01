@@ -114,7 +114,7 @@ export function LoadingButton({
       aria-describedby={ariaDescribedBy}
       className={`relative ${className} ${isLoading ? 'cursor-not-allowed' : ''}`}
     >
-      <span className={`${isLoading ? 'invisible' : ''}`}>{children}</span>
+      <span className={`inline-flex items-center gap-2 whitespace-nowrap ${isLoading ? 'invisible' : ''}`}>{children}</span>
       {isLoading && (
         <span className="absolute inset-0 flex items-center justify-center">
           <RefreshCwIcon size={16} className="animate-spin mr-2" />

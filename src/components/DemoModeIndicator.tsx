@@ -62,7 +62,7 @@ export const DemoModeIndicator: React.FC = () => {
       // TOP_CHROME_OFFSET in Layout, and note the height this component
       // publishes is measured AFTER this padding, so everything below still
       // clears it.
-      style={{ paddingTop: 'var(--wt-status-bar-inset, 0px)', ...sidePadding('1rem') }}
+      style={{ paddingTop: 'calc(var(--wt-status-bar-inset, 0px) + 0.5rem)', ...sidePadding('1rem') }}
       className="fixed top-0 left-0 right-0 z-30 bg-secondary text-white border-l-[3px] border-accent text-center py-2"
     >
       {/* What a stranger needs to know, in the order they need it: this is

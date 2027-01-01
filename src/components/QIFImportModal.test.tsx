@@ -403,8 +403,8 @@ describe('QIFImportModal', () => {
       
       await waitFor(() => {
         expect(screen.getByText('Preview (First 5 transactions)')).toBeInTheDocument();
-        expect(screen.getByText('2024-01-15 - Grocery Store')).toBeInTheDocument();
-        expect(screen.getByText('2024-01-16 - Salary Payment')).toBeInTheDocument();
+        expect(screen.getByText('15/01/2024 · Grocery Store')).toBeInTheDocument();
+        expect(screen.getByText('16/01/2024 · Salary Payment')).toBeInTheDocument();
         expect(screen.getByText('(£50.00)')).toBeInTheDocument();
         expect(screen.getByText('£100.00')).toBeInTheDocument();
       });
@@ -1179,8 +1179,8 @@ describe('QIFImportModal', () => {
       fireEvent.change(fileInput, { target: { files: [file] } });
       
       await waitFor(() => {
-        expect(screen.getByText('2024-01-15 - No description')).toBeInTheDocument();
-        expect(screen.getByText('2024-01-16 - No description')).toBeInTheDocument();
+        expect(screen.getByText('15/01/2024 · No description')).toBeInTheDocument();
+        expect(screen.getByText('16/01/2024 · No description')).toBeInTheDocument();
       });
     });
 
@@ -1206,9 +1206,9 @@ describe('QIFImportModal', () => {
       await waitFor(() => {
         expect(screen.getByText('10 transactions found (Type: Bank)')).toBeInTheDocument();
         expect(screen.getByText('...and 5 more transactions')).toBeInTheDocument();
-        expect(screen.getByText('2024-01-15 - Payee 1')).toBeInTheDocument();
-        expect(screen.getByText('2024-01-19 - Payee 5')).toBeInTheDocument();
-        expect(screen.queryByText('2024-01-20 - Payee 6')).not.toBeInTheDocument(); // Should not show 6th
+        expect(screen.getByText('15/01/2024 · Payee 1')).toBeInTheDocument();
+        expect(screen.getByText('19/01/2024 · Payee 5')).toBeInTheDocument();
+        expect(screen.queryByText('20/01/2024 · Payee 6')).not.toBeInTheDocument(); // Should not show 6th
       });
     });
 

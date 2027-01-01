@@ -226,7 +226,7 @@ export default function MnyHistoryImportCard(): React.JSX.Element {
 
   return (
     <div className="w-full mb-6 rounded-2xl border border-line dark:border-gray-700 bg-white dark:bg-gray-800 p-5">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap sm:flex-nowrap items-center gap-4">
         <span className="shrink-0 grid place-items-center h-12 w-12 rounded-xl bg-primary-action text-on-primary-action">
           <TrendingUpIcon size={24} />
         </span>
@@ -243,7 +243,7 @@ export default function MnyHistoryImportCard(): React.JSX.Element {
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="shrink-0 px-4 py-2 rounded-lg border border-line dark:border-gray-600 text-body text-gray-900 dark:text-white hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+            className="w-full sm:w-auto shrink-0 justify-center px-4 py-2 rounded-lg border border-line dark:border-gray-600 text-body text-gray-900 dark:text-white hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
           >
             Choose file
           </button>

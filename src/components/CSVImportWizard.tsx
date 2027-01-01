@@ -10,7 +10,7 @@ import {
   type PossibleDuplicate
 } from '../services/enhancedCsvImportService';
 import { EXPECTED_DOUBT_SENTENCE, possibleDuplicateSentence } from '../utils/statementDuplicates';
-import { FUTURE_ROWS_LEFT_OUT } from '../utils/futureDate';
+import { FUTURE_ROWS_LEFT_OUT, isAfterToday } from '../utils/futureDate';
 import { formatCount } from '../utils/localeFormat';
 import { dataPort, type BulkImportResult } from '@data';
 import { summariseMissingRows, type MissingRowsSummary } from '../utils/partialImportSummary';
@@ -128,6 +128,13 @@ interface CSVImportWizardProps {
 
 type WizardStep = 'upload' | 'mapping' | 'preview' | 'result';
 
+const WIZARD_STEPS: readonly { step: WizardStep; label: string }[] = [
+  { step: 'upload', label: 'Upload' },
+  { step: 'mapping', label: 'Map Columns' },
+  { step: 'preview', label: 'Preview' },
+  { step: 'result', label: 'Import' }
+];
+
 /** A draft the file produced that names an account this user actually has. */
 interface RoutedRow {
   accountId: string;
@@ -174,6 +181,12 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
     refreshAccountsAndTransactions
   } = useApp();
   const [currentStep, setCurrentStep] = useState<WizardStep>('upload');
+  const stepContentRef = useRef<HTMLDivElement>(null);
+  // One scroller holds every step, so a step used to open wherever the last one
+  // had been left: the preview opened below its own count of what goes in.
+  useEffect(() => {
+    if (stepContentRef.current) stepContentRef.current.scrollTop = 0;
+  }, [currentStep]);
   const [csvContent, setCsvContent] = useState('');
   const [headers, setHeaders] = useState<string[]>([]);
   const [data, setData] = useState<string[][]>([]);
@@ -287,6 +300,8 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
    * decide; null until that has been asked.
    */
   const [possibleDuplicates, setPossibleDuplicates] = useState<PossibleDuplicate[] | null>(null);
+  /** Rows the same plan leaves out without asking: this account already holds them. */
+  const [alreadyHeldCount, setAlreadyHeldCount] = useState(0);
   /** Lines of those the person chose to import anyway. */
   const [importAnywayLines, setImportAnywayLines] = useState<ReadonlySet<number>>(() => new Set());
 
@@ -511,18 +526,9 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
   }, [acceptFile]);
 
   // Update mapping
-  const updateMapping = (index: number, field: keyof ColumnMapping, value: string | ((value: string) => string | number | boolean | null)) => {
+  const updateMapping = (index: number, field: keyof ColumnMapping, value: string) => {
     const newMappings = [...mappings];
     newMappings[index] = { ...newMappings[index], [field]: value };
-    // A TRANSFORM BELONGS TO THE PAIRING THAT CREATED IT. The suggester
-    // attaches parseAmount to an amount mapping; when the person points that
-    // column somewhere else (or points the mapping at another column), the
-    // old closure must not ride along — the owner's "Debit or Credit"
-    // column, corrected from amount to type, still ran parseAmount('DBIT')
-    // and every row died with a DecimalError (28 Aug).
-    if (field === 'targetField' || field === 'sourceColumn') {
-      delete newMappings[index].transform;
-    }
     setMappings(newMappings);
   };
 
@@ -1041,6 +1047,7 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
     setImportAnywayLines(previous => (previous.size === 0 ? previous : new Set()));
     if (currentStep !== 'preview' || !showDuplicates || resolvedDateFormat === null || csvContent === '') {
       setPossibleDuplicates(null);
+      setAlreadyHeldCount(0);
       return;
     }
     let current = true;
@@ -1063,6 +1070,7 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
         );
         if (current && isMountedRef.current) {
           setPossibleDuplicates(plan.possible);
+          setAlreadyHeldCount(plan.skipped.length);
           // A doubtful match to a row entered from an expected item is
           // imported unless the person leaves it out, so it starts ticked.
           const enteredDoubts = plan.possible.filter(possible => possible.fromExpected).map(possible => possible.line);
@@ -1072,7 +1080,10 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
         // The import still leaves these rows out and lists them afterwards;
         // only the chance to choose them first is lost.
         logger.error('Could not work out possible duplicates before import', error);
-        if (current && isMountedRef.current) setPossibleDuplicates(null);
+        if (current && isMountedRef.current) {
+          setPossibleDuplicates(null);
+          setAlreadyHeldCount(0);
+        }
       }
     })();
     return () => {
@@ -1110,6 +1121,25 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
     () => (rowOutcomes ? rowOutcomes.filter(outcome => outcome.ok).length : 0),
     [rowOutcomes]
   );
+
+  /** Readable rows the import leaves out because their day has not come. */
+  const futureCount = useMemo(
+    () => (rowOutcomes ? rowOutcomes.filter(outcome => outcome.ok && isAfterToday(outcome.transaction.date)).length : 0),
+    [rowOutcomes]
+  );
+
+  /**
+   * The count the preview promises. Readable is not the same as imported: this
+   * said "5 of 5 rows will be imported" over a file with a row dated next week
+   * and another the account already held, and then imported three.
+   */
+  const undecidedLeftOut = (possibleDuplicates ?? []).filter(possible => !importAnywayLines.has(possible.line)).length;
+  const willImportCount = importableCount - futureCount - alreadyHeldCount - undecidedLeftOut;
+  const leftOutLines = [
+    { count: alreadyHeldCount, why: 'already in this account' },
+    { count: undecidedLeftOut, why: 'possibly already in this account, unless you tick them below' },
+    { count: futureCount, why: 'dated after today' }
+  ].filter(({ count }) => count > 0);
 
   /**
    * The rows that will be left out, gathered by REASON rather than listed one
@@ -1279,6 +1309,8 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
   const previewCurrency = (accountName: string | undefined): string =>
     accounts.find(account => account.name === accountName)?.currency ?? 'GBP';
 
+  const destinationCurrency = accounts.find(account => account.id === destinationAccountId)?.currency ?? 'GBP';
+
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="CSV Import Wizard" size="xl">
       {/* h-[600px] is the PREFERRED height; min-h-0 lets flex shrink it when
@@ -1287,36 +1319,26 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
           the wizard's lower half being clipped off unreachable. */}
       <div className="flex flex-col h-[600px] min-h-0">
         {/* Progress Steps */}
-        <div className="flex items-center justify-center mb-6">
-          <div className="flex items-center space-x-4">
-            <StepIndicator 
-              label="Upload" 
-              isActive={currentStep === 'upload'} 
-              isComplete={['mapping', 'preview', 'result'].includes(currentStep)} 
-            />
-            <ChevronRightIcon size={16} className="text-gray-400" />
-            <StepIndicator 
-              label="Map Columns" 
-              isActive={currentStep === 'mapping'} 
-              isComplete={['preview', 'result'].includes(currentStep)} 
-            />
-            <ChevronRightIcon size={16} className="text-gray-400" />
-            <StepIndicator 
-              label="Preview" 
-              isActive={currentStep === 'preview'} 
-              isComplete={currentStep === 'result'} 
-            />
-            <ChevronRightIcon size={16} className="text-gray-400" />
-            <StepIndicator 
-              label="Import" 
-              isActive={currentStep === 'result'} 
-              isComplete={false} 
-            />
-          </div>
-        </div>
+        <ol className="flex items-start sm:justify-center sm:gap-4 px-2 pt-3 mb-4 sm:mb-6">
+          {WIZARD_STEPS.map(({ step, label }, index) => (
+            <React.Fragment key={step}>
+              {index > 0 && (
+                <li aria-hidden="true" className="hidden sm:block mt-3">
+                  <ChevronRightIcon size={16} className="text-gray-400" />
+                </li>
+              )}
+              <StepIndicator
+                number={index + 1}
+                label={label}
+                isActive={step === currentStep}
+                isComplete={index < WIZARD_STEPS.findIndex(entry => entry.step === currentStep)}
+              />
+            </React.Fragment>
+          ))}
+        </ol>
 
         {/* Step Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto">
+        <div ref={stepContentRef} className="flex-1 min-h-0 overflow-y-auto">
           {/* ── THE FILE FIRST ──────────────────────────────────────────────
               Not `justify-center h-full` any more. Centred content that
               overflows a scroll container overflows in BOTH directions, and the
@@ -1769,8 +1791,11 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                     mapping.sourceColumn !== '' && !headers.includes(mapping.sourceColumn);
                   const samples = sampleValues(mapping.sourceColumn);
                   return (
-                    <div key={index} className="flex items-start gap-3">
-                      <div className="flex-1 min-w-0">
+                    <div
+                      key={index}
+                      className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-2 items-start pb-3 border-b border-line dark:border-gray-700 sm:flex sm:pb-0 sm:border-b-0"
+                    >
+                      <div className="col-span-3 sm:flex-1 min-w-0">
                         <select
                           aria-label={`CSV column for mapping ${index + 1}`}
                           value={mapping.sourceColumn}
@@ -1890,13 +1915,22 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                     ) : (
                       <>
                         <strong>
-                          {importableCount} of {data.length}{' '}
+                          {formatCount(willImportCount)} of {formatCount(data.length)}{' '}
                           {data.length === 1 ? 'row' : 'rows'}
                         </strong>{' '}
                         will be imported.
                       </>
                     )}
                   </p>
+                  {leftOutLines.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-400">
+                      {leftOutLines.map(({ count, why }) => (
+                        <li key={why}>
+                          {formatCount(count)} left out: {why}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {skippedByReason.length > 0 && (
                     <ul className="mt-2 space-y-1 text-sm text-amber-800 dark:text-amber-200">
                       {skippedByReason.map(({ reason, lines }) => (
@@ -2003,10 +2037,7 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                               {' · '}
                               {possible.description}
                               {' · '}
-                              {formatCurrency(
-                                possible.amount,
-                                accounts.find(account => account.id === destinationAccountId)?.currency ?? 'GBP'
-                              )}
+                              {formatCurrency(possible.amount, destinationCurrency)}
                             </span>
                             <span className="block text-gray-600 dark:text-gray-400">
                               Already here as &ldquo;{possible.existingDescription}&rdquo; on{' '}
@@ -2027,12 +2058,15 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
               )}
 
               {/* Preview Table */}
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-600">
+              <div className="sm:overflow-x-auto">
+                {/* Cards on a phone: what it was and what it came to share the
+                    first line. As a table, the Amount column sat off the right
+                    edge of the one screen that exists to check amounts. */}
+                <table className="block sm:table min-w-full divide-y divide-gray-200 dark:divide-gray-600">
                   <caption className="sr-only">
                     The first rows of the file as they will be written
                   </caption>
-                  <thead className="bg-gray-50 dark:bg-gray-700">
+                  <thead className="hidden sm:table-header-group bg-gray-50 dark:bg-gray-700">
                     <tr>
                       <th scope="col" className={previewHeadCell}>Date</th>
                       <th scope="col" className={previewHeadCell}>Description</th>
@@ -2042,7 +2076,7 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                       {previewShowsAccount && <th scope="col" className={previewHeadCell}>Account</th>}
                     </tr>
                   </thead>
-                  <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-600">
+                  <tbody className="block sm:table-row-group bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-600">
                     {/* One table, built the way the import builds it. The raw-cell
                         fallback that used to sit here served the account-import
                         branch, which never wrote anything; it printed
@@ -2056,8 +2090,8 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                             // reason: silence here is how somebody spends an
                             // evening looking for a row in the register.
                             return (
-                              <tr key={rowIndex}>
-                                <td colSpan={columns} className="px-4 py-2 text-sm text-amber-700 dark:text-amber-400">
+                              <tr key={rowIndex} className="block sm:table-row">
+                                <td colSpan={columns} className="block sm:table-cell px-4 py-2 text-sm text-amber-700 dark:text-amber-400">
                                   Will be skipped — {skippedBecause ?? 'this row has no usable amount'}
                                 </td>
                               </tr>
@@ -2068,23 +2102,28 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                           const source = sourceDateCell(row);
                           const amount = built.amount ?? 0;
                           return (
-                            <tr key={rowIndex}>
-                              <td className="px-4 py-2 text-sm text-gray-900 dark:text-white whitespace-nowrap">
+                            <tr key={rowIndex} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 py-3 sm:table-row">
+                              <td className="block sm:table-cell col-span-2 row-start-2 sm:px-4 sm:py-2 text-xs sm:text-sm text-gray-600 dark:text-gray-300 sm:text-gray-900 sm:dark:text-white whitespace-nowrap">
                                 {shown || <span className="text-amber-700 dark:text-amber-400">Unreadable date</span>}
                                 {/* The file's own cell, when it does not read
                                     back identically — the one place a wrong
                                     day/month order can be spotted. */}
                                 {source && source !== shown && (
-                                  <span className="block text-xs text-gray-400 dark:text-gray-500">
+                                  <span className="ml-2 sm:ml-0 sm:block text-xs text-gray-400 dark:text-gray-500">
                                     in the file: {source}
                                   </span>
                                 )}
+                                {built.date !== undefined && isAfterToday(date) && (
+                                  <span className="block text-xs text-amber-700 dark:text-amber-400">
+                                    After today: will be left out
+                                  </span>
+                                )}
                               </td>
-                              <td className="px-4 py-2 text-sm text-gray-900 dark:text-white">
+                              <td className="block sm:table-cell col-start-1 row-start-1 min-w-0 break-words sm:px-4 sm:py-2 text-sm text-gray-900 dark:text-white">
                                 {built.description ?? ''}
                               </td>
                               <td
-                                className={`px-4 py-2 text-sm text-right tabular-nums whitespace-nowrap ${
+                                className={`block sm:table-cell col-start-2 row-start-1 sm:px-4 sm:py-2 text-sm text-right tabular-nums whitespace-nowrap ${
                                   amount < 0
                                     ? 'text-red-600 dark:text-red-400'
                                     : 'text-green-700 dark:text-green-400'
@@ -2092,16 +2131,17 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                               >
                                 {formatCurrency(amount, previewCurrency(built.accountName))}
                               </td>
-                              <td className="px-4 py-2 text-sm text-gray-500 dark:text-gray-400">
+                              {/* The amount's own sign and colour say this on a phone. */}
+                              <td className="hidden sm:table-cell px-4 py-2 text-sm text-gray-500 dark:text-gray-400">
                                 {built.type ?? ''}
                               </td>
                               {previewShowsCategory && (
-                                <td className="px-4 py-2 text-sm text-gray-500 dark:text-gray-400">
+                                <td className="block sm:table-cell col-span-2 row-start-3 sm:px-4 sm:py-2 text-xs sm:text-sm text-gray-500 dark:text-gray-400">
                                   {built.category ?? ''}
                                 </td>
                               )}
                               {previewShowsAccount && (
-                                <td className="px-4 py-2 text-sm text-gray-500 dark:text-gray-400">
+                                <td className="block sm:table-cell col-span-2 row-start-4 sm:px-4 sm:py-2 text-xs sm:text-sm text-gray-500 dark:text-gray-400">
                                   {built.accountName ?? ''}
                                 </td>
                               )}
@@ -2180,11 +2220,11 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
               </div>
 
               {/* Results Summary */}
-              <div className="grid grid-cols-3 gap-4 mb-6">
+              <div className="flex flex-wrap justify-center gap-3 sm:gap-4 mb-6">
                 {/* Yellow and red beside this tile each name something that
                     went wrong. This one is a plain count of what landed, and a
                     count needs no colour (ruling, 28 Aug 2026). */}
-                <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4 text-center">
+                <div className="flex-1 min-w-[7rem] max-w-xs bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4 text-center">
                   {/* What the WRITE confirmed. This tile used to show the
                       parser's tally, so a file that reached the database not at
                       all still read as a few hundred imported. */}
@@ -2197,7 +2237,7 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                 {/* "Skipped" said nothing about WHY. These rows were left out
                     on purpose, because the register already holds them. */}
                 {importResult.parsed.duplicates > 0 && (
-                  <div className="bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-4 text-center">
+                  <div className="flex-1 min-w-[7rem] max-w-xs bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-4 text-center">
                     <p className="text-3xl font-bold text-yellow-600 dark:text-yellow-400">
                       {importResult.parsed.duplicates}
                     </p>
@@ -2208,7 +2248,7 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                 )}
 
                 {importResult.parsed.failed > 0 && (
-                  <div className="bg-red-50 dark:bg-red-900/20 rounded-lg p-4 text-center">
+                  <div className="flex-1 min-w-[7rem] max-w-xs bg-red-50 dark:bg-red-900/20 rounded-lg p-4 text-center">
                     <p className="text-3xl font-bold text-red-600 dark:text-red-400">
                       {importResult.parsed.failed}
                     </p>
@@ -2230,26 +2270,18 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                   </summary>
                   <ul className="mt-3 space-y-1 text-sm">
                     {importResult.parsed.skippedDuplicates?.map((skipped) => (
-                      <li key={`${skipped.line}-${skipped.existingId}`} className="flex flex-wrap items-baseline gap-x-3 text-gray-700 dark:text-gray-300">
-                        <span className="text-xs text-gray-400 dark:text-gray-500">line {skipped.line}</span>
-                        <span>{formatShortDate(skipped.date)}</span>
-                        <span className="min-w-0 truncate">{skipped.description}</span>
-                        <span className="tabular-nums">
-                          {formatCurrency(
-                            skipped.amount,
-                            accounts.find(account => account.id === destinationAccountId)?.currency ?? 'GBP'
-                          )}
-                        </span>
-                        <span className="text-xs text-gray-400 dark:text-gray-500">
-                          {skipped.reason === 'same-money'
+                      <LeftOutRow
+                        key={`${skipped.line}-${skipped.existingId}`}
+                        row={skipped}
+                        currency={destinationCurrency}
+                        why={skipped.reason === 'same-money'
                             ? 'same amount, same day'
-                            : skipped.reason === 'transfer-leg'
-                              ? 'matches a transfer you recorded'
-                              : skipped.reason === 'entered-from-expected'
+                          : skipped.reason === 'transfer-leg'
+                            ? 'matches a transfer you recorded'
+                            : skipped.reason === 'entered-from-expected'
                                 ? 'you entered this from an expected item'
                                 : 'same amount and description'}
-                        </span>
-                      </li>
+                      />
                     ))}
                   </ul>
                 </details>
@@ -2267,20 +2299,12 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                   </summary>
                   <ul className="mt-3 space-y-1 text-sm">
                     {importResult.parsed.possibleDuplicates?.map((possible) => (
-                      <li key={`${possible.line}-${possible.existingId}`} className="flex flex-wrap items-baseline gap-x-3 text-gray-700 dark:text-gray-300">
-                        <span className="text-xs text-gray-400 dark:text-gray-500">line {possible.line}</span>
-                        <span>{formatShortDate(possible.date)}</span>
-                        <span className="min-w-0 truncate">{possible.description}</span>
-                        <span className="tabular-nums">
-                          {formatCurrency(
-                            possible.amount,
-                            accounts.find(account => account.id === destinationAccountId)?.currency ?? 'GBP'
-                          )}
-                        </span>
-                        <span className="text-xs text-gray-400 dark:text-gray-500">
-                          {possibleDuplicateSentence(possible.dayGap)}
-                        </span>
-                      </li>
+                      <LeftOutRow
+                        key={`${possible.line}-${possible.existingId}`}
+                        row={possible}
+                        currency={destinationCurrency}
+                        why={possibleDuplicateSentence(possible.dayGap)}
+                      />
                     ))}
                   </ul>
                 </details>
@@ -2299,17 +2323,11 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
                   <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">{FUTURE_ROWS_LEFT_OUT}</p>
                   <ul className="mt-3 space-y-1 text-sm">
                     {importResult.parsed.futureDatedRows?.map((future) => (
-                      <li key={future.line} className="flex flex-wrap items-baseline gap-x-3 text-gray-700 dark:text-gray-300">
-                        <span className="text-xs text-gray-400 dark:text-gray-500">line {future.line}</span>
-                        <span>{formatShortDate(future.date)}</span>
-                        <span className="min-w-0 truncate">{future.description}</span>
-                        <span className="tabular-nums">
-                          {formatCurrency(
-                            future.amount,
-                            accounts.find(account => account.id === destinationAccountId)?.currency ?? 'GBP'
-                          )}
-                        </span>
-                      </li>
+                      <LeftOutRow
+                        key={future.line}
+                        row={future}
+                        currency={destinationCurrency}
+                      />
                     ))}
                   </ul>
                 </details>
@@ -2406,24 +2424,26 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
         {/* Footer Actions — during a write this row becomes the progress
             region, because it is the one part of the wizard that never
             scrolls out of sight. */}
-        <div className="flex justify-between items-center gap-4 p-6 border-t border-gray-200 dark:border-gray-600">
-          <button
-            onClick={currentStep === 'upload' ? onClose : () => {
-              const steps: WizardStep[] = ['upload', 'mapping', 'preview', 'result'];
-              const currentIndex = steps.indexOf(currentStep);
-              if (currentIndex > 0) {
-                setCurrentStep(steps[currentIndex - 1]);
-              }
-            }}
-            disabled={isProcessing}
-            // Said, not just enforced: a dead button with no explanation is
-            // indistinguishable from a broken one.
-            title={isProcessing ? 'Import in progress' : undefined}
-            className="flex items-center gap-2 px-4 py-2 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <ChevronLeftIcon size={20} />
-            {currentStep === 'upload' ? 'Cancel' : 'Back'}
-          </button>
+        <div className="flex flex-wrap sm:flex-nowrap justify-between items-center gap-3 sm:gap-4 p-4 sm:p-6 border-t border-gray-200 dark:border-gray-600">
+          {/* Nothing to go back to once the rows are written. */}
+          {currentStep !== 'result' && (
+            <button
+              onClick={currentStep === 'upload' ? onClose : () => {
+                const currentIndex = WIZARD_STEPS.findIndex(entry => entry.step === currentStep);
+                if (currentIndex > 0) {
+                  setCurrentStep(WIZARD_STEPS[currentIndex - 1].step);
+                }
+              }}
+              disabled={isProcessing}
+              // Said, not just enforced: a dead button with no explanation is
+              // indistinguishable from a broken one.
+              title={isProcessing ? 'Import in progress' : undefined}
+              className="flex items-center gap-2 px-4 py-2 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <ChevronLeftIcon size={20} />
+              {currentStep === 'upload' ? 'Cancel' : 'Back'}
+            </button>
+          )}
 
           {/* No row count until the rows have been routed to accounts: how many
               a file will write is not known while duplicates are still being
@@ -2434,22 +2454,22 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
             </div>
           )}
 
-          <div className="flex items-center gap-3">
-            {/* THE REASON, BESIDE THE BUTTON IT DISABLES.
-                A greyed-out Next with nothing to explain it is the same dead
-                control this wizard was made of — and the owner's walk started
-                by pressing exactly this button with no file. Rendered as text
-                as well as a title so it is readable without a mouse, and
-                aria-describedby ties it to the button for a screen reader. */}
-            {blockedReason && (
-              <p
-                id="csv-wizard-blocked-reason"
-                className="text-sm text-amber-700 dark:text-amber-400 max-w-md text-right"
-              >
-                {blockedReason}
-              </p>
-            )}
+          {/* THE REASON, BESIDE THE BUTTON IT DISABLES.
+              A greyed-out Next with nothing to explain it is the same dead
+              control this wizard was made of — and the owner's walk started
+              by pressing exactly this button with no file. Rendered as text
+              as well as a title so it is readable without a mouse, and
+              aria-describedby ties it to the button for a screen reader. */}
+          {blockedReason && (
+            <p
+              id="csv-wizard-blocked-reason"
+              className="order-first basis-full sm:order-none sm:basis-auto sm:ml-auto text-sm text-amber-700 dark:text-amber-400 sm:max-w-md sm:text-right"
+            >
+              {blockedReason}
+            </p>
+          )}
 
+          <div className="ml-auto flex items-center gap-3">
             {currentStep === 'result' ? (
               <>
                 <button
@@ -2533,22 +2553,51 @@ export default function CSVImportWizard({ isOpen, onClose, initialFile }: CSVImp
   );
 }
 
+/**
+ * One row the import left out. What it was and what it came to share the first
+ * line, so a list of these can be read down against a statement on any screen.
+ */
+function LeftOutRow({
+  row,
+  currency,
+  why
+}: {
+  row: { line: number; date: Date; description: string; amount: number };
+  currency: string;
+  why?: string;
+}) {
+  return (
+    <li className="flex items-baseline justify-between gap-x-3 text-gray-700 dark:text-gray-300">
+      <span className="min-w-0 break-words">
+        {row.description}
+        <span className="block text-xs text-gray-500 dark:text-gray-400">
+          {formatShortDate(row.date)} · line {row.line}
+          {why === undefined ? '' : ` · ${why}`}
+        </span>
+      </span>
+      <span className="shrink-0 tabular-nums">{formatCurrency(row.amount, currency)}</span>
+    </li>
+  );
+}
+
 // Step Indicator Component
 function StepIndicator({ 
+  number,
   label, 
   isActive, 
   isComplete 
 }: { 
+  number: number;
   label: string; 
   isActive: boolean; 
   isComplete: boolean; 
 }) {
   return (
-    <div className="flex flex-col items-center">
+    <li aria-current={isActive ? 'step' : undefined} className="flex flex-1 sm:flex-none flex-col items-center">
       <div className="relative">
         {/* Animated ring for active step */}
         {isActive && (
-          <div className="absolute inset-0 w-10 h-10 rounded-full bg-[#1a2332]/20 animate-ping" />
+          <div className="absolute inset-0 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-[#1a2332]/20 animate-ping" />
         )}
         <div
           /* The step you are ON keeps the brand gradient; the steps you have
@@ -2557,7 +2606,7 @@ function StepIndicator({
              it takes a firmer grey than the steps still ahead and spends no
              colour (stock-blue ruling, 28 Aug 2026). The tinted shadow went
              with the gradient it was tinted to match. */
-          className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
+          className={`relative w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
             isComplete
               ? 'bg-gray-300 dark:bg-gray-600 text-gray-700 dark:text-gray-200 shadow-lg scale-105'
               : isActive
@@ -2568,7 +2617,7 @@ function StepIndicator({
           {isComplete ? (
             <CheckIcon size={20} className="animate-[bounce_0.5s_ease-in-out]" />
           ) : (
-            <span className="font-semibold">{label.charAt(0)}</span>
+            <span className="font-semibold">{number}</span>
           )}
         </div>
       </div>
@@ -2576,7 +2625,7 @@ function StepIndicator({
           `text-gray-600 dark:text-gray-400` status ink: on dark that is the
           same value as the upcoming label, which would flatten the ladder the
           three states exist to draw. */}
-      <span className={`text-xs mt-2 font-medium transition-colors duration-200 ${
+      <span className={`text-xs mt-2 font-medium whitespace-nowrap transition-colors duration-200 ${
         isComplete
           ? 'text-gray-700 dark:text-gray-300'
           : isActive
@@ -2585,6 +2634,6 @@ function StepIndicator({
       }`}>
         {label}
       </span>
-    </div>
+    </li>
   );
 }

@@ -756,7 +756,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
                    (stock-blue ruling, 28 Aug 2026). */
                 <div className="p-4 mb-3 bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-700 rounded-lg">
                   <div className="flex items-start gap-3">
-                    <LinkIcon className="text-gray-600 dark:text-gray-400 mt-0.5" size={20} />
+                    <LinkIcon className="shrink-0 text-gray-600 dark:text-gray-400 mt-0.5" size={20} />
                     <div>
                       <p className="font-medium text-gray-900 dark:text-gray-100">
                         Automatically matched to: {parseResult.matchedAccount.name}
@@ -773,7 +773,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
                 parseResult.ofxAccount && (
                   <div className="p-4 mb-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg">
                     <div className="flex items-start gap-3">
-                      <UnlinkIcon className="text-yellow-600 dark:text-yellow-400 mt-0.5" size={20} />
+                      <UnlinkIcon className="shrink-0 text-yellow-600 dark:text-yellow-400 mt-0.5" size={20} />
                       <div>
                         <p className="font-medium text-yellow-900 dark:text-yellow-300">
                           No matching account found
@@ -987,7 +987,7 @@ export default function OFXImportModal({ isOpen, onClose, initialFile }: OFXImpo
                 loadingText="Import Transactions"
                 onClick={processImport}
                 disabled={!selectedAccountId && !parseResult.matchedAccount}
-                className="flex items-center gap-2 px-6 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-secondary disabled:opacity-50"
+                className="flex items-center justify-center gap-2 px-6 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-secondary disabled:opacity-50"
               >
                 <UploadIcon size={20} />
                 Import Transactions

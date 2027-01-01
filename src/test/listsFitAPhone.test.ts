@@ -14,6 +14,8 @@ const STACKED = [
   'src/components/TransferSweepModal.tsx',
   'src/components/DismissedPayeeSuggestions.tsx',
   'src/components/sweeps/DismissedSuggestionsSection.tsx',
+  'src/components/CSVImportWizard.tsx',
+  'src/components/DuplicateSweepModal.tsx',
 ];
 
 describe('lists that stack on a phone', () => {

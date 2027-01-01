@@ -459,6 +459,8 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
                   Dates read as {parseResult.dateOrder === 'dmy' ? 'Day/Month/Year (UK)' : 'Month/Day/Year (US)'}
                   {parseResult.invalidDateCount > 0 &&
                     ` · ${parseResult.invalidDateCount} row${parseResult.invalidDateCount === 1 ? '' : 's'} skipped (unrecognised date)`}
+                  {parseResult.noAmountCount > 0 &&
+                    ` · ${parseResult.noAmountCount} row${parseResult.noAmountCount === 1 ? '' : 's'} skipped (no amount that can be read)`}
                 </p>
               </div>
             </div>
@@ -576,12 +578,12 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
               </h4>
               <div className="space-y-2 text-sm">
                 {parseResult.transactions.slice(0, 5).map((trx, index) => (
-                  <div key={index} className="flex justify-between text-gray-600 dark:text-gray-400">
-                    <span>{trx.date} - {trx.payee || trx.memo || 'No description'}</span>
+                  <div key={index} className="flex justify-between gap-3 text-gray-600 dark:text-gray-400">
+                    <span className="min-w-0 break-words">{formatShortDate(trx.date)} · {trx.payee || trx.memo || 'No description'}</span>
                     {/* Signed through the formatter, so a negative wears its
                         (£X) — a red figure without its brackets was the drift
                         the owner caught on the calendar's own tile. */}
-                    <span className={trx.amount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}>
+                    <span className={`shrink-0 tabular-nums ${trx.amount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
                       {moneyOf(trx.amount, selectedAccountId)}
                     </span>
                   </div>
@@ -620,7 +622,7 @@ export default function QIFImportModal({ isOpen, onClose, initialFile }: QIFImpo
                 loadingText="Importing…"
                 onClick={processImport}
                 disabled={!selectedAccountId}
-                className="flex items-center gap-2 px-6 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-secondary disabled:opacity-50"
+                className="flex items-center justify-center gap-2 px-6 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-secondary disabled:opacity-50"
               >
                 <UploadIcon size={20} />
                 Import Transactions
