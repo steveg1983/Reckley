@@ -11,6 +11,7 @@ class ReckleyBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(ReckleyWidgetPlugin())
         bridge?.registerPluginInstance(ReckleyBankReturnPlugin())
+        bridge?.registerPluginInstance(ReckleyAppLockPlugin())
     }
 
     /// A return that arrived before there was a web view to show it in.

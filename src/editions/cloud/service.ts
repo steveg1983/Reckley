@@ -84,6 +84,10 @@ export const DangerZone: ServicePanel = settingsPanel('DangerZone');
 
 /** End the session, from the page people look on for it. */
 export const SignOutPanel: ServicePanel = settingsPanel('SignOutPanel');
+
+/** When a session ends, or the iPhone app locks. */
+export const SessionTimeoutPanel: ServicePanel = settingsPanel('SessionTimeoutPanel');
+
 export const SessionGuard: ServiceSessionGuard = SessionGuardComponent;
 
 /** "The bank feed is having an incident", on /accounts. */

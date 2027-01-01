@@ -295,7 +295,8 @@ describe('the edition seams', () => {
       'SpreadsheetExport',
       'writeSpreadsheet'
     ]);
-    // Seventeen since 31 Dec 2026: this edition keeps attached files, in a
+    // Eighteen since 1 Jan 2027: the Session Timeout box, which this edition drew
+    // over a guard it does not have. Seventeen since 31 Dec 2026: this edition keeps attached files, in a
     // folder beside the ledger, and three members came with adding one while a
     // transaction is being added and the paperclip on its row.
     // Fourteen since 30 Dec 2026: exchange rates, the device's own card. Before
@@ -311,6 +312,7 @@ describe('the edition seams', () => {
       'NewTransactionAttachments',
       'PhoneNotificationSettings',
       'SessionGuard',
+      'SessionTimeoutPanel',
       'SignOutPanel',
       'SubscriptionStatus',
       'TransactionAttachments',

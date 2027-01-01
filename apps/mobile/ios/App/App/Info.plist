@@ -39,6 +39,8 @@
 	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Reckley uses the camera when you choose to photograph a receipt or an invoice to attach to a transaction.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Reckley uses Face ID to unlock when you choose Lock when I leave the app.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Reckley adds a picture to your photos when you choose Save Image for a file attached to a transaction.</string>
 	<key>LSRequiresIPhoneOS</key>

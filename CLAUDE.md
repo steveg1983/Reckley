@@ -1493,6 +1493,19 @@ is which, check every line, save the ones that are ready.
 - date-fns's `format` and `formatDistanceToNow` are gone from the bell, the exports and the bank screens: use
   `utils/dateFormatter` and `formatTimeSince`.
 
+### The iPhone app can lock instead of signing out (2027‑01‑01)
+
+- **"Lock when I leave the app"** is a third kind of Session Timeout, offered only by a build that carries it
+  (`appLockAvailable`). The session stays; Face ID, a fingerprint or the passcode is asked for on opening. Signing out each time
+  took the widgets' key away and emptied the bell's list, and a tapped notification lost its page.
+- **The app does it, not the page** (`apps/mobile/ios/App/App/ReckleyAppLock.swift`, `services/appLock`): the page arrives
+  after there would be something to hide. Whether it is on is asked of the phone, never read from this browser.
+- ⚠️ **Covered is not only out of sight.** VoiceOver read the balances from under the cover until the window beneath was hidden
+  from it. Check a change with the simulator's `inspect`, not a screenshot.
+- It covers only a signed-in app (`tellAppLockSignedIn`), and closing Apple's own sheet must not ask again (`hasAsked`).
+- The Session Timeout box is a panel of `@service`. The desktop edition drew it over a session it does not have.
+- **Needs iPhone build 18 or later.** Its What's new entry goes in when that build is out.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other

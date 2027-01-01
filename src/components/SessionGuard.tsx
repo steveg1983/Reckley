@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { useSessionTimeout, forgetSessionSeen } from '../hooks/useSessionTimeout';
+import { listenForLockSignOut, tellAppLockSignedIn } from '../services/appLock/appLock';
 import { forgetWidgetKeyIfHeld } from '../services/widget/widgetBridge';
 
 /**
@@ -34,6 +35,11 @@ import { forgetWidgetKeyIfHeld } from '../services/widget/widgetBridge';
  * The server's copy of the key is not revoked here; a signed-out page has no
  * session to ask with. It opens nothing once the phone has forgotten it.
  *
+ * ─ AND IT SPEAKS TO THE IPHONE APP'S LOCK ──────────────────────────────────
+ *
+ * The lock covers a session, so it is told whether there is one, and "Sign
+ * out" on its cover is carried out here (`services/appLock`).
+ *
  * It renders nothing. It exists to be MOUNTED, high enough that the timer
  * outlives any single page: put it beside the router, not inside a route, or
  * it restarts every time somebody navigates.
@@ -46,6 +52,16 @@ export default function SessionGuard(): React.JSX.Element | null {
     void forgetWidgetKeyIfHeld();
     forgetSessionSeen();
   }, [isLoaded, isSignedIn]);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    void tellAppLockSignedIn(isSignedIn === true);
+  }, [isLoaded, isSignedIn]);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    return listenForLockSignOut(() => void signOut({ redirectUrl: '/' }));
+  }, [isLoaded, signOut]);
 
   useSessionTimeout(() => {
     // `redirectUrl` rather than leaving them on a page they can no longer
