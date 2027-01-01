@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Account, Category, Transaction, TransactionSplit } from '../types';
-import { buildCashflow, isCashAccount, type Cashflow, type CashflowInput } from './cashflow';
+import { buildCashflow, countCashflow, isCashAccount, type Cashflow, type CashflowInput } from './cashflow';
 import { toDecimal } from './decimal';
 
 /** The owner's own examples, 1 Jan 2027. Every name and figure invented. */
@@ -154,5 +154,18 @@ describe('cashflow', () => {
 
     const unrated = run([row('Dollars', -20, 'shop')], { accounts: dollars, rateOn: () => null });
     expect([unrated.withoutRate, unrated.out, unrated.closing]).toEqual([['Dollars'], 0, 1500]);
+  });
+
+  it('counts only the lines asked for, and keeps what is left out so it still adds up', () => {
+    const flow = run([
+      row('Current', 900, 'pay'), row('Current', -60, 'shop'), row('Current', -300, 'to-Business loan'), row('Current', -25, 'to-Card'),
+      row('Current', 400, 'to-Broker'),
+    ]);
+    const counted = countCashflow(flow, line => line.kind !== 'transfers');
+    // A card payment is spending: leaving transfers out does not take it away.
+    expect([counted.in, counted.out]).toEqual([900, 85]);
+    expect([counted.leftOutOfIn, counted.leftOutOfOut]).toEqual([400, 300]);
+    expect(counted.months).toEqual([{ in: 900, out: 85 }, { in: 0, out: 0 }]);
+    expect(flow.opening + counted.in + counted.leftOutOfIn - counted.out - counted.leftOutOfOut).toBe(flow.closing);
   });
 });

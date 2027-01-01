@@ -42,7 +42,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     date: '2027-01-01',
     area: 'Reports',
     title: 'A Cashflow report',
-    body: 'Did your cash go up or down, and why? It follows your current and savings accounts month by month. Money moved between them is left out, a transfer to any other account is cash out, and a credit card counts when you pay it. Every figure opens the payments behind it.',
+    body: 'Did your cash go up or down, and why? It follows your current and savings accounts month by month. Money moved between them is left out, a transfer to any other account is cash out, and a credit card counts when you pay it. Untick anything you don\'t want counted, such as transfers to your other accounts. Every figure opens the payments behind it.',
   },
   {
     date: '2027-01-01',

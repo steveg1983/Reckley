@@ -34,21 +34,24 @@ export const isCashAccount = (account: Pick<Account, 'type' | 'parentAccountId'>
   CASH_TYPES.has(account.type) && !account.parentAccountId;
 
 export type CashSide = 'in' | 'out';
+/** What the person can leave out whole: paying a card is spending, so it is not a transfer here. */
+export type CashKind = 'money' | 'cards' | 'transfers';
 
 export interface CashflowLine {
   key: string;
   label: string;
   side: CashSide;
+  kind: CashKind;
+  /** What one answer covers: an account, or a category at the top of its group. */
+  item: string;
   /** What it adds to its side: money back on an expense takes it down. */
   total: number;
   byMonth: number[];
   rows: SplitExpandedTransaction[];
 }
 
-export interface CashflowGroup extends Omit<CashflowLine, 'rows'> {
+export interface CashflowGroup extends Omit<CashflowLine, 'rows' | 'item'> {
   lines: CashflowLine[];
-  /** Money to or from another of the person's accounts: drawn open, because the names are the answer. */
-  isTransfer: boolean;
 }
 
 export interface CashflowMonth {
@@ -112,7 +115,7 @@ const lastDayOf = (month: string): string => {
 };
 
 interface Filing {
-  group: { key: string; label: string; isTransfer: boolean };
+  group: { key: string; label: string; kind: CashKind };
   line: { key: string; label: string };
   side: CashSide;
 }
@@ -206,8 +209,8 @@ export function buildCashflow(input: CashflowInput): Cashflow {
       return {
         side,
         group: isCard
-          ? { key: 'cards', label: side === 'out' ? 'Credit card payments' : 'From credit cards', isTransfer: true }
-          : { key: 'transfers', label: side === 'out' ? 'To your other accounts' : 'From your other accounts', isTransfer: true },
+          ? { key: 'cards', label: side === 'out' ? 'Credit card payments' : 'From credit cards', kind: 'cards' }
+          : { key: 'transfers', label: side === 'out' ? 'To your other accounts' : 'From your other accounts', kind: 'transfers' },
         line: other ? { key: other.id, label: other.name } : { key: 'unknown', label: 'A transfer with no other account named' },
       };
     }
@@ -218,7 +221,7 @@ export function buildCashflow(input: CashflowInput): Cashflow {
       const top = parent && parent.level !== 'type' ? parent : category;
       return {
         side: kind === 'income' ? 'in' : 'out',
-        group: { key: top?.id ?? '', label: top?.name ?? '', isTransfer: false },
+        group: { key: top?.id ?? '', label: top?.name ?? '', kind: 'money' },
         line: { key: category?.id ?? '', label: category?.name ?? '' },
       };
     }
@@ -226,15 +229,15 @@ export function buildCashflow(input: CashflowInput): Cashflow {
     // moved the cash: it goes by its own category's name, on the side it moved.
     const own = kind === 'revaluation' ? categoryById.get(row.category) : undefined;
     const named = own ? { key: own.id, label: own.name } : { key: 'unfiled', label: 'No category yet' };
-    return { side, group: { ...named, isTransfer: false }, line: named };
+    return { side, group: { ...named, kind: 'money' }, line: named };
   };
 
   interface Draft { label: string; byMonth: DecimalInstance[]; rows: SplitExpandedTransaction[] }
-  interface GroupDraft { label: string; side: CashSide; isTransfer: boolean; lines: Map<string, Draft> }
+  interface GroupDraft { label: string; side: CashSide; kind: CashKind; lines: Map<string, Draft> }
   const drafts = new Map<string, GroupDraft>();
   const add = (filing: Filing, index: number, worth: DecimalInstance, row: SplitExpandedTransaction): void => {
     const key = `${filing.side}:${filing.group.key}`;
-    const group = drafts.get(key) ?? { label: filing.group.label, side: filing.side, isTransfer: filing.group.isTransfer, lines: new Map<string, Draft>() };
+    const group = drafts.get(key) ?? { label: filing.group.label, side: filing.side, kind: filing.group.kind, lines: new Map<string, Draft>() };
     const line = group.lines.get(filing.line.key) ?? { label: filing.line.label, byMonth: blank(), rows: [] };
     line.byMonth[index] = line.byMonth[index].plus(filing.side === 'in' ? worth : worth.negated());
     line.rows.push(row);
@@ -266,7 +269,7 @@ export function buildCashflow(input: CashflowInput): Cashflow {
       if (other && worth.plus(other).isZero()) continue;
       add({
         side,
-        group: { key: 'between', label: 'Between these accounts, one side only', isTransfer: true },
+        group: { key: 'between', label: 'Between these accounts, one side only', kind: 'transfers' },
         line: { key: 'between', label: 'Between these accounts, one side only' },
       }, index, worth, row);
     }
@@ -281,9 +284,9 @@ export function buildCashflow(input: CashflowInput): Cashflow {
         perMonth[index] = perMonth[index].plus(value);
         sides[draft.side][index] = sides[draft.side][index].plus(value);
       });
-      return { key: `${key}:${lineKey}`, label: line.label, side: draft.side, total: sum(line.byMonth).toNumber(), byMonth: line.byMonth.map(value => value.toNumber()), rows: line.rows };
+      return { key: `${key}:${lineKey}`, label: line.label, side: draft.side, kind: draft.kind, item: draft.kind === 'money' ? key.slice(draft.side.length + 1) : lineKey, total: sum(line.byMonth).toNumber(), byMonth: line.byMonth.map(value => value.toNumber()), rows: line.rows };
     }).sort((a, b) => b.total - a.total);
-    return { key, label: draft.label, side: draft.side, isTransfer: draft.isTransfer, total: sum(perMonth).toNumber(), byMonth: perMonth.map(value => value.toNumber()), lines };
+    return { key, label: draft.label, side: draft.side, kind: draft.kind, total: sum(perMonth).toNumber(), byMonth: perMonth.map(value => value.toNumber()), lines };
   }).sort((a, b) => b.total - a.total);
 
   const cashIn = sum(sides.in);
@@ -302,5 +305,30 @@ export function buildCashflow(input: CashflowInput): Cashflow {
     })),
     groups,
     withoutRate: unrated.map(account => account.name),
+  };
+}
+
+export interface CountedCashflow {
+  in: number;
+  out: number;
+  /** What was left out of each side. Said beside them, or the report would not add up. */
+  leftOutOfIn: number;
+  leftOutOfOut: number;
+  months: { in: number; out: number }[];
+}
+
+/** The two sides with only the lines the person counts. The cash itself does not change. */
+export function countCashflow(flow: Cashflow, counts: (line: CashflowLine) => boolean): CountedCashflow {
+  const counted = { in: ZERO, out: ZERO };
+  const left = { in: ZERO, out: ZERO };
+  const months = flow.months.map(() => ({ in: ZERO, out: ZERO }));
+  for (const line of flow.groups.flatMap(group => group.lines)) {
+    const into = counts(line) ? counted : left;
+    into[line.side] = into[line.side].plus(line.total);
+    if (into === counted) line.byMonth.forEach((value, index) => { months[index][line.side] = months[index][line.side].plus(value); });
+  }
+  return {
+    in: counted.in.toNumber(), out: counted.out.toNumber(), leftOutOfIn: left.in.toNumber(), leftOutOfOut: left.out.toNumber(),
+    months: months.map(month => ({ in: month.in.toNumber(), out: month.out.toNumber() })),
   };
 }

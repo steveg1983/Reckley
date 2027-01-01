@@ -1343,6 +1343,9 @@ is which, check every line, save the ones that are ready.
 - ⚠️ **The closing figure is walked from the accounts' rows and the lines are built apart from it.** What they do not agree on
   is `unexplained`, and the report says it. Do not "fix" it by working one out from the other.
 - It reads the opening balance and the rows, never `account.balance`.
+- **What counts is the person's to choose** (`hooks/useCashflowChoice`, owner, the same day): a kind (money, cards, transfers) or one
+  account or category group, whose own answer beats its kind's. `countCashflow` adds up what is left. ⚠️ What is left out stays on
+  the page and in the sum at the top; the closing figure never moves. A card payment is spending, so it is not a transfer here.
 
 ### Claude can read what is coming (2027‑01‑01)
 
