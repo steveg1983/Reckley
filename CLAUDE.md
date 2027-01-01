@@ -1333,6 +1333,17 @@ is which, check every line, save the ones that are ready.
   timed ones included. Settings stay. A new copy of a name or a figure in
   `localStorage` must be added there.
 
+### Cashflow is about accounts, not categories (2027‑01‑01)
+
+- **The owner's question: "did my real cash go up or down, and why?"** `utils/cashflow` answers it. Money that crosses the
+  edge of the cash accounts is cash in or out, a transfer included; money between two of them is nothing; a card counts when
+  it is paid. So it never agrees with income and expenditure, and is not meant to.
+- **Cash is a current or savings account with no parent** (`isCashAccount`), closed ones included. The person can add or leave
+  out accounts; only those two differences are kept (`reportsCashflowAlso`, `reportsCashflowNot`), so a new account joins in.
+- ⚠️ **The closing figure is walked from the accounts' rows and the lines are built apart from it.** What they do not agree on
+  is `unexplained`, and the report says it. Do not "fix" it by working one out from the other.
+- It reads the opening balance and the rows, never `account.balance`.
+
 ### Custom reports show their figures (2026‑12‑28)
 
 - **`generateReportData` is handed the splits** and expands them itself. Until this

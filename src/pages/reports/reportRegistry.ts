@@ -171,6 +171,19 @@ export const REPORTS: ReportDefinition[] = [
     component: lazyWithRecovery(() => import('./AccountBalancesReport')),
   },
   {
+    id: 'cashflow',
+    title: 'Cashflow',
+    description: 'Did your cash go up or down, and why? Current and savings accounts, month by month.',
+    group: 'what-i-have',
+    icon: RepeatIcon,
+    usesPeriod: true,
+    defaultPeriod: 'last-12-full-months',
+    // Each payment converts at its own day's rate, through the flows seam; what
+    // a moving rate did to cash held abroad has a line of its own.
+    currency: 'flows',
+    component: lazyWithRecovery(() => import('./CashflowReport')),
+  },
+  {
     id: 'account-distribution',
     title: 'Account distribution',
     description: 'Which accounts hold the money you have, ranked, with each one’s share.',

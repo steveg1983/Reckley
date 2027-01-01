@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
+    area: 'Reports',
+    title: 'A Cashflow report',
+    body: 'Did your cash go up or down, and why? It follows your current and savings accounts month by month. Money moved between them is left out, a transfer to any other account is cash out, and a credit card counts when you pay it. Every figure opens the payments behind it.',
+  },
+  {
+    date: '2027-01-01',
     area: 'App',
     title: 'Accounts, reconciling and budgets, on an iPad held upright',
     body: 'Accounts shows each account\'s balance again at that size, with its name in full. The reconcile lists have room for whole descriptions and put each figure under its own heading, and a budget\'s buttons are behind its dots.',
