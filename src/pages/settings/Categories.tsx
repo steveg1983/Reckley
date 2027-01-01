@@ -52,6 +52,9 @@ interface Category {
   order?: number;
 }
 
+/** A row's count. One width for all of them, so the arrows beside them line up. */
+const ROW_COUNT_CLASS = 'min-w-14 text-right tabular-nums text-sm text-gray-500 dark:text-gray-400';
+
 /**
  * Why this category cannot be merged away — the sentence the user sees — or
  * null when it can be. Mirrors the merge_categories RPC's refusals
@@ -982,8 +985,8 @@ export default function CategoriesSettings() {
                             aria-label={isExpanded ? `Collapse ${subCategory.name}` : `Expand ${subCategory.name}`}
                           />
                         )}
-                        <span className="text-sm text-gray-500 dark:text-gray-400">
-                          ({subTransactionCount})
+                        <span className={ROW_COUNT_CLASS}>
+                          ({formatCount(subTransactionCount)})
                         </span>
                       </div>
                     </SortableCategory>
@@ -1009,8 +1012,8 @@ export default function CategoriesSettings() {
                                   onClick={() => handleCategoryClick(detailCategory.id, detailCategory.name)}
                                   isDraggable={true}
                                 >
-                                  <span className="text-sm text-gray-500 dark:text-gray-400">
-                                    ({detailTransactionCount})
+                                  <span className={ROW_COUNT_CLASS}>
+                                    ({formatCount(detailTransactionCount)})
                                   </span>
                                 </SortableCategory>
                               );

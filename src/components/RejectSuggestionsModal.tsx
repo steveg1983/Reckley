@@ -97,12 +97,15 @@ export default function RejectSuggestionsModal({
                   onChange={() => toggle(row.id)}
                   aria-label={`${row.description}, ${formatDate(row.date)}`}
                 />
-                <span className="w-24 shrink-0 text-sm text-gray-500 dark:text-gray-400 tabular-nums">
+                <span className="hidden sm:block w-24 shrink-0 text-sm text-gray-500 dark:text-gray-400 tabular-nums">
                   {formatDate(row.date)}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm text-gray-900 dark:text-white truncate">{row.description}</span>
-                  <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">{accountName(row.accountId)}</span>
+                  <span className="block text-sm text-gray-900 dark:text-white break-words sm:truncate">{row.description}</span>
+                  <span className="block text-xs text-gray-500 dark:text-gray-400 sm:truncate">
+                    <span className="sm:hidden">{formatDate(row.date)} · </span>
+                    {accountName(row.accountId)}
+                  </span>
                 </span>
                 <span className="text-sm tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
                   {moneyOf(row.amount, row.accountId)}

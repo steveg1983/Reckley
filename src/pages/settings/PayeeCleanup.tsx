@@ -3,6 +3,7 @@ import { useApp, type TransactionDescription } from '../../contexts/AppContextSu
 import { useToast } from '../../contexts/ToastContext';
 import { useCurrencyDecimal } from '../../hooks/useCurrencyDecimal';
 import { useRowWorth } from '../../hooks/useRowMoney';
+import { useIsMobileViewport } from '../../hooks/useMediaQuery';
 import PageWrapper from '../../components/PageWrapper';
 import { VirtualizedTable, type Column } from '../../components/VirtualizedTable';
 import EmptyState from '../../components/EmptyState';
@@ -118,6 +119,30 @@ const ORDERS: ReadonlyArray<{ value: ClusterOrder; label: string; hint: string }
     label: 'A–Z',
     hint: 'By merchant name',
   },
+];
+
+/** The tick's column and Leave out's, in px: a phone's payee column is what is left. */
+const PICK_WIDTH = 48;
+const LEAVE_OUT_WIDTH = 110;
+
+/**
+ * Two lines of name, the figures, and the dates. Taller beside Leave out, where
+ * the count and the total take a line each. A long list draws every row at
+ * exactly this height, so too small a figure lays one row over the next.
+ */
+const PHONE_ROW_HEIGHT = 96;
+const PHONE_ROW_HEIGHT_LEAVING_OUT = 116;
+
+/** What the sortable headings offer, for a phone, which has one column to head. */
+const PHONE_ORDERS: readonly { field: PayeeSortField; direction: 'asc' | 'desc'; label: string }[] = [
+  { field: 'count', direction: 'desc', label: 'Most transactions' },
+  { field: 'count', direction: 'asc', label: 'Fewest transactions' },
+  { field: 'total', direction: 'desc', label: 'Largest total' },
+  { field: 'total', direction: 'asc', label: 'Smallest total' },
+  { field: 'payee', direction: 'asc', label: 'Name, A to Z' },
+  { field: 'payee', direction: 'desc', label: 'Name, Z to A' },
+  { field: 'merchant', direction: 'asc', label: 'What they look like, A to Z' },
+  { field: 'merchant', direction: 'desc', label: 'What they look like, Z to A' },
 ];
 
 interface SuggestionRowProps {
@@ -713,11 +738,13 @@ export default function PayeeCleanup(): React.JSX.Element {
     }
   }, [restoreSuggestion, showSuccess, showError]);
 
-  const columns: Column<PayeeSummary>[] = useMemo(() => [
-    {
+  const onPhone = useIsMobileViewport();
+
+  const columns: Column<PayeeSummary>[] = useMemo(() => {
+    const pick: Column<PayeeSummary> = {
       key: 'pick',
       header: '',
-      width: 48,
+      width: PICK_WIDTH,
       accessor: (payee) => (
         <input
           type="checkbox"
@@ -728,7 +755,68 @@ export default function PayeeCleanup(): React.JSX.Element {
           aria-label={`Select ${payee.description}`}
         />
       ),
-    },
+    };
+
+    // Only while a suggestion is being worked on, and only against the payees
+    // that suggestion is made of: "leave this one out" means nothing about a
+    // payee nobody has proposed grouping.
+    const leaveOut: Column<PayeeSummary>[] = activeCluster === null ? [] : [{
+      key: 'leave-out',
+      header: '',
+      width: LEAVE_OUT_WIDTH,
+      className: 'text-right',
+      headerClassName: 'text-right',
+      accessor: (payee: PayeeSummary) => {
+        if (activeMembers.has(payee.description)) {
+          return (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); refuseLine(activeCluster.key, payee); }}
+              aria-label={`Leave out ${payee.description} from the ${activeCluster.key} suggestion`}
+              className="px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+            >
+              Leave out
+            </button>
+          );
+        }
+        if (payee.merchantKey === activeCluster.key) {
+          return <span className="text-xs text-gray-400 dark:text-gray-500">Left out</span>;
+        }
+        return null;
+      },
+    }];
+
+    /*
+     * ONE COLUMN ON A PHONE. Five of them shared 300px: every name was cut to
+     * three letters and every total ran off the edge, on the one page whose job
+     * is telling near-identical names apart. What a suggestion "looks like" is
+     * left to the suggestions list above, which says it in full.
+     */
+    if (onPhone) {
+      return [pick, {
+        key: 'payee',
+        header: 'Payee',
+        width: `calc(100% - ${PICK_WIDTH + (leaveOut.length > 0 ? LEAVE_OUT_WIDTH : 0)}px)`,
+        accessor: (payee) => (
+          <div className="min-w-0">
+            <div className="line-clamp-2 break-words text-sm text-gray-900 dark:text-white">
+              {payee.description}
+            </div>
+            <div className="flex flex-wrap justify-between gap-x-3 text-sm tabular-nums text-gray-700 dark:text-gray-300">
+              <span>{formatCount(payee.count)} transaction{payee.count === 1 ? '' : 's'}</span>
+              <span className="whitespace-nowrap">{formatCurrency(payee.total)}</span>
+            </div>
+            <div className="truncate text-xs text-gray-500 dark:text-gray-400">
+              {payee.leftOut > 0
+                ? `${formatCount(payee.leftOut)} not counted: no exchange rate`
+                : dateRange(payee)}
+            </div>
+          </div>
+        ),
+      }, ...leaveOut];
+    }
+
+    return [pick,
     // Every column that HOLDS something sorts; the checkbox and Leave out do
     // not, because neither is a value a list can be put in order of.
     {
@@ -785,35 +873,8 @@ export default function PayeeCleanup(): React.JSX.Element {
         </span>
       ),
     },
-    // Only while a suggestion is being worked on, and only against the payees
-    // that suggestion is made of: "leave this one out" means nothing about a
-    // payee nobody has proposed grouping.
-    ...(activeCluster === null ? [] : [{
-      key: 'leave-out',
-      header: '',
-      width: 110,
-      className: 'text-right',
-      headerClassName: 'text-right',
-      accessor: (payee: PayeeSummary) => {
-        if (activeMembers.has(payee.description)) {
-          return (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); refuseLine(activeCluster.key, payee); }}
-              aria-label={`Leave out ${payee.description} from the ${activeCluster.key} suggestion`}
-              className="px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-            >
-              Leave out
-            </button>
-          );
-        }
-        if (payee.merchantKey === activeCluster.key) {
-          return <span className="text-xs text-gray-400 dark:text-gray-500">Left out</span>;
-        }
-        return null;
-      },
-    }]),
-  ], [selected, toggle, formatCurrency, activeCluster, activeMembers, refuseLine]);
+    ...leaveOut];
+  }, [selected, toggle, formatCurrency, activeCluster, activeMembers, refuseLine, onPhone]);
 
   return (
     <PageWrapper title="Payee cleanup" contentClassName="space-y-4">
@@ -1013,8 +1074,8 @@ export default function PayeeCleanup(): React.JSX.Element {
               Clear selection
             </button>
           )}
-          <div className="ml-auto flex items-center gap-3">
-            <span className="text-sm text-gray-600 dark:text-gray-400">
+          <div className="w-full md:w-auto md:ml-auto grid grid-cols-2 md:flex items-center gap-2 md:gap-3">
+            <span className="col-span-2 text-sm text-gray-600 dark:text-gray-400">
               {formatCount(selected.size)} selected ·{' '}
               {formatCount(selectedTransactionCount)} transaction
               {selectedTransactionCount === 1 ? '' : 's'}
@@ -1146,13 +1207,32 @@ export default function PayeeCleanup(): React.JSX.Element {
             overflows this box (which does not clip), and paints straight over
             the "Dismissed suggestions" section beneath it. Both were on screen
             in the owner's report. */}
+        {onPhone && (
+          <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+            <span className="whitespace-nowrap">Order by</span>
+            <select
+              value={`${sortField} ${sortDirection}`}
+              onChange={(e) => {
+                const chosen = PHONE_ORDERS.find(o => `${o.field} ${o.direction}` === e.target.value);
+                if (chosen === undefined) return;
+                setSortField(chosen.field);
+                setSortDirection(chosen.direction);
+              }}
+              className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
+            >
+              {PHONE_ORDERS.map(({ field, direction, label }) => (
+                <option key={`${field} ${direction}`} value={`${field} ${direction}`}>{label}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <div style={{ height: LIST_HEIGHT }}>
           <VirtualizedTable
             items={sortedShown}
             columns={columns}
             getItemKey={(payee: PayeeSummary) => payee.description}
             onRowClick={(payee: PayeeSummary) => toggle(payee.description)}
-            rowHeight={56}
+            rowHeight={!onPhone ? 56 : activeCluster === null ? PHONE_ROW_HEIGHT : PHONE_ROW_HEIGHT_LEAVING_OUT}
             selectedItems={selected}
             // Click a header to order by it, click it again to turn it round.
             // Selection is held by payee TEXT, not by row position, so it
