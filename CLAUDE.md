@@ -1504,7 +1504,7 @@ is which, check every line, save the ones that are ready.
   from it. Check a change with the simulator's `inspect`, not a screenshot.
 - It covers only a signed-in app (`tellAppLockSignedIn`), and closing Apple's own sheet must not ask again (`hasAsked`).
 - The Session Timeout box is a panel of `@service`. The desktop edition drew it over a session it does not have.
-- **Needs iPhone build 18 or later.** Its What's new entry goes in when that build is out.
+- **Needs iPhone build 18 or later** (uploaded 1 Jan 2027, and working on the owner's phone the same day).
 
 ### A statement file's amount (2027‑01‑01)
 
