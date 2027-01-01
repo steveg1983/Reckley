@@ -29,6 +29,8 @@ const amount = () => screen.getByLabelText('Opening balance amount');
 const owe = () => screen.getByRole('button', { name: /I owe it/ });
 const owed = () => screen.getByRole('button', { name: /I am owed it/ });
 const save = () => fireEvent.click(screen.getByRole('button', { name: /save/i }));
+// What a save sends. Undefined: the figure came back as it was stored, so none
+// was sent. A sign read the wrong way would be a change, and would be.
 const savedOpening = async () => {
   await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
   return onSave.mock.calls[0]?.[1]?.openingBalance;
@@ -45,7 +47,7 @@ describe('Account Settings: a loan is owed or owing', () => {
     expect(owe()).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     save();
-    expect(await savedOpening()).toBe(-8000);
+    expect(await savedOpening()).toBeUndefined();
   });
 
   it('reads a loan stored the other way round as owed to you, and saves it back unchanged', async () => {
@@ -53,7 +55,7 @@ describe('Account Settings: a loan is owed or owing', () => {
     expect(amount()).toHaveValue('8,000.00');
     expect(owed()).toHaveAttribute('aria-pressed', 'true');
     save();
-    expect(await savedOpening()).toBe(8000);
+    expect(await savedOpening()).toBeUndefined();
   });
 
   it('says what changing the answer does before it is saved, then saves the other side', async () => {
@@ -75,7 +77,7 @@ describe('Account Settings: a loan is owed or owing', () => {
     }
     open({ ...loan, type: 'credit' });
     save();
-    expect(await savedOpening()).toBe(-8000);
+    expect(await savedOpening()).toBeUndefined();
   });
 
   it('moves the sign into the answer when an account is retyped as a loan, and back out again', async () => {
@@ -87,6 +89,6 @@ describe('Account Settings: a loan is owed or owing', () => {
     fireEvent.change(type, { target: { value: 'liability' } });
     expect(amount()).toHaveValue('-8,000.00');
     save();
-    expect(await savedOpening()).toBe(-8000);
+    expect(await savedOpening()).toBeUndefined();
   });
 });

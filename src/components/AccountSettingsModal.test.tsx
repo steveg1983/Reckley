@@ -596,6 +596,19 @@ describe('AccountSettingsModal', () => {
       });
     });
 
+    it('says the balance will move with a changed opening balance, and sends one only when it changed', async () => {
+      const onSave = vi.fn();
+      render(<AccountSettingsModal {...defaultProps} onSave={onSave} />);
+      expect(screen.queryByText(/moves the account's balance/)).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Opening balance amount'), { target: { value: '200' } });
+      expect(screen.getByText("Saving this moves the account's balance down by $300.00.")).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText('Opening balance amount'), { target: { value: '500.00' } });
+      fireEvent.click(screen.getByText('Save Changes'));
+      await waitFor(() => { expect(onSave).toHaveBeenCalled(); });
+      expect(onSave.mock.calls[0][1]).not.toHaveProperty('openingBalance');
+    });
+
     it('parses opening balance as float', async () => {
       const onSave = vi.fn();
       render(<AccountSettingsModal {...defaultProps} onSave={onSave} />);

@@ -179,7 +179,7 @@ describe('AccountService (deterministic fallback)', () => {
     expect(storage.snapshot()[0].balance).toBe(250);
   });
 
-  it('maps low-balance-alert fields to snake_case columns on a cloud update (with an overdrawn opening balance)', async () => {
+  it('maps low-balance-alert fields to snake_case columns on a cloud update (and an overdrawn opening balance through its own function)', async () => {
     // Regression: these camelCase fields used to be sent to PostgREST verbatim
     // (no column) which rejected the whole update — so unrelated edits like the
     // opening balance silently failed. They must now map to snake_case columns.
@@ -203,6 +203,7 @@ describe('AccountService (deterministic fallback)', () => {
       return { eq: eqId };
     });
     const from = vi.fn(() => ({ update }));
+    const rpc = vi.fn(async () => ({ data: { id: 'acct-1', type: 'checking' }, error: null }));
 
     const service = createAccountService({
       isSupabaseConfigured: () => true,
@@ -210,7 +211,7 @@ describe('AccountService (deterministic fallback)', () => {
       logger,
       now,
       uuid,
-      supabaseClient: { from } as unknown as never
+      supabaseClient: asInjectedClient({ from, rpc })
     });
 
     const result = await service.updateAccount('acct-1', {
@@ -223,15 +224,28 @@ describe('AccountService (deterministic fallback)', () => {
     expect(from).toHaveBeenCalledWith('accounts');
     expect(capturedUpdate).toMatchObject({
       low_balance_alert_enabled: true,
-      low_balance_threshold: 150,
-      initial_balance: -125.40
+      low_balance_threshold: 150
     });
+    // Never written by itself: the balance holds it, so the two move together.
+    expect(capturedUpdate).not.toHaveProperty('initial_balance');
+    expect(rpc).toHaveBeenCalledWith('set_opening_balance', { p_account_id: 'acct-1', p_opening: -125.40 });
     expect(capturedUpdate).not.toHaveProperty('lowBalanceAlertEnabled');
 
     // Read side: snake_case → camelCase, numeric threshold coerced to a number.
     expect(result.lowBalanceAlertEnabled).toBe(true);
     expect(result.lowBalanceThreshold).toBe(150);
     expect(result.openingBalance).toBe(-125.40);
+  });
+
+  it('writes nothing else when the opening balance is refused', async () => {
+    const from = vi.fn();
+    const rpc = vi.fn(async () => ({ data: null, error: { message: 'plan_required' } }));
+    const service = createAccountService({
+      isSupabaseConfigured: () => true, storageAdapter: createStorage(), logger, now, uuid,
+      supabaseClient: asInjectedClient({ from, rpc })
+    });
+    await expect(service.updateAccount('acct-1', { name: 'Renamed', openingBalance: 5 })).rejects.toThrow();
+    expect(from).not.toHaveBeenCalled();
   });
 
   it('allows static AccountService reconfiguration for tests', async () => {

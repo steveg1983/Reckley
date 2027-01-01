@@ -11,7 +11,7 @@ import {
 // low-balance alert but not the bank details, while simpleAccountService's knew
 // the bank details but not the alert — and the app loaded accounts through that
 // one at boot and this one on every refresh. See accountMapping.
-import { loanTermColumns, mapAccountFromDb, mapAccountToDb } from './accountMapping';
+import { balanceMovedBy, loanTermColumns, mapAccountFromDb, mapAccountToDb } from './accountMapping';
 
 type StorageAdapterLike = Pick<typeof storageAdapter, 'get' | 'set'>;
 type SupabaseClientLike = typeof supabase;
@@ -310,9 +310,11 @@ class AccountServiceImpl {
         throw new Error('Account not found');
       }
 
+      const before = accounts[index];
       const updated: Account = {
-        ...accounts[index],
-        ...accountNumberUpdateForStorage(updates, accounts[index].type),
+        ...before,
+        ...accountNumberUpdateForStorage(updates, before.type),
+        ...balanceMovedBy(before, updates),
         lastUpdated: this.now()
       } as Account;
 
@@ -323,7 +325,26 @@ class AccountServiceImpl {
 
     try {
       const client = this.supabaseClient!;
-      const dbUpdates = mapAccountToDb(await this.cardSafeUpdates(id, updates, userId));
+      const { openingBalance, ...rest } = updates;
+      let moved: Account | null = null;
+      if (openingBalance !== undefined) {
+        // Never in the plain write below: the balance holds the opening
+        // balance, so the database moves the two together. First, so that a
+        // refusal leaves the whole save undone.
+        const { data, error } = await client.rpc('set_opening_balance', {
+          p_account_id: id,
+          p_opening: openingBalance ?? 0,
+          ...(userId ? { p_user_id: userId } : {})
+        });
+        if (error) {
+          this.logger.error('Error changing the opening balance:', error);
+          throw new Error(handleSupabaseError(error));
+        }
+        moved = mapAccountFromDb(data);
+      }
+      if (moved && Object.keys(rest).length === 0) return moved;
+
+      const dbUpdates = mapAccountToDb(await this.cardSafeUpdates(id, rest, userId));
       // RLS already scopes writes to the authenticated user; the optional
       // user_id filter is defence-in-depth so a caller that knows the owner
       // can never touch a mis-routed row even if RLS were ever relaxed.

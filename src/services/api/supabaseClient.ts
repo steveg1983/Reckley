@@ -38,6 +38,11 @@ type Database = {
       };
       // The app taking back a row it could not finish writing: no Trash entry
       // (20261204090000_trash_and_import_runs.sql).
+      // An opening balance and the balance that holds it, moved together.
+      set_opening_balance: {
+        Args: { p_account_id: string; p_opening: number; p_user_id?: string };
+        Returns: Record<string, unknown>;
+      };
       delete_transaction_for_good: {
         Args: { p_id: string; p_user_id: string };
         Returns: Record<string, unknown>;

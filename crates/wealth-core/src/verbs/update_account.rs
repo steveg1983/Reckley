@@ -53,10 +53,9 @@
 //! Both right-hand sides see the OLD row (the SQL standard for `UPDATE … SET`,
 //! and VERIFIED in SQLite by `update_transaction`'s own note), so the two lines
 //! together add the same delta to both sides of B-1 and leave it true —
-//! `link_bank_account_snap`'s rebase, arrived at from the other end. The CLOUD
-//! does not do this: it sets `initial_balance` and leaves `balance` where it was,
-//! so correcting an opening balance in the cloud silently breaks the ledger
-//! identity by the size of the correction. MEASURED, and declared.
+//! `link_bank_account_snap`'s rebase, arrived at from the other end. The cloud
+//! does the same since 1 Jan 2027, through `set_opening_balance`; before then it
+//! wrote the opening balance alone and the account was out by the correction.
 //!
 //! # The card rule, and the type this write leaves behind
 //!

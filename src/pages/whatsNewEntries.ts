@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
+    area: 'App',
+    title: 'Changing an opening balance changes the balance',
+    body: 'Correcting an account\'s opening balance in Account Settings now moves the account\'s balance with it, and says by how much before you save. It used to leave the balance where it was.',
+  },
+  {
+    date: '2027-01-01',
     area: 'Reports',
     title: 'A Cashflow report',
     body: 'Did your cash go up or down, and why? It follows your current and savings accounts month by month. Money moved between them is left out, a transfer to any other account is cash out, and a credit card counts when you pay it. Every figure opens the payments behind it.',
