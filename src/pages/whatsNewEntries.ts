@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
     area: 'App',
+    title: 'The Calendar fits a phone',
+    body: 'On a phone, the Calendar now opens with the month and puts what is due below it. Amounts in the month are rounded so they can be read, and tapping a day opens its payments with the exact figures. The display choices are behind More.',
+  },
+  {
+    date: '2027-01-01',
+    area: 'App',
     title: 'Plan opens with the answer, on a phone',
     body: 'On a phone, Plan now opens with your income, your expenditure and what is left, with the months they cover chosen from a list just above. Category and payee names are shown in full, and the other ways of showing the figures are behind More.',
   },

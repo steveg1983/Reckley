@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Calendar from '../Calendar';
@@ -371,5 +371,44 @@ describe('Calendar — a day with movement in it', () => {
 
     expect(screen.getByTestId('landed'))
       .toHaveTextContent('/find?dateFrom=2025-01-20&dateTo=2025-01-20');
+  });
+});
+
+describe('the calendar on a phone', () => {
+  const original = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = (query: string) => ({ ...original(query), matches: query.includes('639.98px') });
+  });
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+  const scrolled = vi.fn();
+  const draw = (): void => {
+    Element.prototype.scrollIntoView = scrolled;
+    render(<MemoryRouter><Calendar /></MemoryRouter>);
+  };
+
+  it('puts the month before what is due, with a short figure in each day', () => {
+    draw();
+    const grid = screen.getByLabelText('Financial calendar');
+    expect(grid.compareDocumentPosition(screen.getByText('Due in the next 30 days')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const today = within(grid).getByRole('button', { name: /3 transactions, £200.00 in, £62.50 out/ });
+    expect(today).toHaveTextContent('+200');
+    expect(today).toHaveTextContent('(63)');
+  });
+
+  it('a day is one door, and opens that day on the same page', () => {
+    draw();
+    fireEvent.click(within(screen.getByLabelText('Financial calendar')).getByText('(63)'));
+    expect(screen.getByLabelText('Day by transaction')).toBeInTheDocument();
+    expect(screen.getByText('Test expense')).toBeInTheDocument();
+    expect(scrolled).toHaveBeenCalled();
+  });
+
+  it('keeps how it is shown behind More', () => {
+    draw();
+    expect(screen.queryByText('Daily net worth')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    expect(screen.getByText('Daily net worth')).toBeInTheDocument();
   });
 });

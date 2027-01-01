@@ -351,7 +351,10 @@ describe('Accounts list — the link is the letters, and no wider', () => {
     // the cap is what stands between this name and the Bank Bal column, and the
     // ellipsis is what makes the cap readable rather than a guillotine.
     expect(classesOf(link)).toContain('max-w-full');
-    expect(classesOf(link)).toContain('truncate');
+    // The words inside are clipped and the link is not: clipped itself, beside
+    // its tap area, an iPhone cut names with room to spare ("Cash ...").
+    expect(classesOf(link)).not.toContain('truncate');
+    expect(classesOf(within(link).getByText(LONG_NAMED.name))).toContain('truncate');
     // Long or short, the row still answers a click beside the name.
     fireEvent.click(nameCell(LONG_NAMED.name));
     expect(selectedRowName()).toBe(LONG_NAMED.name);
