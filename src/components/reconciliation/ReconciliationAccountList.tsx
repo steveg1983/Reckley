@@ -57,7 +57,7 @@ const ABSENT_FIGURE = '—';
  * them outright would have made the strip a sighted-only affordance.
  */
 const ROW_LABEL_CLASS =
-  'text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500 md:sr-only';
+  'text-[10px] uppercase text-gray-400 dark:text-gray-500 md:sr-only';
 
 /** The column heading over each figure, once per group, from `md` up. */
 const STRIP_LABEL_CLASS =
@@ -243,8 +243,8 @@ export default function ReconciliationAccountList({
               {/* The min-widths below add up to 660px, which is what
                   kept this row off the edge of a phone. They only apply
                   from md up now; under that the row wraps. */}
-              <div className="w-full flex flex-wrap items-end md:items-center gap-3 md:gap-4">
-                <div className="flex items-center gap-3 min-w-0 basis-full md:basis-auto md:min-w-[200px]">
+              <div className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 md:gap-4">
+                <div className="order-1 md:order-none flex-1 md:flex-initial flex items-center gap-3 min-w-0 md:min-w-[200px]">
                   <div>
                     <h3 className="font-semibold text-gray-900 dark:text-white">{account.name}</h3>
                     <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -253,7 +253,7 @@ export default function ReconciliationAccountList({
                   </div>
                 </div>
 
-                <div className="basis-full md:basis-auto md:min-w-[120px]">
+                <div className="order-2 md:order-none md:min-w-[120px]">
                   {unreconciledCount > 0 ? (
                     // Neutral, deliberately: this is a COUNT, not an
                     // action. It wore amber until the design pass pointed
@@ -301,9 +301,11 @@ export default function ReconciliationAccountList({
                   )}
                 </div>
 
-                <div className="hidden md:block flex-1" />
+                {/* The spacer on a desktop; on a phone, the line break between the
+                    account and its three figures. */}
+                <div className="order-4 md:order-none basis-full md:basis-0 md:flex-1" />
 
-                <div className={`text-right flex-1 min-w-[84px] md:flex-none ${COLUMN_WIDTH.bankBalance}`}>
+                <div className={`order-5 md:order-none self-start md:self-auto text-right flex-1 min-w-[84px] md:flex-none ${COLUMN_WIDTH.bankBalance}`}>
                   <p className={ROW_LABEL_CLASS}>Bank Balance</p>
                   {bankBalance != null ? (
                     <p className="text-sm font-semibold text-gray-900 dark:text-white tabular-nums">
@@ -341,19 +343,19 @@ export default function ReconciliationAccountList({
                           how a blue got in here; #94a3b8 is the token this app
                           already uses wherever navy cannot be seen — the dark
                           focus ring, the selected border. */}
-                      <span className="block text-[11px] font-medium text-primary dark:text-[#94a3b8]">
+                      <span className="hidden md:block text-[11px] font-medium text-primary dark:text-[#94a3b8]">
                         Enter closing balance
                       </span>
                     </>
                   )}
                 </div>
-                <div className={`text-right flex-1 min-w-[84px] md:flex-none ${COLUMN_WIDTH.accountBalance}`}>
+                <div className={`order-5 md:order-none self-start md:self-auto text-right flex-1 min-w-[84px] md:flex-none ${COLUMN_WIDTH.accountBalance}`}>
                   <p className={ROW_LABEL_CLASS}>Account Balance</p>
                   <p className="text-sm font-semibold text-gray-900 dark:text-white tabular-nums">
                     {formatCurrency(accountBalance, account.currency)}
                   </p>
                 </div>
-                <div className={`text-right flex-1 min-w-[84px] md:flex-none ${COLUMN_WIDTH.difference}`}>
+                <div className={`order-5 md:order-none self-start md:self-auto text-right flex-1 min-w-[84px] md:flex-none ${COLUMN_WIDTH.difference}`}>
                   <p className={ROW_LABEL_CLASS}>Difference</p>
                   {/* No second remedy here. The difference is missing for
                       exactly the reason the bank balance is, and the row
@@ -377,7 +379,7 @@ export default function ReconciliationAccountList({
                       : ABSENT_FIGURE}
                   </p>
                 </div>
-                <ChevronRightIcon size={20} className="text-gray-400 flex-shrink-0 ml-2" />
+                <ChevronRightIcon size={20} className="order-3 md:order-none text-gray-400 flex-shrink-0 md:ml-2" />
               </div>
             </button>
           );

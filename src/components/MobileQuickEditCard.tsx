@@ -6,6 +6,7 @@ import {
   type QuickEditField,
 } from './QuickEditRow';
 import { useRowMoney } from '../hooks/useRowMoney';
+import { formatShortDate } from '../utils/dateFormatter';
 import type { Transaction } from '../types';
 
 /**
@@ -31,6 +32,12 @@ export interface MobileQuickEditCardProps {
   onFullEditor: (transaction: Transaction) => void;
   /** One line about this row for the strip to say (see QuickEditActionStrip's `note`). */
   note?: React.ReactNode;
+  /**
+   * Given while the card shows only the description and the category (a review
+   * on a phone): the date is then said beside the amount, and this brings the
+   * date and the notes back as boxes.
+   */
+  onShowAllFields?: () => void;
 }
 
 const CAPTIONS: Record<QuickEditField, string> = {
@@ -40,7 +47,10 @@ const CAPTIONS: Record<QuickEditField, string> = {
   notes: 'Notes',
 };
 
-export default function MobileQuickEditCard({ transaction, onFullEditor, note }: MobileQuickEditCardProps): React.JSX.Element {
+const LINK_CLASS =
+  'text-xs font-medium text-gray-700 dark:text-gray-300 underline underline-offset-2';
+
+export default function MobileQuickEditCard({ transaction, onFullEditor, note, onShowAllFields }: MobileQuickEditCardProps): React.JSX.Element {
   const moneyOf = useRowMoney();
   const isOutgoing = transaction.amount < 0;
 
@@ -58,14 +68,22 @@ export default function MobileQuickEditCard({ transaction, onFullEditor, note }:
             off the card so the person knows which row they are filing. */}
         <span className={`text-base tabular-nums font-semibold ${isOutgoing ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
           {moneyOf(transaction.amount, transaction.accountId)}
+          {onShowAllFields && (
+            <span className="ml-2 text-sm font-normal text-gray-600 dark:text-gray-400">
+              {formatShortDate(transaction.date)}
+            </span>
+          )}
         </span>
-        <button
-          type="button"
-          onClick={() => onFullEditor(transaction)}
-          className="text-xs font-medium text-gray-700 dark:text-gray-300 underline underline-offset-2"
-        >
-          Full editor
-        </button>
+        <span className="flex items-center gap-4">
+          {onShowAllFields && (
+            <button type="button" onClick={onShowAllFields} className={LINK_CLASS}>
+              Date, notes
+            </button>
+          )}
+          <button type="button" onClick={() => onFullEditor(transaction)} className={LINK_CLASS}>
+            Full editor
+          </button>
+        </span>
       </div>
       <div className="space-y-2">
         <QuickEditFieldList>

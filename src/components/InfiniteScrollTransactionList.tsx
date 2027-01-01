@@ -107,6 +107,8 @@ interface InfiniteScrollTransactionListProps {
    */
   emptyContent: ReactNode;
   itemsPerBatch?: number;
+  /** "Showing 20 of 900". Off where the page's own heading has counted them. */
+  showCount?: boolean;
   /**
    * Should rows that have arrived and not been dealt with be drawn as new?
    *
@@ -170,6 +172,7 @@ export const InfiniteScrollTransactionList = memo(function InfiniteScrollTransac
   isLoading = false,
   emptyContent,
   itemsPerBatch = 20,
+  showCount = true,
   markAwaitingReview = false,
   anchor = 'start',
   newestEnd
@@ -560,11 +563,13 @@ export const InfiniteScrollTransactionList = memo(function InfiniteScrollTransac
   return (
     <div className="relative" ref={containerRef}>
       {/* Transaction count indicator */}
-      <div className="sticky top-0 z-10 bg-white/90 dark:bg-gray-900/90 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 px-4 py-2">
-        <p className="text-sm text-gray-600 dark:text-gray-400">
-          Showing {visibleTransactions.length} of {transactions.length} transactions
-        </p>
-      </div>
+      {showCount && (
+        <div className="sticky top-0 z-10 bg-white/90 dark:bg-gray-900/90 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700 px-4 py-2">
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Showing {visibleTransactions.length} of {transactions.length} transactions
+          </p>
+        </div>
+      )}
 
       {anchor === 'end' && loadMoreTrigger}
 

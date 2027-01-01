@@ -49,6 +49,7 @@ import { useCategoryLabel } from '../hooks/useCategoryLabel';
 import { usePendingAtBank } from '../hooks/usePendingAtBank';
 import PendingAtBankList from '../components/banking/PendingAtBankList';
 import { useExpectedItems } from '../hooks/useExpectedItems';
+import { formatCount } from '../utils/localeFormat';
 import { useEnteredRowHints } from '../hooks/useEnteredRowHints';
 import ExpectedItemsList from '../components/forecast/ExpectedItemsList';
 import LoanPayoffNote from '../components/forecast/LoanPayoffNote';
@@ -1081,13 +1082,15 @@ export default function AccountTransactions() {
    * Cannot loop: toReviewCount is computed from the unfiltered list above.
    */
   useEffect(() => {
-    if (toReviewCount !== 0) return;
+    // Rows still being read are not a review that is finished: a page opened
+    // straight at a review used to drop the filter before the rows arrived.
+    if (isLoading || toReviewCount !== 0) return;
     if (backToAccountsReview && reviewOnly) {
       navigate(preserveDemoParam('/accounts?focus=review', location.search));
       return;
     }
     setReviewOnly(false);
-  }, [toReviewCount, backToAccountsReview, reviewOnly, navigate, location.search]);
+  }, [isLoading, toReviewCount, backToAccountsReview, reviewOnly, navigate, location.search]);
 
   /**
    * The rows the table actually lists. One more filter on the end of the chain,
@@ -2098,6 +2101,16 @@ export default function AccountTransactions() {
   // reverses the register's default (newest at the top), so Save & Next on a
   // phone has to walk the order the person is looking at, not the table's.
   const isPhoneLayout = useIsMobileViewport();
+  /**
+   * TO REVIEW, ON A PHONE, IS ITS OWN SCREEN (owner, 1 Jan 2027: it and the
+   * reconciliation are the two he uses most). Reading the account's balances,
+   * its filters, what is expected and the add bar are other jobs, and together
+   * they stood above and below the payments waiting. "Show all" brings the
+   * register back whole.
+   */
+  const reviewingOnPhone = isPhoneLayout && reviewOnly;
+  /** Date and notes asked for while reviewing; kept for the visit. */
+  const [showAllReviewFields, setShowAllReviewFields] = useState(false);
   const phoneQuickEditNext = useMemo<((landOn: QuickEditFocusRequest) => void) | undefined>(() => {
     if (!quickEditRow) return undefined;
     const index = phoneListRows.findIndex(row => row.id === quickEditRow.id);
@@ -3182,11 +3195,15 @@ export default function AccountTransactions() {
     });
   }, [columns, canEditCategoryInPlace]);
   // A phone card has no column choices to honour: every field, every time.
+  // While reviewing, the two a review is about; the others are a press away.
+  const shortReviewEditor = reviewingOnPhone && !showAllReviewFields;
   const phoneQuickEditFields = useMemo<QuickEditField[]>(
-    () => (['date', 'description', 'category', 'notes'] as const).filter(
-      field => field !== 'category' || canEditCategoryInPlace
+    () => (['date', 'description', 'category', 'notes'] as const).filter(field =>
+      field === 'category'
+        ? canEditCategoryInPlace
+        : !shortReviewEditor || field === 'description'
     ),
-    [canEditCategoryInPlace]
+    [canEditCategoryInPlace, shortReviewEditor]
   );
 
   /**
@@ -3430,8 +3447,50 @@ export default function AccountTransactions() {
     />
   );
 
+  /** What stands under the rows: lists that are not rows, and the add bar. */
+  const showsRegisterExtras = !tableExpanded && !reviewingOnPhone;
+  const backLabel = backTo ? backTo.label : 'Back to Accounts';
+  const goBack = (): void => {
+    if (backTo) {
+      navigate(backTo.path, { state: returnState(backTo) });
+    } else {
+      navigate(preserveDemoParam('/accounts', location.search));
+    }
+  };
+
   return (
     <div className="flex flex-col h-full">
+      {reviewingOnPhone ? (
+        <div className="mb-3 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={goBack}
+            aria-label={backLabel}
+            className="shrink-0 -ml-3 flex h-11 w-11 items-center justify-center text-gray-600 dark:text-gray-400"
+          >
+            <ArrowLeftIcon size={20} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-lg font-bold leading-tight text-gray-900 dark:text-white">
+              {account.name}
+            </h1>
+            {toReviewCount > 0 && (
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                {formatCount(toReviewCount)} to review
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setReviewOnly(false)}
+            className={`${TOOLBAR_QUIET_BUTTON} ${TOOLBAR_QUIET_IDLE} !w-auto shrink-0`}
+          >
+            Show all
+            <span className="sr-only"> of this account&apos;s transactions</span>
+          </button>
+        </div>
+      ) : (
+        <>
       {/* The way back.
           Normally to the accounts list; but a register reached from somewhere
           that said where it came from returns THERE instead, restored — the
@@ -3439,13 +3498,11 @@ export default function AccountTransactions() {
           leaving them on a settings page with the dialog gone. See
           utils/navigationProvenance. */}
       <button
-        onClick={() => (backTo
-          ? navigate(backTo.path, { state: returnState(backTo) })
-          : navigate(preserveDemoParam('/accounts', location.search)))}
+        onClick={goBack}
         className="flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 mb-3 self-start"
       >
         <ArrowLeftIcon size={16} />
-        <span className="text-sm">{backTo ? backTo.label : 'Back to Accounts'}</span>
+        <span className="text-sm">{backLabel}</span>
       </button>
 
       {/* Compact header with inline stat boxes. flex-wrap: the three stat
@@ -3542,6 +3599,8 @@ export default function AccountTransactions() {
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* The reason the dashboard sent them here, said where the money is. */}
       {attentionReason && (
@@ -3568,6 +3627,7 @@ export default function AccountTransactions() {
           does. */}
       {/* relative: the View panel spans THIS row edge to edge on a phone —
           see its own comment. Positioning context only; nothing else moves. */}
+      {!reviewingOnPhone && (
       <div className="relative grid grid-cols-3 items-stretch gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
         {/* display:contents on phones dissolves this wrapper so every button
             inside it is an equal grid cell of the row above; from sm it is the
@@ -3857,9 +3917,10 @@ export default function AccountTransactions() {
         </button>
         </div>
       </div>
+      )}
 
       {/* Search and Filter Bar (collapsed by default to keep one viewport) */}
-      {showFilters && (
+      {showFilters && !reviewingOnPhone && (
       <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-700 p-4">
         <div className="flex flex-col gap-4">
           <div className="flex flex-col lg:flex-row gap-4">
@@ -4048,6 +4109,7 @@ export default function AccountTransactions() {
           // that offers neither — a report, a Find result — gets the default
           // and says nothing.
           markAwaitingReview
+          showCount={!reviewingOnPhone}
           // THE SAME NODE THE DESKTOP TABLE GETS. The phone used to answer both
           // kinds of nothing with one sentence that told a user with an empty
           // register to adjust filters and a user with a filter to add
@@ -4067,6 +4129,7 @@ export default function AccountTransactions() {
             <MobileQuickEditCard
               transaction={t}
               note={enteredRowNote(t.id, 'card')}
+              onShowAllFields={shortReviewEditor ? () => setShowAllReviewFields(true) : undefined}
               onFullEditor={(row) => {
                 const withBalance = transactionsWithBalance.find(item => item.id === row.id);
                 if (withBalance) openFullEditor(withBalance);
@@ -4211,10 +4274,10 @@ export default function AccountTransactions() {
           faded — what the bank has authorised and not yet sent. Not rows of the
           register: nothing in it can be selected, edited or counted. Hidden
           with the rest of the chrome when the table is expanded. */}
-      {!tableExpanded && pendingAtBank && (
+      {showsRegisterExtras && pendingAtBank && (
         <PendingAtBankList pending={pendingAtBank} currency={registerCurrency} />
       )}
-      {!tableExpanded && (
+      {showsRegisterExtras && (
         <ExpectedItemsList
           items={expectedItems}
           currency={registerCurrency}
@@ -4223,7 +4286,7 @@ export default function AccountTransactions() {
       )}
       {/* A loan's payoff estimate: a forecast like the list above it, and drawn
           like it. Nothing unless the account is money owed with a rate said. */}
-      {!tableExpanded && <LoanPayoffNote account={account} currency={registerCurrency} />}
+      {showsRegisterExtras && <LoanPayoffNote account={account} currency={registerCurrency} />}
 
       {/* Bottom dock — ONE always-visible bar (hidden only in expanded mode).
           Editing a transaction happens up in the register now, on the row
@@ -4245,7 +4308,7 @@ export default function AccountTransactions() {
       )}
 
       {/* Quick Add Transaction (the dock's default mode) */}
-      {!tableExpanded && !hasMultiSelection && (
+      {showsRegisterExtras && !hasMultiSelection && (
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-md border border-gray-100 dark:border-gray-700 px-4 py-3">
         {/* max-w: the dock is as wide as the register, and a description box
             stretched across it left Amount and Add squeezed into the corner.

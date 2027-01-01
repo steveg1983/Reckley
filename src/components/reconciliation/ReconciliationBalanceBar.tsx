@@ -2,7 +2,9 @@ import React, { useState, useEffect, useRef, useId } from 'react';
 import { parseMoneyInput, toDecimal } from '../../utils/decimal';
 import MoneyInput from '../common/MoneyInput';
 import { useCurrencyDecimal } from '../../hooks/useCurrencyDecimal';
+import { useIsMobileViewport } from '../../hooks/useMediaQuery';
 import { formatDate } from '../../utils/dateFormatter';
+import { formatCount } from '../../utils/localeFormat';
 import { NEXT_ACTION_YELLOW } from '../../design-system/nextActionYellow';
 import { CONFIRM_BALANCE_HINT_ID } from './nextActionYellow';
 import { ChevronDownIcon, ChevronUpIcon } from '../icons';
@@ -101,26 +103,9 @@ export default function ReconciliationBalanceBar({
   // bare null could not tell "nothing pending" from "pending removal" apart.
   const [pendingBankBalance, setPendingBankBalance] = useState<{ value: number | null } | null>(null);
   const editFormRef = useRef<HTMLFormElement>(null);
-  /**
-   * FOLDED AWAY, ON A PHONE (owner, 12 Nov 2026, on the iPhone Duo's front
-   * screen): this bar is sticky, and at two figures a row with its captions it
-   * stood most of a phone screen tall — "the transactions to look at are hidden
-   * behind it all and there is no way you can reconcile an account on that
-   * screen". His remedy: an arrow that minimises the box, and brings it back to
-   * finish.
-   *
-   * Folded, it is one line: the Difference, which is the figure you watch while
-   * ticking rows, and the way back. Everything else is one press away, and
-   * nothing is unmounted — the confirmation, the editor and the hint Finalise
-   * is described by all keep their state and their ids.
-   *
-   * A PHONE-ONLY FOLD, by class and not by measuring: from `md` up the four
-   * figures sit on one row and there is nothing to win, so the control is not
-   * drawn there and a folded bar is shown whole. That also means opening the
-   * Duo with the bar folded cannot strand it folded with no arrow to press.
-   * Deliberately not remembered: each reconciliation starts with the figures.
-   */
-  const [folded, setFolded] = useState(false);
+  const isPhone = useIsMobileViewport();
+  /** A phone's other balances, asked for. Not remembered between visits. */
+  const [showsAll, setShowsAll] = useState(false);
   const figuresId = useId();
 
   const displayBankBalance = pendingBankBalance ? pendingBankBalance.value : bankBalance;
@@ -175,57 +160,222 @@ export default function ReconciliationBalanceBar({
     ? 'text-red-600 dark:text-red-400'
     : 'text-gray-900 dark:text-white';
 
-  return (
-    <div
-      className={`bg-white dark:bg-gray-800 rounded-xl border-2 border-gray-200 dark:border-gray-700 ${
-        folded ? 'px-4 py-1 md:p-4' : 'p-4'
+  /** The closing balance itself: a figure to press, its box, or the offer of one. */
+  const closingFigure = displayBankBalance != null && !isEditingBankBalance ? (
+    <button
+      type="button"
+      onClick={() => {
+        setEditValue(String(displayBankBalance));
+        setIsEditingBankBalance(true);
+      }}
+      /* Colour is never the only signal: the reason is spoken here too,
+         and only while the paragraph holding it is actually rendered. */
+      aria-describedby={awaitingConfirmation ? CONFIRM_BALANCE_HINT_ID : undefined}
+      /* The border width is carried in BOTH branches (transparent once
+         confirmed) so resolving the yellow does not move the figure. */
+      className={`text-lg font-bold border rounded-lg px-2 py-0.5 transition-colors cursor-pointer ${
+        awaitingConfirmation
+          ? NEXT_ACTION_YELLOW
+          : 'border-transparent text-gray-900 dark:text-white hover:text-primary'
       }`}
+      title="Click to change or remove"
     >
-      {folded && (
-        <div className="md:hidden flex items-center justify-between gap-3">
-          <p className="min-w-0 truncate text-sm text-gray-500 dark:text-gray-400">
-            Difference{' '}
-            {difference != null ? (
-              <span className={`font-bold ${differenceTone}`}>{formatCurrency(difference, currency)}</span>
-            ) : (
-              <span className="font-bold text-gray-400">—</span>
-            )}
-          </p>
-          <button
-            type="button"
-            onClick={() => setFolded(false)}
-            aria-expanded={false}
-            aria-controls={figuresId}
-            className="shrink-0 min-h-[44px] flex items-center gap-1 text-sm font-medium text-gray-700 dark:text-gray-300"
-          >
-            Show balances
-            <ChevronDownIcon size={18} />
-          </button>
-        </div>
-      )}
-      <div id={figuresId} className={folded ? 'hidden md:block' : undefined}>
-      {/* The way to fold it — see `folded`. Words beside the arrow, because an
-          arrow alone does not say what it hides. AT THE TOP, where "Show
-          balances" will stand: it first shipped under the figures, and on the
-          very screen it was built for the box's foot sat behind the nav pill,
-          so the control could not be seen or pressed (owner, 12 Nov 2026: "I
-          can't see the hide balances?"). The top of a sticky box is the one
-          part of it that is always on screen. */}
-      <div className="md:hidden -mt-3 flex justify-end">
+      {formatCurrency(displayBankBalance, currency)}
+    </button>
+  ) : isEditingBankBalance ? (
+    /* w-full because the cell is now a centring flex column, which
+       would otherwise shrink this form to its content and leave the
+       input narrower than the figure it replaces. */
+    <form ref={editFormRef} onSubmit={handleBankBalanceSubmit} className="w-full flex flex-col gap-1">
+      <MoneyInput
+        // An overdrawn account's statement balance is negative.
+        allowNegative
+        value={editValue}
+        onChange={value => {
+          // Editing withdraws the agreement, the instant the figure
+          // stops being the one that was agreed to. Nothing is
+          // confirmed by accident here.
+          setEditValue(value);
+          onBalanceEdited?.();
+        }}
+        /* The editor is the affordance in its open state, so it wears
+           the same yellow — the first keystroke that withdraws a
+           confirmation turns the box and Finalize together. Swapped,
+           never appended: the dark surface classes below and the
+           token's would otherwise both apply and Tailwind would settle
+           it by CSS source order. */
+        className={`w-full px-2 py-1 text-sm border rounded ${
+          awaitingConfirmation
+            ? NEXT_ACTION_YELLOW
+            : 'dark:bg-gray-700 dark:border-gray-600 dark:text-white'
+        }`}
+        aria-label="Closing balance"
+        aria-describedby={awaitingConfirmation ? CONFIRM_BALANCE_HINT_ID : undefined}
+        autoFocus
+        onKeyDown={event => {
+          // Enter commits AND confirms. Written out rather than left to
+          // the form's implicit submission, which a browser only
+          // performs while this is the single field in the form — a
+          // second one added here would silently take the key away.
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          handleBankBalanceSubmit();
+        }}
+        onBlur={event => {
+          // Moving onto Remove is still inside the editor. Closing here
+          // would unmount that button before its click ever landed.
+          if (editFormRef.current?.contains(event.relatedTarget)) return;
+          if (editValue.trim()) {
+            handleBankBalanceSubmit();
+          } else {
+            setIsEditingBankBalance(false);
+            setEditValue('');
+          }
+        }}
+      />
+      {/* Only ever offered against a figure that exists — and only from
+          inside the editor, so it takes a deliberate click to reach.
+          preventDefault on mousedown keeps focus in the field: Safari
+          does not focus a button on click, so the blur above would
+          otherwise close the form out from under this one. */}
+      {displayBankBalance != null && (
         <button
           type="button"
-          onClick={() => setFolded(true)}
-          aria-expanded
-          aria-controls={figuresId}
-          className="min-h-[44px] flex items-center gap-1 text-sm font-medium text-gray-700 dark:text-gray-300"
+          onMouseDown={event => event.preventDefault()}
+          onClick={() => applyBankBalance(null)}
+          title={removeConsequence}
+          aria-label={removeConsequence}
+          className="text-xs text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:underline"
         >
-          Hide balances
-          <ChevronUpIcon size={18} />
+          Remove
         </button>
+      )}
+    </form>
+  ) : (
+    <button
+      type="button"
+      onClick={() => setIsEditingBankBalance(true)}
+      aria-describedby={awaitingConfirmation ? CONFIRM_BALANCE_HINT_ID : undefined}
+      className={`text-sm font-medium border rounded-lg px-2 py-0.5 transition-colors ${
+        awaitingConfirmation
+          ? NEXT_ACTION_YELLOW
+          : 'border-transparent text-primary hover:underline'
+      }`}
+    >
+      Enter balance
+    </button>
+  );
+
+  /** Agreeing to it, or the word that says it is agreed. */
+  const confirmation = displayBankBalance != null && !isEditingBankBalance && (
+    balanceConfirmed ? (
+      /* A STATUS WORD, NOT A CONTROL (Design, 28 Aug §7). "Confirmed"
+         sat in link blue one line under where "Confirm" had been a real
+         button, so a past-tense fact invited a press that does nothing —
+         the affordance rule, already ruled on twice. Neutral caption
+         treatment: there is nothing here to do. */
+      <p className="mt-1 px-2 py-0.5 text-xs font-medium rounded border border-transparent text-gray-500 dark:text-gray-400">
+        Confirmed
+      </p>
+    ) : (
+      <button
+        type="button"
+        onClick={() => onConfirmBalance?.(displayBankBalance)}
+        title={CONFIRM_BALANCE_CONSEQUENCE}
+        /* The quiet bordered secondary. This is a real press, but not
+           the page's primary one — Finalize is, and it wears the yellow
+           thread. A blue outline here competed with it for a colour
+           nobody chose. */
+        className="mt-1 px-2 py-0.5 text-xs font-medium rounded border border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+      >
+        Confirm
+      </button>
+    )
+  );
+
+  /**
+   * ON A PHONE, TWO FIGURES AND A LINE (owner, 1 Jan 2027). This box is fixed
+   * over the list, and with four figures, their captions and the totals it
+   * covered the transactions it is there to settle; he first asked for an arrow
+   * to fold it (12 Nov 2026), and then for a screen that did not need folding.
+   * What stays is what the job is worked by: the closing balance, agreed to
+   * here, and the Difference it leaves. The rest opens under them.
+   */
+  if (isPhone) {
+    return (
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 px-3 pt-2 pb-1">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-gray-500 dark:text-gray-400">Closing Balance</p>
+            <div className="-ml-2">{closingFigure}</div>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="text-xs text-gray-500 dark:text-gray-400">Difference</p>
+            {/* As tall as the closing balance's button, so the two line up. */}
+            <p className={`flex h-11 items-center justify-end text-lg font-bold ${
+              difference != null ? differenceTone : 'text-gray-400'
+            }`}>
+              {difference != null ? formatCurrency(difference, currency) : '—'}
+            </p>
+          </div>
+        </div>
+        {/* Confirm is down here because two long balances fill the line above. */}
+        <div className="flex items-center gap-3 [&>button]:shrink-0">
+          {awaitingConfirmation && confirmation}
+          {awaitingConfirmation ? (
+            <p id={CONFIRM_BALANCE_HINT_ID} className="text-xs text-amber-700 dark:text-amber-400">
+              {displayBankBalance != null
+                ? 'Confirm this balance to finish.'
+                : 'Enter the closing balance to finish.'}
+            </p>
+          ) : (
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Confirmed{clearedSummary ? ` · ${formatCount(clearedSummary.awaitingFinalizeCount)} marked` : ''}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowsAll(!showsAll)}
+            aria-expanded={showsAll}
+            aria-controls={showsAll ? figuresId : undefined}
+            className="ml-auto min-h-[44px] flex items-center gap-1 text-sm font-medium text-gray-700 dark:text-gray-300"
+          >
+            {showsAll ? 'Less' : 'All balances'}
+            {showsAll ? <ChevronUpIcon size={16} /> : <ChevronDownIcon size={16} />}
+          </button>
+        </div>
+        {showsAll && (
+          <dl
+            id={figuresId}
+            className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 border-t border-gray-100 dark:border-gray-700 py-2 text-sm text-gray-600 dark:text-gray-400 [&>dd]:text-right [&>dd]:font-semibold [&>dd]:text-gray-900 dark:[&>dd]:text-white"
+          >
+            <dt>Account Balance</dt>
+            <dd>{formatCurrency(accountBalance, currency)}</dd>
+            <dt>Cleared Balance</dt>
+            <dd>{formatCurrency(clearedBalance, currency)}</dd>
+            {clearedSummary && clearedSummary.totalCount > 0 && (
+              <>
+                <dt>Marked deposits ({formatCount(clearedSummary.depositsCount)})</dt>
+                <dd>{formatCurrency(clearedSummary.depositsTotal, currency)}</dd>
+                <dt>Marked payments ({formatCount(clearedSummary.paymentsCount)})</dt>
+                <dd>{formatCurrency(clearedSummary.paymentsTotal, currency)}</dd>
+              </>
+            )}
+            {lastReconciledDate != null && lastReconciledBalance != null && (
+              <>
+                <dt>Last reconciled, {formatDate(lastReconciledDate)}</dt>
+                <dd>{formatCurrency(lastReconciledBalance, currency)}</dd>
+              </>
+            )}
+          </dl>
+        )}
       </div>
-      {/* Four figures side by side needs ~90px each; a 375px phone has room
-          for two. */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+    );
+  }
+
+  return (
+    <div className="bg-white dark:bg-gray-800 rounded-xl border-2 border-gray-200 dark:border-gray-700 p-4">
+      <div className="grid grid-cols-4 gap-4">
         {/* Closing Balance — the statement's ending figure, Money's own name
             for it, and the one this reconciliation is settled against. Not the
             account's live "Bank Bal" on the Accounts page: that is whatever the
@@ -240,110 +390,7 @@ export default function ReconciliationBalanceBar({
             other cells' vertical rhythm. */}
         <div className="flex flex-col items-center text-center">
           <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Closing Balance</p>
-          {displayBankBalance != null && !isEditingBankBalance ? (
-            <button
-              type="button"
-              onClick={() => {
-                setEditValue(String(displayBankBalance));
-                setIsEditingBankBalance(true);
-              }}
-              /* Colour is never the only signal: the reason is spoken here too,
-                 and only while the paragraph holding it is actually rendered. */
-              aria-describedby={awaitingConfirmation ? CONFIRM_BALANCE_HINT_ID : undefined}
-              /* The border width is carried in BOTH branches (transparent once
-                 confirmed) so resolving the yellow does not move the figure. */
-              className={`text-lg font-bold border rounded-lg px-2 py-0.5 transition-colors cursor-pointer ${
-                awaitingConfirmation
-                  ? NEXT_ACTION_YELLOW
-                  : 'border-transparent text-gray-900 dark:text-white hover:text-primary'
-              }`}
-              title="Click to change or remove"
-            >
-              {formatCurrency(displayBankBalance, currency)}
-            </button>
-          ) : isEditingBankBalance ? (
-            /* w-full because the cell is now a centring flex column, which
-               would otherwise shrink this form to its content and leave the
-               input narrower than the figure it replaces. */
-            <form ref={editFormRef} onSubmit={handleBankBalanceSubmit} className="w-full flex flex-col gap-1">
-              <MoneyInput
-                // An overdrawn account's statement balance is negative.
-                allowNegative
-                value={editValue}
-                onChange={value => {
-                  // Editing withdraws the agreement, the instant the figure
-                  // stops being the one that was agreed to. Nothing is
-                  // confirmed by accident here.
-                  setEditValue(value);
-                  onBalanceEdited?.();
-                }}
-                /* The editor is the affordance in its open state, so it wears
-                   the same yellow — the first keystroke that withdraws a
-                   confirmation turns the box and Finalize together. Swapped,
-                   never appended: the dark surface classes below and the
-                   token's would otherwise both apply and Tailwind would settle
-                   it by CSS source order. */
-                className={`w-full px-2 py-1 text-sm border rounded ${
-                  awaitingConfirmation
-                    ? NEXT_ACTION_YELLOW
-                    : 'dark:bg-gray-700 dark:border-gray-600 dark:text-white'
-                }`}
-                aria-label="Closing balance"
-                aria-describedby={awaitingConfirmation ? CONFIRM_BALANCE_HINT_ID : undefined}
-                autoFocus
-                onKeyDown={event => {
-                  // Enter commits AND confirms. Written out rather than left to
-                  // the form's implicit submission, which a browser only
-                  // performs while this is the single field in the form — a
-                  // second one added here would silently take the key away.
-                  if (event.key !== 'Enter') return;
-                  event.preventDefault();
-                  handleBankBalanceSubmit();
-                }}
-                onBlur={event => {
-                  // Moving onto Remove is still inside the editor. Closing here
-                  // would unmount that button before its click ever landed.
-                  if (editFormRef.current?.contains(event.relatedTarget)) return;
-                  if (editValue.trim()) {
-                    handleBankBalanceSubmit();
-                  } else {
-                    setIsEditingBankBalance(false);
-                    setEditValue('');
-                  }
-                }}
-              />
-              {/* Only ever offered against a figure that exists — and only from
-                  inside the editor, so it takes a deliberate click to reach.
-                  preventDefault on mousedown keeps focus in the field: Safari
-                  does not focus a button on click, so the blur above would
-                  otherwise close the form out from under this one. */}
-              {displayBankBalance != null && (
-                <button
-                  type="button"
-                  onMouseDown={event => event.preventDefault()}
-                  onClick={() => applyBankBalance(null)}
-                  title={removeConsequence}
-                  aria-label={removeConsequence}
-                  className="text-xs text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:underline"
-                >
-                  Remove
-                </button>
-              )}
-            </form>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setIsEditingBankBalance(true)}
-              aria-describedby={awaitingConfirmation ? CONFIRM_BALANCE_HINT_ID : undefined}
-              className={`text-sm font-medium border rounded-lg px-2 py-0.5 transition-colors ${
-                awaitingConfirmation
-                  ? NEXT_ACTION_YELLOW
-                  : 'border-transparent text-primary hover:underline'
-              }`}
-            >
-              Enter balance
-            </button>
-          )}
+          {closingFigure}
 
           {/* Confirm sits under the figure it is about, third in the column. It
               is offered whenever there is a figure to agree to — including
@@ -366,31 +413,7 @@ export default function ReconciliationBalanceBar({
               their own click target, and reserving a phantom line for a control
               that cannot exist in that mode would be inventing space to hold
               nothing. */}
-          {displayBankBalance != null && !isEditingBankBalance && (
-            balanceConfirmed ? (
-              /* A STATUS WORD, NOT A CONTROL (Design, 28 Aug §7). "Confirmed"
-                 sat in link blue one line under where "Confirm" had been a real
-                 button, so a past-tense fact invited a press that does nothing —
-                 the affordance rule, already ruled on twice. Neutral caption
-                 treatment: there is nothing here to do. */
-              <p className="mt-1 px-2 py-0.5 text-xs font-medium rounded border border-transparent text-gray-500 dark:text-gray-400">
-                Confirmed
-              </p>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onConfirmBalance?.(displayBankBalance)}
-                title={CONFIRM_BALANCE_CONSEQUENCE}
-                /* The quiet bordered secondary. This is a real press, but not
-                   the page's primary one — Finalize is, and it wears the yellow
-                   thread. A blue outline here competed with it for a colour
-                   nobody chose. */
-                className="mt-1 px-2 py-0.5 text-xs font-medium rounded border border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
-              >
-                Confirm
-              </button>
-            )
-          )}
+          {confirmation}
         </div>
 
         {/* Account Balance */}
@@ -486,7 +509,6 @@ export default function ReconciliationBalanceBar({
           </span>
         </div>
       )}
-      </div>
     </div>
   );
 }
