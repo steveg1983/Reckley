@@ -132,6 +132,8 @@ export const PREFERENCE_KEYS_HOLDING_IDS = {
   idArray: [
     'dashboardKeyAccounts',
     'reportsAccountFilterIds',
+    'reportsCashflowAlso',
+    'reportsCashflowNot',
     'dashboardKeyBudgets',
     'mutedBudgetAlerts',
   ] as readonly string[],

@@ -662,16 +662,22 @@ const BINARY = path.join(REPO, 'apps', 'desktop', 'src-tauri', 'target', 'releas
  * Intended (31 Dec 2026): files kept in a folder beside the ledger. The figure
  * includes what the pull requests since the line above brought unrecorded.
  * Budgets raised on the owner's word: 3870 / 1208.
+ *
+ *     + cashflow report       3871.6 KiB raw   1210.0 KiB gzip    +41.0 / +14.2
+ *
+ * Intended (1 Jan 2027): about 17 / 6 of it is the Cashflow report, the rest
+ * the phone and iPad work that came in unrecorded since the line above.
+ * Budgets raised on the owner's word: 3890 / 1216.
  */
-const BASELINE_TOTAL_RAW_KIB = 3830.6;
-const BASELINE_TOTAL_GZIP_KIB = 1195.8;
+const BASELINE_TOTAL_RAW_KIB = 3871.6;
+const BASELINE_TOTAL_GZIP_KIB = 1210.0;
 
 // ~1% above measured — see "WHY THE NEW BUDGETS ARE WHERE THEY ARE" above. The
 // convention this file inherited was ~10%; the eviction of 2026-09-01 spent that
 // slack deliberately rather than banking it, so this is tight ON PURPOSE and
 // intended growth is expected to raise it in the commit that causes it.
-const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 3870);
-const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1208);
+const MAX_TOTAL_RAW_KIB = Number(process.env.DESKTOP_MAX_TOTAL_RAW_KIB ?? 3890);
+const MAX_TOTAL_GZIP_KIB = Number(process.env.DESKTOP_MAX_TOTAL_GZIP_KIB ?? 1216);
 
 const isReport = process.argv.includes('--report');
 
