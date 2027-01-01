@@ -1333,6 +1333,15 @@ is which, check every line, save the ones that are ready.
   timed ones included. Settings stay. A new copy of a name or a figure in
   `localStorage` must be added there.
 
+### Claude can read what is coming (2027‑01‑01)
+
+- **Three read tools** (`api/_lib/mcp/forecastTools`), for Ask and the connector: an account's forecast, expected payments,
+  confirmed recurring payments. They run the screens' own functions and work nothing out for themselves.
+- **`api/_lib/forecast-ledger` is the one reader** of what a forecast is built from on the server; the phone's warning uses it
+  too. Null means it was not read whole, and nothing is forecast from it.
+- ⚠️ A forecast holds no everyday spending. The tools and Ask's instructions both say so; keep it said.
+- Investment holdings are not readable by either yet.
+
 ### Plan's Actuals are the reports' figures (2027‑01‑01)
 
 - **What is income and what is spending is `computeIncomeExpense`'s answer, on every page.** Plan summed for itself, by size:
