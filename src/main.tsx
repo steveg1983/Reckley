@@ -278,6 +278,10 @@ const clerkAppearance: Appearance = {
     headerSubtitle: { color: '#6b7280' },
     // Social / secondary buttons stay neutral (near-black label, never blue).
     socialButtonsBlockButton: { color: '#111827' },
+    // "Don't have an account?  Sign up": index.css makes a link 44px tall on a
+    // touch screen, and Clerk lines the two up by their tops, so the link hung
+    // half a line below its sentence on every phone.
+    footerAction: { alignItems: 'center' },
     /*
      * THE MODAL CLEARS THE PHONE'S CUT-OUTS. On the owner's iPhone Duo the
      * account window ran to the right edge and its close ✕ sat under the
