@@ -1521,6 +1521,13 @@ is which, check every line, save the ones that are ready.
   (`basis-full sm:basis-0` or `w-full sm:w-auto`). `listsFitAPhone.test.ts` names the lists held to it.
 - The demo's Trash and Past imports start empty and Documents needs an account, so they pass any walk. Put rows in first.
 
+### Duplicates and bank connections on a phone (2027‑01‑01)
+
+- **Find duplicates opens with the payments there**; what the lists mean and the choices wait behind More. ⚠️ Nothing that
+  says what a delete does is hidden: the review window still says all of it.
+- **The bank window's buttons carry words on a phone**, and a bank that needs reconnecting shows only Reconnect and Disconnect.
+- To look at the bank window without an account, write its HTML out from a test with made-up banks and lay it over the demo.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other

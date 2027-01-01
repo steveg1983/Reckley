@@ -1000,6 +1000,18 @@ describe('DuplicateSweepModal — leaving and coming back', () => {
     expect(screen.getByTitle('Sort by amount size')).toHaveTextContent('Amount ↑');
   });
 
+  it('keeps its choices behind More on a phone until they are asked for', () => {
+    renderModal();
+    const more = screen.getByRole('button', { name: /^More/ });
+    const daysApart = screen.getByLabelText(/Within/).closest('label');
+
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(daysApart).toHaveClass('hidden', 'sm:block');
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(daysApart).not.toHaveClass('hidden');
+  });
+
   it('marks nothing when the dialog was opened the ordinary way', () => {
     renderWithProbe();
 
