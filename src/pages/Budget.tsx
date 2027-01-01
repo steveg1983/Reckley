@@ -1,9 +1,10 @@
-import { useState, useMemo, useEffect, useCallback, Suspense } from 'react';
+import { useState, useMemo, useEffect, useCallback, useId, Suspense } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { preserveDemoParam } from '../utils/navigation';
 import { OPEN_PARAM, OPEN_BUDGET_WIZARD } from '../utils/pageOpenLink';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useNotifications, type BudgetAlert } from '../contexts/NotificationContext';
 import { useToast } from '../contexts/ToastContext';
 import { BellIcon, ChevronDownIcon, ChevronRightIcon } from '../components/icons';
@@ -19,6 +20,7 @@ import { lazyWithRecovery } from '../utils/lazyWithRecovery';
 import { WholePoundsScope, WholePoundsToggle } from '../contexts/WholePoundsContext';
 import { NegativesInRedToggle, useNegativeTone } from '../contexts/NegativesInRedContext';
 import PageTip from '../components/PageTip';
+import MoreDots from '../components/MoreDots';
 import EmptyState from '../components/EmptyState';
 import { foreignCurrencyAccountIds } from '../utils/budgetSpending';
 import { useFlowConvert } from '../hooks/useFlowConvert';
@@ -110,6 +112,13 @@ function BudgetView() {
       else next.add(id);
       return next;
     });
+  const isPhoneWidth = useMediaQuery('(max-width: 639.98px)');
+  const [showMoreControls, setShowMoreControls] = useState(false);
+  const controlsId = useId();
+  const moreControlsId = `${controlsId}-more`;
+  // On a phone a card's Active, Edit and Delete open from its own dots, one
+  // card at a time, as an account's do.
+  const [budgetWithActions, setBudgetWithActions] = useState<string | null>(null);
   const { formatCurrency, displayCurrency } = useCurrencyDecimal();
   // "Negatives in red" (owner, 14 Nov 2026): one setting for the whole app.
   // Nearly every figure here already has a colour with a meaning — over or
@@ -457,24 +466,28 @@ function BudgetView() {
   }, [budgetsWithSpent]);
 
   /**
+   * `tone` colours a total by its sign where that is asked for (Remaining),
+   * neutral at zero — £0.00 in green reads as good news on a page with
+   * nothing set up.
+   */
+  const totalColour = (value: DecimalInstance, tone: 'plain' | 'signed' = 'plain'): string =>
+    tone === 'plain' || value.isZero()
+      ? negativeTone(value.toNumber(), 'text-gray-900 dark:text-white')
+      : value.greaterThan(0) ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400';
+
+  /**
    * One of the three summary cards' figures: the single rhythm's total, big,
-   * or one line per rhythm when the page holds more than one. `tone` colours
-   * a figure by its sign where the card asks for it (Remaining), neutral at
-   * zero — £0.00 in green reads as good news on a page with nothing set up.
+   * or one line per rhythm when the page holds more than one.
    */
   const renderTotal = (
     pick: (total: (typeof rhythmTotals)[number]) => DecimalInstance,
     tone: 'plain' | 'signed' = 'plain'
   ): React.JSX.Element => {
-    const colour = (value: DecimalInstance): string =>
-      tone === 'plain' || value.isZero()
-        ? negativeTone(value.toNumber(), 'text-gray-900 dark:text-white')
-        : value.greaterThan(0) ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400';
     if (rhythmTotals.length === 1) {
       const value = pick(rhythmTotals[0]);
       return (
         <>
-          <p className={`text-page font-bold ${colour(value)}`}>{formatCurrency(value)}</p>
+          <p className={`text-page font-bold ${totalColour(value, tone)}`}>{formatCurrency(value)}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400">{rhythmTotals[0].label} budgets</p>
         </>
       );
@@ -486,7 +499,7 @@ function BudgetView() {
           return (
             <div key={total.label} className="flex items-baseline justify-between gap-3">
               <dt className="text-xs text-gray-500 dark:text-gray-400">{total.label}</dt>
-              <dd className={`text-card font-bold tabular-nums ${colour(value)}`}>{formatCurrency(value)}</dd>
+              <dd className={`text-card font-bold tabular-nums ${totalColour(value, tone)}`}>{formatCurrency(value)}</dd>
             </div>
           );
         })}
@@ -503,26 +516,117 @@ function BudgetView() {
   // over the empty page, and the folds answer to the same rule.
   const featuresEarned = !isLoading && budgets.length > 0;
 
+  // Only worth offering once there is a grid to arrange. One card in an order
+  // is not an order.
+  const orderChoice = budgetsWithSpent.length > 1 ? (
+    <div className="flex min-w-0 flex-1 items-center gap-2 sm:mr-auto sm:flex-none">
+      <label htmlFor="budget-order" className="text-dense text-gray-500 dark:text-gray-400">
+        Order
+      </label>
+      <select
+        id="budget-order"
+        value={budgetOrder}
+        onChange={e => setBudgetOrder(e.target.value as typeof budgetOrder)}
+        className="min-w-0 flex-1 px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white sm:flex-none"
+      >
+        <option value="group">By category group</option>
+        <option value="az">A–Z</option>
+        <option value="used">Most used first</option>
+        <option value="largest">Largest budget first</option>
+      </select>
+    </div>
+  ) : null;
+
+  // Offered only when some budget HAS months to be read by.
+  const viewChoice = budgetsWithSpent.some(b => b.hasMonths)
+    ? <BudgetViewChoice id="budget-view" view={budgetView} onChange={setBudgetView} />
+    : null;
+
+  // The evidence-first way in (owner, 29 Aug): a budget set against what you
+  // actually spent beats one guessed at a blank box. Offered BESIDE the
+  // single-budget button rather than instead of it — the two answer different
+  // questions, "set them all up" and "add this one".
+  const setUpButton = (
+    <button
+      onClick={() => setIsSetupOpen(true)}
+      className="inline-flex items-center justify-center gap-2 px-4 py-2 border border-line dark:border-gray-600 text-gray-700 dark:text-gray-200 text-body font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+      title="Set budgets against what you actually spent"
+    >
+      Set up budgets
+    </button>
+  );
+
+  // ON A PHONE the order of the list sits under the totals, right above the
+  // list, and the rest is behind More, as on the Dashboard. With too few
+  // budgets to order, setting them up is what the row offers instead.
+  const phoneControls = (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        {orderChoice ?? <div className="flex flex-1 [&>button]:flex-1">{setUpButton}</div>}
+        <button
+          type="button"
+          onClick={() => setShowMoreControls(!showMoreControls)}
+          aria-expanded={showMoreControls}
+          aria-controls={showMoreControls ? moreControlsId : undefined}
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 transition-colors"
+        >
+          More
+          <span className="sr-only"> controls: how budgets are read and shown</span>
+          {showMoreControls ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+        </button>
+      </div>
+      {showMoreControls && (
+        <div id={moreControlsId} className="grid gap-2">
+          {viewChoice}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <NegativesInRedToggle />
+            <WholePoundsToggle />
+          </div>
+          {orderChoice && setUpButton}
+        </div>
+      )}
+    </div>
+  );
+
+  // The three totals side by side: as three cards they filled the phone's
+  // screen before the first budget. The rhythms still never add up together.
+  const phoneTotals = (
+    <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 px-4 py-3">
+      <table className="w-full table-fixed text-right" aria-label="Budget totals">
+        <thead>
+          <tr className="text-xs text-gray-500 dark:text-gray-400">
+            <th scope="col" className="text-left font-normal">Budgeted</th>
+            <th scope="col" className="font-normal">Spent</th>
+            <th scope="col" className="font-normal">Remaining</th>
+          </tr>
+        </thead>
+        {rhythmTotals.map(total => (
+          <tbody key={total.label}>
+            <tr>
+              <th scope="rowgroup" colSpan={3} className="pt-1.5 text-left text-xs font-normal text-gray-500 dark:text-gray-400">
+                {total.label}
+              </th>
+            </tr>
+            <tr className="text-[length:clamp(0.8125rem,4vw,1rem)] font-bold tabular-nums [overflow-wrap:anywhere]">
+              <td className={`text-left ${totalColour(total.budgeted)}`}>{formatCurrency(total.budgeted)}</td>
+              <td className={totalColour(total.spent)}>{formatCurrency(total.spent)}</td>
+              <td className={totalColour(total.remaining, 'signed')}>{formatCurrency(total.remaining)}</td>
+            </tr>
+          </tbody>
+        ))}
+      </table>
+    </div>
+  );
+
   return (
     <PageWrapper
       title="Budget"
       rightContent={budgetsUnread ? undefined : (
         <div className="flex items-center gap-2">
-        {/* The evidence-first way in (owner, 29 Aug): a budget set against
-            what you actually spent beats one guessed at a blank box. Offered
-            BESIDE the single-budget button rather than instead of it — the
-            two answer different questions, "set them all up" and "add this
-            one". */}
-        <button
-          onClick={() => setIsSetupOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 border border-line dark:border-gray-600 text-gray-700 dark:text-gray-200 text-body font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-          title="Set budgets against what you actually spent"
-        >
-          Set up budgets
-        </button>
+        {!isPhoneWidth && setUpButton}
         <button
           onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-[#1a2332] text-white text-body font-medium rounded-lg hover:bg-[#2d3a4d] transition-colors shadow-sm"
+          className="inline-flex items-center gap-2 whitespace-nowrap px-4 py-2 bg-[#1a2332] text-white text-body font-medium rounded-lg hover:bg-[#2d3a4d] transition-colors shadow-sm"
           title="Create a budget"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -537,44 +641,26 @@ function BudgetView() {
       )}
     >
 
-      <div className="flex flex-wrap items-center justify-end gap-3 mb-2">
-        {/* Only worth offering once there is a grid to arrange. One card in
-            an order is not an order. */}
-        {budgetsWithSpent.length > 1 && (
-          <div className="flex items-center gap-2 mr-auto">
-            <label htmlFor="budget-order" className="text-dense text-gray-500 dark:text-gray-400">
-              Order
-            </label>
-            <select
-              id="budget-order"
-              value={budgetOrder}
-              onChange={e => setBudgetOrder(e.target.value as typeof budgetOrder)}
-              className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-            >
-              <option value="group">By category group</option>
-              <option value="az">A–Z</option>
-              <option value="used">Most used first</option>
-              <option value="largest">Largest budget first</option>
-            </select>
-          </div>
-        )}
-        {/* Offered only when some budget HAS months to be read by. */}
-        {budgetsWithSpent.some(b => b.hasMonths) && (
-          <BudgetViewChoice id="budget-view" view={budgetView} onChange={setBudgetView} />
-        )}
-        <NegativesInRedToggle />
-        <WholePoundsToggle />
-      </div>
+      {!isPhoneWidth && (
+        <div className="flex flex-wrap items-center justify-end gap-3 mb-2">
+          {orderChoice}
+          {viewChoice}
+          <NegativesInRedToggle />
+          <WholePoundsToggle />
+        </div>
+      )}
       {/* The budgets — the page itself. */}
       {(
-        <div className="grid gap-6">
+        <div className="grid gap-3 sm:gap-6">
         {/* Summary Cards — HIDDEN WHILE THERE ARE NO BUDGETS (Claude Design,
             22 Aug §3). Three £0.00 cards above "no budgets yet" are furniture
             for data that isn't there — the same finding as the column strip
             over an empty table, and the empty state below should be the first
             thing the page says. Skeletons still show while loading, because a
             loading page doesn't yet know it is empty. */}
-        {(isLoading || budgets.length > 0) && (
+        {isPhoneWidth && !isLoading && rhythmTotals.length > 0 && phoneTotals}
+        {isPhoneWidth && !isLoading && !budgetsUnread && phoneControls}
+        {(isLoading || (budgets.length > 0 && !isPhoneWidth)) && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
           <div className="flex items-center justify-between">
@@ -618,8 +704,8 @@ function BudgetView() {
         )}
 
         {/* Budgets List */}
-        <div className="pt-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="sm:pt-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
         {isLoading ? (
           <>
             <SkeletonCard className="h-48" />
@@ -630,12 +716,12 @@ function BudgetView() {
         ) : orderedBudgets.map(budget => budget && (
           <div
             key={budget.id}
-            className={`bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6 ${
+            className={`bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 sm:p-6 ${
               budget.isActive === false ? 'opacity-60' : ''
             }`}
           >
-            <div className="flex justify-between items-start mb-4">
-              <div>
+            <div className="mb-1 flex flex-wrap items-start justify-between sm:mb-4 sm:flex-nowrap">
+              <div className="min-w-0 flex-1 sm:flex-initial">
                 <h3 className="text-card font-semibold text-gray-900 dark:text-white">
                   {getBudgetCategoryLabel(budget)}
                 </h3>
@@ -654,7 +740,22 @@ function BudgetView() {
                   {budget.isActive === false && ' (Inactive)'}
                 </p>
               </div>
-              <div className="flex gap-3">
+              {isPhoneWidth && (
+                <button
+                  type="button"
+                  onClick={() => setBudgetWithActions(open => (open === budget.id ? null : budget.id))}
+                  aria-expanded={budgetWithActions === budget.id}
+                  aria-controls={`${controlsId}-actions-${budget.id}`}
+                  aria-label={`Buttons for ${getBudgetCategoryLabel(budget)}`}
+                  className="-mr-2 inline-flex h-9 w-8 !min-h-0 !min-w-0 touch-target-small items-center justify-center rounded-md text-gray-500 dark:text-gray-400"
+                >
+                  <MoreDots />
+                </button>
+              )}
+              <div
+                id={`${controlsId}-actions-${budget.id}`}
+                className={`${isPhoneWidth && budgetWithActions !== budget.id ? 'hidden' : 'flex'} w-full items-center justify-end gap-3 sm:w-auto`}
+              >
                 <button
                   onClick={() => void handleToggleActive(budget.id, budget.isActive)}
                   /* Two neutral grounds one step apart, the pair the C/R chips
@@ -691,7 +792,7 @@ function BudgetView() {
               </div>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-1.5 sm:space-y-3">
               {/* A budget whose first day is still to come has no spend to
                   draw and no percentage to claim: "0% used" would read as a
                   budget nobody has touched, when it is one that has not begun.

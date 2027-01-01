@@ -1442,6 +1442,13 @@ is which, check every line, save the ones that are ready.
 - Income and expenses are a line each, at the size the owner asked for twice: never shrink them to sit side by side.
 - A budget's name wraps on a phone. Cut short, two budgets in one group read the same.
 
+### On a phone, the Budget page opens with the totals (2027‑01‑01)
+
+- **One table of three figures a rhythm, then the order of the list, then the budgets.** From `sm` up the page is as it was.
+- Behind More: how longer budgets are read, the display choices, and Set up budgets (on the row itself when there are
+  too few budgets to order). A card's Active, Edit and Delete open from its dots, one card at a time.
+- `components/MoreDots` is the one drawing of those dots, here and on Accounts.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other

@@ -36,7 +36,7 @@ export default function BudgetViewChoice({ id, view, onChange }: BudgetViewChoic
         id={id}
         value={view}
         onChange={event => onChange(parseBudgetView(event.target.value))}
-        className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+        className="w-full sm:w-auto px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
       >
         {OPTIONS.map(option => (
           <option key={option.value} value={option.value}>

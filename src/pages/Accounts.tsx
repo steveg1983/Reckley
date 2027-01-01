@@ -11,6 +11,7 @@ import { CHROME_HAS_BANK_FEEDS } from '@chrome';
 import AddAccountModal from '../components/AddAccountModal';
 import AccountSettingsModal from '../components/AccountSettingsModal';
 import AccountBreakdownModal, { type AccountBreakdownView } from '../components/AccountBreakdownModal';
+import MoreDots from '../components/MoreDots';
 import NetWorthSummary from '../components/NetWorthSummary';
 import { formatDate, formatDateTime } from '../utils/dateFormatter';
 import { accountHasHistory } from '../utils/accountHistory';
@@ -1792,11 +1793,7 @@ function AccountsList() {
                                   aria-label={`Buttons for ${account.name}`}
                                   className="mr-auto -ml-3 w-8 max-[359px]:w-6 h-9 !min-w-0 !min-h-0 touch-target-small inline-flex items-center justify-center rounded-md text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
                                 >
-                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                    <circle cx="5" cy="12" r="2" />
-                                    <circle cx="12" cy="12" r="2" />
-                                    <circle cx="19" cy="12" r="2" />
-                                  </svg>
+                                  <MoreDots />
                                 </button>
                               )}
                               {/* AN EM-DASH, NOT "N/A" (Claude Design §4). The
