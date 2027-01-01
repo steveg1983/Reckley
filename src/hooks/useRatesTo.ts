@@ -6,6 +6,8 @@ import { todayIsoDay } from '../utils/futureDate';
 import { formatShortDate } from '../utils/dateFormatter';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 
+export { sumInOneCurrency } from '../utils/sumInOneCurrency';
+
 /**
  * What one unit of each of these currencies is worth in `to`, on a day: how
  * figures in several currencies are added up without guessing.
@@ -86,19 +88,4 @@ export function useRatesTo(currencies: readonly string[], to: string, day?: stri
     [current, to]
   );
   return { loading: wanted !== null && current === null, rateOf, basis: current?.basis ?? '' };
-}
-
-/** The sum in one currency, or the currencies that have no rate to add them with. */
-export function sumInOneCurrency(
-  amounts: ReadonlyArray<{ currency: string; amount: DecimalInstance }>,
-  rateOf: RatesTo['rateOf']
-): { total: DecimalInstance; missing: string[] } {
-  let total = toDecimal(0);
-  const missing = new Set<string>();
-  for (const { currency, amount } of amounts) {
-    const rate = rateOf(currency);
-    if (rate === null) missing.add(currency);
-    else total = total.plus(amount.times(rate));
-  }
-  return { total, missing: [...missing] };
 }

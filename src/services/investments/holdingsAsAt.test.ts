@@ -155,20 +155,6 @@ describe('buildHoldingsAsAt', () => {
     expect(out.positions[0].source).toBe('events');
   });
 
-  it('sorts by security name', () => {
-    const out = buildHoldingsAsAt(
-      [
-        event({ symbol: 'ZZZ', securityName: 'Zebra Ltd' }),
-        event({ id: 'e-2', symbol: 'AAA', securityName: 'Aardvark Ltd' })
-      ],
-      [],
-      [],
-      '2026-01-01'
-    );
-
-    expect(out.positions.map((p) => p.securityName)).toEqual(['Aardvark Ltd', 'Zebra Ltd']);
-  });
-
   it('a split multiplies the units, and a price from before it is scaled to the new unit', () => {
     const events = [
       event(),

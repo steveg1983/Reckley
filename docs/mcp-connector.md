@@ -117,7 +117,7 @@ tool that does both.
 | `reckley_search_transactions` | one page of rows matching text, account, category, date range, amount range, review/cleared state; `next_offset` when more |
 | `reckley_get_transaction` | one row with its splits and transfer counterpart |
 | `reckley_list_categories` | the category tree with ids, so filing can name a category correctly |
-| `reckley_spending_by_category` | totals per category over a period, refunds netted |
+| `reckley_spending_by_category` | totals per category over a period, refunds netted, and income per category |
 | `reckley_spending_by_payee` | totals per payee over a period |
 | `reckley_income_vs_expenses` | income, expenses, net, month by month over a period |
 | `reckley_net_worth` | assets, liabilities and net worth today, per currency, from the register |
@@ -129,10 +129,14 @@ tool that does both.
 | `reckley_balance_forecast` | one open account's forecast, the Forecast tab's own (`utils/balanceForecast`): each expected payment with the balance after it, the lowest point, the first day past the warning |
 | `reckley_expected_payments` | what is expected in and out over the coming days, all open accounts or one (`utils/expectedItems`), with what was skipped and what never came |
 | `reckley_recurring_payments` | the confirmed recurring payments still running: amount, rhythm, a year of each, next date, last price change |
+| `reckley_investment_holdings` | what is held today or on a past day, at the last recorded prices: units, cost, worth, gain and share of each, each portfolio with its cash, one line for a share held in several |
+| `reckley_investment_trades` | the trades behind the holdings, with the gain on each sale from the average cost, and totals for the dates asked |
 
-The last three (1 Jan 2027, `api/_lib/mcp/forecastTools.ts`) read through
+The forecast three (1 Jan 2027, `api/_lib/mcp/forecastTools.ts`) read through
 `api/_lib/forecast-ledger.ts`, the phone's forecast warning's own reader. A
-ledger that could not be read whole is refused, never forecast.
+ledger that could not be read whole is refused, never forecast. The investment
+two (`api/_lib/mcp/holdingsTools.ts`) read through `api/_lib/investment-ledger.ts`
+under the same rule. The rest still count an investment account at cost.
 
 **Write (Complete Access only)** — each calls one existing verb, each
 prompts in Claude (`destructiveHint`), each names up to 50 rows, and each

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
-import { holdingLabel, inLabelOrder } from '../services/investments/holdingLabel';
+import { holdingLabel } from '../services/investments/holdingLabel';
+import { inLabelOrder } from '../services/investments/holdingOrder';
 import { sumInOneCurrency, useRatesTo } from '../hooks/useRatesTo';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';

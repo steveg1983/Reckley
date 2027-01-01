@@ -17,7 +17,7 @@
  * as such, exactly as before.
  */
 
-import { toDecimal, type DecimalInstance } from '../../utils/decimal';
+import { toDecimal, type DecimalInstance } from '../../utils/decimal.js';
 
 /** Units of `to` for one unit of `from`, on a YYYY-MM-DD day. Null when not known. */
 export type DayRates = (from: string, to: string, day: string) => DecimalInstance | null;

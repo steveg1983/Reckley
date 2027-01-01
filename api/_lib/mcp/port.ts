@@ -42,6 +42,7 @@ import type { Budget, Category, Transaction, TransactionSplit } from '../../../s
 import { normalisePaceShape, normaliseRolloverMode } from '../../../src/utils/budgetPeriods.js';
 import { parsePreferencesDocument } from '../../../src/services/preferences/document.js';
 import { loadForecastLedger, type ForecastLedger } from '../forecast-ledger.js';
+import { loadInvestmentLedger, type InvestmentLedger } from '../investment-ledger.js';
 import { readAllPages } from './paging.js';
 
 /** Which rows a search wants with respect to review. */
@@ -87,6 +88,8 @@ export interface PortAccount {
   type: string;
   currency: string;
   isActive: boolean;
+  /** The account this one sits inside: a portfolio's own cash, for one. */
+  parentAccountId: string | null;
   institution: string | null;
   /** Opening balance plus every row, as the register computes it. */
   balance: number;
@@ -182,6 +185,8 @@ export interface ReckleyPort {
   reviewQueue(cap: number): Promise<{ rows: Transaction[]; capped: boolean }>;
   /** What a forecast of these accounts is built from; null when it could not be read whole. */
   forecastLedger(accountIds: readonly string[]): Promise<ForecastLedger | null>;
+  /** Every holding, trade and dated price; null when they could not be read whole. */
+  investmentLedger(): Promise<InvestmentLedger | null>;
 
   // ── Writes: each one register verb, each refusing on the verb's own rules ──
 
@@ -247,6 +252,7 @@ interface AccountRow {
   type: string;
   currency: string | null;
   is_active: boolean | null;
+  parent_account_id: string | null;
   institution: string | null;
   initial_balance: number | string | null;
   opening_balance_date: string | null;
@@ -508,7 +514,7 @@ export function createSupabasePort(
     async listAccounts() {
       const { data, error } = await supabase
         .from('accounts')
-        .select('id, name, type, currency, is_active, institution, initial_balance, opening_balance_date, bank_balance, bank_balance_date, last_reconciled_date, low_balance_alert_enabled, low_balance_threshold')
+        .select('id, name, type, currency, is_active, parent_account_id, institution, initial_balance, opening_balance_date, bank_balance, bank_balance_date, last_reconciled_date, low_balance_alert_enabled, low_balance_threshold')
         .eq('user_id', userId)
         .order('name');
       if (error) return fail('accounts', error);
@@ -520,6 +526,7 @@ export function createSupabasePort(
         type: row.type,
         currency: row.currency ?? 'GBP',
         isActive: row.is_active !== false,
+        parentAccountId: row.parent_account_id,
         institution: row.institution,
         // An account the balance function did not list has no rows: its
         // balance is its opening balance.
@@ -625,6 +632,10 @@ export function createSupabasePort(
 
     forecastLedger(accountIds) {
       return loadForecastLedger(supabase, userId, accountIds);
+    },
+
+    investmentLedger() {
+      return loadInvestmentLedger(supabase, userId);
     },
 
     async listBudgets() {

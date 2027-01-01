@@ -50,8 +50,8 @@
  * whichever engine answered.
  */
 
-import { toDecimal, type DecimalInstance } from '../../utils/decimal';
-import { dateFrom } from '../../utils/dayKey';
+import { toDecimal, type DecimalInstance } from '../../utils/decimal.js';
+import { dateFrom } from '../../utils/dayKey.js';
 
 /** The asset kinds `public.investments` admits (`investments_asset_type_check`). */
 export const INVESTMENT_ASSET_TYPES = [

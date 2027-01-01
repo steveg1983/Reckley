@@ -248,6 +248,7 @@ describe('reckley_spending_by_category', () => {
     expect(body.expenses).toBe('162.50 GBP');
     expect(body.income).toBe('2000.00 GBP');
     expect(body.net).toBe('1837.50 GBP');
+    expect(result.structuredContent).toMatchObject({ income_categories: [{ category: 'Salary', received: '2000.00 GBP' }] });
     // The £20 cash row has no category and is not in any total; the £500 transfer is nowhere.
     expect(body.uncategorised_rows).toBe(1);
     expect(body.categories.reduce((sum, entry) => sum + entry.share, 0)).toBeCloseTo(100, 0);
@@ -257,6 +258,7 @@ describe('reckley_spending_by_category', () => {
     const text = textOf(await call('reckley_spending_by_category', { from: '2026-10-01', to: '2026-10-31' }));
     expect(text).toContain('Income 2000.00 GBP · Spending 162.50 GBP · Net 1837.50 GBP · 1 rows with no category are not in these totals');
     expect(text).toContain('- Food > Groceries: 102.50 GBP (63.1%)');
+    expect(text).toContain('## Income\n- Salary: 2000.00 GBP');
   });
 
   it('refuses a backwards range', async () => {

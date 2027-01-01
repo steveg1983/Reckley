@@ -37,7 +37,8 @@ import {
   type InvestmentHolding
 } from '../services/investments/holding';
 import { ASSET_TYPE_LABELS, assetTypeFromLookup } from '../services/investments/assetTypes';
-import { holdingLabel, inLabelOrder } from '../services/investments/holdingLabel';
+import { holdingLabel } from '../services/investments/holdingLabel';
+import { inLabelOrder } from '../services/investments/holdingOrder';
 import { purchaseCashTotal } from '../services/investments/purchaseMath';
 import type { Account } from '../types';
 

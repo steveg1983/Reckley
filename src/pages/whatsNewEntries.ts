@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
+    area: 'Claude',
+    title: 'Ask about your investments',
+    body: 'Ask, and Claude when you connect it, can now read what you hold, what it cost and what it was worth at the last recorded prices, today or on a past day, and your trades with the gain on each sale. Try “which of my holdings has done best?” or “how much did I get in dividends this year?”. They can only read, and they do not give investment advice.',
+  },
+  {
+    date: '2027-01-01',
     area: 'App',
     title: 'Changing an opening balance changes the balance',
     body: 'Correcting an account\'s opening balance in Account Settings now moves the account\'s balance with it, and says by how much before you save. It used to leave the balance where it was.',
