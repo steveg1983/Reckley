@@ -147,6 +147,51 @@ beforeEach(() => {
   mocks.connections = [];
 });
 
+describe('the Dashboard on a phone', () => {
+  const width = window.matchMedia;
+  const comesBefore = (first: HTMLElement, second: HTMLElement): boolean =>
+    (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  afterEach(() => {
+    window.matchMedia = width;
+  });
+
+  it('opens with net worth, then one list for the period', () => {
+    window.matchMedia = (query) => ({ ...width(query), matches: query.includes('639.98px') });
+    localStorage.setItem('dashboardPinnedReports', JSON.stringify(['expense-categories']));
+    mocks.app.accounts = [account({ id: 'acc-a', name: 'Sample Account' })];
+    render(<ImprovedDashboard />);
+
+    const list = screen.getByRole('combobox', { name: 'Period for this dashboard' });
+    expect(comesBefore(screen.getByRole('region', { name: 'Net worth, assets and liabilities' }), list)).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Tax year' })).not.toBeInTheDocument();
+
+    const before = screen.getByTestId('expense-categories-widget').textContent;
+    fireEvent.change(list, { target: { value: 'tax-year' } });
+    expect(list).toHaveValue('tax-year');
+    expect(screen.getByTestId('expense-categories-widget').textContent).not.toBe(before);
+
+    fireEvent.change(list, { target: { value: 'custom' } });
+    expect(screen.getByLabelText('Custom period start date')).toBeInTheDocument();
+  });
+
+  it('keeps the display choices behind More', () => {
+    window.matchMedia = (query) => ({ ...width(query), matches: query.includes('639.98px') });
+    render(<ImprovedDashboard />);
+
+    expect(screen.queryByRole('checkbox', { name: /Hide decimals/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    expect(screen.getByRole('checkbox', { name: /Hide decimals/ })).toBeInTheDocument();
+  });
+
+  it('has the period first, as buttons, on anything wider', () => {
+    render(<ImprovedDashboard />);
+    const taxYear = screen.getByRole('button', { name: 'Tax year' });
+    expect(comesBefore(taxYear, screen.getByRole('region', { name: 'Net worth, assets and liabilities' }))).toBe(true);
+    expect(screen.getByRole('checkbox', { name: /Hide decimals/ })).toBeInTheDocument();
+  });
+});
+
 describe('Needs Your Attention', () => {
   const armed = account({
     id: 'acc-a',
@@ -837,7 +882,7 @@ describe('Budget Status', () => {
     });
 
     const rowNames = (): string[] =>
-      screen.getAllByTestId('budget-status-row').map(row => row.querySelector('.truncate')?.textContent ?? '');
+      screen.getAllByTestId('budget-status-row').map(row => row.querySelector('[data-budget-name]')?.textContent ?? '');
 
     it('shows the first three when nothing was ever chosen, and writes no choice', () => {
       render(<ImprovedDashboard />);

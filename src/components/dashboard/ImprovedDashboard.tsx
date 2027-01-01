@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useId } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 // Through `@identity`, not through Clerk. The one thing this page wanted a
 // session for is a KEY to namespace a stored setting by, which is precisely
@@ -8,6 +8,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useIdentityKey } from '@identity';
 import {
   AlertCircleIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   WalletIcon,
   PieChartIcon,
@@ -31,6 +32,7 @@ import FilteredEmptyState from '../FilteredEmptyState';
 import TrendArrow from '../TrendArrow';
 import { TableSkeleton, type TableSkeletonColumn } from '../loading/TableSkeleton';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import EditTransactionModal from '../EditTransactionModal';
 import IncomeExpenseBreakdownModal from '../IncomeExpenseBreakdownModal';
 import { Modal, ModalBody } from '../common/Modal';
@@ -259,6 +261,9 @@ export function ImprovedDashboard() {
    * moves underneath them.
    */
   const period = usePeriod(DASHBOARD_PERIOD_KEY, 'last-12-months');
+  const isPhoneWidth = useMediaQuery('(max-width: 639.98px)');
+  const [showMoreControls, setShowMoreControls] = useState(false);
+  const moreControlsId = `${useId()}-more`;
 
   /**
    * …AND THE FOUR CARDS THAT MAY DECLARE THEMSELVES OUT OF IT.
@@ -950,19 +955,51 @@ export function ImprovedDashboard() {
   const showAssetsColumn = true;
   const showFlowsColumn = flowsReports.length > 0;
 
+  // The two choices about how figures are drawn, kept together on the right.
+  // "Negatives in red" is one setting for the whole app.
+  const displayChoices = (
+    <div id={moreControlsId} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <NegativesInRedToggle />
+      <WholePoundsToggle />
+    </div>
+  );
+
+  // The one control that says what window this page is being read over.
+  // Under the page heading, so its position states its scope. ON A PHONE it
+  // sits under net worth instead: that figure is today's whatever the period,
+  // and it is what the page is opened for. The drawing choices fold away
+  // behind More there, as they do on Accounts.
+  const pageControls = isPhoneWidth ? (
+    <div className="space-y-2">
+      <PeriodBar
+        picker={period}
+        label="Period for this dashboard"
+        beside={
+          <button
+            type="button"
+            onClick={() => setShowMoreControls(!showMoreControls)}
+            aria-expanded={showMoreControls}
+            aria-controls={showMoreControls ? moreControlsId : undefined}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 transition-colors"
+          >
+            More
+            <span className="sr-only"> controls: how figures are shown</span>
+            {showMoreControls ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+          </button>
+        }
+      />
+      {showMoreControls && displayChoices}
+    </div>
+  ) : (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <PeriodBar picker={period} label="Period for this dashboard" />
+      {displayChoices}
+    </div>
+  );
+
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto">
-      {/* The one control that says what window this page is being read over.
-          Directly under the page heading, so its position states its scope. */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <PeriodBar picker={period} label="Period for this dashboard" />
-        {/* The two choices about how figures are drawn, kept together on the
-            right. "Negatives in red" is one setting for the whole app. */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <NegativesInRedToggle />
-          <WholePoundsToggle />
-        </div>
-      </div>
+      {!isPhoneWidth && pageControls}
 
       {/* Net worth and the two figures it is made of — one card, three
           columns. The navy slab this replaces put a second heavy horizontal
@@ -1007,6 +1044,8 @@ export function ImprovedDashboard() {
           state lives is argued in the component. */}
       <HistoryPathCard />
 
+      {isPhoneWidth && pageControls}
+
       {/* WHAT CAME IN AND WHAT WENT OUT, over the chosen period.
           Called "Performance" until 2026-08-13, which measured nothing:
           performance is a return against something — a benchmark, a target, a
@@ -1021,13 +1060,14 @@ export function ImprovedDashboard() {
           place would no longer be saying the same thing. */}
       <section
         aria-labelledby="performance-heading"
-        className="group/card bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-6"
+        className="group/card bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-4 sm:p-6"
       >
-        <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="flex flex-wrap items-center gap-3 mb-2 sm:mb-4">
           <h3 id="performance-heading" className="text-lg font-semibold text-gray-900 dark:text-white">
             {INCOME_AND_EXPENSES_TITLE}
           </h3>
-          {!performanceCard.pin.isPinned && (
+          {/* On a phone the period's own control is right above this card. */}
+          {!performanceCard.pin.isPinned && !isPhoneWidth && (
             <span className="text-body text-gray-500 dark:text-gray-400">
               {PERIOD_LABELS[performancePeriod.period]}
             </span>
@@ -1070,7 +1110,7 @@ export function ImprovedDashboard() {
             prior period, and a number for the change) and it would silently
             re-point an arrow the owner asked to keep. Raised in the handover
             rather than assumed. */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-0 sm:divide-x sm:divide-gray-200 sm:dark:divide-gray-700">
+        <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-gray-200 dark:divide-gray-700">
           {/* THE ARROW SITS WITH ITS FIGURE (Design, 17 Aug §2.5). It is a
               modifier on the amount — `justify-between` was parking it at the
               card's far edge, six hundred pixels from the number it modifies,
@@ -1085,7 +1125,7 @@ export function ImprovedDashboard() {
           <button
             type="button"
             onClick={() => setBreakdownType('income')}
-            className="flex flex-col items-start p-4 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors cursor-pointer text-left"
+            className="flex flex-wrap items-center justify-between gap-x-3 py-3 rounded-none sm:flex-col sm:flex-nowrap sm:items-start sm:justify-start sm:p-4 sm:rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors cursor-pointer text-left"
           >
             <p className="text-sm text-gray-600 dark:text-gray-400">Income</p>
             {/* NEUTRAL AT ZERO (Design §4), on the reasoning that settled
@@ -1114,7 +1154,7 @@ export function ImprovedDashboard() {
           <button
             type="button"
             onClick={() => setBreakdownType('expense')}
-            className="flex flex-col items-start p-4 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors cursor-pointer text-left"
+            className="flex flex-wrap items-center justify-between gap-x-3 py-3 rounded-none sm:flex-col sm:flex-nowrap sm:items-start sm:justify-start sm:p-4 sm:rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors cursor-pointer text-left"
           >
             <p className="text-sm text-gray-600 dark:text-gray-400">Expenses</p>
             <p className={`flex items-center gap-2 text-2xl font-bold ${
@@ -1197,7 +1237,7 @@ export function ImprovedDashboard() {
                   title="Account Distribution"
                   subtitle={
                     <>
-                      <span className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                      <span className="text-xs text-gray-500 dark:text-gray-400 sm:truncate">
                         {/* THE LEGEND SUMS TO NET WORTH (owner, 17 Aug). The
                             in-credit fold's legend totalled far more than net
                             worth — gross investments and loans-out counted,
@@ -1429,12 +1469,12 @@ export function ImprovedDashboard() {
       {metrics.budgetStatus.length > 0 && (
         <section
           aria-labelledby="budget-status-heading"
-          className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-6"
+          className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-4 sm:p-6"
           data-testid="budget-status"
         >
           <div className="flex items-center justify-between mb-4">
-            <h3 id="budget-status-heading" className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-              <PieChartIcon size={24} className="text-gray-500" />
+            <h3 id="budget-status-heading" className="text-lg font-semibold text-gray-900 dark:text-white flex flex-wrap items-center gap-x-2">
+              <PieChartIcon size={24} className="hidden sm:block text-gray-500" />
               Key Budgets
               <span className="text-sm font-normal text-gray-500 dark:text-gray-400 whitespace-nowrap">
                 ({displayedBudgets.length} of {metrics.budgetStatus.length}
@@ -1559,14 +1599,14 @@ export function ImprovedDashboard() {
                 key={budget.id}
                 type="button"
                 onClick={() => openBudgetDrill(budget)}
-                className="block w-full text-left space-y-2 -mx-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                className="block w-[calc(100%+1rem)] text-left space-y-2 -mx-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
                 aria-label={`${budget.categoryName}: ${formatCurrencyWithSymbol(budget.spent)} of ${formatCurrencyWithSymbol(budget.amount)}, ${budget.spokenCaption}. Show the transactions`}
                 title="Show the transactions behind this figure"
                 data-testid="budget-status-row"
               >
                 <span className="flex items-center justify-between gap-3 text-sm">
                   <span className="min-w-0">
-                    <span className="block truncate font-medium text-gray-700 dark:text-gray-300">
+                    <span data-budget-name className="block break-words font-medium text-gray-700 dark:text-gray-300 sm:truncate">
                       {budget.categoryName}
                     </span>
                     {/* The period, said in full: the budget's own kind of
@@ -1627,10 +1667,10 @@ export function ImprovedDashboard() {
       {/* Account Balances Section - Customizable by user */}
       <section 
         aria-labelledby="key-accounts-heading"
-        className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-6"
+        className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-4 sm:p-6"
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 id="key-accounts-heading" className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+          <h3 id="key-accounts-heading" className="text-lg font-semibold text-gray-900 dark:text-white flex flex-wrap items-center gap-x-2">
             Key Account Balances
             {displayedAccounts.length > 0 && (
               <span className="text-sm font-normal text-gray-500 dark:text-gray-400 whitespace-nowrap">
@@ -1738,12 +1778,12 @@ export function ImprovedDashboard() {
         
         {/* Where a moved card landed, for anyone who cannot see it land. */}
         <div className="sr-only" aria-live="polite">{reorderAnnouncement}</div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-4">
           {displayedAccounts.length > 0 ? (
             displayedAccounts.map(account => (
               <div
                 key={account.id}
-                className={`flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors cursor-pointer select-none ${
+                className={`flex items-center justify-between gap-3 px-3 py-2 sm:p-4 bg-gray-50 dark:bg-gray-700 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors cursor-pointer select-none ${
                   draggingId === account.id ? 'ring-2 ring-[#6b86b3] shadow-lg opacity-90' : ''
                 }`}
                 style={{ touchAction: 'pan-y' }}
@@ -1771,7 +1811,7 @@ export function ImprovedDashboard() {
                 }}
                 aria-label={`View ${account.name} account details. Balance: ${formatCurrencyWithSymbol(getAccountBalance(account), account.currency)}. Hold Alt and press an arrow key to move this card.`}
               >
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <p className="font-medium text-gray-900 dark:text-white">
                     {account.name}
                   </p>
@@ -1855,7 +1895,7 @@ export function ImprovedDashboard() {
       {!isLoading && attentionItems.length > 0 && (
         <section
           aria-labelledby="attention-heading"
-          className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-6"
+          className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-4 sm:p-6"
           // A standing list of warnings is a region, not an alert: role="alert"
           // is assertive by definition and interrupts whatever is being read,
           // every time the dashboard renders. aria-live="polite" keeps the
@@ -1913,7 +1953,7 @@ export function ImprovedDashboard() {
       {netWorthData.length > 1 && (
         <section
           aria-labelledby="net-worth-chart-heading"
-          className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-6"
+          className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-4 sm:p-6"
         >
           <h3 id="net-worth-chart-heading" className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
             <BarChart3Icon size={24} className="text-gray-500" aria-hidden="true" />

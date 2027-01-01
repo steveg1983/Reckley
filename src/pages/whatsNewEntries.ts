@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
     area: 'App',
+    title: 'Net worth first, on a phone',
+    body: 'The Dashboard on a phone opens with your net worth, then what came in and went out. The period is one list above the figures it applies to, instead of three rows of buttons, and the two display choices are behind More. Reports choose their period from the same list.',
+  },
+  {
+    date: '2027-01-01',
+    area: 'App',
     title: 'Accounts first, on a phone',
     body: 'The Accounts page now gets to your accounts sooner on a phone. Net worth, what you own and what you owe take less room, and grouping, sorting and the display choices are behind More. Each account’s settings, reconcile and close buttons open from its ⋯ button. Anything that needs your attention stays in view.',
   },
