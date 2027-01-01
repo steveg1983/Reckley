@@ -240,3 +240,49 @@ describe('Recurring commitments — the two verdicts', () => {
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
   });
 });
+
+describe('Recurring commitments — on a phone', () => {
+  const originalMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = (query: string) => ({
+      ...originalMatchMedia(query),
+      matches: query.includes('767.98px'),
+    });
+  });
+  afterEach(() => { window.matchMedia = originalMatchMedia; });
+
+  it('keeps the history and Undo behind the dots, and the press keeps its focus', async () => {
+    renderReport([verdictRow('recurring-confirmed')]);
+
+    expect(screen.getByText(/^Next .* monthly$/)).toBeInTheDocument();
+    expect(screen.queryByText(/payments since/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+
+    const dots = screen.getByRole('button', { name: 'Details of FLIXWATCH.COM' });
+    dots.focus();
+    fireEvent.click(dots);
+    expect(dots).toHaveAttribute('aria-expanded', 'true');
+    expect(dots).toHaveFocus();
+    expect(screen.getByText(/payments since/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => {
+      expect(restoreSuggestion).toHaveBeenCalledWith('recurring-confirmed', ANSWER_KEY);
+    });
+  });
+
+  it('asks about an unanswered payment without being opened', () => {
+    renderReport();
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Not recurring' })).toBeInTheDocument();
+  });
+
+  it('puts sorting and grouping behind More, with the search still showing', () => {
+    renderReport();
+    expect(screen.getByLabelText('Search recurring payments')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Sort')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    expect(screen.getByLabelText('Sort')).toBeInTheDocument();
+    expect(screen.getByLabelText('Group')).toBeInTheDocument();
+  });
+});

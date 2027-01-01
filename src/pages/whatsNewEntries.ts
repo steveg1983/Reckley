@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
     area: 'App',
+    title: 'Recurring Payments and Investments, on a phone',
+    body: 'On a phone, each recurring payment is now its name, its cost, when it is next due and any change in price, with its history behind the dots. Investments opens with its four figures, a line each, and the period and portfolio they cover are chosen just above them. On a tablet, the amounts on Recurring Payments line up down the right-hand side.',
+  },
+  {
+    date: '2027-01-01',
+    area: 'App',
     title: 'A search result opens at the payment, on a phone',
     body: 'Choosing a payment from a search or a notice on a phone now takes you to that payment in its account, open and ready to change, however old it is. Saving a payment a long way down the list keeps your place, and tapping one on a tablet, or with the phone on its side, opens it.',
   },
