@@ -253,7 +253,7 @@ export default function ArchiveManager() {
       <div
         key={account.id}
         onClick={() => openAccountHistory(account.id)}
-        className={`w-full text-left rounded-xl border p-3 flex items-start gap-3 cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-gray-700/50 ${
+        className={`w-full text-left rounded-xl border p-3 flex flex-wrap sm:flex-nowrap items-start gap-3 cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-gray-700/50 ${
           overridden
             ? 'border-amber-300 dark:border-amber-700/70 bg-amber-50/40 dark:bg-amber-900/10'
             : 'border-gray-200 dark:border-gray-700'
@@ -262,11 +262,13 @@ export default function ArchiveManager() {
         {/* Only the DARK half of this pair was the stock blue (ruling, 28 Aug
             2026); the light half is the brand navy and stays. A decorative
             glyph on a chip is not a status, so dark takes the neutral ink. */}
-        <span className="shrink-0 grid place-items-center h-9 w-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-[#1a2332] dark:text-gray-400">
+        <span className="hidden shrink-0 sm:grid place-items-center h-9 w-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-[#1a2332] dark:text-gray-400">
           <ArchiveIcon size={18} />
         </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
+        {/* The words have the row on a phone and the buttons take the next.
+            Beside them they had no width at all: no name, one word a line. */}
+        <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
+          <p className="text-sm font-medium text-gray-900 dark:text-white break-words sm:truncate">
             <button
               type="button"
               onClick={event => { event.stopPropagation(); openAccountHistory(account.id); }}
@@ -291,7 +293,7 @@ export default function ArchiveManager() {
             {describeArchiveConsequence(impact, cutoff)}
           </p>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+        <div className="w-full sm:w-auto flex flex-wrap items-center sm:justify-end gap-2 sm:shrink-0">
           <button
             onClick={event => { event.stopPropagation(); openOverrideEditor(account); }}
             className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 inline-flex items-center gap-1"

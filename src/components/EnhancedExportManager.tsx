@@ -524,9 +524,9 @@ export default function EnhancedExportManager(): React.JSX.Element {
     <>
       <button
         onClick={() => setIsOpen(true)}
-        className="px-4 py-2 bg-[#1a2332] text-white rounded-lg hover:bg-[#2d3a4d] transition-colors flex items-center gap-2"
+        className="px-2 sm:px-4 py-3 bg-[#1a2332] text-white rounded-lg hover:bg-[#2d3a4d] transition-colors flex items-center justify-center gap-2"
       >
-        <DownloadIcon size={20} />
+        <DownloadIcon size={16} className="flex-shrink-0" />
         Advanced Export
       </button>
 

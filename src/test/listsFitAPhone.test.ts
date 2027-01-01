@@ -27,3 +27,22 @@ describe('lists that stack on a phone', () => {
     expect(spanning.filter(c => !/(?<![\w:-])(row-start-|order-last)/.test(c))).toEqual([]);
   });
 });
+
+/**
+ * Words beside buttons that cannot shrink. The words can, down to nothing:
+ * on a phone the Trash spelled a name one letter to a line, and Archive drew
+ * no account name at all. Either side takes the whole row there.
+ */
+const WORDS_BESIDE_BUTTONS = [
+  'src/pages/Trash.tsx',
+  'src/pages/PastImports.tsx',
+  'src/components/attachments/AttachmentItem.tsx',
+  'src/components/ArchiveManager.tsx',
+];
+
+describe('rows with buttons, on a phone', () => {
+  it.each(WORDS_BESIDE_BUTTONS)('%s gives the words or the buttons a row of their own', file => {
+    const source = readFileSync(join(process.cwd(), file), 'utf8');
+    expect(source).toMatch(/w-full sm:w-auto|basis-full sm:basis-0/);
+  });
+});
