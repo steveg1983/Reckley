@@ -65,7 +65,7 @@ import {
 import { buildSecuredByTarget, normaliseSecuredIds } from '../utils/accountSecuring';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useViewSwitch } from '../hooks/useViewChoice';
-import { ACCOUNT_ROW_BUTTONS } from '../utils/viewChoices';
+import { ACCOUNT_ROW_BUTTONS, ACCOUNT_ROW_BUTTONS_ON_PHONE } from '../utils/viewChoices';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import EmptyState from '../components/EmptyState';
 import FilteredEmptyState from '../components/FilteredEmptyState';
@@ -432,15 +432,19 @@ function AccountsList() {
    *
    * ONE preference for the page, not one per account — the owner's ruling,
    * after weighing the per-account version: with 130 accounts that is 130
-   * decisions, and the thing actually wanted is a shorter scroll. Default ON,
-   * also his ruling: hiding Reconcile behind a tap on every account is only
-   * worth it to somebody who chose it.
+   * decisions, and the thing actually wanted is a shorter scroll. Default ON
+   * was his ruling too, and still holds on a tablet. On a phone they are hidden
+   * unless asked for (owner, 1 Jan 2027: "hide them on the phone, but would
+   * like to be able to access them somehow"), and each account's "⋯" opens its
+   * own. That is a look, not a preference, so it is not kept.
    *
    * Only meaningful below `lg`. The desktop grid keeps its buttons regardless,
    * so the control that flips this renders only where it does something —
    * a switch that visibly changes nothing teaches that switches do nothing.
    */
-  const [showRowActions, setShowRowActions] = useViewSwitch(ACCOUNT_ROW_BUTTONS);
+  const [showRowActions, setShowRowActions] =
+    useViewSwitch(isPhoneWidth ? ACCOUNT_ROW_BUTTONS_ON_PHONE : ACCOUNT_ROW_BUTTONS);
+  const [rowWithActions, setRowWithActions] = useState<string | null>(null);
 
   const securedByTarget = useMemo(() => buildSecuredByTarget(openAccounts), [openAccounts]);
 
@@ -1547,6 +1551,10 @@ function AccountsList() {
   const renderAccountCard = (account: Account) => {
     const bankLink = getAccountLink(account.id);
     const syncing = isAccountSyncing(account.id);
+    // The reconnect warning is one of the row's buttons, so a row wearing it
+    // keeps them: what needs attention is never folded away.
+    const needsReconnecting = bankLink?.status === 'reauth_required';
+    const rowActionsShown = showRowActions || needsReconnecting || rowWithActions === account.id;
     // No TypeIcon/typeColor here any more — the row stopped drawing a per-account
     // type glyph (see the name row below). The two helpers that fed them went
     // with it: the BAND headings have always drawn their own icon through
@@ -1769,6 +1777,28 @@ function AccountsList() {
                           in components/AccountRowColumns. */}
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
                             <AccountRowColumns>
+                              {/* FIRST, so it takes the empty space to the left
+                                  of the counts and adds no height. Gone where
+                                  the buttons are showing anyway. */}
+                              {isPhoneWidth && !showRowActions && !needsReconnecting && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setRowWithActions(open => (open === account.id ? null : account.id));
+                                  }}
+                                  aria-expanded={rowWithActions === account.id}
+                                  aria-controls={`${controlsId}-actions-${account.id}`}
+                                  aria-label={`Buttons for ${account.name}`}
+                                  className="mr-auto -ml-3 w-8 max-[359px]:w-6 h-9 !min-w-0 !min-h-0 touch-target-small inline-flex items-center justify-center rounded-md text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+                                >
+                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <circle cx="5" cy="12" r="2" />
+                                    <circle cx="12" cy="12" r="2" />
+                                    <circle cx="19" cy="12" r="2" />
+                                  </svg>
+                                </button>
+                              )}
                               {/* AN EM-DASH, NOT "N/A" (Claude Design §4). The
                                   register and the reconciliation bar were both
                                   moved off "N/A" and this, their sibling
@@ -1857,7 +1887,10 @@ function AccountsList() {
                                   as it was: the wrapper dissolves and the five
                                   slots become direct children of the nine-column
                                   grid again. */}
-                              <div className={`${showRowActions ? 'grid' : 'hidden'} w-full grid-cols-5 justify-items-end gap-1 lg:contents`}>
+                              <div
+                                id={`${controlsId}-actions-${account.id}`}
+                                className={`${rowActionsShown ? 'grid' : 'hidden'} w-full grid-cols-5 justify-items-end gap-1 lg:contents`}
+                              >
                               {/* The "View Portfolio" slot, kept EMPTY rather
                                   than removed: the five slots are what hold the
                                   other four buttons in the same column on every
@@ -2064,7 +2097,7 @@ function AccountsList() {
                                 flex-wrap instead would put its chevron and its
                                 reconcile somewhere else entirely. Identical
                                 structure is the whole guarantee. */}
-                            <div className={`${showRowActions ? 'grid' : 'hidden'} w-full grid-cols-5 justify-items-end gap-1 lg:contents`}>
+                            <div className={`${rowActionsShown ? 'grid' : 'hidden'} w-full grid-cols-5 justify-items-end gap-1 lg:contents`}>
                             <AccountRowEmptyCell />
                             <AccountRowEmptyCell />
                             <AccountRowEmptyCell />
@@ -3428,7 +3461,9 @@ function AccountsList() {
         <PageTip
           id="accounts-intro"
           title="Manage your accounts"
-          description="Click an account's name to open its transactions; the settings icon on each row configures alerts and reconciliation."
+          description={isPhoneWidth
+            ? "Tap an account's name to open its transactions. Its ⋯ button opens settings, reconcile and close."
+            : "Click an account's name to open its transactions; the settings icon on each row configures alerts and reconciliation."}
         />
       )}
     </PageWrapper>

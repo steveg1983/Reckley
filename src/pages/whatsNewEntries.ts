@@ -42,7 +42,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     date: '2027-01-01',
     area: 'App',
     title: 'Accounts first, on a phone',
-    body: 'The Accounts page now gets to your accounts sooner on a phone. Net worth, what you own and what you owe take less room, and grouping, sorting and the display choices are behind More. Anything that needs your attention stays in view.',
+    body: 'The Accounts page now gets to your accounts sooner on a phone. Net worth, what you own and what you owe take less room, and grouping, sorting and the display choices are behind More. Each account’s settings, reconcile and close buttons open from its ⋯ button. Anything that needs your attention stays in view.',
   },
   {
     date: '2027-01-01',

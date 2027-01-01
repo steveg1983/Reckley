@@ -112,6 +112,6 @@ describe('a view choice', () => {
 
 it('every view choice travels with the account and in a backup', () => {
   const all = Object.values(viewChoices);
-  expect(all).toHaveLength(8);
+  expect(all).toHaveLength(9);
   for (const choice of all) expect(PORTABLE_PREFERENCE_KEYS).toContain(choice.key);
 });

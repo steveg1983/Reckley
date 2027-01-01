@@ -10,14 +10,15 @@
  */
 export interface ViewChoice<T extends string> {
   key: string;
-  deviceKey: string;
+  /** Null for a choice that was never kept in one browser. */
+  deviceKey: string | null;
   values: readonly T[];
   fallback: T;
 }
 
 export type OnOff = 'true' | 'false';
 
-const onOff = (key: string, deviceKey: string, fallback: OnOff): ViewChoice<OnOff> =>
+const onOff = (key: string, deviceKey: string | null, fallback: OnOff): ViewChoice<OnOff> =>
   ({ key, deviceKey, values: ['true', 'false'], fallback });
 
 export type HoldingsSort = 'default' | 'name' | 'name-desc' | 'value' | 'value-asc';
@@ -47,4 +48,6 @@ export const WATCHLIST_VIEW: ViewChoice<'grid' | 'list'> = {
 };
 
 export const ACCOUNT_ROW_BUTTONS = onOff('accounts.rowButtons.v1', 'wt_accounts_row_actions', 'true');
+/** Phones have an answer of their own: there, hidden unless asked for (owner, 1 Jan 2027). */
+export const ACCOUNT_ROW_BUTTONS_ON_PHONE = onOff('accounts.rowButtonsOnPhone.v1', null, 'false');
 export const CALENDAR_NET_WORTH = onOff('calendar.dailyNetWorth.v1', 'calendar-show-net-worth', 'false');

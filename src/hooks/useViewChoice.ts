@@ -8,7 +8,8 @@ const logger = createScopedLogger('ViewChoice');
 const oneOf = <T extends string>(values: readonly T[], value: unknown): T | null =>
   values.find((known) => known === String(value)) ?? null;
 
-function readDeviceCopy(deviceKey: string): string | null {
+function readDeviceCopy(deviceKey: string | null): string | null {
+  if (deviceKey === null) return null;
   try {
     return window.localStorage.getItem(deviceKey);
   } catch {
@@ -60,13 +61,14 @@ export function useViewChoice<T extends string>(choice: ViewChoice<T>): [T, (nex
   const accountRead = useSyncExternalStore(preferences.subscribe, preferences.hasLoaded, preferences.hasLoaded);
 
   useEffect(() => {
-    if (!accountRead || readDeviceCopy(choice.deviceKey) === null) return;
+    const { deviceKey } = choice;
+    if (!accountRead || deviceKey === null || readDeviceCopy(deviceKey) === null) return;
     const left = readDeviceChoice(choice);
     if (left !== null && left !== choice.fallback && preferences.getItem(choice.key) === null) {
       preferences.setItem(choice.key, left);
     }
     void preferences.flush().then((saved) => {
-      if (saved) forgetDeviceChoice(choice.deviceKey);
+      if (saved) forgetDeviceChoice(deviceKey);
     });
   }, [accountRead, choice]);
 

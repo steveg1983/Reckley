@@ -252,6 +252,46 @@ describe('the phone’s More drawer folds away only what needs no attention', ()
   });
 });
 
+describe('an account’s buttons on a phone', () => {
+  const width = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = (query) => ({ ...width(query), matches: query.includes('639.98px') });
+  });
+  afterEach(() => {
+    window.matchMedia = width;
+  });
+
+  it('opens one account’s buttons at a time, from its own dots', async () => {
+    __setAppContextValue({ accounts: [NATWEST, MONZO], transactions: [], isLoading: false });
+    renderAccounts();
+    await screen.findByRole('heading', { level: 3, name: 'Synthetic Natwest' });
+
+    const dots = (name: string): HTMLElement => screen.getByRole('button', { name: `Buttons for ${name}` });
+    const strip = (name: string): HTMLElement | null =>
+      document.getElementById(dots(name).getAttribute('aria-controls') ?? '');
+
+    expect(strip('Synthetic Natwest')).toHaveClass('hidden');
+
+    fireEvent.click(dots('Synthetic Natwest'));
+    expect(strip('Synthetic Natwest')).not.toHaveClass('hidden');
+    expect(within(card('Synthetic Natwest')).getByTitle('Account settings for Synthetic Natwest')).toBeInTheDocument();
+
+    fireEvent.click(dots('Synthetic Monzo'));
+    expect(strip('Synthetic Natwest')).toHaveClass('hidden');
+    expect(strip('Synthetic Monzo')).not.toHaveClass('hidden');
+  });
+
+  it('shows them all from the switch in More, and the dots go', async () => {
+    __setAppContextValue({ accounts: [NATWEST], transactions: [], isLoading: false });
+    renderAccounts();
+    await screen.findByRole('heading', { level: 3, name: 'Synthetic Natwest' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show account buttons' }));
+    expect(screen.queryByRole('button', { name: 'Buttons for Synthetic Natwest' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide account buttons' })).toBeInTheDocument();
+  });
+});
+
 describe('Accounts list — arriving back mid-round (?focus=review)', () => {
   const renderWithSearch = (search: string) =>
     render(
