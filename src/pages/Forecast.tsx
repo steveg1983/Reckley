@@ -8,7 +8,8 @@ import { useRowMoney } from '../hooks/useRowMoney';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { toDecimal } from '../utils/decimal';
 import { getDateLocale } from '../utils/dateFormatter';
-import { buildCategoryKindLookup, classifyFlow } from '../utils/incomeExpense';
+import { buildCategoryKindLookup, classifyFlow, computeIncomeExpense } from '../utils/incomeExpense';
+import type { SplitExpandedTransaction } from '../utils/transactionSplits';
 import { buildPlWindow, bucketIndexOf, dayOf } from '../utils/plWindow';
 import type { PlWindowKind } from '../utils/plWindow';
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon } from '../components/icons';
@@ -20,7 +21,7 @@ import { useHistoricalAccounts } from '../hooks/useHistoricalAccounts';
 import { useNetWorthConversion } from '../hooks/useNetWorthConversion';
 import { datedRatesBasis } from '../utils/ratesWords';
 import { useLedgerFlowConvert } from '../hooks/useLedgerFlowConvert';
-import type { Transaction } from '../types';
+import type { Category, Transaction } from '../types';
 import { compareNames } from '../utils/localeFormat';
 import BalanceForecastPanel from '../components/forecast/BalanceForecastPanel';
 
@@ -58,8 +59,7 @@ const WINDOW_CHOICES: ReadonlyArray<readonly [PlWindowKind, string]> = [
  * stands at group level by itself. Ordering is the user's choice — by
  * name, or by value in either direction (same owner: "give the user the
  * option to have it sorted by 'group' or by 'value' high/low or
- * low/high") — applied at every level, with the unfiled remainder always
- * last: a remainder, not a category.
+ * low/high") — applied at every level.
  *
  * ── THE CURRENT TAB IS ACTUALS, WHOLE ──────────────────────────────────────
  *
@@ -67,6 +67,12 @@ const WINDOW_CHOICES: ReadonlyArray<readonly [PlWindowKind, string]> = [
  *   so a total is exactly the sum of the rows shown under it. Transfers
  *   and revaluations are not income or spending and are left out BY NAME,
  *   with their counts.
+ * - ⚠️ WHAT COUNTS IS `computeIncomeExpense`'S ANSWER, NEVER THIS PAGE'S.
+ *   Until 1 Jan 2027 the page summed for itself, by size: a refund was ADDED
+ *   to spending, and a split went in whole as uncategorised. It disagreed with
+ *   the income and expenses report over the same twelve months.
+ * - A payment with no category is in neither total, as on every report. It is
+ *   listed beneath the net figure.
  * - Every window holds only COMPLETE periods — the current part month
  *   would understate every category it touches. The windows themselves
  *   (last twelve months, calendar year, tax year in 6th-to-5th tax months,
@@ -84,7 +90,11 @@ const WINDOW_CHOICES: ReadonlyArray<readonly [PlWindowKind, string]> = [
  * seam stays in both engines, for the scenario tool if it returns.
  */
 
-const UNFILED_LABEL = 'Uncategorised — not yet filed';
+/** What has no category is neither income nor spending, so it is listed apart. */
+const UNFILED_LABELS = {
+  in: 'Money in, not yet filed',
+  out: 'Money out, not yet filed',
+} as const;
 
 interface StatementCategory {
   /** null for the unfiled remainder. */
@@ -115,7 +125,7 @@ export default function Forecast(): React.JSX.Element {
 }
 
 function ForecastStatement(): React.JSX.Element {
-  const { accounts, categories, transactions } = useApp();
+  const { accounts, categories, transactions, transactionSplits } = useApp();
   const { formatCurrency } = useCurrencyDecimal();
   const moneyOf = useRowMoney();
   // "Negatives in red" (owner, 14 Nov 2026). The NET figures follow it: a
@@ -197,9 +207,22 @@ function ForecastStatement(): React.JSX.Element {
       categories: Map<string, StatementCategory>;
     }
     const sides: Record<'in' | 'out', Map<string, BuildEntry>> = { in: new Map(), out: new Map() };
-    let transfers = 0;
-    let revaluations = 0;
-    let holdsForeign = false;
+
+    const emptyCategory = (categoryId: string | null, label: string): StatementCategory =>
+      ({ categoryId, label, total: 0, perBucket: Array.from({ length: bucketCount }, () => 0), rows: [] });
+
+    /** SIGNED: money back on an expense takes its line down, as on every report. */
+    const addRow = (line: StatementCategory, side: 'in' | 'out', row: SplitExpandedTransaction): StatementCategory => {
+      // Each row at its own day's rate, through the same resolver every
+      // other surface sums with. Nothing for a currency with no rate.
+      const worth = toDecimal(row.amount).times(convert?.(row) ?? 1);
+      const value = side === 'in' ? worth : worth.negated();
+      const bucket = bucketIndexOf(dayOf(row.date), plWindow.buckets);
+      line.total = toDecimal(line.total).plus(value).toNumber();
+      line.perBucket[bucket] = toDecimal(line.perBucket[bucket]).plus(value).toNumber();
+      line.rows.push(row);
+      return line;
+    };
 
     // Keyed by IDS, never wordings — two groups or categories that happened
     // to share a name must not share a figure.
@@ -208,53 +231,41 @@ function ForecastStatement(): React.JSX.Element {
       entryKey: string,
       entryLabel: string,
       grouped: boolean,
-      categoryId: string | null,
-      leafLabel: string,
-      row: Transaction,
-      bucket: number
+      category: Category,
+      row: SplitExpandedTransaction
     ): void => {
       const entries = sides[side];
       const entry = entries.get(entryKey)
         ?? { key: entryKey, label: entryLabel, grouped, categories: new Map<string, StatementCategory>() };
-      const categoryKey = categoryId ?? UNFILED_LABEL;
-      const category = entry.categories.get(categoryKey)
-        ?? { categoryId, label: leafLabel, total: 0, perBucket: Array.from({ length: bucketCount }, () => 0), rows: [] };
-      // Each row at its own day's rate, through the same resolver every
-      // other surface sums with. Nothing for a currency with no rate.
-      const factor = convert?.(row) ?? null;
-      if (factor !== null && !factor.isZero()) holdsForeign = true;
-      const magnitude = (factor !== null ? toDecimal(row.amount).times(factor) : toDecimal(row.amount)).abs();
-      category.total = toDecimal(category.total).plus(magnitude).toNumber();
-      category.perBucket[bucket] = toDecimal(category.perBucket[bucket]).plus(magnitude).toNumber();
-      category.rows.push(row);
-      entry.categories.set(categoryKey, category);
+      entry.categories.set(category.id, addRow(
+        entry.categories.get(category.id) ?? emptyCategory(category.id, category.name), side, row
+      ));
       entries.set(entryKey, entry);
     };
 
-    for (const row of transactions) {
-      const bucket = bucketIndexOf(dayOf(row.date), plWindow.buckets);
-      if (bucket === -1) continue;
-      const kind = classifyFlow(row, categoryKinds);
-      if (kind === 'transfer') { transfers++; continue; }
-      if (kind === 'revaluation') { revaluations++; continue; }
-      const side: 'in' | 'out' =
-        kind === 'income' ? 'in' : kind === 'expense' ? 'out' : row.amount >= 0 ? 'in' : 'out';
-      const category = kind === 'uncategorized' ? undefined : categoryById.get(row.category);
-      if (!category) {
-        put(side, UNFILED_LABEL, UNFILED_LABEL, false, null, UNFILED_LABEL, row, bucket);
-        continue;
-      }
-      // The group is the parent, ONE hop — the register's own labelling rule.
-      const parent = category.parentId ? categoryById.get(category.parentId) : undefined;
-      if (parent) {
-        put(side, `grp:${parent.id}`, parent.name, true, category.id, category.name, row, bucket);
-      } else {
-        put(side, `cat:${category.id}`, category.name, false, category.id, category.name, row, bucket);
+    const inWindow = transactions.filter(row => bucketIndexOf(dayOf(row.date), plWindow.buckets) !== -1);
+    const flows = computeIncomeExpense(inWindow, transactionSplits, categories, { ...(convert ? { convert } : {}) });
+    const transfers = inWindow.filter(row => classifyFlow(row, categoryKinds) === 'transfer').length;
+
+    for (const [side, rows] of [['in', flows.incomeRows], ['out', flows.expenseRows]] as const) {
+      for (const row of rows) {
+        const category = categoryById.get(row.category);
+        if (!category) continue;
+        // The group is the parent, ONE hop — the register's own labelling rule.
+        const parent = category.parentId ? categoryById.get(category.parentId) : undefined;
+        if (parent) put(side, `grp:${parent.id}`, parent.name, true, category, row);
+        else put(side, `cat:${category.id}`, category.name, false, category, row);
       }
     }
+    const unfiledOn = (side: 'in' | 'out'): StatementCategory =>
+      flows.uncategorizedRows
+        .filter(row => (row.amount >= 0) === (side === 'in'))
+        .reduce((line, row) => addRow(line, side, row), emptyCategory(null, UNFILED_LABELS[side]));
+    const unfiled = (['in', 'out'] as const)
+      .map(side => ({ side, category: unfiledOn(side) }))
+      .filter(({ category }) => category.rows.length > 0);
 
-    // The user's ordering, applied at every level. The unfiled line is
-    // always last, whatever its size — a remainder, not a category.
+    // The user's ordering, applied at every level.
     const compare = (aLabel: string, aTotal: number, bLabel: string, bTotal: number): number =>
       sort.mode === 'name'
         ? (sort.nameAsc ? 1 : -1) * compareNames(aLabel, bLabel)
@@ -281,9 +292,6 @@ function ForecastStatement(): React.JSX.Element {
           return { kind: 'group', key: entry.key, label: entry.label, total, perBucket, categories: finished };
         })
         .sort((a, b) => {
-          const aUnfiled = a.kind === 'single' && a.category.categoryId === null;
-          const bUnfiled = b.kind === 'single' && b.category.categoryId === null;
-          if (aUnfiled !== bUnfiled) return aUnfiled ? 1 : -1;
           const aLabel = a.kind === 'group' ? a.label : a.category.label;
           const bLabel = b.kind === 'group' ? b.label : b.category.label;
           return compare(aLabel, entryTotal(a), bLabel, entryTotal(b));
@@ -317,11 +325,12 @@ function ForecastStatement(): React.JSX.Element {
       netPerBucket: incomePerBucket.map((value, i) =>
         toDecimal(value).minus(toDecimal(expensePerBucket[i])).toNumber()
       ),
+      unfiled,
       transfers,
-      revaluations,
-      holdsForeign,
+      revaluations: flows.revaluationRows.length,
+      holdsForeign: flows.holdsForeign,
     };
-  }, [transactions, plWindow, categoryKinds, categoryById, sort, convert]);
+  }, [transactions, transactionSplits, categories, plWindow, categoryKinds, categoryById, sort, convert]);
 
   const average = (total: number): number =>
     toDecimal(total).dividedBy(plWindow.buckets.length).toNumber();
@@ -333,11 +342,11 @@ function ForecastStatement(): React.JSX.Element {
    * zero wears neither sign nor colour, because it needs no attention. */
   const flowText = (side: 'in' | 'out', value: number): string =>
     value === 0 ? formatCurrency(0)
-      : side === 'in' ? `+${formatCurrency(value)}` : formatCurrency(-value);
+      : (value > 0) === (side === 'in') ? `+${formatCurrency(Math.abs(value))}` : formatCurrency(-Math.abs(value));
 
   const sideColour = (side: 'in' | 'out', value: number): string =>
     value === 0 ? 'text-gray-900 dark:text-white'
-      : side === 'in' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400';
+      : (value > 0) === (side === 'in') ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400';
 
   /** A month cell — a quiet dash where nothing happened, never £0.00 noise. */
   const cellText = (side: 'in' | 'out', value: number): string =>
@@ -923,6 +932,16 @@ function ForecastStatement(): React.JSX.Element {
                     </span>
                   </div>
                 </div>
+              )}
+              {statement.unfiled.length > 0 && (
+                <section aria-labelledby="plan-unfiled" className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-700/60">
+                  <h3 id="plan-unfiled" className="text-sm font-semibold text-gray-900 dark:text-white">
+                    Not in the figures above: no category yet
+                  </h3>
+                  <ul className="pl-4">
+                    {statement.unfiled.map(({ side, category }) => categoryLine(side, category, `${side}:unfiled`))}
+                  </ul>
+                </section>
               )}
             </div>
             {isPhoneWidth && explanation}

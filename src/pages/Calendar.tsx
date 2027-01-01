@@ -411,19 +411,20 @@ function CalendarView() {
     if (view !== 'week') return null;
     const flows = computeIncomeExpense(transactions, transactionSplits, categories, { ...visibleWindow, convert });
     const label = labeller;
-    const grouped = (rows: typeof flows.incomeRows): Array<{ label: string; total: number }> => {
+    /** Signed, at each day's rate: money back takes its category down. */
+    const grouped = (rows: typeof flows.incomeRows, side: 1 | -1): Array<{ label: string; total: number }> => {
       const totals = new Map<string, ReturnType<typeof toDecimal>>();
       for (const row of rows) {
         const key = label(row) || 'Uncategorised';
-        totals.set(key, (totals.get(key) ?? toDecimal(0)).plus(toDecimal(row.amount).abs()));
+        totals.set(key, (totals.get(key) ?? toDecimal(0)).plus(toDecimal(row.amount).times(convert?.(row) ?? 1).times(side)));
       }
       return [...totals.entries()]
         .map(([name, total]) => ({ label: name, total: total.toNumber() }))
         .sort((a, b) => b.total - a.total);
     };
     return {
-      income: grouped(flows.incomeRows),
-      expense: grouped(flows.expenseRows),
+      income: grouped(flows.incomeRows, 1),
+      expense: grouped(flows.expenseRows, -1),
       uncategorizedIn: flows.uncategorizedIn.toNumber(),
       uncategorizedOut: flows.uncategorizedOut.toNumber(),
     };
@@ -522,7 +523,7 @@ function CalendarView() {
       for (const row of rows) {
         const key = labeller(row) || UNFILED_LABEL;
         const group = groups.get(key) ?? { total: 0, rows: [] };
-        group.total = toDecimal(group.total).plus(toDecimal(row.amount)).toNumber();
+        group.total = toDecimal(group.total).plus(toDecimal(row.amount).times(convert?.(row) ?? 1)).toNumber();
         group.rows.push(row);
         groups.set(key, group);
       }
@@ -545,7 +546,7 @@ function CalendarView() {
         : kind === 'revaluation' ? 'Revaluation'
         : (labeller(row) || UNFILED_LABEL);
       const group = groups.get(key) ?? { total: 0, rows: [] };
-      group.total = toDecimal(group.total).plus(toDecimal(row.amount).abs()).toNumber();
+      group.total = toDecimal(group.total).plus(toDecimal(row.amount).times(convert?.(row) ?? 1).abs()).toNumber();
       group.rows.push(row);
       groups.set(key, group);
     }
@@ -1114,14 +1115,14 @@ function CalendarView() {
                       <button
                         type="button"
                         onClick={() => {
-                          setDrill({ ...visibleWindow, label: weekTitle(), bucket: 'in', scope: 'movement' });
+                          setDrill({ ...visibleWindow, label: weekTitle(), bucket: 'in', scope: 'flows' });
                           setDrillCategory(row.label);
                         }}
                         className="w-full py-1.5 flex items-baseline justify-between gap-4 text-left hover:bg-gray-50 dark:hover:bg-gray-700/40 rounded"
                       >
                         <span className="min-w-0 text-sm text-gray-900 dark:text-white sm:truncate">{row.label}</span>
-                        <span className="text-sm tabular-nums text-green-600 dark:text-green-400 shrink-0">
-                          +{formatCurrency(row.total)}
+                        <span className={`text-sm tabular-nums shrink-0 ${row.total < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
+                          {row.total < 0 ? '' : '+'}{formatCurrency(row.total)}
                         </span>
                       </button>
                     </li>
@@ -1148,14 +1149,14 @@ function CalendarView() {
                       <button
                         type="button"
                         onClick={() => {
-                          setDrill({ ...visibleWindow, label: weekTitle(), bucket: 'out', scope: 'movement' });
+                          setDrill({ ...visibleWindow, label: weekTitle(), bucket: 'out', scope: 'flows' });
                           setDrillCategory(row.label);
                         }}
                         className="w-full py-1.5 flex items-baseline justify-between gap-4 text-left hover:bg-gray-50 dark:hover:bg-gray-700/40 rounded"
                       >
                         <span className="min-w-0 text-sm text-gray-900 dark:text-white sm:truncate">{row.label}</span>
-                        <span className="text-sm tabular-nums text-red-600 dark:text-red-400 shrink-0">
-                          {formatCurrency(-row.total)}
+                        <span className={`text-sm tabular-nums shrink-0 ${row.total < 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                          {row.total < 0 ? '+' : ''}{formatCurrency(-row.total)}
                         </span>
                       </button>
                     </li>

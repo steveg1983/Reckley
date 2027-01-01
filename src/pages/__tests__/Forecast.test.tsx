@@ -8,7 +8,8 @@ import { __setAppContextValue, __resetAppContextValue } from '../../test/mocks/A
 import Forecast from '../Forecast';
 import { recurringAnswerKey } from '../../utils/suggestionDismissals';
 import { normalisePayeeKey } from '../../utils/recurringDetection';
-import type { Account, Category, ForecastAdjustment, SuggestionDismissal, Transaction } from '../../types';
+import type { Account, Category, ForecastAdjustment, SuggestionDismissal, Transaction, TransactionSplit } from '../../types';
+import { computeIncomeExpense } from '../../utils/incomeExpense';
 
 // The SEAM, not a service. The page no longer reads the stored scenario
 // (the balance forecast replaced the tab that counted it, 2 Dec 2026); the
@@ -139,27 +140,29 @@ describe('Forecast — the Current P&L', () => {
 
     // Food: 12 × £100 — and NOT 13: the current month's £999 is outside the
     // window, or the figures would claim a typical month that never was. Its
-    // GROUP heading carries the same figure as a subtotal: side > group >
+    // GROUP heading and its side carry the same figure: side > group >
     // category, the way a P&L is set out.
     expect(screen.getByRole('button', { name: 'Living' })).toBeInTheDocument();
     expect(screen.getByText('Food')).toBeInTheDocument();
-    expect(screen.getAllByText('(£1,200.00)')).toHaveLength(2);
+    expect(screen.getAllByText('(£1,200.00)')).toHaveLength(3);
     // Salary: the figure appears TWICE by construction, as the income side's
     // total and as its only category's — the two agreeing is the property.
     expect(screen.getAllByText('+£24,000.00')).toHaveLength(2);
     expect(screen.getAllByText('£2,000.00 a month')).toHaveLength(2);
-    // The unfiled one-off under its NAMED line, the transfer out BY NAME.
-    expect(screen.getByText('Uncategorised — not yet filed')).toBeInTheDocument();
+    // The unfiled one-off is in neither total, and is listed apart; the
+    // transfer is left out BY NAME.
+    expect(screen.getByRole('heading', { name: 'Not in the figures above: no category yet' })).toBeInTheDocument();
+    expect(screen.getByText('(£5,000.00)')).toBeInTheDocument();
     expect(screen.getByText(/\(1 in this stretch\)/)).toBeInTheDocument();
 
     // The P&L's shape: Income ABOVE Expenditure, net at the foot.
     const income = screen.getByRole('button', { name: 'Income' });
     const expenditure = screen.getByRole('button', { name: 'Expenditure' });
     expect(income.compareDocumentPosition(expenditure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Net = £24,000 − £6,200: named for its direction, worn the app's way.
+    // Net = £24,000 − £1,200: named for its direction, worn the app's way.
     expect(screen.getByText('Net income')).toBeInTheDocument();
-    expect(screen.getByText('+£17,800.00')).toBeInTheDocument();
-    expect(screen.getByText('£1,483.33 a month')).toBeInTheDocument();
+    expect(screen.getByText('+£22,800.00')).toBeInTheDocument();
+    expect(screen.getByText('£1,900.00 a month')).toBeInTheDocument();
 
     // MOVED 22 Aug (Claude Design §10): the Budget-relationship promise left
     // the Actuals preamble — a disclaimer at the top of a page of history —
@@ -178,7 +181,7 @@ describe('Forecast — the Current P&L', () => {
     expect(screen.getAllByText('+£24,000.00')).toHaveLength(1);
 
     // A category drills to the rows its figure is the sum of.
-    fireEvent.click(screen.getByRole('button', { name: /Uncategorised — not yet filed/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Money out, not yet filed/ }));
     expect(screen.getByText('Roof repair')).toBeInTheDocument();
   });
 
@@ -188,13 +191,13 @@ describe('Forecast — the Current P&L', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Living' }));
     expect(screen.queryByText('Food')).not.toBeInTheDocument();
     // The group's subtotal stands while its categories are folded away.
-    expect(screen.getAllByText('(£1,200.00)')).toHaveLength(1);
+    expect(screen.getAllByText('(£1,200.00)')).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('button', { name: 'Living' }));
     expect(screen.getByText('Food')).toBeInTheDocument();
   });
 
-  it('sorts by value in either direction or by name — the unfiled remainder always last', () => {
+  it('sorts by value in either direction or by name — what is unfiled always beneath', () => {
     // Two groups a month back: Utilities (£900) outweighs Living (£100).
     renderForecast([], 'ready', [
       {
@@ -239,7 +242,7 @@ describe('Forecast — the Current P&L', () => {
     expect(screen.getByRole('button', { name: 'Value, smallest first' })).toBeInTheDocument();
     expect(ordered('Living', 'Utilities')).toBe(true);
     // The unfiled £5,000 outweighs and out-alphabets both, and is still last.
-    expect(ordered('Utilities', /Uncategorised — not yet filed/)).toBe(true);
+    expect(ordered('Utilities', /Money out, not yet filed/)).toBe(true);
   });
 
   it('the months are hidden by default, and the toggle spreads them across like a full P&L', () => {
@@ -252,7 +255,7 @@ describe('Forecast — the Current P&L', () => {
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Total' })).toBeInTheDocument();
     // Food's £100 in each of ITS OWN twelve cells — the section's cells
-    // carry their own sums (£5,100 where the roof month lands).
+    // carry their own sums.
     const foodRow = screen.getByRole('button', { name: /Food/ }).closest('tr') as HTMLElement;
     expect(within(foodRow).getAllByText('(£100.00)')).toHaveLength(12);
 
@@ -260,12 +263,11 @@ describe('Forecast — the Current P&L', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
-  it('a forecast-exclusion verdict no longer thins the Current tab — actuals are whole', () => {
+  it('a forecast-exclusion verdict changes nothing on the Current tab', () => {
     renderForecast([excludedVerdict]);
 
-    // The roof stays in the expenditure figures: £1,200 + £5,000.
-    expect(screen.getByText('(£6,200.00)')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Uncategorised — not yet filed/ })).toBeInTheDocument();
+    expect(screen.getByText('+£22,800.00')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Money out, not yet filed/ })).toBeInTheDocument();
   });
 
   it('a custom window averages over ITS month count, not twelve', () => {
@@ -447,6 +449,54 @@ describe('Forecast: the Forecast tab, one account\'s balance forward (owner, 1-2
   });
 });
 
+describe('the statement agrees with the income and expenses report', () => {
+  const row = (id: string, amount: number, category: string, more: Partial<Transaction> = {}): Transaction => ({
+    id, accountId: ACCOUNT.id, description: id, amount, date: monthAgo(2),
+    type: amount >= 0 ? 'income' : 'expense', category, ...more,
+  });
+  const rows = [
+    row('Weekly shop', -100, 'cat-food'),
+    row('Shop refund', 30, 'cat-food'),
+    row('Payroll', 2000, 'cat-salary'),
+    row('Payroll correction', -50, 'cat-salary'),
+    row('Half a transfer', -80, '', { isSplit: true }),
+  ];
+  const transactionSplits: TransactionSplit[] = [
+    { id: 'l1', transactionId: 'Half a transfer', category: 'cat-food', amount: -20, sortOrder: 0 },
+    { id: 'l2', transactionId: 'Half a transfer', category: 'to-savings', amount: -60, sortOrder: 1 },
+  ];
+  const categories: Category[] = [
+    ...CATEGORIES,
+    { id: 'to-savings', name: 'To savings', type: 'both', level: 'detail', isTransferCategory: true },
+  ];
+
+  const open = (): void => {
+    __setAppContextValue({ accounts: [ACCOUNT], categories, transactions: rows, transactionSplits, isLoading: false });
+    render(
+      <MemoryRouter><PreferencesProvider><ToastProvider><Forecast /></ToastProvider></PreferencesProvider></MemoryRouter>
+    );
+  };
+  afterEach(() => __resetAppContextValue());
+
+  it('takes money back off its category, and counts only the spending inside a split', () => {
+    const report = computeIncomeExpense(rows, transactionSplits, categories);
+    expect([report.income.toNumber(), report.expenses.toNumber()]).toEqual([1950, 90]);
+
+    open();
+    // The side, its group and its category; for income, the side and Salary.
+    expect(screen.getAllByText('(£90.00)')).toHaveLength(3);
+    expect(screen.getAllByText('+£1,950.00')).toHaveLength(2);
+    expect(screen.getByText('+£1,860.00')).toBeInTheDocument();
+    expect(screen.queryByText('Not in the figures above: no category yet')).not.toBeInTheDocument();
+  });
+
+  it('opens a category on the rows its figure comes to', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: /^Food/ }));
+    for (const figure of ['(£100.00)', '+£30.00', '(£20.00)']) expect(screen.getByText(figure)).toBeInTheDocument();
+  });
+});
+
 describe('Forecast — whole pounds, this page\'s own checkbox', () => {
   it('ticking it drops the pennies from every figure on the statement', () => {
     renderForecast();
@@ -457,8 +507,8 @@ describe('Forecast — whole pounds, this page\'s own checkbox', () => {
     // …whole pounds once asked: totals, averages, the net line, all of it.
     expect(screen.queryByText('+£24,000.00')).not.toBeInTheDocument();
     expect(screen.getAllByText('+£24,000')).toHaveLength(2);
-    expect(screen.getByText('+£17,800')).toBeInTheDocument();
-    expect(screen.getByText('£1,483 a month')).toBeInTheDocument();
+    expect(screen.getByText('+£22,800')).toBeInTheDocument();
+    expect(screen.getByText('£1,900 a month')).toBeInTheDocument();
 
     // And back, because it is a display choice, not a conversion.
     fireEvent.click(screen.getByRole('checkbox', { name: 'Hide decimals' }));
@@ -479,10 +529,10 @@ describe('the statement on a phone', () => {
   it('opens with income, expenditure and what is left, and explains itself after the statement', () => {
     renderForecast();
     const summary = screen.getByTestId('plan-phone-summary');
-    // 12 x £2,000 in; 12 x £100 and the £5,000 roof out.
+    // 12 x £2,000 in; 12 x £100 out; the roof has no category.
     expect(summary).toHaveTextContent('Income+£24,000.00');
-    expect(summary).toHaveTextContent('Expenditure(£6,200.00)');
-    expect(summary).toHaveTextContent('Net income+£17,800.00');
+    expect(summary).toHaveTextContent('Expenditure(£1,200.00)');
+    expect(summary).toHaveTextContent('Net income+£22,800.00');
     const sections = screen.getByRole('button', { name: 'Income' });
     const explained = screen.getByText(/Transfers between your accounts are not income/);
     expect(summary.compareDocumentPosition(sections) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
