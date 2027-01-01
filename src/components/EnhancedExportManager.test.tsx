@@ -24,7 +24,7 @@ const mockAoaToSheet = vi.fn((rows: unknown[][]) => ({ rows }));
 const mockBookNew = vi.fn(() => ({}));
 const mockBookAppendSheet = vi.fn();
 
-vi.mock('xlsx', () => ({
+vi.mock('xlsx/dist/xlsx.mini.min.js', () => ({
   utils: {
     book_new: mockBookNew,
     aoa_to_sheet: mockAoaToSheet,

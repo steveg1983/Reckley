@@ -449,7 +449,7 @@ export default function ExcelExport({ isOpen, onClose }: ExcelExportProps): Reac
       // Load XLSX dynamically only when needed
       if (!XLSX) {
         setIsExporting(true);
-        const module = await import('xlsx');
+        const module = await import('xlsx/dist/xlsx.mini.min.js');
         XLSX = module.default ?? module;
       }
       

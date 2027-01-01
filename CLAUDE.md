@@ -70,7 +70,7 @@ Latest Vercel preview: `wealthtracker-l514dsq11` (2025‑10‑29 21:33 UTC). B
    Two more jobs run beside it on every PR: **`desktop-renderer`** (build, cloud greps, size ratchet) and **`local-core`** (clippy, 600 Rust tests, contract, admission). The environment-heavy lanes are nightly in `.github/workflows/local-edition-nightly.yml`.
 2. `scripts/realtime-tests.json` enumerates every deterministic/timer-heavy service test. `npm run test:realtime` calls `scripts/run-realtime-suite.mjs` so adding coverage is a manifest edit.
 3. Coverage enforcement runs through `scripts/verify-coverage-threshold.mjs` (loads `coverage/coverage-final.json`, merges shards automatically).
-4. ⚠️ **The web bundle check measures what Vercel ships only because CI builds with a placeholder database address** (`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` on the "Run build:check" step). Without one the Supabase client is dead code and the bundler drops it: until 3 Dec 2026 the gate read 44 KB under the live site, and the largest chunk was over its budget unseen. Budgets since the reset: largest chunk 330 KB, JS total 1620 KB (gzipped; the total raised from 1604 the same afternoon on the owner's word, measured 1,601.4; LOWERED to 1590 on 26 Dec, measured 1,570.8). A local `npm run build` with `.env.local` reads the same as CI now; `scripts/bundle-size-check.mjs` has the history.
+4. ⚠️ **The web bundle check measures what Vercel ships only because CI builds with a placeholder database address** (`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` on the "Run build:check" step). Without one the Supabase client is dead code and the bundler drops it: until 3 Dec 2026 the gate read 44 KB under the live site, and the largest chunk was over its budget unseen. Budgets since the reset: largest chunk 330 KB, JS total 1620 KB (gzipped; the total raised from 1604 the same afternoon on the owner's word, measured 1,601.4; LOWERED to 1590 on 26 Dec, measured 1,570.8, and to 1530 on 1 Jan 2027, measured 1,511.4). A local `npm run build` with `.env.local` reads the same as CI now; `scripts/bundle-size-check.mjs` has the history.
 
 ### Supabase
 - `scripts/run-supabase-smoke.mjs` discovers `supabase` tests, loads `.env.test.local`, and writes timestamped logs to `logs/supabase-smoke/<ISO>_supabase-smoke.log` plus `latest.log`. Nightly GitHub workflow uploads the log artifact for auditing.
@@ -1332,6 +1332,12 @@ is which, check every line, save the ones that are ready.
   ⚠️ The bell's list is kept ONLY in the browser, so a sign-out ends it, the
   timed ones included. Settings stay. A new copy of a name or a figure in
   `localStorage` must be added there.
+
+### Excel files are written by the library's small build (2027‑01‑01)
+
+- **Import `xlsx/dist/xlsx.mini.min.js`, never `xlsx`**: 77 KB gzipped less, by leaving out old formats nothing here reads or
+  writes. Web JS total 1,588.4 to 1,511.4 KB. `lib/spreadsheetWriter.test.ts` holds the two to the same workbook, part by part.
+- ⚠️ A test that mocks the writer must name that path; a mock of `xlsx` does nothing. Reading .xls would need the full library.
 
 ### Cashflow is about accounts, not categories (2027‑01‑01)
 
