@@ -1437,6 +1437,7 @@ is which, check every line, save the ones that are ready.
 
 - **The period sits under net worth there**, above the figures it governs; net worth is today's whatever the period. The
   two display choices are behind More, as on Accounts. From `sm` up the page is as it was.
+- **"Needs Your Attention" comes straight after net worth on a phone** (owner), and stays last on anything wider.
 - **`PeriodPicker` is a list on a phone**, so Reports and Export have it too. Seven buttons took three rows.
 - Income and expenses are a line each, at the size the owner asked for twice: never shrink them to sit side by side.
 - A budget's name wraps on a phone. Cut short, two budgets in one group read the same.

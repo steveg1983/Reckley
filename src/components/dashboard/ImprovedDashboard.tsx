@@ -997,6 +997,71 @@ export function ImprovedDashboard() {
     </div>
   );
 
+  // Needs Your Attention.
+  // Held back until the transaction load has finished: until then an
+  // account's balance is its opening balance, so every alert-armed
+  // account flashes onto this list and off it again — a warning nobody
+  // asked for about money that was there all along.
+  //
+  // Last on the page, except on a phone, where that is a long scroll away: there
+  // it comes straight after net worth (owner, 1 Jan 2027).
+  const attentionCard = !isLoading && attentionItems.length > 0 ? (
+    <section
+      aria-labelledby="attention-heading"
+      className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-4 sm:p-6"
+      // A standing list of warnings is a region, not an alert: role="alert"
+      // is assertive by definition and interrupts whatever is being read,
+      // every time the dashboard renders. aria-live="polite" keeps the
+      // announcement — it just waits its turn.
+      role="region"
+      aria-live="polite"
+    >
+      <div className="flex items-center gap-3 mb-4">
+        <AlertCircleIcon size={24} className="text-yellow-600 dark:text-yellow-400" aria-hidden="true" />
+        <h3 id="attention-heading" className="text-lg font-semibold text-gray-900 dark:text-white">
+          Needs Your Attention
+        </h3>
+      </div>
+
+      <div className="space-y-3">
+        {attentionItems.map(item => (
+          // One real <button> per row rather than a div wearing
+          // role="button": it is keyboard-reachable and Enter/Space work
+          // because it IS a button, and nesting a second button inside it
+          // for the action would be invalid markup for one destination.
+          <button
+            key={`${item.kind}:${item.account.id}`}
+            type="button"
+            data-testid="attention-row"
+            className="w-full flex items-center justify-between gap-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg text-left hover:shadow-md transition-shadow"
+            onClick={() => navigate(preserveDemoParam(item.href, location.search))}
+            aria-label={`${item.account.name} needs attention: ${item.reason} ${item.actionLabel}`}
+          >
+            <span className="flex items-start gap-3 min-w-0">
+              <WalletIcon size={20} className="text-gray-500 mt-0.5 flex-shrink-0" aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="block font-medium text-gray-900 dark:text-white">
+                  {item.account.name}
+                </span>
+                <span className="block text-sm text-gray-500 dark:text-gray-400">
+                  {item.reason}
+                </span>
+              </span>
+            </span>
+            {/* The row navigates, and the label is where it says so: the
+                brand ink the app uses for in-app navigation, not the link
+                blue that belongs to a tab this app does not own
+                (stock-blue ruling, 28 Aug 2026). */}
+            <span className="flex items-center gap-1 flex-shrink-0 text-sm font-medium text-primary">
+              <span className="hidden sm:inline">{item.actionLabel}</span>
+              <ChevronRightIcon size={20} className="text-gray-400" aria-hidden="true" />
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  ) : null;
+
   return (
     <div className="space-y-4 max-w-[1400px] mx-auto">
       {!isPhoneWidth && pageControls}
@@ -1031,6 +1096,8 @@ export function ImprovedDashboard() {
             once (see the gate above). */}
         {!historyPathVisible && <FirstSteps />}
       </section>
+
+      {isPhoneWidth && attentionCard}
 
       {/* THE ORDER THAT TURNS A YEAR OF IMPORTED ROWS INTO AN AFTERNOON.
           Second on the page, under the headline figures and above everything
@@ -1887,67 +1954,7 @@ export function ImprovedDashboard() {
         </div>
       </section>
 
-      {/* Needs Your Attention.
-          Held back until the transaction load has finished: until then an
-          account's balance is its opening balance, so every alert-armed
-          account flashes onto this list and off it again — a warning nobody
-          asked for about money that was there all along. */}
-      {!isLoading && attentionItems.length > 0 && (
-        <section
-          aria-labelledby="attention-heading"
-          className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-4 sm:p-6"
-          // A standing list of warnings is a region, not an alert: role="alert"
-          // is assertive by definition and interrupts whatever is being read,
-          // every time the dashboard renders. aria-live="polite" keeps the
-          // announcement — it just waits its turn.
-          role="region"
-          aria-live="polite"
-        >
-          <div className="flex items-center gap-3 mb-4">
-            <AlertCircleIcon size={24} className="text-yellow-600 dark:text-yellow-400" aria-hidden="true" />
-            <h3 id="attention-heading" className="text-lg font-semibold text-gray-900 dark:text-white">
-              Needs Your Attention
-            </h3>
-          </div>
-
-          <div className="space-y-3">
-            {attentionItems.map(item => (
-              // One real <button> per row rather than a div wearing
-              // role="button": it is keyboard-reachable and Enter/Space work
-              // because it IS a button, and nesting a second button inside it
-              // for the action would be invalid markup for one destination.
-              <button
-                key={`${item.kind}:${item.account.id}`}
-                type="button"
-                data-testid="attention-row"
-                className="w-full flex items-center justify-between gap-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg text-left hover:shadow-md transition-shadow"
-                onClick={() => navigate(preserveDemoParam(item.href, location.search))}
-                aria-label={`${item.account.name} needs attention: ${item.reason} ${item.actionLabel}`}
-              >
-                <span className="flex items-start gap-3 min-w-0">
-                  <WalletIcon size={20} className="text-gray-500 mt-0.5 flex-shrink-0" aria-hidden="true" />
-                  <span className="min-w-0">
-                    <span className="block font-medium text-gray-900 dark:text-white">
-                      {item.account.name}
-                    </span>
-                    <span className="block text-sm text-gray-500 dark:text-gray-400">
-                      {item.reason}
-                    </span>
-                  </span>
-                </span>
-                {/* The row navigates, and the label is where it says so: the
-                    brand ink the app uses for in-app navigation, not the link
-                    blue that belongs to a tab this app does not own
-                    (stock-blue ruling, 28 Aug 2026). */}
-                <span className="flex items-center gap-1 flex-shrink-0 text-sm font-medium text-primary">
-                  <span className="hidden sm:inline">{item.actionLabel}</span>
-                  <ChevronRightIcon size={20} className="text-gray-400" aria-hidden="true" />
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+      {!isPhoneWidth && attentionCard}
 
       {/* Net Worth Chart - only show when there's historical data */}
       {netWorthData.length > 1 && (

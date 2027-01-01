@@ -184,6 +184,23 @@ describe('the Dashboard on a phone', () => {
     expect(screen.getByRole('checkbox', { name: /Hide decimals/ })).toBeInTheDocument();
   });
 
+  it('puts what needs attention straight after net worth, and last on anything wider', () => {
+    mocks.app.accounts = [account({
+      id: 'acc-a', name: 'Sample Account', openingBalance: 12.5, lowBalanceAlertEnabled: true, lowBalanceThreshold: 250,
+    })];
+    const { unmount } = render(<ImprovedDashboard />);
+    const warnings = (): HTMLElement => screen.getByRole('region', { name: 'Needs Your Attention' });
+    const keyAccounts = (): HTMLElement => screen.getByRole('region', { name: /Key Account Balances/ });
+    expect(comesBefore(keyAccounts(), warnings())).toBe(true);
+    unmount();
+
+    window.matchMedia = (query) => ({ ...width(query), matches: query.includes('639.98px') });
+    render(<ImprovedDashboard />);
+    expect(comesBefore(screen.getByRole('region', { name: 'Net worth, assets and liabilities' }), warnings())).toBe(true);
+    expect(comesBefore(warnings(), screen.getByRole('combobox', { name: 'Period for this dashboard' }))).toBe(true);
+    expect(screen.getAllByTestId('attention-row')).toHaveLength(1);
+  });
+
   it('has the period first, as buttons, on anything wider', () => {
     render(<ImprovedDashboard />);
     const taxYear = screen.getByRole('button', { name: 'Tax year' });
