@@ -182,7 +182,7 @@ It is built only from recurring payments the person confirmed and items they add
       title: 'Payments expected',
       description: `What is expected in and out over the coming days, in date order, across every open account or one of them: the app's Expected list. Use it for "what bills are due this week", "what is still to come out this month". Includes what is late and not yet seen. For the effect on a balance use reckley_balance_forecast.
 
-A transfer between the person's own accounts is listed once for each account it touches, and is never in the totals. "about" marks a payment whose amount varies. None of these is in any balance yet.`,
+A transfer between the person's own accounts is listed once for each account it touches, and is not in "in" and "out". The totals say what leaves with those transfers counted, and by_account gives each account's own: quote these, never add the list up. "about" marks a payment whose amount varies. None of these is in any balance yet.`,
       inputSchema: z.strictObject({
         account_id: z.string().min(1).optional().describe('Only this open account'),
         days: days(30),
@@ -203,14 +203,23 @@ A transfer between the person's own accounts is listed once for each account it 
       const here = (items: readonly ExpectedItem[]): ExpectedItem[] => items.filter(item => open.has(item.accountId));
       const expected = here(found.expected);
       const currencyOf = (item: ExpectedItem): string => open.get(item.accountId)!.currency;
-      const totals = new Map<string, { in: ReturnType<typeof toDecimal>; out: ReturnType<typeof toDecimal> }>();
+      // Every total a question is likely to want is added up here, exactly: a
+      // model left to add the transfers on for itself got two of them wrong
+      // (1 Jan 2027). Only the leg that LEAVES an account counts as leaving.
+      const nothing = () => ({ in: toDecimal(0), out: toDecimal(0), transfersIn: toDecimal(0), transfersOut: toDecimal(0) });
+      type Sums = ReturnType<typeof nothing>;
+      const totals = new Map<string, Sums>();
+      const byAccount = new Map<string, Sums>();
       for (const item of expected) {
-        if (item.kind === 'transfer') continue;
-        const total = totals.get(currencyOf(item)) ?? { in: toDecimal(0), out: toDecimal(0) };
         const amount = toDecimal(item.amount);
-        if (amount.isNegative()) total.out = total.out.plus(amount.abs());
-        else total.in = total.in.plus(amount);
-        totals.set(currencyOf(item), total);
+        const side = item.kind === 'transfer'
+          ? (amount.isNegative() ? 'transfersOut' : 'transfersIn')
+          : (amount.isNegative() ? 'out' : 'in');
+        for (const [sums, key] of [[totals, currencyOf(item)], [byAccount, item.accountId]] as const) {
+          const total = sums.get(key) ?? nothing();
+          total[side] = total[side].plus(amount.abs());
+          sums.set(key, total);
+        }
       }
       const described = (item: ExpectedItem) => ({
         date: item.date,
@@ -230,7 +239,17 @@ A transfer between the person's own accounts is listed once for each account it 
           until,
           totals: [...totals].map(([currency, total]) => ({
             currency, in: money(total.in.toNumber(), currency), out: money(total.out.toNumber(), currency),
+            transfers_out_of_an_account: money(total.transfersOut.toNumber(), currency),
+            leaving_with_transfers: money(total.out.plus(total.transfersOut).toNumber(), currency),
           })),
+          by_account: [...byAccount].map(([id, total]) => {
+            const { name, currency } = open.get(id)!;
+            return {
+              account: name,
+              arriving_with_transfers: money(total.in.plus(total.transfersIn).toNumber(), currency),
+              leaving_with_transfers: money(total.out.plus(total.transfersOut).toNumber(), currency),
+            };
+          }),
           expected: page.map(described),
           left_out_of_this_list: expected.length - page.length,
           skipped_by_the_person: skipped,
@@ -242,7 +261,10 @@ A transfer between the person's own accounts is listed once for each account it 
           `${item.kind === 'transfer' ? ' · transfer' : ''}${item.status === 'upcoming' ? '' : ` · ${item.status}`}${item.note ? ` · ${item.note}` : ''}`;
         const lines = [
           `# Expected ${today} to ${until}`,
-          ...body.totals.map(total => `In ${total.in} · out ${total.out} (transfers left out)`),
+          ...body.totals.map(total =>
+            `In ${total.in} · out ${total.out} (transfers left out) · transfers ${total.transfers_out_of_an_account} · leaving with transfers ${total.leaving_with_transfers}`),
+          ...body.by_account.map(total =>
+            `${total.account}, transfers counted: in ${total.arriving_with_transfers} · out ${total.leaving_with_transfers}`),
           '',
           ...(body.expected.length === 0 ? ['Nothing is expected in this time.'] : body.expected.map(line)),
           ...(body.left_out_of_this_list > 0 ? [`…and ${body.left_out_of_this_list} later ones; ask for fewer days to see them all.`] : []),
