@@ -1458,6 +1458,14 @@ is which, check every line, save the ones that are ready.
   Difference; the rest is under All balances. The list scrolls with the page: a scroller inside one hid the rows.
 - "Nothing left to review" is not decided while rows are still loading (`isLoading`): it dropped the filter.
 
+### A link to one payment works on a phone (2027‑01‑01)
+
+- ⚠️ **The register is two lists, and a `?txn=` link has to move both.** Only the table was told where to scroll; the
+  cards opened at the top, usually with the payment not loaded. `arriveAt` loads as far as the row and centres it once.
+- **The card list starts again only for a different list**, not because a row was saved: both hand over a new array.
+- The cards show up to `lg`, the phone screens switch at `md`. Ask `cardsOnScreen` about the cards, or a tap does nothing
+  on a tablet or a phone on its side.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other

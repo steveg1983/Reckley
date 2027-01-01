@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
     area: 'App',
+    title: 'A search result opens at the payment, on a phone',
+    body: 'Choosing a payment from a search or a notice on a phone now takes you to that payment in its account, open and ready to change, however old it is. Saving a payment a long way down the list keeps your place, and tapping one on a tablet, or with the phone on its side, opens it.',
+  },
+  {
+    date: '2027-01-01',
+    area: 'App',
     title: 'Reviewing and reconciling, on a phone',
     body: 'Opening the payments to review on a phone now shows those payments and little else, and a payment opens on its description and category. Reconciling keeps the closing balance and the difference in a small box at the top, and each transaction takes two lines, so you can see and tick several at once. The other balances, search and Mark all are a press away.',
   },

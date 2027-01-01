@@ -89,6 +89,13 @@ interface InfiniteScrollTransactionListProps {
    * card is drawn as before. Absent, nothing changes.
    */
   editingId?: string | null;
+  /**
+   * The row somebody was SENT to (a link to one payment). The list loads as far
+   * as that row and puts it mid-screen, once per token. Without it a link from
+   * a search or a notice opened the register at its top, with the payment often
+   * not loaded at all.
+   */
+  arriveAt?: { rowId: string; token: number } | null;
   renderEditor?: (transaction: Transaction) => React.ReactNode;
   selectedTransactions?: Set<string>;
   onSelectionChange?: (selected: Set<string>) => void;
@@ -166,6 +173,7 @@ export const InfiniteScrollTransactionList = memo(function InfiniteScrollTransac
   onDelete,
   onView,
   editingId = null,
+  arriveAt = null,
   renderEditor,
   selectedTransactions,
   onSelectionChange,
@@ -179,7 +187,18 @@ export const InfiniteScrollTransactionList = memo(function InfiniteScrollTransac
   // `| null` is the 200ms rule in the type: a load too short to be worth
   // explaining renders NOTHING, which is not an element.
 }: InfiniteScrollTransactionListProps): React.JSX.Element | null {
-  const [displayedItems, setDisplayedItems] = useState(itemsPerBatch);
+  const [loadedItems, setLoadedItems] = useState(itemsPerBatch);
+
+  /** How many rows have to be loaded for the row somebody was sent to to exist. */
+  const arrivalId = arriveAt?.rowId ?? null;
+  const arrivalReach = useMemo(() => {
+    if (arrivalId === null) return 0;
+    const index = transactions.findIndex(t => t.id === arrivalId);
+    if (index === -1) return 0;
+    const fromTheOpenEnd = anchor === 'end' ? transactions.length - index : index + 1;
+    return Math.min(fromTheOpenEnd + itemsPerBatch, transactions.length);
+  }, [arrivalId, transactions, anchor, itemsPerBatch]);
+  const displayedItems = Math.max(loadedItems, arrivalReach);
 
   /**
    * Does a card name the account its row belongs to?
@@ -258,19 +277,32 @@ export const InfiniteScrollTransactionList = memo(function InfiniteScrollTransac
     
     // Simulate network delay for smooth UX
     setTimeout(() => {
-      setDisplayedItems(prev => Math.min(prev + itemsPerBatch, transactions.length));
+      setLoadedItems(Math.min(displayedItems + itemsPerBatch, transactions.length));
       setIsLoadingMore(false);
     }, 300);
-  }, [anchor, itemsPerBatch, transactions.length]);
+  }, [anchor, displayedItems, itemsPerBatch, transactions.length]);
 
-  // Reset displayed items when transactions change (e.g., filtering)
+  // Back to one batch when the list is a different one (a filter, another
+  // account). NOT when a row in it was saved, added or deleted: that hands over
+  // a new array too, and starting again took a person who had scrolled a long
+  // way down back to the top of the page for saving a payment.
+  const listBefore = useRef<{ length: number; accountId: string | undefined; anchor: 'start' | 'end' } | null>(null);
   useEffect(() => {
-    setDisplayedItems(itemsPerBatch);
+    const before = listBefore.current;
+    const accountId = transactions[0]?.accountId;
+    listBefore.current = { length: transactions.length, accountId, anchor };
+    if (
+      before !== null
+      && before.anchor === anchor
+      && before.accountId === accountId
+      && Math.abs(before.length - transactions.length) <= 1
+    ) return;
+    setLoadedItems(itemsPerBatch);
     openedAtEnd.current = false;
     // A filter is a new question, not a continuation of the journey somebody
     // was on: the end they asked for is not the end that exists now.
     setPinnedTo(null);
-  }, [transactions, itemsPerBatch]);
+  }, [transactions, itemsPerBatch, anchor]);
 
   // ── Opening on the newest, and staying put while older rows arrive ────────
   //
@@ -295,6 +327,8 @@ export const InfiniteScrollTransactionList = memo(function InfiniteScrollTransac
 
     if (!openedAtEnd.current) {
       openedAtEnd.current = true;
+      // Sent to one row: that is where this opens, not the end.
+      if (arrivalReach > 0) return;
       // After paint, or the height being scrolled to is the height before the
       // rows were in it.
       frame = requestAnimationFrame(() => {
@@ -320,7 +354,23 @@ export const InfiniteScrollTransactionList = memo(function InfiniteScrollTransac
       if (grew > 0) window.scrollBy({ top: grew, behavior: 'auto' });
     });
     return () => cancelAnimationFrame(frame);
-  }, [anchor, displayedItems, transactions.length, pinnedTo]);
+  }, [anchor, displayedItems, transactions.length, pinnedTo, arrivalReach]);
+
+  // ── Arriving at one row ──────────────────────────────────────────────────
+  // Once per request, and only once the row is in the page. Centred, as the
+  // table does for the same link: the editor it opens is tall, and the app bar
+  // and the bottom bar each cover an edge of the window.
+  const arrivedToken = useRef<number | null>(null);
+  const arrivalToken = arriveAt?.token ?? null;
+  useEffect(() => {
+    if (arrivalToken === null || arrivalReach === 0 || arrivedToken.current === arrivalToken) return;
+    const frame = requestAnimationFrame(() => {
+      arrivedToken.current = arrivalToken;
+      // Optional call: jsdom has no scrollIntoView.
+      containerRef.current?.querySelector('[data-arrival]')?.scrollIntoView?.({ block: 'center' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [arrivalToken, arrivalReach]);
 
   // ── Getting from one end of a long register to the other ─────────────────
   //
@@ -397,7 +447,7 @@ export const InfiniteScrollTransactionList = memo(function InfiniteScrollTransac
         behavior: 'auto'
       });
       if (displayedItems < transactions.length) {
-        setDisplayedItems(prev => Math.min(prev + PINNED_BATCH_SIZE, transactions.length));
+        setLoadedItems(Math.min(displayedItems + PINNED_BATCH_SIZE, transactions.length));
         return;
       }
       setPinnedTo(null);
@@ -578,7 +628,11 @@ export const InfiniteScrollTransactionList = memo(function InfiniteScrollTransac
         {visibleTransactions.map((transaction) => {
           if (renderEditor && editingId === transaction.id) {
             return (
-              <div key={transaction.id} data-testid="register-phone-editor">
+              <div
+                key={transaction.id}
+                data-testid="register-phone-editor"
+                data-arrival={transaction.id === arrivalId ? '' : undefined}
+              >
                 {renderEditor(transaction)}
               </div>
             );
