@@ -235,6 +235,22 @@ is locked" is on.
 Why, and the rules on both sides: `src/services/banking/appReturn.ts`. NOT proven
 until it is on a phone with a real bank: that iOS opens the app by itself.
 
+## The lock (1 Jan 2027)
+
+`ReckleyAppLock.swift` covers the app and asks for Face ID, a fingerprint or the
+passcode. To try it in a simulator with nobody signed in, serve a page that calls
+`Capacitor.nativePromise('ReckleyAppLock', 'enable', {})` and name it as
+`server.url` in the BUILT app's `capacitor.config.json`, then sign that copy again
+with `codesign -f -s -`. Face ID is driven from the shell:
+
+    xcrun simctl spawn <udid> notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+    xcrun simctl spawn <udid> notifyutil -p com.apple.BiometricKit.enrollmentChanged
+    xcrun simctl spawn <udid> notifyutil -p com.apple.BiometricKit_Sim.pearl.match     # or .nomatch
+
+Seen there: start, cancel, failed check, under and over 30 seconds away, the app
+switcher, sign out, and a sign out that could not be done. A fingerprint reader
+and the passcode were not.
+
 ## Releasing to TestFlight
 
 `scripts/ios-release.sh [build-number]` — archives, checks the entitlement

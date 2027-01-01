@@ -13,15 +13,21 @@ import UIKit
  *
  * What it does do is hear the addresses the app is opened with: under scenes,
  * iOS brings them here and never to the AppDelegate. A bank's return is the only
- * one the app takes (ReckleyBankReturn.swift).
+ * one the app takes (ReckleyBankReturn.swift). It also tells the lock when the
+ * app comes and goes (ReckleyAppLock.swift).
  */
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     /// The app was not running: iOS started it with the address.
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if let scene = scene as? UIWindowScene { AppLock.shared.connect(to: scene) }
         open(connectionOptions.userActivities.first?.webpageURL ?? connectionOptions.urlContexts.first?.url)
     }
+
+    func sceneWillResignActive(_ scene: UIScene) { AppLock.shared.willResignActive() }
+    func sceneDidEnterBackground(_ scene: UIScene) { AppLock.shared.didEnterBackground() }
+    func sceneDidBecomeActive(_ scene: UIScene) { AppLock.shared.didBecomeActive() }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         open(userActivity.webpageURL)

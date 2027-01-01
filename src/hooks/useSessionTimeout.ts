@@ -53,6 +53,14 @@ import { bankConnectionHoldActive } from '../utils/bankConnectionHold';
  * do not sign somebody out in the middle of what they were doing.
  */
 export const SESSION_ENDS_ON_LEAVE = -1;
+
+/**
+ * "LOCK WHEN I LEAVE THE APP" (owner, 1 Jan 2027), in an iPhone build that
+ * carries the lock. The session does not end, so there is nothing to time here:
+ * the app itself covers the screen and asks (services/appLock). Signing out
+ * each time also emptied the bell's list and took the widgets' key away.
+ */
+export const SESSION_LOCKS_ON_LEAVE = -2;
 const LEAVE_GRACE_MS = 30_000;
 const HEARTBEAT_MS = 5_000;
 const SEEN_KEY = 'ledger_session_seen_at';
@@ -167,7 +175,7 @@ export function useSessionTimeout(onTimeout: () => void, active = true): void {
     // Any other choice clears a mark the strict mode left behind, so switching
     // away from it never signs somebody out on the next launch.
     writeSeenAt(null);
-    if (settings.sessionTimeout <= 0) return; // Never
+    if (settings.sessionTimeout <= 0) return; // Never, or the phone's own lock
 
     // Starting the clock on mount, not on the last sign-in: a reload is the
     // person being here, and treating it as elapsed time would sign somebody

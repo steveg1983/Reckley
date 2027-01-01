@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { securityService } from '../../services/securityService';
 import {
@@ -16,7 +16,15 @@ import type { SecuritySettings as SecuritySettingsType } from '../../services/se
 import { formatDateTime } from '../../utils/dateFormatter';
 import { isDemoMode } from '../../utils/demoMode';
 import { preserveDemoParam } from '../../utils/navigation';
-import { SESSION_ENDS_ON_LEAVE, SESSION_TIMEOUT_CHANGED_EVENT } from '../../hooks/useSessionTimeout';
+import { SESSION_ENDS_ON_LEAVE, SESSION_LOCKS_ON_LEAVE, SESSION_TIMEOUT_CHANGED_EVENT } from '../../hooks/useSessionTimeout';
+import { appLockAvailable, appLockStatus, turnAppLockOff, turnAppLockOn } from '../../services/appLock/appLock';
+import type { UnlockMethod } from '../../services/appLock/appLock';
+
+const UNLOCKS_WITH: Record<UnlockMethod, string> = {
+  face: 'Face ID',
+  fingerprint: 'your fingerprint',
+  passcode: "your phone's passcode"
+};
 
 export default function SecuritySettings() {
   const navigate = useNavigate();
@@ -25,7 +33,55 @@ export default function SecuritySettings() {
     securityService.getSecuritySettings()
   );
 
-  const handleSessionTimeoutChange = (timeout: number) => {
+  // The iPhone app's own lock: null where there is none, or until it has answered.
+  const [lock, setLock] = useState<{ enabled: boolean; method: UnlockMethod | null } | null>(null);
+  const [lockNotice, setLockNotice] = useState<string | null>(null);
+  const [isChanging, setIsChanging] = useState(false);
+
+  useEffect(() => {
+    if (!appLockAvailable()) return;
+    let stale = false;
+    appLockStatus()
+      .then((status) => {
+        if (!stale) setLock(status);
+      })
+      .catch(() => {
+        if (!stale) setLockNotice('This phone did not say whether the lock is on. Close Reckley and open it again.');
+      });
+    return () => {
+      stale = true;
+    };
+  }, []);
+
+  // The phone's answer, never this browser's copy of it. A lock that is off
+  // under a stored "lock" is a session that never ends, and is said to be.
+  const chosen = lock?.enabled
+    ? SESSION_LOCKS_ON_LEAVE
+    : settings.sessionTimeout === SESSION_LOCKS_ON_LEAVE
+      ? 0
+      : settings.sessionTimeout;
+
+  /** The phone first: the choice is only saved once the lock is as it says. */
+  const handleSessionTimeoutChange = async (timeout: number): Promise<void> => {
+    setLockNotice(null);
+    setIsChanging(true);
+    try {
+      if (lock && timeout === SESSION_LOCKS_ON_LEAVE) {
+        if (!(await turnAppLockOn())) {
+          setLockNotice('The lock was not turned on, because the check was not completed.');
+          return;
+        }
+        setLock({ ...lock, enabled: true });
+      } else if (lock?.enabled) {
+        await turnAppLockOff();
+        setLock({ ...lock, enabled: false });
+      }
+    } catch {
+      setLockNotice('This phone could not change the lock, so nothing was changed.');
+      return;
+    } finally {
+      setIsChanging(false);
+    }
     securityService.updateSecuritySettings({ sessionTimeout: timeout });
     setSettings({ ...settings, sessionTimeout: timeout });
     // Takes effect now, not at the next launch.
@@ -86,17 +142,18 @@ export default function SecuritySettings() {
             </h3>
             <div className="space-y-3">
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                Automatically log out after a period of inactivity
+                {lock ? 'What Reckley does when you stop using it or leave it' : 'Automatically log out after a period of inactivity'}
               </p>
-              <div className="flex items-center gap-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                 <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
                   Timeout after:
                 </label>
                 <select
                   aria-label="Session timeout"
-                  value={settings.sessionTimeout}
-                  onChange={(e) => handleSessionTimeoutChange(Number(e.target.value))}
-                  className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                  value={chosen}
+                  disabled={isChanging}
+                  onChange={(e) => void handleSessionTimeoutChange(Number(e.target.value))}
+                  className="w-full sm:w-auto px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
                 >
                   {/* 0 is NEVER, and the hook does nothing at all when it is
                       set — no listeners, no interval. A "never" that quietly
@@ -106,6 +163,11 @@ export default function SecuritySettings() {
                       whenever the app is left or closed, for somebody who
                       signs back in with a passkey in a glance. */}
                   <option value={SESSION_ENDS_ON_LEAVE}>When I leave the app</option>
+                  {/* Kept in the list when it is on, whatever the phone can
+                      do now, so the box never shows a choice it does not have. */}
+                  {lock && (lock.method !== null || lock.enabled) && (
+                    <option value={SESSION_LOCKS_ON_LEAVE}>Lock when I leave the app</option>
+                  )}
                   <option value={0}>Never</option>
                   <option value={5}>5 minutes</option>
                   <option value={15}>15 minutes</option>
@@ -114,6 +176,20 @@ export default function SecuritySettings() {
                   <option value={120}>2 hours</option>
                 </select>
               </div>
+              {lock?.enabled && (
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  You stay signed in on this phone, and Reckley opens with {lock.method ? UNLOCKS_WITH[lock.method] : "your phone's passcode"}.
+                  Coming back within 30 seconds does not ask again. Anyone who can unlock this phone can open Reckley on it.
+                </p>
+              )}
+              {lock && !lock.enabled && lock.method === null && (
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  Set a passcode on this phone to be able to lock Reckley when you leave it.
+                </p>
+              )}
+              {lockNotice && (
+                <p role="alert" className="text-sm text-expense dark:text-red-400">{lockNotice}</p>
+              )}
             </div>
           </div>
 
