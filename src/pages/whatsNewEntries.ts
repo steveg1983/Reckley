@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
+    area: 'App',
+    title: 'Accounts first, on a phone',
+    body: 'The Accounts page now gets to your accounts sooner on a phone. Net worth, what you own and what you owe take less room, and grouping, sorting and the display choices are behind More. Each account’s settings, reconcile and close buttons open from its ⋯ button. Anything that needs your attention stays in view.',
+  },
+  {
+    date: '2027-01-01',
     area: 'Import',
     title: 'Statement files that import more reliably',
     body: 'One amount that cannot be read no longer stops a whole CSV or QIF file: the other rows go in, and the one left out is counted. Amounts written the European way, such as 12,50, are read correctly. Before a CSV import you are told how many rows will go in and why any will not, and on a phone each amount sits beside its payment.',

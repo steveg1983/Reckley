@@ -63,7 +63,7 @@ import { useNegativeTone } from '../contexts/NegativesInRedContext';
  * up with each other is the whole point.
  */
 export const ACCOUNT_ROW_COLUMNS_CLASS =
-  'flex flex-wrap items-center justify-end gap-x-4 gap-y-1 lg:grid ' +
+  'flex flex-wrap items-center justify-end gap-x-3 max-[359px]:gap-x-2 sm:gap-x-4 gap-y-1 lg:grid ' +
   'lg:grid-cols-[6.5rem_7.5rem_5.5rem_5.5rem_repeat(5,3rem)] ' +
   'lg:justify-items-end lg:items-center lg:gap-x-2 lg:gap-y-0';
 

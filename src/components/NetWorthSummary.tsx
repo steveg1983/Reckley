@@ -153,31 +153,40 @@ export default function NetWorthSummary({
   // change. Unticked, nothing here differs from the argument above.
   const NET_FIGURE_CLASS =
     `text-page lg:text-display font-semibold ${negativeTone(netWorthAmount, 'text-gray-900 dark:text-white')}`;
-  const COMPONENT_FIGURE_CLASS = 'text-page font-semibold text-gray-900 dark:text-white';
+  /* Half a phone wide, so a step smaller there. The clamp keeps a seven-figure
+     sum on one line at 320px, and a longer one breaks rather than being cut off
+     by the card's own clipping. */
+  const COMPONENT_FIGURE_CLASS =
+    'text-[length:clamp(0.9375rem,4.6vw,1.125rem)] leading-7 [overflow-wrap:anywhere] sm:text-page font-semibold text-gray-900 dark:text-white';
 
   const cells: ReadonlyArray<{
     figure: NetWorthFigure;
     label: string;
     value: string;
     figureClass: string;
+    /** Where the cell sits on a phone, and the hairlines it draws. */
+    cellClass: string;
   }> = [
     {
       figure: 'net',
       label: 'Net worth',
       value: netWorth,
       figureClass: NET_FIGURE_CLASS,
+      cellClass: 'col-span-2 sm:col-span-1',
     },
     {
       figure: 'assets',
       label: assetsLabel,
       value: assets,
       figureClass: COMPONENT_FIGURE_CLASS,
+      cellClass: 'border-t sm:border-t-0 sm:border-l border-line dark:border-gray-700',
     },
     {
       figure: 'liabilities',
       label: liabilitiesLabel,
       value: liabilities,
       figureClass: COMPONENT_FIGURE_CLASS,
+      cellClass: 'border-t border-l sm:border-t-0 border-line dark:border-gray-700',
     },
   ];
 
@@ -185,10 +194,11 @@ export default function NetWorthSummary({
     <>
     <div className="overflow-hidden rounded-lg border border-line dark:border-gray-700 bg-white dark:bg-gray-800">
       {/* Hairlines between the columns, not gaps between cards: one border for
-          the whole thing rather than three. They stack on a phone, where three
-          eight-digit figures abreast force the page to scroll sideways. */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 divide-y divide-line dark:divide-gray-700 sm:divide-y-0 sm:divide-x sm:divide-line">
-        {cells.map(({ figure, label, value, figureClass }) => {
+          the whole thing rather than three. On a phone, where three
+          eight-digit figures abreast force the page to scroll sideways, net
+          worth has the top line and its two halves share the one below. */}
+      <div className="grid grid-cols-2 sm:grid-cols-3">
+        {cells.map(({ figure, label, value, figureClass, cellClass }) => {
           const content = (
             <>
               <p className={LABEL_CLASS}>{label}</p>
@@ -201,7 +211,7 @@ export default function NetWorthSummary({
               key={figure}
               type="button"
               onClick={() => onSelect(figure)}
-              className="flex flex-col items-start p-4 text-left transition-colors duration-state hover:bg-surface-secondary dark:hover:bg-gray-700/50 !shadow-none"
+              className={`${cellClass} rounded-none flex flex-col items-start px-4 py-3 sm:p-4 text-left transition-colors duration-state hover:bg-surface-secondary dark:hover:bg-gray-700/50 !shadow-none`}
               /* aria-label, not title (Design, 25 Aug §3). A native `title`
                  tooltip is positioned by the BROWSER relative to the cursor,
                  not by us — which is why it was caught rendering over the
@@ -217,7 +227,7 @@ export default function NetWorthSummary({
               {content}
             </button>
           ) : (
-            <div key={figure} className="p-4">
+            <div key={figure} className={`${cellClass} px-4 py-3 sm:p-4`}>
               {content}
             </div>
           );

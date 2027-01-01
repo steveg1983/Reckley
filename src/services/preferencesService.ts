@@ -299,6 +299,7 @@ export const PORTABLE_PREFERENCE_KEYS: readonly string[] = [
   'watchlist.sort.v1',
   'watchlist.view.v1',
   'accounts.rowButtons.v1',
+  'accounts.rowButtonsOnPhone.v1',
   'calendar.dailyNetWorth.v1',
 ] as const;
 

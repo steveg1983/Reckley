@@ -63,8 +63,9 @@ import {
   selectTopLevelAccounts,
 } from '../utils/accountNesting';
 import { buildSecuredByTarget, normaliseSecuredIds } from '../utils/accountSecuring';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useViewSwitch } from '../hooks/useViewChoice';
-import { ACCOUNT_ROW_BUTTONS } from '../utils/viewChoices';
+import { ACCOUNT_ROW_BUTTONS, ACCOUNT_ROW_BUTTONS_ON_PHONE } from '../utils/viewChoices';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import EmptyState from '../components/EmptyState';
 import FilteredEmptyState from '../components/FilteredEmptyState';
@@ -296,18 +297,13 @@ function AccountsList() {
   const [accountSearch, setAccountSearch] = useState('');
 
   /**
-   * FOUR ROWS OF CONTROLS BEFORE ANY DATA — on the page whose content is a list.
+   * ON A PHONE, THE LIST COMES FIRST.
    *
-   * On a phone the toolbar stacks: search, Group by, Sort, then the feed
-   * actions, each full width, together about 40% of the viewport above the
-   * first account. P1 charges chrome rent, and four rows of it is more than
-   * this page can pay before it has shown a single balance.
-   *
-   * Search and Sort stay: one finds an account among two hundred, the other
-   * decides what the top of the list means, and both are wanted BEFORE
-   * looking. Grouping and the two bank-feed actions go behind one switch —
-   * grouping is a preference you set once and it persists, and the feeds are
-   * an errand rather than a way of reading the list.
+   * The toolbar stacks there, and each row of it is a row before the first
+   * balance. Search stays, and so does anything that needs attention. Grouping,
+   * sorting, the row buttons' switch and the two display choices go behind
+   * "More": each is set once and remembered (owner, 1 Jan 2027, on how cramped
+   * the phone is; the first account began 933px down).
    *
    * A DISCLOSURE, NOT A MENU, AND NOT A HOOK.
    * The register's toolbar already solves this exact problem this exact way
@@ -322,8 +318,8 @@ function AccountsList() {
    *
    * WHICH IS WHY THE DESKTOP CANNOT NOTICE. Every hidden thing is `sm:flex`
    * and the switch itself is `sm:hidden`, so from 640px up the browser
-   * computes precisely what it computed before — same elements, same order,
-   * same gaps — and this state is not consulted at all.
+   * computes the same elements in the same order with the same gaps, and
+   * this state is not consulted at all.
    *
    * No "active" dot on the switch, though the register has one. Grouping is ON
    * by default (`DEFAULT_ACCOUNT_GROUPING` is byType), so a dot meaning "a
@@ -332,20 +328,20 @@ function AccountsList() {
    * already says the list is banded.
    */
   /**
-   * NULL UNTIL THE USER TOUCHES THE SWITCH — the default is decided by the
-   * page, not stored here. Folded away is the right default only while there
-   * is nothing behind the fold that demands attention; the moment there is (a
-   * broken feed, rows to review, accounts to reconcile), a drawer that opens
-   * shut is a drawer hiding an alarm, and the owner's report says what that
-   * costs: "unless the user does it manually, they could easily miss that
-   * there are things that need their attention" (21 Aug). So the resolved
-   * value lives below the three signals it reads, and this state records only
-   * an explicit choice — which then wins in both directions, because a person
-   * who folded the drawer over a live warning has seen the warning.
+   * FOLDED UNTIL ASKED FOR, and nothing that needs attention is behind it.
+   * From 21 Aug 2026 the drawer opened itself over a broken feed or rows to
+   * review, because those buttons were inside it ("they could easily miss that
+   * there are things that need their attention"). That is nearly always, so on
+   * a phone it stood open and the first account began below the screen. Those
+   * buttons now stay in view whatever this says (see `hasJobsRow`), and only
+   * ways of arranging the list fold away.
    */
-  const [moreControlsChoice, setMoreControlsChoice] = useState<boolean | null>(null);
+  const [showMoreControls, setShowMoreControls] = useState(false);
+  // The width the `sm:` classes change at, which is where the switch appears.
+  const isPhoneWidth = useMediaQuery('(max-width: 639.98px)');
   const controlsId = useId();
   const groupPanelId = `${controlsId}-group`;
+  const sortPanelId = `${controlsId}-sort`;
   const feedPanelId = `${controlsId}-feeds`;
 
   // The mobile +'s "Add Account" deep-links /accounts?action=add — open the
@@ -436,15 +432,19 @@ function AccountsList() {
    *
    * ONE preference for the page, not one per account — the owner's ruling,
    * after weighing the per-account version: with 130 accounts that is 130
-   * decisions, and the thing actually wanted is a shorter scroll. Default ON,
-   * also his ruling: hiding Reconcile behind a tap on every account is only
-   * worth it to somebody who chose it.
+   * decisions, and the thing actually wanted is a shorter scroll. Default ON
+   * was his ruling too, and still holds on a tablet. On a phone they are hidden
+   * unless asked for (owner, 1 Jan 2027: "hide them on the phone, but would
+   * like to be able to access them somehow"), and each account's "⋯" opens its
+   * own. That is a look, not a preference, so it is not kept.
    *
    * Only meaningful below `lg`. The desktop grid keeps its buttons regardless,
    * so the control that flips this renders only where it does something —
    * a switch that visibly changes nothing teaches that switches do nothing.
    */
-  const [showRowActions, setShowRowActions] = useViewSwitch(ACCOUNT_ROW_BUTTONS);
+  const [showRowActions, setShowRowActions] =
+    useViewSwitch(isPhoneWidth ? ACCOUNT_ROW_BUTTONS_ON_PHONE : ACCOUNT_ROW_BUTTONS);
+  const [rowWithActions, setRowWithActions] = useState<string | null>(null);
 
   const securedByTarget = useMemo(() => buildSecuredByTarget(openAccounts), [openAccounts]);
 
@@ -882,12 +882,15 @@ function AccountsList() {
     [topLevelAccounts, nestedByParent, getUnreconciledCount]
   );
 
-  // The phone's "More" drawer opens ITSELF while anything behind it needs
-  // attention — the same three signals the buttons inside it wear amber for.
-  // Derived, not effect-set: the signals arrive as data loads, and a default
-  // written into state once at mount would be computed from an empty ledger.
-  const showMoreControls = moreControlsChoice
-    ?? (feedsNeedingAttention > 0 || reviewTotal > 0 || reconcileAccountCount > 0);
+  /**
+   * Whether the buttons that name work have anything to show on a phone. An
+   * empty box would still claim a line of the toolbar.
+   */
+  const hasJobsRow = showMoreControls
+    || connectedCount > 0
+    || feedsNeedingAttention > 0
+    || reviewTotal > 0
+    || reconcileAccountCount > 0;
 
   /** Which job the page is focused on, or null for the ordinary list. */
   const [focusMode, setFocusMode] = useState<'review' | 'reconcile' | null>(null);
@@ -1548,6 +1551,10 @@ function AccountsList() {
   const renderAccountCard = (account: Account) => {
     const bankLink = getAccountLink(account.id);
     const syncing = isAccountSyncing(account.id);
+    // The reconnect warning is one of the row's buttons, so a row wearing it
+    // keeps them: what needs attention is never folded away.
+    const needsReconnecting = bankLink?.status === 'reauth_required';
+    const rowActionsShown = showRowActions || needsReconnecting || rowWithActions === account.id;
     // No TypeIcon/typeColor here any more — the row stopped drawing a per-account
     // type glyph (see the name row below). The two helpers that fed them went
     // with it: the BAND headings have always drawn their own icon through
@@ -1770,6 +1777,28 @@ function AccountsList() {
                           in components/AccountRowColumns. */}
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
                             <AccountRowColumns>
+                              {/* FIRST, so it takes the empty space to the left
+                                  of the counts and adds no height. Gone where
+                                  the buttons are showing anyway. */}
+                              {isPhoneWidth && !showRowActions && !needsReconnecting && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setRowWithActions(open => (open === account.id ? null : account.id));
+                                  }}
+                                  aria-expanded={rowWithActions === account.id}
+                                  aria-controls={`${controlsId}-actions-${account.id}`}
+                                  aria-label={`Buttons for ${account.name}`}
+                                  className="mr-auto -ml-3 w-8 max-[359px]:w-6 h-9 !min-w-0 !min-h-0 touch-target-small inline-flex items-center justify-center rounded-md text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+                                >
+                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <circle cx="5" cy="12" r="2" />
+                                    <circle cx="12" cy="12" r="2" />
+                                    <circle cx="19" cy="12" r="2" />
+                                  </svg>
+                                </button>
+                              )}
                               {/* AN EM-DASH, NOT "N/A" (Claude Design §4). The
                                   register and the reconciliation bar were both
                                   moved off "N/A" and this, their sibling
@@ -1858,7 +1887,10 @@ function AccountsList() {
                                   as it was: the wrapper dissolves and the five
                                   slots become direct children of the nine-column
                                   grid again. */}
-                              <div className={`${showRowActions ? 'grid' : 'hidden'} w-full grid-cols-5 justify-items-end gap-1 lg:contents`}>
+                              <div
+                                id={`${controlsId}-actions-${account.id}`}
+                                className={`${rowActionsShown ? 'grid' : 'hidden'} w-full grid-cols-5 justify-items-end gap-1 lg:contents`}
+                              >
                               {/* The "View Portfolio" slot, kept EMPTY rather
                                   than removed: the five slots are what hold the
                                   other four buttons in the same column on every
@@ -2065,7 +2097,7 @@ function AccountsList() {
                                 flex-wrap instead would put its chevron and its
                                 reconcile somewhere else entirely. Identical
                                 structure is the whole guarantee. */}
-                            <div className={`${showRowActions ? 'grid' : 'hidden'} w-full grid-cols-5 justify-items-end gap-1 lg:contents`}>
+                            <div className={`${rowActionsShown ? 'grid' : 'hidden'} w-full grid-cols-5 justify-items-end gap-1 lg:contents`}>
                             <AccountRowEmptyCell />
                             <AccountRowEmptyCell />
                             <AccountRowEmptyCell />
@@ -2638,7 +2670,7 @@ function AccountsList() {
           above does not render, the -mt-4 that tucks this under it grabbed
           the Add Account button instead (owner, 26 Aug, on the desktop
           build), and a decimals toggle over an empty page governs nothing. */}
-      {accounts.length > 0 && (
+      {accounts.length > 0 && !isPhoneWidth && (
         <div className="-mt-4 mb-2 flex flex-wrap justify-end gap-x-4 gap-y-1">
           {/* Beside "Hide decimals", as asked (owner, 14 Nov 2026): the two
               choices about how this page's figures are drawn, as a pair. */}
@@ -2804,7 +2836,10 @@ function AccountsList() {
             x107/x129/x152, overlapping, text wrapped to three lines. A flex
             child gives way before it wraps, so the toggle has to be ALLOWED
             to drop to its own line and the pills to refuse to shrink. */}
-        <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
+        <div
+          id={sortPanelId}
+          className={`w-full sm:w-auto ${showMoreControls ? 'flex' : 'hidden'} sm:flex flex-wrap items-center gap-2`}
+        >
           <span className="text-sm font-semibold text-gray-600 dark:text-gray-300 w-20 sm:w-auto shrink-0">Sort:</span>
           {/* `grow shrink-0`, NOT `flex-1`. flex-1 is basis 0% — the group
               starts from nothing and takes only what is left over, and with
@@ -2872,6 +2907,14 @@ function AccountsList() {
             {showRowActions ? 'Hide account buttons' : 'Show account buttons'}
           </button>
         </div>
+        {/* On a phone the two display choices live in the drawer: they are
+            set once and then they are rent, above the list. */}
+        {accounts.length > 0 && isPhoneWidth && showMoreControls && (
+          <div className="w-full flex flex-wrap justify-end gap-x-4 gap-y-1">
+            <NegativesInRedToggle />
+            <WholePoundsToggle />
+          </div>
+        )}
         {/* Search — the way to find one account among two hundred. On a
             phone it takes the first row, full width; the pills follow.
 
@@ -2926,13 +2969,13 @@ function AccountsList() {
               filter's own hidden label). */}
           <button
             type="button"
-            onClick={() => setMoreControlsChoice(!showMoreControls)}
+            onClick={() => setShowMoreControls(!showMoreControls)}
             aria-expanded={showMoreControls}
-            aria-controls={`${groupPanelId} ${feedPanelId}`}
+            aria-controls={`${groupPanelId} ${sortPanelId} ${feedPanelId}`}
             className="sm:hidden shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 transition-colors"
           >
             More
-            <span className="sr-only"> controls: grouping and bank connections</span>
+            <span className="sr-only"> controls: grouping, sorting and display</span>
             {/* SWAPPED, NOT ROTATED — the fold idiom the CLOSED ACCOUNTS band
                 below already uses, so the two disclosures on this page open the
                 same way.
@@ -2957,38 +3000,24 @@ function AccountsList() {
             {showMoreControls ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
           </button>
         </div>
-        {/* THE BADGES DO NOT GO IN THE DRAWER. Both render `null` unless a
-            banking incident is actually live, which makes them alarms rather
-            than controls, and an alarm behind a switch labelled "More" is an
-            alarm nobody hears. They stay in the always-visible half; only the
-            two errands fold away. */}
-        {/* `contents` while the drawer is shut, and it is load-bearing rather
-            than clever: measured at 375px, a container holding two null badges
-            and one hidden wrapper still claimed a whole wrap line, so the
-            toolbar stood at three rows when the point of the exercise was two.
-            `display: contents` makes the box itself stop existing while its
-            children go on being laid out by the toolbar — so a live incident
-            badge still appears (as a flex item of the row above), and nothing
-            appears when there is no badge and no open drawer.
-            The register's toolbar already dissolves a wrapper this way at
-            phone widths; `sm:flex` takes the box back at every width the
-            desktop uses. */}
-        <div className={`${showMoreControls ? 'basis-full flex' : 'contents'} sm:basis-auto sm:ml-auto sm:flex items-center gap-2`}>
+        {/* WHAT NEEDS ATTENTION IS NEVER IN THE DRAWER: the incident badges,
+            the review and reconcile button, a broken feed's button, and
+            Refresh feeds beside them. `order-first` puts them straight under
+            the search on a phone, so opening the drawer does not move them.
+
+            `contents` while there is nothing to show, because a box holding
+            two null badges and an empty wrapper still claimed a whole line of
+            the toolbar at 375px. A live badge is still laid out. */}
+        <div className={`${hasJobsRow ? 'basis-full flex' : 'contents'} order-first sm:order-none sm:basis-auto sm:ml-auto sm:flex items-center gap-2`}>
           <BankingCriticalIncidentBadge onClick={() => setBankConnectionsView('critical')} />
           <BankingCriticalIncidentBadge mode="truelayer_jwks" onClick={() => setBankConnectionsView('jwks')} />
-          {/* The inner wrapper is what the switch actually hides, and it is
-              built so the desktop cannot tell it arrived: `gap-2` inside
-              matching `gap-2` outside leaves every button exactly 8px from its
-              neighbour, which is where they were. */}
+          {/* `items-stretch` (owner, 16 August): whichever button wraps to
+              two lines sets the height and the others follow. `flex-auto` on a
+              phone, so each starts from the width of its own words and one
+              that does not fit takes the next line. */}
           <div
             id={feedPanelId}
-            /* `items-stretch`, not `items-center` (owner, 16 August). Each
-               button sized to its own text, so the moment one of the three
-               wrapped to two lines — "Bank connections — 1 needs attention"
-               does at phone widths — it grew taller than its neighbours and
-               the row read as unfinished. Stretch makes the tallest set the
-               height and the other two follow, whatever the copy does. */
-            className={`w-full sm:w-auto ${showMoreControls ? 'flex' : 'hidden'} sm:flex items-stretch gap-2`}
+            className={`w-full sm:w-auto ${hasJobsRow ? 'flex' : 'hidden'} flex-wrap sm:flex-nowrap sm:flex items-stretch gap-2`}
           >
             {/* One hit for every feed — the per-account buttons remain for a
                 single stubborn connection. Rendered whenever any connection
@@ -2997,7 +3026,7 @@ function AccountsList() {
               <button
                 onClick={() => void syncAllConnections()}
                 disabled={isSyncingAny}
-                className="w-full sm:w-auto justify-center px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors flex items-center gap-2 disabled:opacity-60 disabled:cursor-wait"
+                className="flex-auto sm:flex-none justify-center px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors flex items-center gap-2 disabled:opacity-60 disabled:cursor-wait"
                 title="Pull fresh data from every connected bank"
               >
                 <RefreshCwIcon size={16} className={isSyncingAny ? 'animate-spin' : ''} />
@@ -3050,7 +3079,7 @@ function AccountsList() {
             {CHROME_HAS_BANK_FEEDS && (
             <button
               onClick={() => setBankConnectionsView('plain')}
-              className={`w-full sm:w-auto justify-center px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors flex items-center gap-2 ${
+              className={`${feedsNeedingAttention > 0 ? 'flex' : showMoreControls ? 'flex order-last sm:order-none' : 'hidden'} flex-auto sm:flex-none justify-center px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors sm:flex items-center gap-2 ${
                 ladder.wearsAmber('feed')
                   ? 'border-amber-400 bg-amber-100 text-amber-700 hover:bg-amber-200 dark:border-amber-500 dark:bg-amber-900 dark:text-amber-300 dark:hover:bg-amber-800'
                   : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
@@ -3104,7 +3133,7 @@ function AccountsList() {
                   <button
                     onClick={() => (isFocused ? exitFocus() : enterFocus(nextJob))}
                     aria-pressed={isFocused}
-                    className={`w-full sm:w-auto justify-center px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors flex items-center gap-2 ${
+                    className={`flex-auto sm:flex-none justify-center px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors flex items-center gap-2 ${
                       wearsAmber
                         ? 'border-amber-400 bg-amber-100 text-amber-700 hover:bg-amber-200 dark:border-amber-500 dark:bg-amber-900 dark:text-amber-300 dark:hover:bg-amber-800'
                         : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
@@ -3118,7 +3147,7 @@ function AccountsList() {
                   {isFocused && otherHasWork && (
                     <button
                       onClick={() => enterFocus(other)}
-                      className="w-full sm:w-auto justify-center px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors flex items-center gap-2"
+                      className="flex-auto sm:flex-none justify-center px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors flex items-center gap-2"
                     >
                       {other === 'review'
                         ? `Review ${reviewTotal} instead`
@@ -3432,7 +3461,9 @@ function AccountsList() {
         <PageTip
           id="accounts-intro"
           title="Manage your accounts"
-          description="Click an account's name to open its transactions; the settings icon on each row configures alerts and reconciliation."
+          description={isPhoneWidth
+            ? "Tap an account's name to open its transactions. Its ⋯ button opens settings, reconcile and close."
+            : "Click an account's name to open its transactions; the settings icon on each row configures alerts and reconciliation."}
         />
       )}
     </PageWrapper>

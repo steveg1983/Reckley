@@ -1423,6 +1423,16 @@ is which, check every line, save the ones that are ready.
   in a table cell with no width of its own.
 - Find draws date, account and category on a small line under the description on a phone.
 
+### On a phone, Accounts shows accounts first (2027‑01‑01)
+
+- **Only ways of arranging the list are behind "More"**: grouping, sorting, the row buttons' switch, the two display
+  choices. ⚠️ **What needs attention never is**: Review or Reconcile, a broken feed's button and Refresh feeds sit under
+  the search, so the drawer starts shut. Until this day it opened itself over them, which was nearly always.
+- **The row buttons are hidden on a phone** (`ACCOUNT_ROW_BUTTONS_ON_PHONE`, its own answer; a tablet keeps the old
+  one). Each account's "⋯" opens its own, and an account whose bank needs reconnecting keeps them showing.
+- `NetWorthSummary` puts net worth over its two halves on a phone, on every page that draws it.
+- `window.matchMedia` in tests is a plain function: as a `vi.fn`, `restoreAllMocks()` emptied it.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other
