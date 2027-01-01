@@ -96,7 +96,7 @@ describe('reckley_balance_forecast', () => {
 });
 
 describe('reckley_expected_payments', () => {
-  it('lists every open account’s, and adds up no transfer', async () => {
+  it('lists every open account’s, and adds the transfers up apart', async () => {
     const body = await json('reckley_expected_payments', { days: 7 }, {
       transactions: [...transactions, ...weekly('OLD CLUB', -7, 'acc-old')],
       forecast: {
@@ -110,7 +110,15 @@ describe('reckley_expected_payments', () => {
     const labels = body.expected.map((item: { label: string; account: string }) => `${item.label} / ${item.account}`);
     expect(labels).toEqual(expect.arrayContaining(['GYM CLUB / Current Account', 'To savings / Current Account', 'To savings / Savings']));
     expect(labels.join()).not.toContain('OLD CLUB');
-    expect(body.totals).toEqual([{ currency: 'GBP', in: '0.00 GBP', out: '110.00 GBP' }]);
+    expect(body.totals).toEqual([{
+      currency: 'GBP', in: '0.00 GBP', out: '110.00 GBP',
+      transfers_out_of_an_account: '50.00 GBP', leaving_with_transfers: '160.00 GBP',
+    }]);
+    // The savings side arrives; it is not a second payment.
+    expect(body.by_account).toEqual(expect.arrayContaining([
+      { account: 'Current Account', arriving_with_transfers: '0.00 GBP', leaving_with_transfers: '160.00 GBP' },
+      { account: 'Savings', arriving_with_transfers: '50.00 GBP', leaving_with_transfers: '0.00 GBP' },
+    ]));
   });
 
   it('leaves out what the person skipped, and says so', async () => {

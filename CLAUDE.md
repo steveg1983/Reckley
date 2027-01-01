@@ -1351,6 +1351,8 @@ is which, check every line, save the ones that are ready.
 - **`api/_lib/forecast-ledger` is the one reader** of what a forecast is built from on the server; the phone's warning uses it
   too. Null means it was not read whole, and nothing is forecast from it.
 - ⚠️ A forecast holds no everyday spending. The tools and Ask's instructions both say so; keep it said.
+- ⚠️ **A model must never add figures up.** Asked what was due, Ask added the transfers on itself and got two totals wrong. Any
+  total a question is likely to want is worked out in the tool, and Ask's instructions forbid the rest.
 - Investment holdings are not readable by either yet.
 
 ### Plan's Actuals are the reports' figures (2027‑01‑01)
