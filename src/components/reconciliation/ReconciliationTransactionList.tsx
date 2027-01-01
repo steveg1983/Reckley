@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useId } from 'react';
 import { matchesFindText } from '../../utils/findTransactions';
-import { SearchIcon, PlusIcon } from '../icons';
+import { ChevronDownIcon, ChevronRightIcon, SearchIcon, PlusIcon } from '../icons';
+import { useIsMobileViewport } from '../../hooks/useMediaQuery';
 import { useCurrencyDecimal } from '../../hooks/useCurrencyDecimal';
 import { isMarkedAwaitingFinalize, isReconciled } from '../../utils/transactionReconciliation';
 import type { CategoryLabelSubject } from '../../utils/categoryLabel';
@@ -136,6 +137,9 @@ export default function ReconciliationTransactionList({
   // would have to filter down before starting. 'all' is one click away.
   const [filterMode, setFilterMode] = useState<FilterMode>('unreconciled');
   const [searchTerm, setSearchTerm] = useState('');
+  const isPhone = useIsMobileViewport();
+  const [showMoreControls, setShowMoreControls] = useState(false);
+  const moreControlsId = useId();
 
   // Sort by date ascending, then compute running balance
   const sortedTransactions = useMemo(() => {
@@ -226,93 +230,136 @@ export default function ReconciliationTransactionList({
     onBulkSetCleared(visibleMarkedIds, false);
   }, [visibleMarkedIds, onBulkSetCleared]);
 
+  const searchBox = (
+    <div className="relative flex-1">
+      <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+      <input
+        type="text"
+        placeholder="Search transactions..."
+        spellCheck={false}
+        autoCapitalize="none"
+        value={searchTerm}
+        onChange={(e) => setSearchTerm(e.target.value)}
+        className="w-full pl-9 pr-3 py-2 text-sm bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg dark:text-white"
+      />
+    </div>
+  );
+
+  const filterChoice = (
+    <div className="flex items-center border border-gray-300 dark:border-gray-600 rounded-lg p-0.5">
+      {(['all', 'unreconciled', 'marked'] as FilterMode[]).map(mode => (
+        <button
+          key={mode}
+          onClick={() => setFilterMode(mode)}
+          aria-pressed={filterMode === mode}
+          title={FILTER_TITLES[mode]}
+          className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+            filterMode === mode
+              ? 'bg-[#1a2332] text-white'
+              : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+          }`}
+        >
+          {FILTER_LABELS[mode]}
+        </button>
+      ))}
+    </div>
+  );
+
+  // Bulk actions. The labels say "mark", not "clear": now that marking is
+  // the holding state, promising anything more would be the old lie in
+  // new words.
+  const bulkActions = (
+    <>
+      <button
+        onClick={handleMarkAll}
+        disabled={visibleUnmarkedIds.length === 0}
+        className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+        title="Tick every unmarked transaction shown. They stay in this list, showing C, until you finalise."
+      >
+        Mark all
+      </button>
+      <button
+        onClick={handleUnmarkAll}
+        disabled={visibleMarkedIds.length === 0}
+        className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+        title="Un-tick the transactions marked in this reconciliation. Already-reconciled rows are left alone."
+      >
+        Unmark all
+      </button>
+    </>
+  );
+
+  const addButton = (
+    <button
+      onClick={onAddTransaction}
+      className="flex items-center gap-1 px-3 py-2 text-sm bg-[#1a2332] text-white rounded-lg hover:bg-secondary transition-colors"
+    >
+      <PlusIcon size={16} />
+      Add
+    </button>
+  );
+
+  // A search is never hidden while it is holding rows back.
+  const moreIsOpen = showMoreControls || searchTerm !== '';
+
   return (
     <div className="flex flex-col gap-3">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-        {/* Search */}
-        <div className="relative flex-1 basis-full sm:basis-auto">
-          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-          <input
-            type="text"
-            placeholder="Search transactions..."
-            spellCheck={false}
-            autoCapitalize="none"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-sm bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg dark:text-white"
-          />
-        </div>
-
-        {/* Filter buttons */}
-        <div className="flex items-center border border-gray-300 dark:border-gray-600 rounded-lg p-0.5">
-          {(['all', 'unreconciled', 'marked'] as FilterMode[]).map(mode => (
+      {isPhone ? (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            {filterChoice}
             <button
-              key={mode}
-              onClick={() => setFilterMode(mode)}
-              aria-pressed={filterMode === mode}
-              title={FILTER_TITLES[mode]}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                filterMode === mode
-                  ? 'bg-[#1a2332] text-white'
-                  : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
-              }`}
+              type="button"
+              onClick={() => setShowMoreControls(!showMoreControls)}
+              disabled={searchTerm !== ''}
+              aria-expanded={moreIsOpen}
+              aria-controls={moreIsOpen ? moreControlsId : undefined}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400"
             >
-              {FILTER_LABELS[mode]}
+              More
+              <span className="sr-only"> controls: search, mark all and add</span>
+              {moreIsOpen ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
             </button>
-          ))}
+          </div>
+          {moreIsOpen && (
+            <div id={moreControlsId} className="space-y-2">
+              {searchBox}
+              <div className="grid grid-cols-3 gap-2 [&>button]:justify-center">
+                {bulkActions}
+                {addButton}
+              </div>
+            </div>
+          )}
         </div>
-
-        {/* Bulk actions. The labels say "mark", not "clear": now that marking is
-            the holding state, promising anything more would be the old lie in
-            new words. */}
-        <button
-          onClick={handleMarkAll}
-          disabled={visibleUnmarkedIds.length === 0}
-          className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
-          title="Tick every unmarked transaction shown. They stay in this list, showing C, until you finalise."
-        >
-          Mark all
-        </button>
-        <button
-          onClick={handleUnmarkAll}
-          disabled={visibleMarkedIds.length === 0}
-          className="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
-          title="Un-tick the transactions marked in this reconciliation. Already-reconciled rows are left alone."
-        >
-          Unmark all
-        </button>
-
-        {/* Add transaction */}
-        <button
-          onClick={onAddTransaction}
-          className="flex items-center gap-1 px-3 py-2 text-sm bg-[#1a2332] text-white rounded-lg hover:bg-secondary transition-colors"
-        >
-          <PlusIcon size={16} />
-          Add
-        </button>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          {searchBox}
+          {filterChoice}
+          {bulkActions}
+          {addButton}
+        </div>
+      )}
 
       {/* Transaction table */}
+      {/* A phone scrolls the page, never a box inside it: two scrollers under one
+          thumb is how the rows could not be reached. */}
       <div className="bg-white dark:bg-gray-800 rounded-xl border-2 border-gray-200 dark:border-gray-700 overflow-hidden">
         {/* Header. "C/R" is Money's own column: C is a mark, R is reconciled. */}
-        <div className="hidden md:grid grid-cols-[100px_50px_1fr_180px_120px_120px] gap-2 px-4 py-2 bg-secondary dark:bg-gray-700 text-white text-xs font-medium">
-          <div>Date</div>
-          <div className="text-center" title="C = marked in this reconciliation · R = reconciled">C/R</div>
-          <div>Description</div>
-          <div>Category</div>
-          <div className="text-right">Amount</div>
-          <div className="text-right">Balance</div>
-        </div>
+        {!isPhone && (
+          <div className="grid grid-cols-[100px_50px_1fr_180px_120px_120px] gap-2 px-4 py-2 bg-secondary dark:bg-gray-700 text-white text-xs font-medium">
+            <div>Date</div>
+            <div className="text-center" title="C = marked in this reconciliation · R = reconciled">C/R</div>
+            <div>Description</div>
+            <div>Category</div>
+            <div className="text-right">Amount</div>
+            <div className="text-right">Balance</div>
+          </div>
+        )}
 
-        {/* Rows */}
-        {/* The inner scroller pads its own bottom on phones (the bottom
-            chrome offset; 0px above md): this list scrolls inside a
-            fixed-height column, so the page gutter below it is unreachable
-            and its last rows sat behind the floating pill. */}
         <div
-          className="max-h-[600px] overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700"
-          style={{ paddingBottom: 'var(--wt-bottom-nav-clearance, 0px)' }}
+          className={`divide-y divide-gray-100 dark:divide-gray-700 ${
+            isPhone ? '' : 'max-h-[600px] overflow-y-auto'
+          }`}
         >
           {filteredTransactions.length === 0 ? (
             <div className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
@@ -324,6 +371,68 @@ export default function ReconciliationTransactionList({
             filteredTransactions.map(t => {
               const runningBal = balanceMap.get(t.id) ?? 0;
               const reconciled = isReconciled(t);
+              const amountTone = t.amount > 0
+                ? 'text-green-600 dark:text-green-400'
+                : t.amount < 0
+                ? 'text-red-600 dark:text-red-400'
+                : 'text-gray-900 dark:text-white';
+              const category = categoryLabel(t) || (
+                <span className="italic text-gray-400 dark:text-gray-500">Add category…</span>
+              );
+              const tick = (
+        <button
+          onClick={(e) => {
+            // The row itself opens the edit modal; keep the toggle isolated.
+            e.stopPropagation();
+            if (reconciled) return;
+            onToggleCleared(t.id, !t.cleared);
+          }}
+          disabled={reconciled || (pendingClearedIds?.has(t.id) ?? false)}
+          className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-colors text-xs font-semibold disabled:cursor-not-allowed ${
+            reconciled
+              ? CHIP_RECONCILED
+              : t.cleared
+              ? `${CHIP_MARKED} disabled:opacity-60 disabled:cursor-wait`
+              : 'border-gray-300 dark:border-gray-500 hover:border-primary disabled:opacity-60 disabled:cursor-wait'
+          }`}
+          title={
+            reconciled
+              ? RECONCILED_ROW_TITLE
+              : t.cleared
+              ? 'Unmark this transaction'
+              : 'Mark this transaction'
+          }
+        >
+          {reconciled ? 'R' : t.cleared ? 'C' : ''}
+        </button>
+              );
+
+              // Two lines, the tick where a thumb runs down it: a row stood four
+              // lines tall, so a screen held two of them.
+              if (isPhone) {
+                return (
+                  <div
+                    key={t.id}
+                    onClick={() => onRowClick(t)}
+                    className="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer"
+                  >
+                    {tick}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-gray-900 dark:text-white">{t.description}</p>
+                      <p className="truncate text-xs text-gray-500 dark:text-gray-400">
+                        {formatShortDate(t.date)} · {category}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className={`font-medium ${amountTone}`}>{formatCurrency(t.amount, currency)}</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        <span className="sr-only">Balance </span>
+                        {formatCurrency(runningBal, currency)}
+                      </p>
+                    </div>
+                  </div>
+                );
+              }
 
               return (
                 <div
@@ -336,7 +445,7 @@ export default function ReconciliationTransactionList({
                      earned. There is nothing for assistive tech to lose either:
                      this is a generic div with no role and no tab stop, so the
                      attribute was never announced, only drawn. */
-                  className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 md:grid-cols-[100px_50px_1fr_180px_120px_120px] md:gap-2 px-4 py-3 md:py-2 hover:bg-gray-50 dark:hover:bg-gray-750 md:items-center text-sm cursor-pointer"
+                  className="grid grid-cols-[100px_50px_1fr_180px_120px_120px] gap-2 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-750 items-center text-sm cursor-pointer"
                 >
                   {/* Date */}
                   <div className="text-gray-700 dark:text-gray-300">
@@ -346,67 +455,31 @@ export default function ReconciliationTransactionList({
                   {/* Mark / reconciled state. A committed row shows R and does
                       not move: a finished reconciliation is not undone by a
                       stray click on the screen you do the next one from. */}
-                  <div className="flex justify-end md:block md:text-center">
-                    <button
-                      onClick={(e) => {
-                        // The row itself opens the edit modal; keep the toggle isolated.
-                        e.stopPropagation();
-                        if (reconciled) return;
-                        onToggleCleared(t.id, !t.cleared);
-                      }}
-                      disabled={reconciled || (pendingClearedIds?.has(t.id) ?? false)}
-                      className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-colors text-xs font-semibold disabled:cursor-not-allowed ${
-                        reconciled
-                          ? CHIP_RECONCILED
-                          : t.cleared
-                          ? `${CHIP_MARKED} disabled:opacity-60 disabled:cursor-wait`
-                          : 'border-gray-300 dark:border-gray-500 hover:border-primary disabled:opacity-60 disabled:cursor-wait'
-                      }`}
-                      title={
-                        reconciled
-                          ? RECONCILED_ROW_TITLE
-                          : t.cleared
-                          ? 'Unmark this transaction'
-                          : 'Mark this transaction'
-                      }
-                    >
-                      {reconciled ? 'R' : t.cleared ? 'C' : ''}
-                    </button>
+                  <div className="text-center">
+                    {tick}
                   </div>
 
                   {/* Description */}
-                  <div className="col-span-2 md:col-span-1 text-gray-900 dark:text-white truncate">
+                  <div className="text-gray-900 dark:text-white truncate">
                     {t.description}
                   </div>
 
                   {/* Category */}
                   <div className="text-gray-500 dark:text-gray-400 truncate">
-                    {categoryLabel(t) || (
-                      <span className="italic text-gray-400 dark:text-gray-500">Add category…</span>
-                    )}
+                    {category}
                   </div>
 
                   {/* Amount */}
-                  <div className={`text-right font-medium ${
-                    t.amount > 0
-                      ? 'text-green-600 dark:text-green-400'
-                      : t.amount < 0
-                      ? 'text-red-600 dark:text-red-400'
-                      : 'text-gray-900 dark:text-white'
-                  }`}>
+                  <div className={`text-right font-medium ${amountTone}`}>
                     {formatCurrency(t.amount, currency)}
                   </div>
 
                   {/* Running Balance */}
-                  <div className={`col-span-2 md:col-span-1 text-right font-medium ${
+                  <div className={`text-right font-medium ${
                     runningBal < 0
                       ? 'text-red-600 dark:text-red-400'
                       : 'text-gray-900 dark:text-white'
                   }`}>
-                    {/* The column heading is gone on a phone, and a bare
-                        second figure under the amount reads as a second
-                        amount. */}
-                    <span className="md:hidden text-xs font-normal text-gray-400 dark:text-gray-500 mr-1">Balance</span>
                     {formatCurrency(runningBal, currency)}
                   </div>
                 </div>

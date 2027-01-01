@@ -1,11 +1,19 @@
 import React from 'react';
 import { ledgerDate } from '../../../utils/dayKey';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '../../../test/testUtils';
 import ReconciliationBalanceBar from '../ReconciliationBalanceBar';
 import { NEXT_ACTION_YELLOW } from '../../../design-system/nextActionYellow';
 import { CONFIRM_BALANCE_HINT_ID } from '../nextActionYellow';
+
+const originalMatchMedia = window.matchMedia;
+const onAPhone = (): void => {
+  window.matchMedia = (query) => ({
+    ...originalMatchMedia(query),
+    matches: query.includes('767.98px'),
+  });
+};
 
 /**
  * The closing balance — the statement's ending figure — is the only number on
@@ -50,58 +58,44 @@ describe('ReconciliationBalanceBar', () => {
   });
 
   /**
-   * FOLDED AWAY ON A PHONE (owner, 12 Nov 2026): on the Duo's front screen this
-   * sticky bar hid the transactions it is there to reconcile. An arrow folds it
-   * to one line and brings it back.
+   * ON A PHONE (owner, 12 Nov 2026 and 1 Jan 2027): this box is fixed over the
+   * list, and whole it hid the transactions it is there to reconcile.
    */
-  describe('folds to one line on a phone', () => {
-    it('starts whole, with a labelled way to fold it that is not drawn from md up', () => {
-      renderBar(220);
-      const hide = screen.getByRole('button', { name: /Hide balances/ });
-      expect(hide).toHaveAttribute('aria-expanded', 'true');
-      expect(hide.parentElement).toHaveClass('md:hidden');
-      // ABOVE the figures. Under them, the box's foot sat behind the nav pill
-      // on the Duo's front screen and the control could not be reached.
-      const closing = screen.getByText('Closing Balance');
-      expect(hide.compareDocumentPosition(closing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(screen.queryByRole('button', { name: /Show balances/ })).not.toBeInTheDocument();
-    });
+  describe('on a phone', () => {
+    beforeEach(onAPhone);
+    afterEach(() => { window.matchMedia = originalMatchMedia; });
 
-    it('folded: one line with the Difference and the way back, the figures hidden only below md', () => {
+    it('opens on the two figures the job is worked by, and the way to the rest', () => {
       renderBar(220);
-      fireEvent.click(screen.getByRole('button', { name: /Hide balances/ }));
-
-      const show = screen.getByRole('button', { name: /Show balances/ });
-      expect(show).toHaveAttribute('aria-expanded', 'false');
-      const line = show.parentElement!;
-      expect(line).toHaveClass('md:hidden');
+      expect(screen.getByText('Closing Balance')).toBeInTheDocument();
       // 220 closing against 200 cleared: a real difference, in the expense tone.
-      expect(line).toHaveTextContent(/Difference/);
-      expect(line.querySelector('span')).toHaveClass('text-red-600');
+      expect(screen.getByText('£20.00')).toHaveClass('text-red-600');
+      expect(screen.queryByText('Cleared Balance')).not.toBeInTheDocument();
 
-      // The figures stay mounted — hidden on a phone, whole from md up, so an
-      // opened Duo cannot be left with a folded bar and no arrow.
-      const figures = document.getElementById(show.getAttribute('aria-controls')!)!;
-      expect(figures).toHaveClass('hidden', 'md:block');
-      expect(figures).toContainElement(screen.getByText('Closing Balance'));
+      const all = screen.getByRole('button', { name: 'All balances' });
+      expect(all).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(all);
+      expect(screen.getByText('Account Balance')).toBeInTheDocument();
+      expect(screen.getByText('Cleared Balance')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Less' }));
+      expect(screen.queryByText('Cleared Balance')).not.toBeInTheDocument();
     });
 
-    it('unfolds to exactly what it was, the hint Finalise is described by included', () => {
+    it('confirms from there, and says why Finalise is waiting', () => {
       renderBar(220);
-      fireEvent.click(screen.getByRole('button', { name: /Hide balances/ }));
-      // Folding unmounts nothing: the described-by target is still there.
-      expect(document.getElementById(CONFIRM_BALANCE_HINT_ID)).not.toBeNull();
-
-      fireEvent.click(screen.getByRole('button', { name: /Show balances/ }));
-      const figures = screen.getByText('Closing Balance').closest('[id]')!;
-      expect(figures).not.toHaveClass('hidden');
-      expect(screen.getByRole('button', { name: /Hide balances/ })).toBeInTheDocument();
+      expect(document.getElementById(CONFIRM_BALANCE_HINT_ID)).toHaveTextContent(
+        'Confirm this balance to finish.'
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+      expect(onConfirmBalance).toHaveBeenCalledWith(220);
     });
 
-    it('folded with no closing balance says not known, never zero', () => {
+    it('with no closing balance asks for one, and the difference is not known, never zero', () => {
       renderBar(null);
-      fireEvent.click(screen.getByRole('button', { name: /Hide balances/ }));
-      expect(screen.getByRole('button', { name: /Show balances/ }).parentElement).toHaveTextContent('Difference —');
+      expect(screen.getByRole('button', { name: 'Enter balance' })).toBeInTheDocument();
+      expect(screen.getByText('Enter the closing balance to finish.')).toBeInTheDocument();
+      expect(screen.getByText('Difference').parentElement).toHaveTextContent('Difference—');
     });
   });
 

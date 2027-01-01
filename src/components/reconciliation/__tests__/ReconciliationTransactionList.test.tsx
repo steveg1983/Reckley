@@ -1,9 +1,17 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '../../../test/testUtils';
 import ReconciliationTransactionList from '../ReconciliationTransactionList';
 import type { Transaction } from '../../../types';
+
+const originalMatchMedia = window.matchMedia;
+const onAPhone = (): void => {
+  window.matchMedia = (query) => ({
+    ...originalMatchMedia(query),
+    matches: query.includes('767.98px'),
+  });
+};
 
 /**
  * Marking is a HOLDING state. These tests hold that line at the list: the marks
@@ -211,6 +219,53 @@ describe('ReconciliationTransactionList', () => {
  * had been reconciled. A mark is progress THROUGH this list, not an exit from
  * it: the badge changes, the row stays, and only Finalize takes it away.
  */
+describe('ReconciliationTransactionList — on a phone', () => {
+  const onToggleCleared = vi.fn();
+  const onRowClick = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    onAPhone();
+    renderWithProviders(
+      <ReconciliationTransactionList
+        transactions={transactions}
+        categoryLabel={() => 'Food > Groceries'}
+        openingBalance={0}
+        onToggleCleared={onToggleCleared}
+        onBulkSetCleared={vi.fn()}
+        onRowClick={onRowClick}
+        onAddTransaction={vi.fn()}
+      />
+    );
+  });
+  afterEach(() => { window.matchMedia = originalMatchMedia; });
+
+  it('ticks a row without opening it, and opens it anywhere else', () => {
+    fireEvent.click(screen.getByTitle('Mark this transaction'));
+    expect(onToggleCleared).toHaveBeenCalledWith('tx-unmarked', true);
+    expect(onRowClick).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('Corner Cafe'));
+    expect(onRowClick).toHaveBeenCalledWith(transactions[0]);
+  });
+
+  it('keeps search, mark all and add behind More, and never hides a search in use', () => {
+    expect(screen.queryByRole('button', { name: 'Mark all' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+    expect(screen.getByRole('button', { name: 'Mark all' })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('Search transactions...'), { target: { value: 'pay' } });
+    expect(screen.queryByText('Corner Cafe')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^More/ })).toBeDisabled();
+    expect(screen.getByDisplayValue('pay')).toBeInTheDocument();
+  });
+
+  it('scrolls with the page, not in a box of its own', () => {
+    const list = screen.getByText('Corner Cafe').closest('.divide-y');
+    expect(list).not.toHaveClass('overflow-y-auto');
+  });
+});
+
 describe('ReconciliationTransactionList — the working filter', () => {
   const onToggleCleared = vi.fn();
   const onBulkSetCleared = vi.fn();

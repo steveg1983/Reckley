@@ -475,4 +475,58 @@ describe('Account register — a review round sent from the focused accounts lis
     });
     expect(screen.queryByTestId('accounts-probe')).not.toBeInTheDocument();
   });
+
+  it('keeps the filter it arrived with while the rows are still being read', async () => {
+    __setAppContextValue({ accounts: [ACCOUNT], transactions: [], categories: CATEGORIES, isLoading: true });
+    const view = render(roundTree('?review=1&back=accounts-review'));
+    await screen.findByRole('heading', { level: 1, name: 'Synthetic Register' });
+    expect(screen.queryByTestId('accounts-probe')).not.toBeInTheDocument();
+
+    seed(ROWS);
+    view.rerender(roundTree('?review=1&back=accounts-review'));
+    await waitFor(() => expect(toReviewButton()).toHaveAttribute('aria-pressed', 'true'));
+    expect(within(grid()).queryByText('Portway Hardware')).not.toBeInTheDocument();
+  });
+
+  describe('on a phone', () => {
+    const originalMatchMedia = window.matchMedia;
+    beforeEach(() => {
+      window.matchMedia = (query) => ({
+        ...originalMatchMedia(query),
+        matches: query.includes('767.98px'),
+      });
+    });
+    afterEach(() => { window.matchMedia = originalMatchMedia; });
+
+    it('is the payments waiting and little else, with a way back to the whole account', async () => {
+      render(roundTree('?review=1'));
+      expect(await screen.findByText('1 to review')).toBeInTheDocument();
+      expect(screen.queryByText('Account Balance')).not.toBeInTheDocument();
+      expect(screen.queryByText('Quick Add Transaction')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Filters/ })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /^Show all/ }));
+      expect(screen.getByText('Account Balance')).toBeInTheDocument();
+      expect(screen.getByText('Quick Add Transaction')).toBeInTheDocument();
+      expect(toReviewButton()).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('opens a payment on its description and category, with the date and notes a press away', async () => {
+      render(roundTree('?review=1'));
+      await screen.findByText('1 to review');
+      const list = within(screen.getByTestId('register-phone-list'));
+      fireEvent.click(list.getByText('Marsh Lane Grocer'));
+
+      const card = within(await screen.findByTestId('register-phone-editor-card'));
+      const description = card.getByDisplayValue('Marsh Lane Grocer');
+      expect(card.getByText('Category')).toBeInTheDocument();
+      expect(card.queryByText('Notes')).not.toBeInTheDocument();
+
+      // What was typed before asking for the other boxes is still there after.
+      fireEvent.change(description, { target: { value: 'Marsh Lane' } });
+      fireEvent.click(card.getByRole('button', { name: 'Date, notes' }));
+      expect(card.getByText('Notes')).toBeInTheDocument();
+      expect(card.getByDisplayValue('Marsh Lane')).toBeInTheDocument();
+    });
+  });
 });

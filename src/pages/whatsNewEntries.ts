@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
+    area: 'App',
+    title: 'Reviewing and reconciling, on a phone',
+    body: 'Opening the payments to review on a phone now shows those payments and little else, and a payment opens on its description and category. Reconciling keeps the closing balance and the difference in a small box at the top, and each transaction takes two lines, so you can see and tick several at once. The other balances, search and Mark all are a press away.',
+  },
+  {
+    date: '2027-01-01',
     area: 'Budgets',
     title: 'Budgets sooner, on a phone',
     body: 'The Budget page on a phone shows what you budgeted, spent and have left in one small table, with your budgets straight after it. Each budget takes less room, and its Active, Edit and Delete buttons open from the three dots beside its name. How longer budgets are read and the display choices are behind More.',

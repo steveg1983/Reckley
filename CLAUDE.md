@@ -1449,6 +1449,15 @@ is which, check every line, save the ones that are ready.
   too few budgets to order). A card's Active, Edit and Delete open from its dots, one card at a time.
 - `components/MoreDots` is the one drawing of those dots, here and on Accounts.
 
+### On a phone, reviewing and reconciling are screens of their own (2027‑01‑01)
+
+- **The two screens the owner uses most**, review first and then reconcile. Both switch at `md` (`useIsMobileViewport`).
+- **To Review is the payments waiting.** Balances, filters, expected items and the add bar come back with Show all.
+  A payment opens on its description and category; "Date, notes" brings the other two boxes, keeping what was typed.
+- ⚠️ **The reconcile box is fixed over the list, so nothing is added to it.** It holds the closing balance and the
+  Difference; the rest is under All balances. The list scrolls with the page: a scroller inside one hid the rows.
+- "Nothing left to review" is not decided while rows are still loading (`isLoading`): it dropped the filter.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other

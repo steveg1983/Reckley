@@ -2,8 +2,9 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '../contexts/AppContextSupabase';
 import { useToast } from '../contexts/ToastContext';
-import { ArrowLeftIcon, CheckCircleIcon, CheckIcon } from '../components/icons';
+import { ArrowLeftIcon, CheckCircleIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon } from '../components/icons';
 import { useReconciliation, type ReconciliationSummary } from '../hooks/useReconciliation';
+import { useIsMobileViewport } from '../hooks/useMediaQuery';
 import { usePendingAtBank } from '../hooks/usePendingAtBank';
 import PendingAtBankList from '../components/banking/PendingAtBankList';
 import ReconciliationAccountList from '../components/reconciliation/ReconciliationAccountList';
@@ -126,6 +127,8 @@ export default function Reconciliation() {
   const handleShowAllAccounts = useCallback(() => {
     setOnlyAttentionPersisted(false);
   }, [setOnlyAttentionPersisted]);
+  const isPhone = useIsMobileViewport();
+  const [showMoreControls, setShowMoreControls] = useState(false);
   const [showFinalizationModal, setShowFinalizationModal] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -534,6 +537,22 @@ export default function Reconciliation() {
     return true;
   }, [getPreviousTransactionId, accountTransactions]);
 
+  const attentionSwitch = (
+    <button
+      type="button"
+      onClick={handleOnlyAttentionToggle}
+      aria-pressed={onlyAttention}
+      title="Hide accounts that are fully reconciled with no balance difference"
+      className={`w-full sm:w-auto justify-center px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors ${
+        onlyAttention
+          ? 'bg-[#1a2332] dark:bg-[#2d3a4d] border-[#1a2332] dark:border-[#2d3a4d] text-white'
+          : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+      }`}
+    >
+      Needs attention only{attentionCount > 0 ? ` (${attentionCount})` : ''}
+    </button>
+  );
+
   // Step 1: Account Selection
   if (!selectedAccountId) {
     return (
@@ -544,18 +563,23 @@ export default function Reconciliation() {
             names below it, and the only number on the screen that describes the
             whole screen. It reads at `display` now, with the words that explain
             it demoted to a subhead: the figure first, then what it counts. */}
-        <div className="mb-6">
+        <div className="mb-3 md:mb-6">
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
             Reconciliation
           </h1>
+          {isPhone && totalUnreconciledCount > 0 && (
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              {formatCount(totalUnreconciledCount)} unreconciled {totalUnreconciledCount === 1 ? 'transaction' : 'transactions'}
+            </p>
+          )}
           {/* WHY THIS SCREEN EXISTS (Design, 17 Aug §6): the one page no
               competitor has an equivalent of, finally saying so. This is the
               ethos as a sentence — agreement, not estimation. */}
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <p className="mt-1 hidden md:block text-sm text-gray-500 dark:text-gray-400">
             Agree each account against the statement you hold. This is what makes
             every other number in the app defensible.
           </p>
-          {totalUnreconciledCount > 0 ? (
+          {totalUnreconciledCount > 0 ? !isPhone && (
             <>
               <p className="mt-1 text-display font-semibold text-primary dark:text-white tabular-nums">
                 {formatCount(totalUnreconciledCount)}
@@ -584,110 +608,117 @@ export default function Reconciliation() {
             the Institution pill closer to the words "Sort:" than that label is
             to its own buttons, and it would read as Institution's caption. */}
         <div className="flex flex-wrap items-center gap-x-8 gap-y-2 mb-4">
-          <div className="w-full sm:w-auto flex items-center gap-2">
-            <span className="text-sm font-semibold text-gray-600 dark:text-gray-300 w-20 sm:w-auto shrink-0">Group by:</span>
-            {/* TWO SWITCHES, NOT A CHOICE. Each is a toggle in its own right —
-                aria-pressed, not a radio — so "Account Type on, Institution
-                on" is a state the page can be in: institution sub-bands nested
-                inside the type sections. Off and off is one flat list. The
-                owner's report was precisely that this page refused the
-                combination its twin allows.
+          {/* Behind More on a phone, as on Accounts: how the list is arranged.
+              The switch that hides accounts stays in sight. */}
+          {isPhone && (
+            <div className="w-full flex items-center gap-2">
+              <div className="flex-1">{attentionSwitch}</div>
+              <button
+                type="button"
+                onClick={() => setShowMoreControls(!showMoreControls)}
+                aria-expanded={showMoreControls}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400"
+              >
+                More
+                <span className="sr-only"> controls: grouping and sorting</span>
+                {showMoreControls ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+              </button>
+            </div>
+          )}
+          {(!isPhone || showMoreControls) && (
+            <>
+              <div className="w-full sm:w-auto flex items-center gap-2">
+                <span className="text-sm font-semibold text-gray-600 dark:text-gray-300 w-20 sm:w-auto shrink-0">Group by:</span>
+                {/* TWO SWITCHES, NOT A CHOICE. Each is a toggle in its own right —
+                    aria-pressed, not a radio — so "Account Type on, Institution
+                    on" is a state the page can be in: institution sub-bands nested
+                    inside the type sections. Off and off is one flat list. The
+                    owner's report was precisely that this page refused the
+                    combination its twin allows.
 
-                AND NOW THEY LOOK LIKE IT. Both-on is a real state, but wearing
-                the same navy fill as Sort's segmented single-choice beside it,
-                two filled pills read as a broken radio group rather than as two
-                things ticked — a design pass filed it as a bug on exactly that
-                reading. The control has to say which KIND it is before it can
-                be believed about which state it is in, so a pressed toggle now
-                carries a tick: the one glyph that means "this one too" rather
-                than "this one instead". The slot is held open while a switch is
-                off, so ticking one does not shove its own label sideways. */}
-            <div className="grid grid-flow-col auto-cols-fr flex-1 sm:flex-none sm:inline-flex gap-2 p-0.5">
-              <button
-                type="button"
-                onClick={() => handleGroupingChange({ ...grouping, byType: !grouping.byType })}
-                aria-pressed={grouping.byType}
-                title="Band the list into account-type sections"
-                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors ${
-                  grouping.byType
-                    ? 'bg-[#1a2332] dark:bg-[#2d3a4d] border-[#1a2332] dark:border-[#2d3a4d] text-white'
-                    : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                }`}
-              >
-                {/* aria-hidden: `aria-pressed` already says this to a screen
-                    reader, and the tick would announce it a second time. */}
-                <span aria-hidden="true" className="w-3.5 flex-shrink-0">
-                  {grouping.byType && <CheckIcon size={14} />}
-                </span>
-                Account Type
-              </button>
-              <button
-                type="button"
-                onClick={() => handleGroupingChange({ ...grouping, byInstitution: !grouping.byInstitution })}
-                aria-pressed={grouping.byInstitution}
-                title="Band the list by institution"
-                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors ${
-                  grouping.byInstitution
-                    ? 'bg-[#1a2332] dark:bg-[#2d3a4d] border-[#1a2332] dark:border-[#2d3a4d] text-white'
-                    : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                }`}
-              >
-                <span aria-hidden="true" className="w-3.5 flex-shrink-0">
-                  {grouping.byInstitution && <CheckIcon size={14} />}
-                </span>
-                Institution
-              </button>
-            </div>
-          </div>
-          <div className="w-full sm:w-auto flex items-center gap-2">
-            {/* Same weight as "Group by:" beside it. It was the quieter of the
-                two only because the Group by label had not been through the
-                design pass yet; leaving it grey now would make one row of
-                controls carry two different captions for the same job. */}
-            <span className="text-sm font-semibold text-gray-600 dark:text-gray-300 w-20 sm:w-auto shrink-0">Sort:</span>
-            <div className="grid grid-flow-col auto-cols-fr flex-1 sm:flex-none sm:inline-flex rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-0.5">
-              <button onClick={() => handleSortChange('default')}
-                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                  sortMode === 'default' ? 'bg-[#1a2332] dark:bg-[#2d3a4d] text-white' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
-                }`}>
-                Default
-              </button>
-              <button onClick={() => handleSortChange('name')}
-                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                  sortMode === 'name' ? 'bg-[#1a2332] dark:bg-[#2d3a4d] text-white' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
-                }`}>
-                Name A–Z
-              </button>
-              <button onClick={() => handleSortChange(sortMode === 'balance-desc' ? 'balance-asc' : 'balance-desc')}
-                title={sortMode === 'balance-desc'
-                  ? 'Sorted highest value first — click for lowest first'
-                  : sortMode === 'balance-asc'
-                    ? 'Sorted lowest value first — click for highest first'
-                    : 'Sort by account value'}
-                className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                  sortMode === 'balance-desc' || sortMode === 'balance-asc'
-                    ? 'bg-[#1a2332] dark:bg-[#2d3a4d] text-white'
-                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
-                }`}>
-                Value {sortMode === 'balance-asc' ? '↑' : '↓'}
-              </button>
-            </div>
-          </div>
-          <div className="w-full sm:w-auto flex items-center">
-            <button
-              type="button"
-              onClick={handleOnlyAttentionToggle}
-              aria-pressed={onlyAttention}
-              title="Hide accounts that are fully reconciled with no balance difference"
-              className={`w-full sm:w-auto justify-center px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors ${
-                onlyAttention
-                  ? 'bg-[#1a2332] dark:bg-[#2d3a4d] border-[#1a2332] dark:border-[#2d3a4d] text-white'
-                  : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-              }`}
-            >
-              Needs attention only{attentionCount > 0 ? ` (${attentionCount})` : ''}
-            </button>
-          </div>
+                    AND NOW THEY LOOK LIKE IT. Both-on is a real state, but wearing
+                    the same navy fill as Sort's segmented single-choice beside it,
+                    two filled pills read as a broken radio group rather than as two
+                    things ticked — a design pass filed it as a bug on exactly that
+                    reading. The control has to say which KIND it is before it can
+                    be believed about which state it is in, so a pressed toggle now
+                    carries a tick: the one glyph that means "this one too" rather
+                    than "this one instead". The slot is held open while a switch is
+                    off, so ticking one does not shove its own label sideways. */}
+                <div className="grid grid-flow-col auto-cols-fr flex-1 sm:flex-none sm:inline-flex gap-2 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleGroupingChange({ ...grouping, byType: !grouping.byType })}
+                    aria-pressed={grouping.byType}
+                    title="Band the list into account-type sections"
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors ${
+                      grouping.byType
+                        ? 'bg-[#1a2332] dark:bg-[#2d3a4d] border-[#1a2332] dark:border-[#2d3a4d] text-white'
+                        : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+                    }`}
+                  >
+                    {/* aria-hidden: `aria-pressed` already says this to a screen
+                        reader, and the tick would announce it a second time. */}
+                    <span aria-hidden="true" className="w-3.5 flex-shrink-0">
+                      {grouping.byType && <CheckIcon size={14} />}
+                    </span>
+                    Account Type
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleGroupingChange({ ...grouping, byInstitution: !grouping.byInstitution })}
+                    aria-pressed={grouping.byInstitution}
+                    title="Band the list by institution"
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors ${
+                      grouping.byInstitution
+                        ? 'bg-[#1a2332] dark:bg-[#2d3a4d] border-[#1a2332] dark:border-[#2d3a4d] text-white'
+                        : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+                    }`}
+                  >
+                    <span aria-hidden="true" className="w-3.5 flex-shrink-0">
+                      {grouping.byInstitution && <CheckIcon size={14} />}
+                    </span>
+                    Institution
+                  </button>
+                </div>
+              </div>
+              <div className="w-full sm:w-auto flex items-center gap-2">
+                {/* Same weight as "Group by:" beside it. It was the quieter of the
+                    two only because the Group by label had not been through the
+                    design pass yet; leaving it grey now would make one row of
+                    controls carry two different captions for the same job. */}
+                <span className="text-sm font-semibold text-gray-600 dark:text-gray-300 w-20 sm:w-auto shrink-0">Sort:</span>
+                <div className="grid grid-flow-col auto-cols-fr flex-1 sm:flex-none sm:inline-flex rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-0.5">
+                  <button onClick={() => handleSortChange('default')}
+                    className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
+                      sortMode === 'default' ? 'bg-[#1a2332] dark:bg-[#2d3a4d] text-white' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
+                    }`}>
+                    Default
+                  </button>
+                  <button onClick={() => handleSortChange('name')}
+                    className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
+                      sortMode === 'name' ? 'bg-[#1a2332] dark:bg-[#2d3a4d] text-white' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
+                    }`}>
+                    Name A–Z
+                  </button>
+                  <button onClick={() => handleSortChange(sortMode === 'balance-desc' ? 'balance-asc' : 'balance-desc')}
+                    title={sortMode === 'balance-desc'
+                      ? 'Sorted highest value first — click for lowest first'
+                      : sortMode === 'balance-asc'
+                        ? 'Sorted lowest value first — click for highest first'
+                        : 'Sort by account value'}
+                    className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
+                      sortMode === 'balance-desc' || sortMode === 'balance-asc'
+                        ? 'bg-[#1a2332] dark:bg-[#2d3a4d] text-white'
+                        : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
+                    }`}>
+                    Value {sortMode === 'balance-asc' ? '↑' : '↓'}
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+          {!isPhone && attentionSwitch}
         </div>
 
         <ReconciliationAccountList
@@ -743,20 +774,20 @@ export default function Reconciliation() {
           (Layout renders the router's Outlet) and throws `ReferenceError` at
           runtime, with lint and strict TypeScript both passing on it. */}
       <div
-        className="sticky z-30 bg-[#f8f9fb] dark:bg-gray-900 -mx-4 px-4 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8 pb-2 flex flex-col gap-4"
+        className="sticky z-30 bg-[#f8f9fb] dark:bg-gray-900 -mx-4 px-4 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8 pb-2 flex flex-col gap-2 md:gap-4"
         style={{ top: STICKY_UNDER_APP_BAR }}
       >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center justify-between gap-2 md:flex-wrap md:gap-3">
+          <div className="flex items-center md:gap-3 min-w-0">
             <button
               onClick={handleBack}
-              className="flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
+              className="shrink-0 w-11 h-11 -ml-3 justify-center md:w-auto md:h-auto md:ml-0 flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
             >
               <ArrowLeftIcon size={20} />
-              Back
+              <span className="sr-only md:not-sr-only">Back</span>
             </button>
-            <h1 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-white truncate">
+            <h1 className="text-lg md:text-2xl font-bold text-gray-900 dark:text-white truncate">
               {selectedAccount?.name ?? 'Account'}
             </h1>
           </div>
@@ -786,14 +817,14 @@ export default function Reconciliation() {
             title={balanceConfirmed ? undefined : CONFIRM_BALANCE_CONSEQUENCE}
             /* Border width in both branches (transparent while quiet) so the
                button does not resize as the gate opens. */
-            className={`flex items-center gap-2 px-4 py-2 border rounded-lg transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed ${
+            className={`flex shrink-0 items-center gap-2 px-3 md:px-4 py-2 border rounded-lg transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed ${
               balanceConfirmed
                 ? NEXT_ACTION_YELLOW
                 : 'border-transparent bg-primary-action text-on-primary-action'
             }`}
           >
             <CheckCircleIcon size={18} />
-            Finalise Reconciliation
+            <span>Finalise<span className="sr-only md:not-sr-only"> Reconciliation</span></span>
           </button>
         </div>
 
