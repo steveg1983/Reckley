@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { PreferencesProvider } from '../../../contexts/PreferencesContext';
 import { ToastProvider } from '../../../contexts/ToastContext';
@@ -75,5 +75,37 @@ describe('the Cashflow report', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to current and savings accounts' }));
     expect(summary()).toHaveTextContent('Cash out(£300.00)');
+  });
+
+  it('leaves transfers out for what was spent, says so, and keeps the cash as it is', () => {
+    show();
+    fireEvent.click(within(summary()).getByRole('checkbox', { name: 'Count Transfers to your other accounts' }));
+    expect(summary()).toHaveTextContent('Cash out£0.00');
+    expect(summary()).toHaveTextContent('Cash out you have left out(£300.00)');
+    expect(summary()).toHaveTextContent('Cash at the end£2,700.00');
+    expect(screen.getByRole('button', { name: 'Shop Loan: (£300.00), left out. Show the payments' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Count everything' }));
+    expect(summary()).toHaveTextContent('Cash out(£300.00)');
+    expect(summary()).not.toHaveTextContent('left out');
+  });
+
+  it('can count one account when the rest of its kind is left out, and remembers it', () => {
+    __setAppContextValue({
+      accounts: [...ACCOUNTS, account('car', 'Car Loan', 'loan')],
+      categories: [...CATEGORIES, transferTo('car', 'To Car Loan')],
+      transactions: [...TRANSACTIONS, row('e', 2, 'cur', -40, 'to-car')],
+    });
+    show();
+    const all = (): HTMLInputElement => within(summary()).getByRole('checkbox', { name: 'Count Transfers to your other accounts' });
+    fireEvent.click(all());
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Count Car Loan' }));
+    expect(summary()).toHaveTextContent('Cash out(£40.00)');
+    expect(all().indeterminate).toBe(true);
+
+    cleanup();
+    show();
+    expect(summary()).toHaveTextContent('Cash out(£40.00)');
+    expect(screen.getByRole('checkbox', { name: 'Count Shop Loan' })).not.toBeChecked();
   });
 });

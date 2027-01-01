@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../contexts/AppContextSupabase';
 import { ChevronDownIcon } from '../../components/icons';
 import { NarrowLine } from '../../components/reports/NarrowLine';
@@ -6,11 +6,12 @@ import { COLUMN_FROM } from '../../components/reports/narrowColumns';
 import ReportAccountMultiSelect from '../../components/reports/ReportAccountMultiSelect';
 import ReportDrillModal, { type ReportDrillTarget } from '../../components/reports/ReportDrillModal';
 import { useCashAccountSelection } from '../../hooks/useCashAccountSelection';
+import { useCashflowChoice } from '../../hooks/useCashflowChoice';
 import { useCurrencyDecimal } from '../../hooks/useCurrencyDecimal';
 import { datedFactors } from '../../hooks/useFlowConvert';
 import { useHistoricalAccounts } from '../../hooks/useHistoricalAccounts';
 import { useNetWorthConversion } from '../../hooks/useNetWorthConversion';
-import { buildCashflow, type CashflowGroup, type CashflowLine, type CashSide } from '../../utils/cashflow';
+import { buildCashflow, countCashflow, type CashflowGroup, type CashflowLine, type CashKind, type CashSide } from '../../utils/cashflow';
 import { formatDate } from '../../utils/dateFormatter';
 import { dayOf, ledgerDate } from '../../utils/dayKey';
 import { toDecimal } from '../../utils/decimal';
@@ -21,6 +22,11 @@ import type { ReportViewProps } from './types';
 /**
  * Cashflow (owner, 1 Jan 2027: "did my real cash go up or down, and why?").
  * The rule, and why it is not income and expenditure, is in utils/cashflow.
+ *
+ * Every figure that can be left out has a tick box beside it (owner, the same
+ * day: "allow users to play about with what is included"). What is left out
+ * stays on the page, struck through, and is said in the sum at the top: the
+ * cash in the accounts does not change because a line was unticked.
  *
  * On a phone it is four lines, then the months, then what it was. The months
  * across the top are drawn only where there is room for them.
@@ -35,6 +41,33 @@ const BAD = 'text-red-600 dark:text-red-400';
 const PLAIN = 'text-gray-900 dark:text-white';
 const HEAD = 'px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400';
 const FIGURE = 'px-3 py-2 text-sm text-right tabular-nums whitespace-nowrap';
+
+const KINDS: Record<CashSide, readonly { kind: CashKind; label: string }[]> = {
+  in: [
+    { kind: 'money', label: 'Income and other money in' },
+    { kind: 'cards', label: 'From credit cards' },
+    { kind: 'transfers', label: 'Transfers from your other accounts' },
+  ],
+  out: [
+    { kind: 'money', label: 'Spending and other money out' },
+    { kind: 'cards', label: 'Credit card payments' },
+    { kind: 'transfers', label: 'Transfers to your other accounts' },
+  ],
+};
+
+/** Ticked, unticked, or part of it: a box over several lines can be none of the first two. */
+function CountBox({ label, lines, counts, onChange }: {
+  label: string;
+  lines: readonly CashflowLine[];
+  counts: (line: CashflowLine) => boolean;
+  onChange: (counted: boolean) => void;
+}): React.JSX.Element {
+  const box = useRef<HTMLInputElement>(null);
+  const all = lines.every(counts);
+  const some = !all && lines.some(counts);
+  useEffect(() => { if (box.current) box.current.indeterminate = some; }, [some]);
+  return <input ref={box} type="checkbox" className="shrink-0" aria-label={`Count ${label}`} checked={all} onChange={() => onChange(!all)} />;
+}
 
 const monthName = (key: string): string => formatDate(ledgerDate(`${key}-15`), { month: 'short', year: '2-digit' });
 
@@ -59,6 +92,20 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
     });
   }, [accounts, selectedIds, transactions, transactionSplits, categories, range, conversionAt, historical, displayCurrency]);
 
+  const choice = useCashflowChoice();
+  const { counts } = choice;
+  const counted = countCashflow(flow, counts);
+  const isPartial = flow.groups.some(group => !group.lines.every(counts));
+  /** The lines a figure stands for: the counted ones, or all of them, struck through, when none is. */
+  const shown = (lines: readonly CashflowLine[]): { lines: readonly CashflowLine[]; isOut: boolean } => {
+    const kept = lines.filter(counts);
+    return kept.length === 0 ? { lines, isOut: lines.length > 0 } : { lines: kept, isOut: false };
+  };
+  const totalOf = (lines: readonly CashflowLine[], index: number | null): number =>
+    lines.reduce((sum, line) => sum.plus(index === null ? line.total : line.byMonth[index]), toDecimal(0)).toNumber();
+  const rowsIn = (lines: readonly CashflowLine[]): CashflowLine['rows'] => lines.flatMap(line => line.rows);
+  const linesOn = (side: CashSide): CashflowLine[] => flow.groups.filter(group => group.side === side).flatMap(group => group.lines);
+
   const change = toDecimal(flow.closing).minus(flow.opening).toNumber();
   const signed = (value: number): string => (value > 0 ? `+${formatCurrency(value)}` : formatCurrency(value));
   // Twelve months across fit a laptop only without the pence; the total beside
@@ -80,23 +127,23 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
   const openSide = (side: CashSide, month: string | null, value: number): void =>
     open(
       { label: side === 'in' ? 'Cash in' : 'Cash out', side },
-      flow.groups.filter(group => group.side === side).flatMap(group => group.lines.flatMap(line => line.rows)),
+      rowsIn(linesOn(side).filter(counts)),
       value, month
     );
 
   const openMonth = (month: string, value: number): void =>
-    open({ label: 'Cash in and out', side: 'in' }, flow.groups.flatMap(group => group.lines.flatMap(line => line.rows)), value, month);
+    open({ label: 'Cash in and out', side: 'in' }, rowsIn([...linesOn('in'), ...linesOn('out')].filter(counts)), value, month);
 
-  const figureButton = (label: string, value: number, side: CashSide, onClick: () => void, print = signed): React.JSX.Element =>
+  const figureButton = (label: string, value: number, side: CashSide, onClick: () => void, print = signed, isOut = false): React.JSX.Element =>
     value === 0 ? <span className="text-gray-400 dark:text-gray-500">—</span> : (
-      <button type="button" onClick={onClick} aria-label={`${label}: ${signed(effect(side, value))}. Show the payments`}
-        className={`rounded px-1 -mx-1 tabular-nums hover:bg-gray-50 dark:hover:bg-gray-700/50 hover:underline ${tone(effect(side, value))}`}>
+      <button type="button" onClick={onClick} aria-label={`${label}: ${signed(effect(side, value))}${isOut ? ', left out' : ''}. Show the payments`}
+        className={`rounded px-1 -mx-1 tabular-nums hover:bg-gray-50 dark:hover:bg-gray-700/50 ${isOut ? 'line-through text-gray-500 dark:text-gray-400' : `hover:underline ${tone(effect(side, value))}`}`}>
         {print(effect(side, value))}
       </button>
     );
 
   const monthsAcross = flow.months.length > 1 && flow.months.length <= MONTHS_ACROSS;
-  const isOpen = (group: CashflowGroup): boolean => group.isTransfer !== flipped.has(group.key);
+  const isOpen = (group: CashflowGroup): boolean => (group.kind !== 'money') !== flipped.has(group.key);
   const flip = (key: string): void => setFlipped(current => {
     const next = new Set(current);
     if (!next.delete(key)) next.add(key);
@@ -105,11 +152,18 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
 
   const lineRow = (line: CashflowLine): React.ReactNode => (
     <tr key={line.key} className="border-t border-gray-50 dark:border-gray-700/50">
-      <th scope="row" className="pl-9 pr-3 py-2 text-left text-sm font-normal text-gray-700 dark:text-gray-300">{line.label}</th>
-      <td className={FIGURE}>{figureButton(line.label, line.total, line.side, () => open(line, line.rows, line.total, null))}</td>
+      <th scope="row" aria-label={line.label} className="pl-9 pr-3 py-2 text-left text-sm font-normal text-gray-700 dark:text-gray-300">
+        {line.kind === 'money' ? line.label : (
+          <span className="flex items-center gap-2">
+            <CountBox label={line.label} lines={[line]} counts={counts} onChange={on => choice.setItem(line, on)} />
+            <span>{line.label}</span>
+          </span>
+        )}
+      </th>
+      <td className={FIGURE}>{figureButton(line.label, line.total, line.side, () => open(line, line.rows, line.total, null), signed, !counts(line))}</td>
       {monthsAcross && flow.months.map((month, index) => (
         <td key={month.key} className={`${COLUMN_FROM.lg} ${FIGURE} text-xs`}>
-          {figureButton(`${line.label}, ${monthName(month.key)}`, line.byMonth[index], line.side, () => open(line, line.rows, line.byMonth[index], month.key), whole)}
+          {figureButton(`${line.label}, ${monthName(month.key)}`, line.byMonth[index], line.side, () => open(line, line.rows, line.byMonth[index], month.key), whole, !counts(line))}
         </td>
       ))}
     </tr>
@@ -118,23 +172,31 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
   const groupRows = (group: CashflowGroup): React.ReactNode => {
     // A group of one line with the same name has nothing to unfold.
     const only = group.lines.length === 1 && group.lines[0].label === group.label ? group.lines[0] : null;
+    const { lines, isOut } = shown(group.lines);
+    // A kind drawn as one group is answered whole here; anything else by its item.
+    const isKind = group.kind !== 'money' && !only;
+    const total = totalOf(lines, null);
     return (
       <React.Fragment key={group.key}>
         <tr className="border-t border-gray-100 dark:border-gray-700">
-          <th scope="row" className="px-3 py-2 text-left text-sm font-medium text-gray-900 dark:text-white">
-            {only ? <span className="pl-6 block">{group.label}</span> : (
-              <button type="button" aria-expanded={isOpen(group)} onClick={() => flip(group.key)} className="flex items-center gap-2 text-left">
-                <ChevronDownIcon size={16} className={`shrink-0 text-gray-400 transition-transform ${isOpen(group) ? '' : '-rotate-90'}`} />
-                <span>{group.label}</span>
-              </button>
-            )}
+          <th scope="row" aria-label={group.label} className="px-3 py-2 text-left text-sm font-medium text-gray-900 dark:text-white">
+            <span className="flex items-center gap-2">
+              <CountBox label={group.label} lines={group.lines} counts={counts}
+                onChange={on => (isKind ? choice.setKind(group.side, group.kind, on, flow.groups) : choice.setItem(group.lines[0], on))} />
+              {only ? <span className="pl-6 block">{group.label}</span> : (
+                <button type="button" aria-expanded={isOpen(group)} onClick={() => flip(group.key)} className="flex items-center gap-2 text-left">
+                  <ChevronDownIcon size={16} className={`shrink-0 text-gray-400 transition-transform ${isOpen(group) ? '' : '-rotate-90'}`} />
+                  <span>{group.label}</span>
+                </button>
+              )}
+            </span>
           </th>
           <td className={`${FIGURE} font-medium`}>
-            {figureButton(group.label, group.total, group.side, () => open(group, group.lines.flatMap(line => line.rows), group.total, null))}
+            {figureButton(group.label, total, group.side, () => open(group, rowsIn(lines), total, null), signed, isOut)}
           </td>
           {monthsAcross && flow.months.map((month, index) => (
             <td key={month.key} className={`${COLUMN_FROM.lg} ${FIGURE} text-xs`}>
-              {figureButton(`${group.label}, ${monthName(month.key)}`, group.byMonth[index], group.side, () => open(group, group.lines.flatMap(line => line.rows), group.byMonth[index], month.key), whole)}
+              {figureButton(`${group.label}, ${monthName(month.key)}`, totalOf(lines, index), group.side, () => open(group, rowsIn(lines), totalOf(lines, index), month.key), whole, isOut)}
             </td>
           ))}
         </tr>
@@ -150,10 +212,10 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
       <tbody className="border-t-2 border-gray-200 dark:border-gray-600">
         <tr className="bg-gray-50 dark:bg-gray-700/50">
           <th scope="row" className="px-3 py-2 text-left text-sm font-semibold text-gray-900 dark:text-white">{title}</th>
-          <td className={`${FIGURE} font-semibold`}>{figureButton(title, flow[side], side, () => openSide(side, null, flow[side]))}</td>
-          {monthsAcross && flow.months.map(month => (
+          <td className={`${FIGURE} font-semibold`}>{figureButton(title, counted[side], side, () => openSide(side, null, counted[side]))}</td>
+          {monthsAcross && flow.months.map((month, index) => (
             <td key={month.key} className={`${COLUMN_FROM.lg} ${FIGURE} text-xs font-semibold`}>
-              {figureButton(`${title}, ${monthName(month.key)}`, month[side], side, () => openSide(side, month.key, month[side]), whole)}
+              {figureButton(`${title}, ${monthName(month.key)}`, counted.months[index][side], side, () => openSide(side, month.key, counted.months[index][side]), whole)}
             </td>
           ))}
         </tr>
@@ -164,14 +226,34 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
     );
   };
 
-  const summary: { label: string; value: string; tone: string }[] = [
+  const summary: { label: string; value: string; tone: string; side?: CashSide }[] = [
     { label: 'Cash at the start', value: formatCurrency(flow.opening), tone: PLAIN },
     ...(flow.started === 0 ? [] : [{ label: 'Held in accounts when they were added', value: signed(flow.started), tone: tone(flow.started) }]),
-    { label: 'Cash in', value: signed(flow.in), tone: tone(flow.in) },
-    { label: 'Cash out', value: signed(effect('out', flow.out)), tone: tone(effect('out', flow.out)) },
+    { label: 'Cash in', value: signed(counted.in), tone: tone(counted.in), side: 'in' },
+    { label: 'Cash out', value: signed(effect('out', counted.out)), tone: tone(effect('out', counted.out)), side: 'out' },
+    ...(counted.leftOutOfIn === 0 ? [] : [{ label: 'Cash in you have left out', value: signed(counted.leftOutOfIn), tone: PLAIN }]),
+    ...(counted.leftOutOfOut === 0 ? [] : [{ label: 'Cash out you have left out', value: signed(effect('out', counted.leftOutOfOut)), tone: PLAIN }]),
     ...(flow.exchange === 0 ? [] : [{ label: 'Changes in exchange rates', value: signed(flow.exchange), tone: tone(flow.exchange) }]),
     ...(flow.unexplained === 0 ? [] : [{ label: 'Not accounted for', value: signed(flow.unexplained), tone: BAD }]),
   ];
+
+  const kindRows = (side: CashSide): React.ReactNode => KINDS[side].map(({ kind, label }) => {
+    const all = linesOn(side).filter(line => line.kind === kind);
+    if (all.length === 0) return null;
+    const { lines, isOut } = shown(all);
+    const total = totalOf(lines, null);
+    return (
+      <div key={kind} className="flex items-center justify-between gap-4 sm:pl-4">
+        <dt className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+          <CountBox label={label} lines={all} counts={counts} onChange={on => choice.setKind(side, kind, on, flow.groups)} />
+          <span>{label}</span>
+        </dt>
+        <dd className="text-sm tabular-nums whitespace-nowrap">
+          {figureButton(label, total, side, () => open({ label, side }, rowsIn(lines), total, null), signed, isOut)}
+        </dd>
+      </div>
+    );
+  });
 
   return (
     <div className="max-w-[var(--report-max,1400px)] mx-auto space-y-6">
@@ -180,6 +262,11 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
         {!selection.isUsual && (
           <button type="button" onClick={selection.backToUsual} className="text-sm text-gray-600 dark:text-gray-300 underline">
             Back to current and savings accounts
+          </button>
+        )}
+        {isPartial && (
+          <button type="button" onClick={choice.countEverything} className="text-sm text-gray-600 dark:text-gray-300 underline">
+            Count everything
           </button>
         )}
       </div>
@@ -193,10 +280,13 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
       <section aria-label="Cash at the start and the end" className={`${CARD} p-4 sm:p-6 max-w-2xl`}>
         <dl className="space-y-2">
           {summary.map(row => (
-            <div key={row.label} className="flex items-baseline justify-between gap-4">
-              <dt className="text-sm text-gray-600 dark:text-gray-300">{row.label}</dt>
-              <dd className={`text-base font-medium tabular-nums ${row.tone}`}>{row.value}</dd>
-            </div>
+            <React.Fragment key={row.label}>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-sm text-gray-600 dark:text-gray-300">{row.label}</dt>
+                <dd className={`text-base font-medium tabular-nums ${row.tone}`}>{row.value}</dd>
+              </div>
+              {row.side !== undefined && kindRows(row.side)}
+            </React.Fragment>
           ))}
           <div className="flex items-baseline justify-between gap-4 border-t border-gray-200 dark:border-gray-600 pt-2">
             <dt className="text-sm font-semibold text-gray-900 dark:text-white">Cash at the end</dt>
@@ -217,7 +307,12 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
 
       {flow.months.length > 1 && (
         <section className={CARD}>
-          <h2 className="p-4 sm:p-6 pb-3 text-card font-semibold text-theme-heading dark:text-white">Month by month</h2>
+          <div className="p-4 sm:p-6 pb-3">
+            <h2 className="text-card font-semibold text-theme-heading dark:text-white">Month by month</h2>
+            {isPartial && (
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Without what you have left out. Cash at the end is still what was in the accounts.</p>
+            )}
+          </div>
           <table className="w-full text-sm">
             <thead className="bg-gray-50 dark:bg-gray-700/50">
               <tr>
@@ -229,21 +324,22 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
               </tr>
             </thead>
             <tbody>
-              {flow.months.map(month => {
-                const net = toDecimal(month.in).minus(month.out).toNumber();
+              {flow.months.map((month, index) => {
+                const { in: cameIn, out: wentOut } = counted.months[index];
+                const net = toDecimal(cameIn).minus(wentOut).toNumber();
                 const name = monthName(month.key);
                 return (
                   <tr key={month.key} className="border-t border-gray-50 dark:border-gray-700/50 align-baseline">
                     <th scope="row" className="px-3 py-2 text-left text-sm font-normal text-gray-900 dark:text-white whitespace-nowrap">{name}</th>
-                    <td className={`${COLUMN_FROM.md} ${FIGURE}`}>{figureButton(`Cash in, ${name}`, month.in, 'in', () => openSide('in', month.key, month.in))}</td>
-                    <td className={`${COLUMN_FROM.md} ${FIGURE}`}>{figureButton(`Cash out, ${name}`, month.out, 'out', () => openSide('out', month.key, month.out))}</td>
+                    <td className={`${COLUMN_FROM.md} ${FIGURE}`}>{figureButton(`Cash in, ${name}`, cameIn, 'in', () => openSide('in', month.key, cameIn))}</td>
+                    <td className={`${COLUMN_FROM.md} ${FIGURE}`}>{figureButton(`Cash out, ${name}`, wentOut, 'out', () => openSide('out', month.key, wentOut))}</td>
                     <td className={`${FIGURE} ${tone(net)}`}>
                       <button type="button" onClick={() => openMonth(month.key, net)} aria-label={`${name}: ${signed(net)}. Show the payments`}
                         className="rounded px-1 -mx-1 tabular-nums hover:bg-gray-50 dark:hover:bg-gray-700/50 hover:underline">
                         {signed(net)}
                       </button>
-                      <NarrowLine until="md">{formatCurrency(month.in)} in</NarrowLine>
-                      <NarrowLine until="md">{formatCurrency(month.out)} out</NarrowLine>
+                      <NarrowLine until="md">{formatCurrency(cameIn)} in</NarrowLine>
+                      <NarrowLine until="md">{formatCurrency(wentOut)} out</NarrowLine>
                     </td>
                     <td className={`${FIGURE} font-medium ${month.closing < 0 ? BAD : PLAIN}`}>{formatCurrency(month.closing)}</td>
                   </tr>
@@ -258,7 +354,7 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
         <div className="p-4 sm:p-6 pb-3">
           <h2 className="text-card font-semibold text-theme-heading dark:text-white">Where it came from and where it went</h2>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Press any figure for the payments behind it.{monthsAcross && <span className="hidden lg:inline"> The months are rounded; the totals are exact.</span>}
+            Press any figure for the payments behind it. Untick anything you don’t want counted.{monthsAcross && <span className="hidden lg:inline"> The months are rounded; the totals are exact.</span>}
           </p>
         </div>
         <div className="overflow-x-auto">
