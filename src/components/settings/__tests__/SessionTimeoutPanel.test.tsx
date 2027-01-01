@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import SecuritySettings from '../SecuritySettings';
+import SessionTimeoutPanel from '../SessionTimeoutPanel';
 import { securityService } from '../../../services/securityService';
 import { SESSION_ENDS_ON_LEAVE, SESSION_LOCKS_ON_LEAVE } from '../../../hooks/useSessionTimeout';
 
@@ -12,7 +11,6 @@ const phone = vi.hoisted(() => ({
   passes: true
 }));
 
-vi.mock('@service', () => ({ DangerZone: () => null }));
 vi.mock('../../../services/appLock/appLock', () => ({
   appLockAvailable: () => phone.available,
   appLockStatus: async () => ({ enabled: phone.enabled, method: phone.method }),
@@ -21,7 +19,7 @@ vi.mock('../../../services/appLock/appLock', () => ({
 }));
 
 const open = (): void => {
-  render(<MemoryRouter><SecuritySettings /></MemoryRouter>);
+  render(<SessionTimeoutPanel />);
 };
 const box = (): HTMLSelectElement => screen.getByLabelText<HTMLSelectElement>('Session timeout');
 const choose = (value: number): void => {

@@ -11,3 +11,4 @@ export { default as PhoneNotificationSettings } from '../../components/settings/
 export { default as WidgetSettings } from '../../components/settings/WidgetSettings';
 export { default as DangerZone } from '../../components/settings/DangerZone';
 export { default as SignOutPanel } from '../../components/settings/SignOutPanel';
+export { default as SessionTimeoutPanel } from '../../components/settings/SessionTimeoutPanel';

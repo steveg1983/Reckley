@@ -1493,6 +1493,7 @@ is which, check every line, save the ones that are ready.
 - ⚠️ **Covered is not only out of sight.** VoiceOver read the balances from under the cover until the window beneath was hidden
   from it. Check a change with the simulator's `inspect`, not a screenshot.
 - It covers only a signed-in app (`tellAppLockSignedIn`), and closing Apple's own sheet must not ask again (`hasAsked`).
+- The Session Timeout box is a panel of `@service`. The desktop edition drew it over a session it does not have.
 - **Needs iPhone build 18 or later.** Its What's new entry goes in when that build is out.
 
 ### A statement file's amount (2027‑01‑01)

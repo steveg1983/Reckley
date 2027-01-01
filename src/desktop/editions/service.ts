@@ -178,6 +178,9 @@ export const DangerZone: ServicePanel = () => null;
 /** Nobody is signed in, so there is no session to end. See the header. */
 export const SignOutPanel: ServicePanel = () => null;
 
+/** No session here to end, and no iPhone app to lock. */
+export const SessionTimeoutPanel: ServicePanel = () => null;
+
 /** …and therefore no session to time out either. */
 export const SessionGuard: ServiceSessionGuard = () => null;
 
