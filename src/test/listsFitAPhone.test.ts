@@ -38,6 +38,7 @@ const WORDS_BESIDE_BUTTONS = [
   'src/pages/PastImports.tsx',
   'src/components/attachments/AttachmentItem.tsx',
   'src/components/ArchiveManager.tsx',
+  'src/components/BankConnections.tsx',
 ];
 
 describe('rows with buttons, on a phone', () => {

@@ -33,7 +33,7 @@ import {
 } from '../utils/duplicateSweepSession';
 import DismissedSuggestionsSection from './sweeps/DismissedSuggestionsSection';
 import GroupedAccountOptions from './common/GroupedAccountOptions';
-import { AlertTriangleIcon, ArrowUpRightIcon } from './icons';
+import { AlertTriangleIcon, ArrowUpRightIcon, ChevronDownIcon, ChevronRightIcon } from './icons';
 import type { SuggestionDismissal, Transaction } from '../types';
 import { getDateLocale } from '../utils/dateFormatter';
 import { formatCount, compareNames } from '../utils/localeFormat';
@@ -152,6 +152,9 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
   // Every control the user had set when they left starts back where they left
   // it. Read once, in the initialiser: this dialog is mounted only while open
   // (Data Management gates it), so "once" is once per sitting.
+  /** A phone's choices and explanations; anything wider shows them always. */
+  const [showMore, setShowMore] = useState(false);
+  const onPhoneBehindMore = showMore ? '' : 'hidden sm:block';
   const [windowDays, setWindowDays] = useState<WindowDays>(resume?.windowDays ?? DEFAULT_WINDOW_DAYS);
   const [accountFilter, setAccountFilter] = useState(resume?.accountFilter ?? '');
   const [reviewing, setReviewing] = useState<DuplicateCandidate | null>(null);
@@ -847,13 +850,25 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
         )}
 
         <div className="flex flex-wrap items-center gap-3 mb-3">
-          <p className="text-sm text-gray-600 dark:text-gray-400 basis-full sm:basis-0 sm:flex-1 sm:min-w-[16rem]">
+          {/* On a phone the words and the choices filled the first screen and
+              no suggestion was on it, so they wait behind More there. */}
+          <button
+            type="button"
+            onClick={() => setShowMore(!showMore)}
+            aria-expanded={showMore}
+            className="sm:hidden -order-1 ml-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400"
+          >
+            More
+            <span className="sr-only"> controls: days apart, account and order</span>
+            {showMore ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+          </button>
+          <p className={`${onPhoneBehindMore} text-sm text-gray-600 dark:text-gray-400 basis-full sm:basis-0 sm:flex-1 sm:min-w-[16rem]`}>
             Every account is swept at once. Rows in the <strong>same account</strong> for the same
             amount, to the penny, a few days apart — what a bank feed and an import of the same
             payment look like. Two matching rows in <em>different</em> accounts are not here: that
             is a transfer, and “Match transfers” is where it belongs.
           </p>
-          <label className="text-sm text-gray-600 dark:text-gray-400">
+          <label className={`${onPhoneBehindMore} text-sm text-gray-600 dark:text-gray-400`}>
             Within{' '}
             <select
               value={windowDays}
@@ -874,7 +889,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
               state below already says it in words, and a zero count renders
               nothing (house rule). */}
           {dismissalsChecked && inScope.length > 0 && (
-            <p className="ml-auto sm:basis-full text-sm text-right text-gray-600 dark:text-gray-400 tabular-nums">
+            <p className="-order-2 sm:order-none min-w-0 flex-1 sm:flex-none sm:ml-auto sm:basis-full text-sm sm:text-right text-gray-600 dark:text-gray-400 tabular-nums">
               <span className="font-medium text-gray-900 dark:text-white">
                 {formatCount(inScope.length)}
               </span>{' '}
@@ -889,7 +904,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
         {/* Only worth a control when there is more than one account to choose
             between — otherwise it is a menu with one thing on it. */}
         {accountsWithWork.length > 1 && (
-          <label className="flex sm:block items-center gap-1 mb-3 text-sm text-gray-600 dark:text-gray-400">
+          <label className={`${showMore ? 'flex' : 'hidden'} sm:block items-center gap-1 mb-3 text-sm text-gray-600 dark:text-gray-400`}>
             Account{' '}
             <select
               value={scopedAccount}
@@ -926,7 +941,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
                 sort state is shared by both sections. The arrow button
                 re-sorts by the same key, which is exactly what clicking a
                 heading twice does on a desktop. */}
-            <div className="sm:hidden flex items-center gap-1 mb-2 text-sm text-gray-600 dark:text-gray-400">
+            <div className={`sm:hidden ${showMore ? 'flex' : 'hidden'} items-center gap-1 mb-2 text-sm text-gray-600 dark:text-gray-400`}>
               <label>
                 Sort by{' '}
                 <select
@@ -1018,7 +1033,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
                 >
                   Same money, same wording
                 </h3>
-                <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
+                <p className={`${onPhoneBehindMore} mb-2 text-xs text-gray-500 dark:text-gray-400`}>
                   Same account, the same amount to the penny, and the two rows read as the same
                   payee. Until one copy goes, that payment is counted twice in the balance.
                 </p>
@@ -1034,7 +1049,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
                 >
                   Same money, different wording — your call
                 </h3>
-                <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
+                <p className={`${onPhoneBehindMore} mb-2 text-xs text-gray-500 dark:text-gray-400`}>
                   Same account and the same amount to the penny, but the two rows are worded
                   differently. That is what a payee you renamed looks like — and it is also what
                   two separate payments of the same size look like. Nothing here can tell them

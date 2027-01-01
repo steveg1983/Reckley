@@ -52,6 +52,13 @@ const thirtyDaysAgoIso = (): string => {
   return d.toISOString().slice(0, 10);
 };
 
+/**
+ * A bank that needs reconnecting can only be reconnected or removed, so on a
+ * phone the buttons that would do nothing are left out. Wider, they are greyed.
+ */
+const onPhoneUnlessBroken = (status: string): string =>
+  status === 'reauth_required' ? 'hidden sm:inline-flex' : 'inline-flex';
+
 /** Today, YYYY-MM-DD, by the same UTC day the re-read's limit is counted in. */
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
@@ -581,7 +588,7 @@ function BankConnectionsPanel({
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
             Connected Banks
@@ -592,7 +599,7 @@ function BankConnectionsPanel({
               : <>{connections.length} bank{connections.length !== 1 ? 's' : ''} connected</>}
             {needsReauth > 0 && (
               <span className="text-yellow-600 dark:text-yellow-400 ml-2">
-                ({needsReauth} need{needsReauth === 1 ? 's' : ''} reauthorization)
+                ({needsReauth} need{needsReauth === 1 ? 's' : ''} reconnecting)
               </span>
             )}
           </p>
@@ -625,19 +632,21 @@ function BankConnectionsPanel({
               key={connection.id}
               className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700"
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-gray-100 dark:bg-gray-700 rounded-lg flex items-center justify-center">
+              {/* The bank has the row on a phone and its buttons, with words on
+                  them there, take the next. */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0 basis-full sm:basis-0 sm:flex-1">
+                  <div className="w-12 h-12 flex-shrink-0 bg-gray-100 dark:bg-gray-700 rounded-lg flex items-center justify-center">
                     <Building2Icon size={24} className="text-gray-600 dark:text-gray-400" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <h4 className="font-medium text-gray-900 dark:text-white">
                         {connection.institutionName}
                       </h4>
                       {getStatusIcon(connection.status)}
                     </div>
-                    <div className="flex items-center gap-4 text-sm text-gray-500 dark:text-gray-400 mt-1">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-sm text-gray-500 dark:text-gray-400 mt-1">
                       <span>{connection.accountsCount ?? connection.accounts.length} accounts linked</span>
                       {connection.lastSync && (
                         <span className="flex items-center gap-1">
@@ -664,30 +673,32 @@ function BankConnectionsPanel({
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="w-full sm:w-auto grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                   <button
                     onClick={() => setLinkingConnectionId(connection.id)}
                     disabled={connection.status === 'reauth_required'}
-                    className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white disabled:opacity-50"
+                    className={`${onPhoneUnlessBroken(connection.status)} items-center gap-1.5 text-xs font-medium p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white disabled:opacity-50`}
                     title="Link accounts"
                   >
                     <LinkIcon size={20} />
+                    <span className="sm:hidden">Link accounts</span>
                   </button>
                   <button
                     onClick={() => handleSync(connection.id)}
                     disabled={syncingConnections.has(connection.id) || connection.status === 'reauth_required'}
-                    className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white disabled:opacity-50"
+                    className={`${onPhoneUnlessBroken(connection.status)} items-center gap-1.5 text-xs font-medium p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white disabled:opacity-50`}
                     title="Sync now"
                   >
                     <RefreshCwIcon
                       size={20}
                       className={syncingConnections.has(connection.id) ? 'animate-spin' : ''}
                     />
+                    <span className="sm:hidden">Sync now</span>
                   </button>
                   <button
                     onClick={() => handleSync(connection.id, thirtyDaysAgoIso())}
                     disabled={syncingConnections.has(connection.id) || connection.status === 'reauth_required'}
-                    className="px-2 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white disabled:opacity-50"
+                    className={`${onPhoneUnlessBroken(connection.status)} p-2 sm:py-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white disabled:opacity-50`}
                     title="Re-read the last 30 days — for a gap the routine sync cannot reach back to"
                   >
                     Re-read 30 days
@@ -700,27 +711,28 @@ function BankConnectionsPanel({
                     }}
                     disabled={syncingConnections.has(connection.id) || connection.status === 'reauth_required'}
                     aria-expanded={rereadOpenFor === connection.id}
-                    className="px-2 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white disabled:opacity-50"
+                    className={`${onPhoneUnlessBroken(connection.status)} p-2 sm:py-1.5 text-xs font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white disabled:opacity-50`}
                     title="Re-read from a day you choose — for a gap older than 30 days"
                   >
                     From a date…
                   </button>
-{connection.status === 'reauth_required' && (
+                  {connection.status === 'reauth_required' && (
                     <button
                       onClick={() => handleReauthorize(connection.id)}
                       disabled={isLoading}
                       className="px-3 py-1.5 text-xs font-medium text-yellow-700 dark:text-yellow-300 bg-yellow-100 dark:bg-yellow-900/30 rounded-md hover:bg-yellow-200 dark:hover:bg-yellow-900/50 disabled:opacity-50"
-                      title="Reauthorize bank connection"
+                      title="Reconnect this bank"
                     >
-                      Reauthorize
+                      Reconnect
                     </button>
                   )}
                   <button
                     onClick={() => handleDisconnect(connection.id)}
-                    className="p-2 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium p-2 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
                     title="Disconnect"
                   >
                     <UnlinkIcon size={20} />
+                    <span className="sm:hidden">Disconnect</span>
                   </button>
                 </div>
               </div>
