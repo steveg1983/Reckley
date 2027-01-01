@@ -1466,6 +1466,16 @@ is which, check every line, save the ones that are ready.
 - The cards show up to `lg`, the phone screens switch at `md`. Ask `cardsOnScreen` about the cards, or a tap does nothing
   on a tablet or a phone on its side.
 
+### Recurring Payments and Investments on a phone (2027‑01‑01)
+
+- **A recurring payment is its name, yearly cost, next date and price change**; its history and Undo open from its dots, one
+  at a time. ⚠️ One not answered yet shows Confirm and Not recurring without being opened: it is the one thing that asks.
+- ⚠️ **A row of words beside figures must not wrap from `md` up** (`flex-nowrap`): with wrapping on, a long history pushed
+  the amounts to the left, on some rows and not others.
+- **`detectionRow` is a function, not a component.** A component made inside another is new on every render, so each press
+  rebuilt every row and the pressed button lost its focus.
+- Investments puts its period above the figures on a phone, because all four figures follow it.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other

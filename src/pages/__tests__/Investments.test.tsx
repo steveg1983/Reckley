@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { PreferencesProvider } from '../../contexts/PreferencesContext';
 import Investments from '../Investments';
@@ -213,5 +213,26 @@ describe('Investments page — contributions and return', () => {
 
     expect((await screen.findAllByText('—')).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Nothing was invested in this window, so there is no return to measure')).toBeInTheDocument();
+  });
+
+  it('on a phone, says which period the figures cover above them, and keeps the display choices behind More', () => {
+    const original = window.matchMedia;
+    window.matchMedia = (query: string) => ({ ...original(query), matches: query.includes('639.98px') });
+    try {
+      renderInvestments();
+      const period = screen.getByRole('combobox', { name: 'Period the figures cover' });
+      const value = screen.getByText('Portfolio Value');
+      expect(period.compareDocumentPosition(value) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByRole('button', { name: '12 months' })).not.toBeInTheDocument();
+
+      fireEvent.change(period, { target: { value: 'custom' } });
+      expect(screen.getAllByLabelText('Custom period start date')).toHaveLength(1);
+
+      expect(screen.queryByText('Hide decimals')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /^More/ }));
+      expect(screen.getByText('Hide decimals')).toBeInTheDocument();
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

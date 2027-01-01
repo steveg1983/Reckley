@@ -39,6 +39,7 @@ import { lineMarkers, seriesWash, seriesWashFill } from '../components/charts/ri
 import { useCurrencyDecimal } from '../hooks/useCurrencyDecimal';
 import { toDecimal } from '../utils/decimal';
 import { useViewChoice, useViewSwitch } from '../hooks/useViewChoice';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import {
   CLOSED_PORTFOLIOS_OPEN,
   HOLDINGS_BY_INSTITUTION,
@@ -230,6 +231,10 @@ function InvestmentsView() {
    * the wrong sleeve. With a single investment account there is nothing to ask.
    */
   const [addHoldingMenuOpen, setAddHoldingMenuOpen] = useState(false);
+  // ON A PHONE the figures come first, a line each. What they cover (portfolio
+  // and period) is two lists above them, and how they are shown is behind More.
+  const isPhoneWidth = useMediaQuery('(max-width: 639.98px)');
+  const [showDisplayChoices, setShowDisplayChoices] = useState(false);
   /** Which account's manager has been asked to open its add form, and when. */
   const [addSignal, setAddSignal] = useState<{ accountId: string; nonce: number } | null>(null);
   /**
@@ -1929,12 +1934,51 @@ function InvestmentsView() {
     );
   }
 
+  /* The two bounds, in the same shape the Dashboard and Reports use: `DatePicker`
+     rather than a bare date input, so the field reads dd/mm/yyyy like every other
+     date in the app instead of taking the browser's locale. */
+  const customDates = selectedPeriod === 'custom' && (
+    <div className="flex flex-wrap items-center gap-2 sm:mb-4">
+      <div className="w-36">
+        <DatePicker
+          size="sm"
+          value={customStart}
+          onChange={setCustomStart}
+          aria-label="Custom period start date"
+          className="text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+        />
+      </div>
+      <span className="text-body text-gray-500 dark:text-gray-400">to</span>
+      <div className="w-36">
+        <DatePicker
+          size="sm"
+          value={customEnd}
+          onChange={setCustomEnd}
+          aria-label="Custom period end date"
+          className="text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+        />
+      </div>
+    </div>
+  );
+
   return (
     <PageWrapper 
       title="Investments"
       rightContent={
         investmentAccounts.length > 0 && (
-          <div className="relative">
+          <div className="relative flex items-center gap-2">
+          {isPhoneWidth && (
+            <button
+              type="button"
+              onClick={() => setShowDisplayChoices(shown => !shown)}
+              aria-expanded={showDisplayChoices}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400"
+            >
+              More
+              <span className="sr-only"> controls: how the figures are shown</span>
+              {showDisplayChoices ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -2000,10 +2044,12 @@ function InvestmentsView() {
         )
       }
     >
-      <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 mb-2">
-        <NegativesInRedToggle />
-        <WholePoundsToggle />
-      </div>
+      {(!isPhoneWidth || showDisplayChoices) && (
+        <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 mb-2">
+          <NegativesInRedToggle />
+          <WholePoundsToggle />
+        </div>
+      )}
       {/* THE PAGE'S ONE RATE-BASIS LINE (ruling §6.2), now that the chain
           converts (23 Aug): two bases, both said — balances are worth what
           they are worth TODAY, flows moved on their own days. While the
@@ -2025,7 +2071,7 @@ function InvestmentsView() {
       )}
       {conversion !== null && conversion.factors.size > 0 && <MixedCurrencyDisclosure className="mb-3" />}
       {/* Navigation Tabs */}
-      <div className="flex space-x-1 bg-gray-100 dark:bg-gray-700 p-1 rounded-lg mb-6">
+      <div className="flex space-x-1 bg-gray-100 dark:bg-gray-700 p-1 rounded-lg mb-3 sm:mb-6">
         <button
           onClick={() => setActiveTab('overview')}
           className={`flex-1 flex items-center justify-center gap-2 px-4 py-2 text-body font-medium rounded-md transition-colors ${
@@ -2065,37 +2111,55 @@ function InvestmentsView() {
 
       {/* Tab Content */}
       {activeTab === 'overview' && (
-        <div className="grid gap-6">
+        <div className="grid grid-cols-1 gap-3 sm:gap-6">
         {/* THE FOUR TILES READ OVER THE CHART'S WINDOW AND SCOPE (owner,
             20 Aug: "the 4 boxes with figures in them should represent
             whatever period you pick for the chart below"), through the same
             maths as the return band — one definition, so the tiles and the
             band can never disagree again (they did: the old tiles counted
             transfers only, all time, and openings as return). */}
-        {summary.lines.length > 1 && (
-          <div className="flex justify-end -mb-2">
+        {(isPhoneWidth || summary.lines.length > 1) && (
+          <div className="flex items-center justify-end gap-2 sm:-mb-2">
+          {summary.lines.length > 1 && (
             <select
               value={performanceScope}
               onChange={(e) => { setPerformanceScope(e.target.value); setDrillLineId(null); }}
               aria-label="Which portfolio the figures cover"
-              className="text-sm border border-line dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-2 py-1.5"
+              className="min-w-0 flex-1 sm:flex-none text-sm border border-line dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white pl-2 pr-8 py-1.5"
             >
               <option value="all">All portfolios</option>
               {summary.lines.map(line => (
                 <option key={line.accountId} value={line.accountId}>{line.name}</option>
               ))}
             </select>
+          )}
+          {isPhoneWidth && (
+            <select
+              value={selectedPeriod}
+              onChange={(e) => {
+                const chosen = INVESTMENT_PERIODS.find(period => period === e.target.value);
+                if (chosen) setSelectedPeriod(chosen);
+              }}
+              aria-label="Period the figures cover"
+              className="min-w-0 flex-1 text-sm border border-line dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white pl-2 pr-8 py-1.5"
+            >
+              {INVESTMENT_PERIODS.map(period => (
+                <option key={period} value={period}>{INVESTMENT_PERIOD_LABELS[period]}</option>
+              ))}
+            </select>
+          )}
           </div>
         )}
+        {isPhoneWidth && customDates}
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 px-4 py-3 sm:p-6">
           <div className="flex items-center justify-between">
             {/* No glyph. A bar chart beside "Portfolio Value" says the word
                 again in a picture; the arrows on Total Return and Return %
                 below stay, because those carry DIRECTION and a direction is
                 not decoration. Same reduction as #281 and #296. */}
-            <div className="min-w-0">
+            <div className="min-w-0 flex w-full flex-wrap items-baseline justify-between gap-x-3 sm:block sm:w-auto">
               <p className="text-body text-gray-500 dark:text-gray-400">
                 {showNetPosition && securedAgainstPortfolio.names.length > 0
                   ? 'Portfolio Value (net)'
@@ -2115,7 +2179,7 @@ function InvestmentsView() {
                   from — a figure wearing today's label for last tax year's
                   money would be the quiet lie this page exists to avoid. */}
               {historyRange.to && dayOf(historyRange.to) !== dayOf(new Date()) && (
-                <p className="text-dense text-gray-500 dark:text-gray-400 mt-0.5">
+                <p className="w-full text-dense text-gray-500 dark:text-gray-400 sm:mt-0.5">
                   on {historyRange.to.toLocaleDateString(getDateLocale(), { day: 'numeric', month: 'short', year: 'numeric' })}
                 </p>
               )}
@@ -2129,7 +2193,7 @@ function InvestmentsView() {
                   "net" is not self-explanatory and a total whose composition
                   you cannot see is a total you cannot check. */}
               {securedAgainstPortfolio.names.length > 0 && (
-                <div className="mt-3">
+                <div className="mt-3 w-full">
                   {/* ToggleSwitch, not a bare checkbox. `index.css` floors every
                       `input` at 44x44 on a touch device, so on a phone this
                       rendered as a large square with its label stranded at the
@@ -2175,7 +2239,7 @@ function InvestmentsView() {
           type="button"
           onClick={() => setOpenBreakdown(openBreakdown === 'contributions' ? null : 'contributions')}
           aria-expanded={openBreakdown === 'contributions'}
-          className={`block w-full text-left bg-white dark:bg-gray-800 rounded-lg border p-6 transition-colors hover:border-gray-300 dark:hover:border-gray-500 ${
+          className={`block w-full text-left bg-white dark:bg-gray-800 rounded-lg border px-4 py-3 sm:p-6 transition-colors hover:border-gray-300 dark:hover:border-gray-500 ${
             openBreakdown === 'contributions' ? 'border-[#6b86b3]' : 'border-line dark:border-gray-700'
           }`}
         >
@@ -2191,6 +2255,7 @@ function InvestmentsView() {
               SUMMARY figure, so it may be renamed. Transactions, balances
               and column totals keep the parentheses absolutely — a ledger's
               sign is data, not phrasing. */}
+          <div className="flex w-full flex-wrap items-baseline justify-between gap-x-3 sm:block sm:w-auto">
           <p className="text-body text-gray-500 dark:text-gray-400">
             {performance.netFlows.isNegative() ? 'Net withdrawals' : 'Net Contributions'}
           </p>
@@ -2201,23 +2266,24 @@ function InvestmentsView() {
           <p className="text-page font-bold text-gray-900 dark:text-white">
             {formatCurrency(performance.netFlows.abs())}
           </p>
-          <p className="text-dense text-gray-500 dark:text-gray-400 mt-1">
+          <p className="w-full text-dense text-gray-500 dark:text-gray-400 sm:mt-1">
             {performance.netFlows.isNegative()
               ? 'Taken out less put in over this period — click for each account’s share'
               : 'Put in less taken out over this period — click for each account’s share'}
           </p>
+          </div>
         </button>
 
         <button
           type="button"
           onClick={() => setOpenBreakdown(openBreakdown === 'return' ? null : 'return')}
           aria-expanded={openBreakdown === 'return'}
-          className={`block w-full text-left bg-white dark:bg-gray-800 rounded-lg border p-6 transition-colors hover:border-gray-300 dark:hover:border-gray-500 ${
+          className={`block w-full text-left bg-white dark:bg-gray-800 rounded-lg border px-4 py-3 sm:p-6 transition-colors hover:border-gray-300 dark:hover:border-gray-500 ${
             openBreakdown === 'return' ? 'border-[#6b86b3]' : 'border-line dark:border-gray-700'
           }`}
         >
           <div className="flex items-center justify-between">
-            <div>
+            <div className="flex w-full flex-wrap items-baseline justify-between gap-x-3 sm:block sm:w-auto">
               <p className="text-body text-gray-500 dark:text-gray-400">Total Return</p>
               {/* NEUTRAL AT ZERO, like every figure in this app: a £0.00 gain
                   is not good news or bad, and green would claim one. */}
@@ -2234,13 +2300,13 @@ function InvestmentsView() {
                 up glyph, so a losing window would have shown a red arrow
                 pointing UP (Claude Design, 22 Aug §1, the mirror of the
                 Return % card beside it). */}
-            <TrendArrow value={performance.gain} size={24} />
+            <TrendArrow value={performance.gain} size={24} className="max-sm:hidden" />
           </div>
         </button>
 
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 px-4 py-3 sm:p-6">
           <div className="flex items-center justify-between">
-            <div>
+            <div className="flex w-full flex-wrap items-baseline justify-between gap-x-3 sm:block sm:w-auto">
               <p className="text-body text-gray-500 dark:text-gray-400">Return %</p>
               {/* MWR, annualised, whole ledger — gain-over-net-contributions
                   turns absurd the moment withdrawals bring the net near zero
@@ -2250,7 +2316,7 @@ function InvestmentsView() {
               {performance.mwrAnnualised === null ? (
                 <>
                   <p className="text-page font-bold text-gray-500 dark:text-gray-400">—</p>
-                  <p className="text-dense text-gray-500 dark:text-gray-400 mt-1">
+                  <p className="w-full text-dense text-gray-500 dark:text-gray-400 sm:mt-1">
                     Nothing was invested in this window, so there is no return to measure
                   </p>
                 </>
@@ -2265,7 +2331,7 @@ function InvestmentsView() {
                   }`}>
                     {formatReturn(performance.mwrAnnualised)}
                   </p>
-                  <p className="text-dense text-gray-500 dark:text-gray-400 mt-1">
+                  <p className="w-full text-dense text-gray-500 dark:text-gray-400 sm:mt-1">
                     Money-weighted, annualised
                   </p>
                 </>
@@ -2278,7 +2344,7 @@ function InvestmentsView() {
                 the sign, because that's what an arrow is for"). The shared
                 rule now decides: sign picks the direction, zero and
                 unmeasurable render no arrow at all. */}
-            <TrendArrow value={performance.mwrAnnualised} size={24} />
+            <TrendArrow value={performance.mwrAnnualised} size={24} className="max-sm:hidden" />
           </div>
         </div>
         </div>
@@ -2516,12 +2582,19 @@ function InvestmentsView() {
             chart is one of the affected surfaces. */}
         <HistoricRatesRestatementNotice visible={scopeHistorical} />
         {/* Performance Chart */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 sm:p-6">
         {/* Wraps: seven pills at ~90px each need ~630px, and a phone offers
             ~340. `items-start` so the heading stays put when they do. */}
         <div className="flex flex-wrap justify-between items-start gap-3 mb-4">
-          <h2 className="text-card font-semibold text-theme-heading dark:text-white">Portfolio Performance</h2>
-          <div className="flex flex-wrap gap-2">
+          <h2 className="text-card font-semibold text-theme-heading dark:text-white">
+            Portfolio Performance
+            {isPhoneWidth && (
+              <span className="ml-2 text-dense font-normal text-gray-500 dark:text-gray-400">
+                {INVESTMENT_PERIOD_LABELS[selectedPeriod]}
+              </span>
+            )}
+          </h2>
+          {!isPhoneWidth && <div className="flex flex-wrap gap-2">
             {INVESTMENT_PERIODS.map((period) => (
               <button
                 key={period}
@@ -2535,36 +2608,10 @@ function InvestmentsView() {
                 {INVESTMENT_PERIOD_LABELS[period]}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
 
-        {/* The two bounds, in the same shape the Dashboard and Reports use —
-            `DatePicker` rather than a bare date input, so the field reads
-            dd/mm/yyyy like every other date in the app instead of taking the
-            browser's locale. */}
-        {selectedPeriod === 'custom' && (
-          <div className="flex flex-wrap items-center gap-2 mb-4">
-            <div className="w-36">
-              <DatePicker
-                size="sm"
-                value={customStart}
-                onChange={setCustomStart}
-                aria-label="Custom period start date"
-                className="text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
-              />
-            </div>
-            <span className="text-body text-gray-500 dark:text-gray-400">to</span>
-            <div className="w-36">
-              <DatePicker
-                size="sm"
-                value={customEnd}
-                onChange={setCustomEnd}
-                aria-label="Custom period end date"
-                className="text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
-              />
-            </div>
-          </div>
-        )}
+        {!isPhoneWidth && customDates}
         {/* THE RETURN BAND — the window's performance, both measures, the
             user choosing which leads (owner, 20 Aug). The £ figures are the
             flow-adjusted identity every method agrees on: gain = end − start
@@ -2701,9 +2748,9 @@ function InvestmentsView() {
         </div>
 
         {/* Holdings */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-6">
         {/* Holdings List */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 sm:p-6">
           <h2 className="text-card font-semibold mb-2 text-theme-heading dark:text-white">Holdings</h2>
           {/* The Accounts page's controls, on the app's other long list
               (owner, 16 August). Same pills, same navy, same persistence. */}
@@ -2803,7 +2850,7 @@ function InvestmentsView() {
                               className="w-3 h-3 rounded-full flex-shrink-0"
                               style={{ backgroundColor: categoricalColor(ramp, colourIndex) }}
                             />
-                            <h3 className="font-medium text-gray-900 dark:text-white truncate">
+                            <h3 className="font-medium text-gray-900 dark:text-white [overflow-wrap:anywhere] sm:truncate">
                               {line.name}
                             </h3>
                           </div>
@@ -2930,7 +2977,7 @@ function InvestmentsView() {
             its own. */}
         <div className="space-y-6">
         {/* Allocation Chart */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 sm:p-6">
           <h2 className="text-card font-semibold mb-1 text-theme-heading dark:text-white">Asset Allocation</h2>
           {portfolioLines.length === 0 ? (
             <p className="text-gray-500 dark:text-gray-400 text-center py-8">
@@ -3020,7 +3067,7 @@ function InvestmentsView() {
                             {allocationFoldOpen
                               ? <ChevronDownIcon size={14} className="text-gray-400 dark:text-gray-500 shrink-0" />
                               : <ChevronRightIcon size={14} className="text-gray-400 dark:text-gray-500 shrink-0" />}
-                            <span className="text-gray-700 dark:text-gray-300 truncate">{slice.name}</span>
+                            <span className="text-gray-700 dark:text-gray-300 [overflow-wrap:anywhere] sm:truncate">{slice.name}</span>
                           </span>
                           <span className="text-gray-900 dark:text-white font-medium tabular-nums shrink-0">{share}</span>
                         </button>
@@ -3036,7 +3083,7 @@ function InvestmentsView() {
                                 title={`${inner.name} — open this account's register`}
                                 className="flex items-center justify-between gap-3 text-dense rounded px-2 -mx-2 py-1 hover:bg-gray-50 dark:hover:bg-gray-700/50"
                               >
-                                <span className="text-gray-500 dark:text-gray-400 truncate">{inner.name}</span>
+                                <span className="text-gray-500 dark:text-gray-400 [overflow-wrap:anywhere] sm:truncate">{inner.name}</span>
                                 <span className="text-gray-500 dark:text-gray-400 tabular-nums shrink-0">
                                   {allocationTotal > 0
                                     ? `${((inner.value / allocationTotal) * 100).toFixed(2)}%`
@@ -3071,7 +3118,7 @@ function InvestmentsView() {
                             identifying a slice (the ramp is one hue walked, and
                             it cycles), so naming it wrongly leaves the chart
                             unreadable rather than merely untidy. */}
-                        <span className="text-gray-700 dark:text-gray-300 truncate">{slice.name}</span>
+                        <span className="text-gray-700 dark:text-gray-300 [overflow-wrap:anywhere] sm:truncate">{slice.name}</span>
                       </span>
                       <span className="text-gray-900 dark:text-white font-medium tabular-nums shrink-0">{share}</span>
                     </Link>
@@ -3087,7 +3134,7 @@ function InvestmentsView() {
             below a twelve-row legend and because it answers a different
             question. Where the money is KEPT and what it is INVESTED IN are
             not the same fact, and only the second one is a decision. */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 sm:p-6">
           <h2 className="text-card font-semibold mb-1 text-theme-heading dark:text-white">
             Allocation by holding
           </h2>
@@ -3189,10 +3236,10 @@ function InvestmentsView() {
                         className="w-3 h-3 rounded-full shrink-0"
                         style={{ backgroundColor: categoricalColor(ramp, index) }}
                       />
-                      <span className="text-gray-700 dark:text-gray-300 truncate">{slice.name}</span>
+                      <span className="text-gray-700 dark:text-gray-300 [overflow-wrap:anywhere] sm:truncate">{slice.name}</span>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-gray-500 dark:text-gray-400 tabular-nums">
+                    <div className="flex flex-col-reverse items-end sm:flex-row sm:items-center sm:gap-3 shrink-0">
+                      <span className="text-dense sm:text-body text-gray-500 dark:text-gray-400 tabular-nums">
                         {formatCurrency(toDecimal(slice.value))}
                       </span>
                       <span className="text-gray-900 dark:text-white font-medium tabular-nums w-16 text-right">

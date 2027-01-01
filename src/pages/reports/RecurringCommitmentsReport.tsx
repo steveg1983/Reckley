@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useApp } from '../../contexts/AppContextSupabase';
 import { useToast } from '../../contexts/ToastContext';
@@ -7,7 +7,9 @@ import { toDecimal, type DecimalInstance } from '../../utils/decimal';
 import { getDateLocale } from '../../utils/dateFormatter';
 import { preserveDemoParam } from '../../utils/navigation';
 import { dismissedKeys, recurringAnswerKey } from '../../utils/suggestionDismissals';
-import { SearchIcon } from '../../components/icons';
+import { ChevronDownIcon, ChevronRightIcon, SearchIcon } from '../../components/icons';
+import MoreDots from '../../components/MoreDots';
+import { useIsMobileViewport } from '../../hooks/useMediaQuery';
 import type { RecurringAnswerKind } from '../../types';
 import {
   detectRecurring,
@@ -384,6 +386,17 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
   const [sortBy, setSortBy] = useState<SortBy>('largest');
   const [groupBy, setGroupBy] = useState<GroupBy>('cadence');
 
+  /**
+   * ON A PHONE each payment is its name, its cost and when it is next due. The
+   * history it rests on, and Undo, open from its dots, one payment at a time.
+   * An unanswered payment keeps its two buttons showing: it is the one thing
+   * here that asks for anything.
+   */
+  const isPhone = useIsMobileViewport();
+  const controlsId = useId();
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [showControls, setShowControls] = useState(false);
+
   const trimmedQuery = query.trim().toLowerCase();
   const matchesQuery = (d: RecurringDetection): boolean => {
     if (!trimmedQuery) return true;
@@ -447,155 +460,232 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
   const withoutRate = [...new Set([...committed.missing, ...regularIncome.missing])];
   const spansCurrencies = [...active, ...incomeActive].some(d => currencyOf(d) !== displayCurrency);
 
-  /** One detection, with its evidence in its resting state. */
-  const DetectionRow = ({ detection }: { detection: RecurringDetection }): React.JSX.Element => {
+  /**
+   * One detection, with its evidence in its resting state. A function and not a
+   * component: a component made in here is a new one on every render, so each
+   * press rebuilt every row and the pressed button lost its focus.
+   */
+  const detectionRow = (detection: RecurringDetection): React.JSX.Element => {
     const account = accountName.get(detection.accountId);
-    const nextDate = nextExpectedOf(detection, storedKeyOf(detection, confirmedKeys) !== null);
-    return (
-      <li className="py-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-gray-50 dark:border-gray-700/50 first:border-0">
-        <div className="min-w-0">
-          <p className="text-body text-gray-900 dark:text-white truncate">
-            {/* Into the account's register, where the payments themselves are —
-                the same door every other report row opens. */}
-            {/* Into the register FILTERED TO THIS PATTERN — every label it
-                has worn, so a stitched pattern shows its whole history
-                (owner, 18 Aug: the bare account link "is pretty pointless").
-                The register consumes the parameter and names the filter. */}
-            <Link
-              to={preserveDemoParam(
-                `/accounts/${detection.accountId}?recurringPayee=${encodeURIComponent(detection.payeeKeys.join('|'))}`,
-                location.search
-              )}
-              // In-app navigation takes no link blue (that colour is for
-              // LEAVING — stock-blue ruling, 28 Aug 2026). It inherits the
-              // paragraph's ink and the underline is the whole hover.
-              className="hover:underline rounded"
-              title={account ? `${account} — this pattern's payments in the register` : 'This pattern’s payments in the register'}
-            >
-              {detection.description}
-            </Link>
-          </p>
-          {/* THE EVIDENCE LINE (§2) — not a tooltip, not a hover: what the
-              claim rests on, where the claim is made. */}
-          <p className="text-dense text-gray-500 dark:text-gray-400">
-            {detection.count} {detection.kind === 'transfer' ? 'transfers' : 'payments'} since {monthYear(detection.firstDate)}, most
-            recent {dayMonth(detection.lastDate)}
-            {nextDate && <> · next expected {dayMonth(nextDate)}</>}
-            {account && <> · {account}</>}
-            {detection.counterpart && accountName.get(detection.counterpart.accountId) && (
-              <> {detection.direction === 'out' ? 'to' : 'from'} {accountName.get(detection.counterpart.accountId)}</>
-            )}
-            {/* A stitched pattern says where its earlier payments lived — the
-                claim of continuity across a bank's rename is checkable, so it
-                is stated. */}
-            {detection.formerLabels.length > 0 && (
-              <> · previously labelled {detection.formerLabels.map(label => `‘${label}’`).join(', ')}</>
-            )}
-            {/* A claim resting on the user's own judgment must not dress as
-                one resting on the arithmetic. */}
-            {detection.relaxed && <> · every payment counted because you marked this recurring</>}
-            {/* A transfer admitted by its rhythm says so, for the same reason. */}
-            {detection.amountsVary && !detection.relaxed && <> · the amount varies; read by its {detection.cadenceLabel} rhythm</>}
-          </p>
-          {detection.priceChange && (
-            /* THREE FIGURES, TWO UNITS, AND THE OWNER READING IT TWICE
-               (29 Aug 2026). This line said "£294.82 → £308.09 in Apr 2026 ·
-               +£159.24 a year", and every number in it was right: the first
-               two are what one payment cost before and after, and the third
-               is what the rise costs over a year. But nothing SAID that the
-               third had changed both its unit and its subject, so it read as
-               a total that would not reconcile with either its neighbours or
-               the annual figure to its right — "a little confusing to read",
-               which for a line whose whole job is a price rise is the only
-               verdict that matters.
+    const answered = storedKeyOf(detection, confirmedKeys) !== null;
+    const nextDate = nextExpectedOf(detection, answered);
+    // Into the register FILTERED TO THIS PATTERN: every label it has worn, so a
+    // stitched pattern shows its whole history (owner, 18 Aug: the bare account
+    // link "is pretty pointless"). The register consumes the parameter and names
+    // the filter.
+    const payeeLink = (
+      <Link
+        to={preserveDemoParam(
+          `/accounts/${detection.accountId}?recurringPayee=${encodeURIComponent(detection.payeeKeys.join('|'))}`,
+          location.search
+        )}
+        // In-app navigation takes no link blue (that colour is for
+        // LEAVING — stock-blue ruling, 28 Aug 2026). It inherits the
+        // paragraph's ink and the underline is the whole hover.
+        className="hover:underline rounded"
+        title={account ? `${account} — this pattern's payments in the register` : 'This pattern’s payments in the register'}
+      >
+        {detection.description}
+      </Link>
+    );
+    // THE EVIDENCE LINE (§2): not a tooltip, not a hover. What the claim rests
+    // on, where the claim is made; on a phone, one tap from it.
+    const evidence = (
+      <p className="text-dense text-gray-500 dark:text-gray-400">
+        {detection.count} {detection.kind === 'transfer' ? 'transfers' : 'payments'} since {monthYear(detection.firstDate)}, most
+        recent {dayMonth(detection.lastDate)}
+        {nextDate && <> · next expected {dayMonth(nextDate)}</>}
+        {account && <> · {account}</>}
+        {detection.counterpart && accountName.get(detection.counterpart.accountId) && (
+          <> {detection.direction === 'out' ? 'to' : 'from'} {accountName.get(detection.counterpart.accountId)}</>
+        )}
+        {/* A stitched pattern says where its earlier payments lived — the
+            claim of continuity across a bank's rename is checkable, so it
+            is stated. */}
+        {detection.formerLabels.length > 0 && (
+          <> · previously labelled {detection.formerLabels.map(label => `‘${label}’`).join(', ')}</>
+        )}
+        {/* A claim resting on the user's own judgment must not dress as
+            one resting on the arithmetic. */}
+        {detection.relaxed && <> · every payment counted because you marked this recurring</>}
+        {/* A transfer admitted by its rhythm says so, for the same reason. */}
+        {detection.amountsVary && !detection.relaxed && <> · the amount varies; read by its {detection.cadenceLabel} rhythm</>}
+      </p>
+    );
+    const priceChange = (
+      <>
+        {detection.priceChange && (
+          /* THREE FIGURES, TWO UNITS, AND THE OWNER READING IT TWICE
+             (29 Aug 2026). This line said "£294.82 → £308.09 in Apr 2026 ·
+             +£159.24 a year", and every number in it was right: the first
+             two are what one payment cost before and after, and the third
+             is what the rise costs over a year. But nothing SAID that the
+             third had changed both its unit and its subject, so it read as
+             a total that would not reconcile with either its neighbours or
+             the annual figure to its right — "a little confusing to read",
+             which for a line whose whole job is a price rise is the only
+             verdict that matters.
 
-               So the rise is now stated FIRST in the unit of the figures
-               beside it ("£13.27 a month more"), and the annual consequence
-               follows in words that name it as a consequence ("£159.24 a
-               year"). Same numbers, in an order that explains itself. */
-            <p className="text-dense text-gray-500 dark:text-gray-400">
-              {formatCurrency(detection.priceChange.from, currencyOf(detection))} →{' '}
-              {formatCurrency(detection.priceChange.to, currencyOf(detection))} in{' '}
-              {monthYear(detection.priceChange.when)} ·{' '}
-              {/* The DELTA is a direction and wears the hue — costlier is
-                  red, cheaper is green. The magnitudes around it stay
-                  neutral (§3.1). */}
-              <span className={detection.priceChange.annualDelta.greaterThan(0)
-                ? 'text-red-600 dark:text-red-400'
-                : 'text-green-600 dark:text-green-400'}>
-                {formatCurrency(
-                  detection.priceChange.to.minus(detection.priceChange.from).abs(),
-                  currencyOf(detection)
-                )}{' '}
-                {perPaymentUnit(detection.cadence)}{' '}
-                {detection.priceChange.annualDelta.greaterThan(0) ? 'more' : 'less'}
-              </span>
-              {' — '}
-              {formatCurrency(detection.priceChange.annualDelta.abs(), currencyOf(detection))} a year
-            </p>
-          )}
-        </div>
-        <div className="text-right shrink-0">
-          {/* The annual figure lands; the per-payment figure explains it. A
-              transfer is moving your own money and is in no yearly figure,
-              so it shows what one transfer moves, and nothing more. */}
-          {detection.kind === 'transfer' ? (
+             So the rise is now stated FIRST in the unit of the figures
+             beside it ("£13.27 a month more"), and the annual consequence
+             follows in words that name it as a consequence ("£159.24 a
+             year"). Same numbers, in an order that explains itself. */
+          <p className="text-dense text-gray-500 dark:text-gray-400">
+            {formatCurrency(detection.priceChange.from, currencyOf(detection))} →{' '}
+            {formatCurrency(detection.priceChange.to, currencyOf(detection))} in{' '}
+            {monthYear(detection.priceChange.when)} ·{' '}
+            {/* The DELTA is a direction and wears the hue — costlier is
+                red, cheaper is green. The magnitudes around it stay
+                neutral (§3.1). */}
+            <span className={detection.priceChange.annualDelta.greaterThan(0)
+              ? 'text-red-600 dark:text-red-400'
+              : 'text-green-600 dark:text-green-400'}>
+              {formatCurrency(
+                detection.priceChange.to.minus(detection.priceChange.from).abs(),
+                currencyOf(detection)
+              )}{' '}
+              {perPaymentUnit(detection.cadence)}{' '}
+              {detection.priceChange.annualDelta.greaterThan(0) ? 'more' : 'less'}
+            </span>
+            {' — '}
+            {formatCurrency(detection.priceChange.annualDelta.abs(), currencyOf(detection))} a year
+          </p>
+        )}
+      </>
+    );
+    const figures = (
+      <>
+        {/* The annual figure lands; the per-payment figure explains it. A
+            transfer is moving your own money and is in no yearly figure,
+            so it shows what one transfer moves, and nothing more. */}
+        {detection.kind === 'transfer' ? (
+          <p className="text-body font-semibold tabular-nums text-gray-900 dark:text-white">
+            {paymentText(detection)} {detection.cadenceLabel}
+          </p>
+        ) : (
+          <>
             <p className="text-body font-semibold tabular-nums text-gray-900 dark:text-white">
+              {formatCurrency(annualOf(detection), currencyOf(detection))} a year
+            </p>
+            <p className="text-dense tabular-nums text-gray-500 dark:text-gray-400">
               {paymentText(detection)} {detection.cadenceLabel}
             </p>
+          </>
+        )}
+      </>
+    );
+    const verdict = (
+      <>
+        {/* THE TWO CONTROLS (§5), now wearing chrome — see the note above
+            PRIMARY_ACTION_BUTTON for why, and for why neither is amber. */}
+        {answersReady && (
+          answered ? (
+            /* "Confirmed" is a STATE and stays text; only the clickable
+               thing beside it is drawn as a control. */
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+              <span className="text-dense text-gray-500 dark:text-gray-400">Confirmed</span>
+              <button
+                type="button"
+                onClick={() => void withdrawVerdict(detection, 'recurring-confirmed')}
+                disabled={savingKey === answerKeyOf(detection)}
+                className={SECONDARY_ACTION_BUTTON}
+                title="Withdraw the confirmation — the pattern goes back to being the app's opinion"
+              >
+                Undo
+              </button>
+            </div>
           ) : (
-            <>
-              <p className="text-body font-semibold tabular-nums text-gray-900 dark:text-white">
-                {formatCurrency(annualOf(detection), currencyOf(detection))} a year
-              </p>
-              <p className="text-dense tabular-nums text-gray-500 dark:text-gray-400">
-                {paymentText(detection)} {detection.cadenceLabel}
-              </p>
-            </>
+            /* The gap is the separator: two buttons hold themselves apart,
+               so the middle dot that used to divide two text links is gone. */
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => void giveVerdict(detection, 'recurring-confirmed')}
+                disabled={savingKey === answerKeyOf(detection)}
+                className={PRIMARY_ACTION_BUTTON}
+                title="Yes, this is a real commitment — confirmed items can feed the calendar and the forecast"
+              >
+                Confirm
+              </button>
+              <button
+                type="button"
+                onClick={() => void giveVerdict(detection, 'recurring-not')}
+                disabled={savingKey === answerKeyOf(detection)}
+                className={SECONDARY_ACTION_BUTTON}
+                title="A coincidence, not a commitment — it moves to the band at the foot of the page, where it can be restored"
+              >
+                Not recurring
+              </button>
+            </div>
+          )
+        )}
+      </>
+    );
+
+    if (isPhone) {
+      const open = openKey === detection.key;
+      const detailsId = `${controlsId}-${detection.key}`;
+      const each = `${paymentText(detection)} ${detection.cadenceLabel}`;
+      const rise = detection.priceChange;
+      return (
+        <li key={detection.key} className="py-2.5 border-t border-gray-50 dark:border-gray-700/50 first:border-0">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="min-w-0 text-body text-gray-900 dark:text-white [overflow-wrap:anywhere]">{payeeLink}</p>
+            <p className="shrink-0 text-body font-semibold tabular-nums text-gray-900 dark:text-white">
+              {detection.kind === 'transfer'
+                ? each
+                : `${formatCurrency(annualOf(detection), currencyOf(detection))} a year`}
+            </p>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 text-dense tabular-nums text-gray-500 dark:text-gray-400">
+              {nextDate ? `Next ${dayMonth(nextDate)}` : `Last ${dayMonth(detection.lastDate)}`}
+              {detection.kind !== 'transfer' && ` · ${each}`}
+            </p>
+            <button
+              type="button"
+              onClick={() => setOpenKey(open ? null : detection.key)}
+              aria-expanded={open}
+              aria-controls={open ? detailsId : undefined}
+              aria-label={`Details of ${detection.description}`}
+              className="-mr-2 -my-1 inline-flex h-9 w-10 shrink-0 !min-h-0 !min-w-0 touch-target-small items-center justify-center rounded-md text-gray-500 dark:text-gray-400"
+            >
+              <MoreDots />
+            </button>
+          </div>
+          {rise && !open && (
+            <p className={`text-dense ${rise.annualDelta.greaterThan(0)
+              ? 'text-red-600 dark:text-red-400'
+              : 'text-green-600 dark:text-green-400'}`}>
+              {formatCurrency(rise.to.minus(rise.from).abs(), currencyOf(detection))}{' '}
+              {perPaymentUnit(detection.cadence)} {rise.annualDelta.greaterThan(0) ? 'more' : 'less'}{' '}
+              since {monthYear(rise.when)}
+            </p>
           )}
-          {/* THE TWO CONTROLS (§5), now wearing chrome — see the note above
-              PRIMARY_ACTION_BUTTON for why, and for why neither is amber. */}
-          {answersReady && (
-            storedKeyOf(detection, confirmedKeys) !== null ? (
-              /* "Confirmed" is a STATE and stays text; only the clickable
-                 thing beside it is drawn as a control. */
-              <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-                <span className="text-dense text-gray-500 dark:text-gray-400">Confirmed</span>
-                <button
-                  type="button"
-                  onClick={() => void withdrawVerdict(detection, 'recurring-confirmed')}
-                  disabled={savingKey === answerKeyOf(detection)}
-                  className={SECONDARY_ACTION_BUTTON}
-                  title="Withdraw the confirmation — the pattern goes back to being the app's opinion"
-                >
-                  Undo
-                </button>
-              </div>
-            ) : (
-              /* The gap is the separator: two buttons hold themselves apart,
-                 so the middle dot that used to divide two text links is gone. */
-              <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => void giveVerdict(detection, 'recurring-confirmed')}
-                  disabled={savingKey === answerKeyOf(detection)}
-                  className={PRIMARY_ACTION_BUTTON}
-                  title="Yes, this is a real commitment — confirmed items can feed the calendar and the forecast"
-                >
-                  Confirm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void giveVerdict(detection, 'recurring-not')}
-                  disabled={savingKey === answerKeyOf(detection)}
-                  className={SECONDARY_ACTION_BUTTON}
-                  title="A coincidence, not a commitment — it moves to the band at the foot of the page, where it can be restored"
-                >
-                  Not recurring
-                </button>
-              </div>
-            )
+          {open && (
+            <div id={detailsId} className="mt-1 space-y-1">
+              {priceChange}
+              {evidence}
+              {answered && verdict}
+            </div>
           )}
+          {!answered && verdict}
+        </li>
+      );
+    }
+
+    // Never wraps: with wrapping on, a long history pushed the figures onto a
+    // line of their own at the left, for some payments and not for others.
+    return (
+      <li key={detection.key} className="py-3 flex items-baseline justify-between gap-x-6 border-t border-gray-50 dark:border-gray-700/50 first:border-0">
+        <div className="min-w-0">
+          <p className="text-body text-gray-900 dark:text-white truncate">{payeeLink}</p>
+          {evidence}
+          {priceChange}
+        </div>
+        <div className="text-right shrink-0">
+          {figures}
+          {verdict}
         </div>
       </li>
     );
@@ -614,8 +704,8 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
   }
 
   return (
-    <div className="max-w-[var(--report-max,1400px)] mx-auto space-y-6">
-      <div className="bg-white dark:bg-gray-800 rounded-lg p-6 border border-line dark:border-gray-700">
+    <div className="max-w-[var(--report-max,1400px)] mx-auto space-y-4 md:space-y-6">
+      <div className="bg-white dark:bg-gray-800 rounded-lg p-4 md:p-6 border border-line dark:border-gray-700">
         <h2 className="text-label uppercase tracking-wider font-medium text-gray-500 dark:text-gray-400">
           Committed each year
         </h2>
@@ -626,9 +716,9 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
         </p>
         <p className="text-dense text-gray-500 dark:text-gray-400 mt-1">
           {active.length === 1 ? '1 recurring payment' : `${active.length} recurring payments`}
-          {' '}— weekly and monthly items annualised, read from your whole history.
-          These are patterns the app has noticed, not entries you made: each one
-          shows the payments it rests on.
+          {isPhone
+            ? ' the app has noticed in your history.'
+            : ' — weekly and monthly items annualised, read from your whole history. These are patterns the app has noticed, not entries you made: each one shows the payments it rests on.'}
         </p>
         {spansCurrencies && !ratesLoading && (
           <p className="text-dense text-gray-500 dark:text-gray-400 mt-1" data-testid="recurring-currency-note">
@@ -641,8 +731,8 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
 
       {activeAll.length + stopped.length > 0 && (
         /* The controls change how the page is walked, never what it claims. */
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 flex flex-wrap items-center gap-x-4 gap-y-3">
-          <div className="relative flex-1 min-w-[220px]">
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-3 md:p-4 flex flex-wrap items-center gap-x-2 md:gap-x-4 gap-y-3">
+          <div className="relative flex-1 min-w-[180px] md:min-w-[220px]">
             <SearchIcon
               size={16}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500 pointer-events-none"
@@ -656,36 +746,53 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
               className="w-full pl-9 pr-3 py-2 text-body bg-transparent border border-line dark:border-gray-600 rounded-lg text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500"
             />
           </div>
-          <label className="flex items-center gap-2 text-dense text-gray-500 dark:text-gray-400">
-            Sort
-            <select
-              value={sortBy}
-              onChange={e => setSortBy(e.target.value as SortBy)}
-              className="bg-white dark:bg-gray-800 border border-line dark:border-gray-600 rounded-lg px-2 py-1.5 text-body text-gray-900 dark:text-white"
+          {isPhone && (
+            <button
+              type="button"
+              onClick={() => setShowControls(shown => !shown)}
+              aria-expanded={showControls}
+              aria-controls={showControls ? controlsId : undefined}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400"
             >
-              <option value="largest">Largest a year</option>
-              <option value="az">A to Z</option>
-              <option value="payment">Largest payment</option>
-            </select>
-          </label>
-          <label className="flex items-center gap-2 text-dense text-gray-500 dark:text-gray-400">
-            Group
-            <select
-              value={groupBy}
-              onChange={e => setGroupBy(e.target.value as GroupBy)}
-              className="bg-white dark:bg-gray-800 border border-line dark:border-gray-600 rounded-lg px-2 py-1.5 text-body text-gray-900 dark:text-white"
-            >
-              <option value="cadence">By cadence</option>
-              <option value="institution">By institution</option>
-            </select>
-          </label>
+              More
+              <span className="sr-only"> controls: how the payments are sorted and grouped</span>
+              {showControls ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+            </button>
+          )}
+          {(!isPhone || showControls) && (
+            <div id={controlsId} className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              <label className="flex items-center gap-2 text-dense text-gray-500 dark:text-gray-400">
+                Sort
+                <select
+                  value={sortBy}
+                  onChange={e => setSortBy(e.target.value as SortBy)}
+                  className="bg-white dark:bg-gray-800 border border-line dark:border-gray-600 rounded-lg pl-2 pr-8 py-1.5 text-body text-gray-900 dark:text-white"
+                >
+                  <option value="largest">Largest a year</option>
+                  <option value="az">A to Z</option>
+                  <option value="payment">Largest payment</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-2 text-dense text-gray-500 dark:text-gray-400">
+                Group
+                <select
+                  value={groupBy}
+                  onChange={e => setGroupBy(e.target.value as GroupBy)}
+                  className="bg-white dark:bg-gray-800 border border-line dark:border-gray-600 rounded-lg pl-2 pr-8 py-1.5 text-body text-gray-900 dark:text-white"
+                >
+                  <option value="cadence">By cadence</option>
+                  <option value="institution">By institution</option>
+                </select>
+              </label>
+            </div>
+          )}
         </div>
       )}
 
       {detections.length > 0 && dismissed.length === detections.length ? (
         /* Every pattern struck off — a FILTERED empty, not an empty: the
            count and the reason are named, per the batch-7 rule. */
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 md:p-6">
           <p className="text-body text-gray-500 dark:text-gray-400">
             {dismissed.length === 1
               ? 'The one pattern the app found is marked not recurring'
@@ -695,7 +802,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
         </div>
       ) : transactions.length === 0 ? (
         /* CONSEQUENCE, THEN REMEDY (§6): a fresh ledger cannot show rhythm. */
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 md:p-6">
           <p className="text-body text-gray-500 dark:text-gray-400">
             Recurring payments are found by looking for the same amount arriving
             on the same rhythm, so this needs a few months of history before it
@@ -711,7 +818,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
       ) : detections.length === 0 ? (
         /* History, nothing found — a genuine finding, not a failure (§6),
            said with what it looked for. */
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 md:p-6">
           <p className="text-body text-gray-500 dark:text-gray-400">
             Nothing here repeats. The app looked for {MIN_PAYMENTS} or more
             payments of the same amount to the same payee on a steady rhythm,
@@ -723,7 +830,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
       ) : trimmedQuery && shownCount === 0 ? (
         /* The search hid everything — a filtered empty, with the count, the
            filter responsible and the way back (batch-7 rule). */
-        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 md:p-6">
           <p className="text-body text-gray-500 dark:text-gray-400">
             No recurring payments match ‘{query.trim()}’ — {hiddenBySearch === 1
               ? '1 is hidden by the search'
@@ -748,7 +855,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
           )}
 
           {bands.map(band => (
-            <div key={band.id} className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+            <div key={band.id} className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 md:p-6">
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
                 <h2 className="text-card font-semibold text-theme-heading dark:text-white">
                   {band.title}
@@ -761,7 +868,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
                 </span>
               </div>
               <ul>
-                {band.rows.map(d => <DetectionRow key={d.key} detection={d} />)}
+                {band.rows.map(detectionRow)}
               </ul>
             </div>
           ))}
@@ -773,7 +880,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
                the committed figure above. */
             <section
               aria-labelledby="regular-income-heading"
-              className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6"
+              className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 md:p-6"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
                 <h2 id="regular-income-heading" className="text-card font-semibold text-theme-heading dark:text-white">
@@ -792,7 +899,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
                 </span>
               </div>
               <ul>
-                {[...shownIncome].sort(compare).map(d => <DetectionRow key={d.key} detection={d} />)}
+                {[...shownIncome].sort(compare).map(detectionRow)}
               </ul>
             </section>
           )}
@@ -804,7 +911,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
                none of these is in any figure above. */
             <section
               aria-labelledby="regular-transfers-heading"
-              className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6"
+              className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 md:p-6"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
                 <h2 id="regular-transfers-heading" className="text-card font-semibold text-theme-heading dark:text-white">
@@ -818,7 +925,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
                 </span>
               </div>
               <ul>
-                {[...shownTransfers].sort(compare).map(d => <DetectionRow key={d.key} detection={d} />)}
+                {[...shownTransfers].sort(compare).map(detectionRow)}
               </ul>
             </section>
           )}
@@ -826,7 +933,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
           {shownStopped.length > 0 && (
             /* Ran, and then didn't (§3.2) — either cancelled (good to know)
                or failed (good to look at). Never silently deleted. */
-            <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-6">
+            <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700 p-4 md:p-6">
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
                 <h2 className="text-card font-semibold text-theme-heading dark:text-white">
                   Stopped
@@ -840,7 +947,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
               </div>
               <ul>
                 {shownStopped.map(d => (
-                  <li key={d.key} className="py-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-gray-50 dark:border-gray-700/50 first:border-0">
+                  <li key={d.key} className="py-3 flex flex-wrap md:flex-nowrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-gray-50 dark:border-gray-700/50 first:border-0">
                     <div className="min-w-0">
                       <p className="text-body text-gray-900 dark:text-white truncate">
                         <Link
@@ -886,7 +993,7 @@ export default function RecurringCommitmentsReport(): React.JSX.Element {
           </summary>
           <ul className="px-6 pb-6">
             {dismissed.map(d => (
-              <li key={d.key} className="py-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-gray-50 dark:border-gray-700/50 first:border-0">
+              <li key={d.key} className="py-3 flex flex-wrap md:flex-nowrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-gray-50 dark:border-gray-700/50 first:border-0">
                 <div className="min-w-0">
                   <p className="text-body text-gray-900 dark:text-white truncate">{d.description}</p>
                   <p className="text-dense text-gray-500 dark:text-gray-400">
