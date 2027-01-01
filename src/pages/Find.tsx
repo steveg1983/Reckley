@@ -480,16 +480,16 @@ export default function Find(): React.JSX.Element {
             <table className="w-full" aria-label="Search results">
               <thead>
                 <tr className="bg-[#6B86B3] dark:bg-gray-700 text-white text-xs uppercase tracking-wide">
-                  <th scope="col" className="py-2 pl-4 pr-3 text-left font-medium">Date</th>
+                  <th scope="col" className="hidden sm:table-cell py-2 pl-4 pr-3 text-left font-medium">Date</th>
                   {/* Money's two letters, and the register's: R for a
                       reconciliation that finished, C for a mark made while
                       balancing. A cross-account list that disagreed with the
                       register about which is which would be worse than either. */}
-                  <th scope="col" className="py-2 px-2 text-center font-medium" aria-label="C/R column">C/R</th>
+                  <th scope="col" className="py-2 px-1 sm:px-2 text-center font-medium" aria-label="C/R column">C/R</th>
                   <th scope="col" className="py-2 px-3 text-left font-medium hidden sm:table-cell">Account</th>
-                  <th scope="col" className="py-2 px-3 text-left font-medium">Description</th>
+                  <th scope="col" className="py-2 px-2 sm:px-3 text-left font-medium">Description</th>
                   <th scope="col" className="py-2 px-3 text-left font-medium hidden md:table-cell">Category</th>
-                  <th scope="col" className="py-2 pl-3 pr-4 text-right font-medium">Amount</th>
+                  <th scope="col" className="py-2 pl-2 pr-3 sm:pl-3 sm:pr-4 text-right font-medium">Amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
@@ -518,10 +518,10 @@ export default function Find(): React.JSX.Element {
                         isCurrent ? FIND_ROW_SELECTED_CLASS : 'hover:bg-gray-50 dark:hover:bg-gray-700/50'
                       }`}
                     >
-                      <td className={`py-2 pl-4 pr-3 text-sm text-gray-900 dark:text-gray-100 whitespace-nowrap ${awaitingReview ? 'font-semibold' : ''}`}>
+                      <td className={`hidden sm:table-cell py-2 pl-4 pr-3 text-sm text-gray-900 dark:text-gray-100 whitespace-nowrap ${awaitingReview ? 'font-semibold' : ''}`}>
                         {formatShortDate(transaction.date)}
                       </td>
-                      <td className="py-2 px-2 text-center text-sm">
+                      <td className="py-2 px-1 sm:px-2 text-center text-sm">
                         {isReconciled(transaction) ? (
                           /* The letters are law; their colour never was. R keeps
                              its distinction from C as a deeper ink in the one
@@ -541,7 +541,7 @@ export default function Find(): React.JSX.Element {
                       <td className="py-2 px-3 text-sm text-gray-700 dark:text-gray-300 hidden sm:table-cell">
                         {accountName(transaction.accountId)}
                       </td>
-                      <td className={`py-2 px-3 text-sm text-gray-900 dark:text-gray-100 ${awaitingReview ? 'font-semibold' : ''}`}>
+                      <td className={`py-2 px-2 sm:px-3 text-sm [overflow-wrap:anywhere] text-gray-900 dark:text-gray-100 ${awaitingReview ? 'font-semibold' : ''}`}>
                         {transaction.description}
                         <AttachmentMark transactionId={transaction.id} />
                         {/* Weight is a visual cue and nothing else (WCAG 1.4.1),
@@ -549,11 +549,20 @@ export default function Find(): React.JSX.Element {
                             because on screen it would cost the row space to say
                             twice. The register says it in the same words. */}
                         {awaitingReview && <span className="sr-only"> — awaiting review</span>}
+                        {/* The columns a phone has no room for. Without
+                            them a search across every account never said which
+                            account a result was in. */}
+                        <span className="block md:hidden mt-0.5 text-xs font-normal text-gray-500 dark:text-gray-400">
+                          <span className="sm:hidden">
+                            {formatShortDate(transaction.date)} · {accountName(transaction.accountId)} ·{' '}
+                          </span>
+                          {categoryLabel(transaction) || UNCATEGORISED_LABEL}
+                        </span>
                       </td>
                       <td className="py-2 px-3 text-sm text-gray-600 dark:text-gray-400 hidden md:table-cell">
                         {categoryLabel(transaction) || <span className="italic text-gray-400">{UNCATEGORISED_LABEL}</span>}
                       </td>
-                      <td className={`py-2 pl-3 pr-4 text-sm text-right font-medium whitespace-nowrap ${isExpense ? 'text-red-600' : 'text-green-600'}`}>
+                      <td className={`py-2 pl-2 pr-3 sm:pl-3 sm:pr-4 text-sm text-right font-medium whitespace-nowrap ${isExpense ? 'text-red-600' : 'text-green-600'}`}>
                         {/* Accounting notation, as every other list here draws
                             it: (£100.00) is money out. */}
                         {isExpense ? `(${amount})` : amount}

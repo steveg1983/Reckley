@@ -747,9 +747,12 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                 </>
               )}
             </p>
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
+            {/* On a phone each row is stacked: date and amount on the first line,
+                the accounts and the wording beneath. Side by side, the amount
+                and the row's own button were off the edge of the window. */}
+            <div className="sm:overflow-x-auto">
+              <table className="block sm:table w-full">
+                <thead className="hidden sm:table-header-group">
                   <tr className="text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700">
                     <th className="pb-2 w-8"></th>
                     {([
@@ -771,7 +774,7 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                     ))}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="block sm:table-row-group">
                   {visible.map(row => row.kind === 'pair' ? (
                     /* The WHOLE line drills into the both-sides popup — date,
                        accounts, description or amount, it makes no difference.
@@ -780,10 +783,10 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                     <tr
                       key={row.key}
                       onClick={() => setInspecting(row.pair)}
-                      className="border-b border-gray-50 dark:border-gray-700/50 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors"
+                      className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 py-1 sm:py-0 sm:table-row border-b border-gray-50 dark:border-gray-700/50 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors"
                       title="See both sides of this pair"
                     >
-                      <td className="py-2" onClick={(e) => e.stopPropagation()}>
+                      <td className="block sm:table-cell col-start-1 row-start-1 row-span-3 py-2" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={effectiveSelected.has(row.key)}
@@ -801,17 +804,17 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                           className="rounded border-gray-300"
                         />
                       </td>
-                      <td className="py-2 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                      <td className="block sm:table-cell col-start-2 row-start-1 py-2 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                         {new Date(row.pair.outgoing.date).toLocaleDateString(getDateLocale(), { day: '2-digit', month: 'short', year: '2-digit' })}
                         {row.pair.daysApart > 0 && (
                           <span className="ml-1 text-xs text-gray-400">+{Math.round(row.pair.daysApart)}d</span>
                         )}
                       </td>
-                      <td className="py-2 text-sm text-gray-700 dark:text-gray-300">
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                          <span className="truncate max-w-[140px]">{accountName(row.pair.outgoing.accountId)}</span>
+                      <td className="block sm:table-cell col-start-2 col-span-2 row-start-2 min-w-0 pb-1 sm:py-2 text-sm text-gray-700 dark:text-gray-300">
+                        <span className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1 sm:whitespace-nowrap">
+                          <span className="sm:truncate sm:max-w-[140px]">{accountName(row.pair.outgoing.accountId)}</span>
                           <ArrowRightIcon size={12} className="text-gray-400 flex-shrink-0" />
-                          <span className="truncate max-w-[140px]">{accountName(row.pair.incoming.accountId)}</span>
+                          <span className="sm:truncate sm:max-w-[140px]">{accountName(row.pair.incoming.accountId)}</span>
                         </span>
                         {row.pair.crossCurrency && (
                           /* The boundary, said on the row itself. Without it
@@ -834,12 +837,12 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                           </span>
                         )}
                       </td>
-                      <td className="py-2 text-sm text-gray-600 dark:text-gray-400">
-                        <span className="block truncate max-w-[220px] underline decoration-dotted underline-offset-2 decoration-gray-300 dark:decoration-gray-600">
+                      <td className="block sm:table-cell col-start-2 col-span-2 row-start-3 min-w-0 pb-2 sm:py-2 text-sm text-gray-600 dark:text-gray-400">
+                        <span className="block sm:truncate sm:max-w-[220px] underline decoration-dotted underline-offset-2 decoration-gray-300 dark:decoration-gray-600">
                           {row.pair.outgoing.description}
                         </span>
                       </td>
-                      <td className="py-2 text-sm font-medium text-right tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
+                      <td className="block sm:table-cell col-start-3 row-start-1 py-2 text-sm font-medium text-right tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
                         {row.pair.crossCurrency ? (
                           /* BOTH sides, stacked. A converted pair has two
                              different magnitudes and showing one of them —
@@ -870,10 +873,10 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                     <tr
                       key={row.key}
                       onClick={() => setInspectingLeg(row.leg)}
-                      className="border-b border-gray-50 dark:border-gray-700/50 border-l-2 border-l-gray-300 dark:border-l-gray-600 bg-gray-50 dark:bg-gray-700/30 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors"
+                      className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 py-1 sm:py-0 sm:table-row border-b border-gray-50 dark:border-gray-700/50 border-l-2 border-l-gray-300 dark:border-l-gray-600 bg-gray-50 dark:bg-gray-700/30 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors"
                       title="See this split line and its match"
                     >
-                      <td className="py-2 pl-1" onClick={(e) => e.stopPropagation()}>
+                      <td className="block sm:table-cell col-start-1 row-start-1 row-span-3 py-2 pl-1" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={effectiveSelected.has(row.key)}
@@ -883,19 +886,19 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                           className="rounded border-gray-300"
                         />
                       </td>
-                      <td className="py-2 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                      <td className="block sm:table-cell col-start-2 row-start-1 py-2 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                         {new Date(row.leg.parent.date).toLocaleDateString(getDateLocale(), { day: '2-digit', month: 'short', year: '2-digit' })}
                         {row.leg.daysApart > 0 && (
                           <span className="ml-1 text-xs text-gray-400">+{Math.round(row.leg.daysApart)}d</span>
                         )}
                       </td>
-                      <td className="py-2 text-sm text-gray-700 dark:text-gray-300">
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                          <span className="truncate max-w-[140px]">
+                      <td className="block sm:table-cell col-start-2 col-span-2 row-start-2 min-w-0 pb-1 sm:py-2 text-sm text-gray-700 dark:text-gray-300">
+                        <span className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1 sm:whitespace-nowrap">
+                          <span className="sm:truncate sm:max-w-[140px]">
                             {accountName(legAccounts(row.leg).from)}
                           </span>
                           <ArrowRightIcon size={12} className="text-gray-400 flex-shrink-0" />
-                          <span className="truncate max-w-[140px]">
+                          <span className="sm:truncate sm:max-w-[140px]">
                             {accountName(legAccounts(row.leg).to)}
                           </span>
                         </span>
@@ -915,8 +918,8 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                           </span>
                         )}
                       </td>
-                      <td className="py-2 text-sm text-gray-600 dark:text-gray-400">
-                        <span className="block truncate max-w-[220px] underline decoration-dotted underline-offset-2 decoration-gray-300 dark:decoration-gray-600">
+                      <td className="block sm:table-cell col-start-2 col-span-2 row-start-3 min-w-0 pb-2 sm:py-2 text-sm text-gray-600 dark:text-gray-400">
+                        <span className="block sm:truncate sm:max-w-[220px] underline decoration-dotted underline-offset-2 decoration-gray-300 dark:decoration-gray-600">
                           {row.leg.parent.description}
                         </span>
                         <span className="block text-xs text-gray-500 dark:text-gray-400">
@@ -924,14 +927,14 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                           {moneyOf(Math.abs(row.leg.parent.amount), row.leg.parent.accountId)} in this split
                         </span>
                       </td>
-                      <td className="py-2 text-sm font-medium text-right tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
+                      <td className="block sm:table-cell col-start-3 row-start-1 py-2 text-sm font-medium text-right tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
                         {moneyOf(Math.abs(row.leg.split.amount), row.leg.parent.accountId)}
                       </td>
                     </tr>
                   ))}
                   {rows.length > CAP && (
-                    <tr>
-                      <td colSpan={5} className="py-3 text-center text-xs text-gray-400 dark:text-gray-500">
+                    <tr className="block sm:table-row">
+                      <td colSpan={5} className="block sm:table-cell py-3 text-center text-xs text-gray-400 dark:text-gray-500">
                         Showing the first {formatCount(CAP)} of {formatCount(rows.length)} pairs —
                         link these, then run the sweep again for the rest.
                       </td>
@@ -966,9 +969,9 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                 back — nothing here will invent it for you.
               </p>
             )}
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
+            <div className="sm:overflow-x-auto">
+              <table className="block sm:table w-full">
+                <thead className="hidden sm:table-header-group">
                   <tr className="text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700">
                     {([
                       ['date', 'Date', 'text-center', 'Sort by date'],
@@ -990,24 +993,24 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                     <th className="pb-2 w-24"></th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="block sm:table-row-group">
                   {visibleFindings.map(f => (
                     /* The whole line opens the review — the button is there to
                        say so, not to be the only way in. */
                     <tr
                       key={keyOfFinding(f)}
                       onClick={() => setReviewing(f)}
-                      className="border-b border-gray-50 dark:border-gray-700/50 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors align-top"
+                      className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-1 sm:py-0 sm:table-row border-b border-gray-50 dark:border-gray-700/50 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors align-top"
                       title="Look at the evidence for this row"
                     >
-                      <td className="py-2 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                      <td className="block sm:table-cell col-start-1 row-start-1 py-2 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                         {new Date(f.row.date).toLocaleDateString(getDateLocale(), { day: '2-digit', month: 'short', year: '2-digit' })}
                       </td>
-                      <td className="py-2 text-sm text-gray-700 dark:text-gray-300">
-                        <span className="block truncate max-w-[140px]">{accountName(f.row.accountId)}</span>
+                      <td className="block sm:table-cell col-start-1 col-span-2 row-start-2 min-w-0 pb-1 sm:py-2 text-sm text-gray-700 dark:text-gray-300">
+                        <span className="block sm:truncate sm:max-w-[140px]">{accountName(f.row.accountId)}</span>
                       </td>
-                      <td className="py-2 text-sm text-gray-600 dark:text-gray-400">
-                        <span className="block truncate max-w-[260px] text-gray-900 dark:text-white">
+                      <td className="block sm:table-cell col-start-1 col-span-2 row-start-3 min-w-0 sm:py-2 text-sm text-gray-600 dark:text-gray-400">
+                        <span className="block sm:truncate sm:max-w-[260px] text-gray-900 dark:text-white">
                           {f.row.description}
                         </span>
                         <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 mt-0.5">
@@ -1018,10 +1021,10 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                           {strandedSummary(f, accountName)}
                         </span>
                       </td>
-                      <td className="py-2 text-sm font-medium text-right tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
+                      <td className="block sm:table-cell col-start-2 row-start-1 py-2 text-sm font-medium text-right tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
                         {moneyOf(Math.abs(f.row.amount), f.row.accountId)}
                       </td>
-                      <td className="py-2 text-right" onClick={(e) => e.stopPropagation()}>
+                      <td className="block sm:table-cell col-start-1 col-span-2 row-start-4 py-2 text-right" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           onClick={() => setReviewing(f)}
@@ -1033,8 +1036,8 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                     </tr>
                   ))}
                   {liveFindings.length > STRANDED_CAP && (
-                    <tr>
-                      <td colSpan={5} className="py-3 text-center text-xs text-gray-400 dark:text-gray-500">
+                    <tr className="block sm:table-row">
+                      <td colSpan={5} className="block sm:table-cell py-3 text-center text-xs text-gray-400 dark:text-gray-500">
                         Showing the first {formatCount(STRANDED_CAP)} of {formatCount(liveFindings.length)} —
                         sort these out, then run the sweep again for the rest.
                       </td>
@@ -1066,9 +1069,9 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
               missing row may exist under a different date or amount, and inventing one would count
               the same money twice. Open the transaction and decide.
             </p>
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
+            <div className="sm:overflow-x-auto">
+              <table className="block sm:table w-full">
+                <thead className="hidden sm:table-header-group">
                   <tr className="text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-700">
                     <th className="text-center pb-2 font-medium">Date</th>
                     <th className="text-center pb-2 font-medium">Account</th>
@@ -1077,20 +1080,20 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                     <th className="pb-2 w-24"></th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="block sm:table-row-group">
                   {visibleLegFindings.slice(0, STRANDED_CAP).map(f => (
                     <tr
                       key={f.split.id}
-                      className="border-b border-gray-50 dark:border-gray-700/50 align-top"
+                      className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-1 sm:py-0 sm:table-row border-b border-gray-50 dark:border-gray-700/50 align-top"
                     >
-                      <td className="py-2 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                      <td className="block sm:table-cell col-start-1 row-start-1 py-2 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                         {new Date(f.parent.date).toLocaleDateString(getDateLocale(), { day: '2-digit', month: 'short', year: '2-digit' })}
                       </td>
-                      <td className="py-2 text-sm text-gray-700 dark:text-gray-300">
-                        <span className="block truncate max-w-[140px]">{accountName(f.parent.accountId)}</span>
+                      <td className="block sm:table-cell col-start-1 col-span-2 row-start-2 min-w-0 pb-1 sm:py-2 text-sm text-gray-700 dark:text-gray-300">
+                        <span className="block sm:truncate sm:max-w-[140px]">{accountName(f.parent.accountId)}</span>
                       </td>
-                      <td className="py-2 text-sm text-gray-600 dark:text-gray-400">
-                        <span className="block truncate max-w-[260px] text-gray-900 dark:text-white">
+                      <td className="block sm:table-cell col-start-1 col-span-2 row-start-3 min-w-0 sm:py-2 text-sm text-gray-600 dark:text-gray-400">
+                        <span className="block sm:truncate sm:max-w-[260px] text-gray-900 dark:text-white">
                           {f.parent.description}
                         </span>
                         <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 mt-0.5">
@@ -1101,13 +1104,13 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                           {unmatchedLegReason(f, accountName)}
                         </span>
                       </td>
-                      <td className="py-2 text-sm font-medium text-right tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
+                      <td className="block sm:table-cell col-start-2 row-start-1 py-2 text-sm font-medium text-right tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
                         {moneyOf(Math.abs(f.split.amount), f.parent.accountId)}
                         <span className="block text-xs font-normal text-gray-500 dark:text-gray-400">
                           of {moneyOf(Math.abs(f.parent.amount), f.parent.accountId)}
                         </span>
                       </td>
-                      <td className="py-2 text-right">
+                      <td className="block sm:table-cell col-start-1 col-span-2 row-start-4 py-2 text-right">
                         <button
                           type="button"
                           onClick={() => openTransaction(f.parent)}
@@ -1119,8 +1122,8 @@ export default function TransferSweepModal({ isOpen, onClose }: Props): React.JS
                     </tr>
                   ))}
                   {visibleLegFindings.length > STRANDED_CAP && (
-                    <tr>
-                      <td colSpan={5} className="py-3 text-center text-xs text-gray-400 dark:text-gray-500">
+                    <tr className="block sm:table-row">
+                      <td colSpan={5} className="block sm:table-cell py-3 text-center text-xs text-gray-400 dark:text-gray-500">
                         Showing the first {formatCount(STRANDED_CAP)} of {formatCount(visibleLegFindings.length)}.
                       </td>
                     </tr>

@@ -38,6 +38,8 @@ it('names a closed account, prints its own currency, and says which one a transf
   const paid = (await screen.findByText('Old Dollars (closed)')).closest('tr');
   if (!paid) throw new Error('no row');
   expect(within(paid).getByText(/\$40\.00/)).toBeInTheDocument();
-  expect(screen.getByText('Transfer > Old Dollars')).toBeInTheDocument();
+  // Twice: its column, and the small line a phone draws in place of it.
+  expect(screen.getAllByText(/Transfer > Old Dollars/)).toHaveLength(2);
+  expect(paid.querySelector('.md\\:hidden')?.textContent).toContain('Old Dollars (closed)');
   expect(screen.queryByText(/Unknown/)).not.toBeInTheDocument();
 });
