@@ -126,6 +126,13 @@ tool that does both.
 | `reckley_account_activity` | one account between two dates: opening and closing balance (the series' walk, one day each), income and spending by the app's rule, transfers in and out by counterpart, revaluations, uncategorised money |
 | `reckley_payee_history` | one payee's payments in date order collapsed into runs of the same amount — a subscription's steps, a fee's rises |
 | `reckley_review_queue` | what is in To Review, grouped by account |
+| `reckley_balance_forecast` | one open account's forecast, the Forecast tab's own (`utils/balanceForecast`): each expected payment with the balance after it, the lowest point, the first day past the warning |
+| `reckley_expected_payments` | what is expected in and out over the coming days, all open accounts or one (`utils/expectedItems`), with what was skipped and what never came |
+| `reckley_recurring_payments` | the confirmed recurring payments still running: amount, rhythm, a year of each, next date, last price change |
+
+The last three (1 Jan 2027, `api/_lib/mcp/forecastTools.ts`) read through
+`api/_lib/forecast-ledger.ts`, the phone's forecast warning's own reader. A
+ledger that could not be read whole is refused, never forecast.
 
 **Write (Complete Access only)** — each calls one existing verb, each
 prompts in Claude (`destructiveHint`), each names up to 50 rows, and each

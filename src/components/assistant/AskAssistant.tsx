@@ -178,7 +178,7 @@ export default function AskAssistant(): React.JSX.Element | null {
             <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4" aria-live="polite">
               {turns.length === 0 && (
                 <div className="text-sm text-gray-600 dark:text-gray-300 space-y-3">
-                  <p>Ask a question about your accounts, spending, budgets or net worth. Ask reads your ledger to answer; it can’t change anything.</p>
+                  <p>Ask a question about your accounts, spending, budgets, net worth or the payments you have coming up. Ask reads your ledger to answer; it can’t change anything.</p>
                   {!allowanceUsed && (
                     <ul className="space-y-2">
                       {EXAMPLES.map(example => (
