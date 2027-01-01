@@ -42,7 +42,7 @@ import { VirtualizedTable, type Column, type RowDetail } from '../components/Vir
 import { InfiniteScrollTransactionList } from '../components/InfiniteScrollTransactionList';
 import MobileQuickEditCard from '../components/MobileQuickEditCard';
 import EnteredRowHint from '../components/EnteredRowHint';
-import { useIsMobileViewport } from '../hooks/useMediaQuery';
+import { useIsMobileViewport, useMediaQuery } from '../hooks/useMediaQuery';
 import { TableSkeleton } from '../components/loading/TableSkeleton';
 import { useDelayedFlag } from '../hooks/useDelayedFlag';
 import { useCategoryLabel } from '../hooks/useCategoryLabel';
@@ -2102,6 +2102,12 @@ export default function AccountTransactions() {
   // phone has to walk the order the person is looking at, not the table's.
   const isPhoneLayout = useIsMobileViewport();
   /**
+   * Whether the CARDS are on screen rather than the table. They are shown up to
+   * `lg`, wider than a phone: a tablet, and a phone on its side. Asking
+   * `isPhoneLayout` instead left a tap on a card there doing nothing.
+   */
+  const cardsOnScreen = useMediaQuery('(max-width: 1023.98px)') || isPhoneLayout;
+  /**
    * TO REVIEW, ON A PHONE, IS ITS OWN SCREEN (owner, 1 Jan 2027: it and the
    * reconciliation are the two he uses most). Reading the account's balances,
    * its filters, what is expected and the add bar are other jobs, and together
@@ -3238,7 +3244,7 @@ export default function AccountTransactions() {
     // not mount underneath the card's — the field refs would land on the
     // hidden copy and the cursor with them. The phone list gates its card the
     // same way, on the same flag.
-    if (!quickEditRow || isPhoneLayout) return null;
+    if (!quickEditRow || cardsOnScreen) return null;
     const editableFields = new Set(quickEditFields);
     return {
       key: quickEditRow.id,
@@ -3253,7 +3259,7 @@ export default function AccountTransactions() {
       },
       render: () => <QuickEditActionStrip note={enteredRowNote(quickEditRow.id, 'row')} />,
     };
-  }, [quickEditRow, quickEditFields, isPhoneLayout, enteredRowNote]);
+  }, [quickEditRow, quickEditFields, cardsOnScreen, enteredRowNote]);
 
   if (!account) {
     // Still finding out which of the three it is — the open list may not have
@@ -4046,12 +4052,12 @@ export default function AccountTransactions() {
           are handed over depends on which layout is on screen. */}
       <QuickEditRowProvider
         transaction={quickEditRow}
-        fields={isPhoneLayout ? phoneQuickEditFields : quickEditFields}
-        onNext={isPhoneLayout ? phoneQuickEditNext : quickEditNext}
+        fields={cardsOnScreen ? phoneQuickEditFields : quickEditFields}
+        onNext={cardsOnScreen ? phoneQuickEditNext : quickEditNext}
         // A phone's Save & Next shows the next row whole, cursor in the
         // description, and opens the category list only on Return or a tap —
         // see the prop's note.
-        run={isPhoneLayout ? 'description-first' : 'same-field'}
+        run={cardsOnScreen ? 'description-first' : 'same-field'}
         // The To Review list drops a row as it is filed, so a plain Save or a
         // Confirm there moves on to the next row (see the prop's note).
         moveOnAfterSave={reviewOnly}
@@ -4124,7 +4130,10 @@ export default function AccountTransactions() {
              becomes the editor where it stands. The long-press and the swipe's
              Edit (onEdit, above) still open the full modal. */
           onView={(t) => { setSelectedTransaction(t); setSelectedTransactionId(t.id); setQuickEditOpen(true); }}
-          editingId={isPhoneLayout ? (quickEditRow?.id ?? null) : null}
+          editingId={cardsOnScreen ? (quickEditRow?.id ?? null) : null}
+          // Centred requests are links to one payment; the other kind follows a
+          // delete, where the list should stay put.
+          arriveAt={cardsOnScreen && rowScroll?.align === 'center' ? rowScroll : null}
           renderEditor={(t) => (
             <MobileQuickEditCard
               transaction={t}
