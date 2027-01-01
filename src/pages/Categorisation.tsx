@@ -349,8 +349,8 @@ export default function Categorisation(): React.JSX.Element {
         </div>
       ) : (
         <>
-          {/* What is outstanding, and what it is worth. Two columns on a phone,
-              four on a desktop — the same shape as the reconciliation bar. */}
+          {/* What is outstanding, and what it is worth. A line each on a phone,
+              so the work starts higher up; side by side from `sm`. */}
           {/* THE LADDER DECIDES THE COLOUR, NOT THE COUNT (Design's per-app
               ruling, 24 Aug). Categorise is the bottom rung: while a feed is
               dead, or rows are unreviewed, or an account disagrees with its
@@ -363,9 +363,9 @@ export default function Categorisation(): React.JSX.Element {
               ? 'border-amber-300 dark:border-amber-600'
               : 'border-line dark:border-gray-700'
           }`}>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
-              <div className="text-center">
-                <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Needs a category</p>
+            <div className="flex flex-col gap-1 sm:grid sm:grid-cols-3 sm:gap-4">
+              <div className={FIGURE_CLASS}>
+                <p className={FIGURE_LABEL_CLASS}>Needs a category</p>
                 <p className={`text-lg font-bold tabular-nums ${
                   ladder.wearsAmber('categorise')
                     ? 'text-amber-700 dark:text-amber-400'
@@ -374,14 +374,14 @@ export default function Categorisation(): React.JSX.Element {
                   {formatCount(count)}
                 </p>
               </div>
-              <div className="text-center">
-                <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Money in</p>
+              <div className={FIGURE_CLASS}>
+                <p className={FIGURE_LABEL_CLASS}>Money in</p>
                 <p className="text-lg font-bold text-gray-900 dark:text-white tabular-nums" data-testid="categorisation-money-in">
                   {flows.holdsForeign ? '≈ ' : ''}{formatCurrency(flows.uncategorizedIn.toNumber())}
                 </p>
               </div>
-              <div className="text-center col-span-2 md:col-span-1">
-                <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Money out</p>
+              <div className={FIGURE_CLASS}>
+                <p className={FIGURE_LABEL_CLASS}>Money out</p>
                 <p className="text-lg font-bold text-gray-900 dark:text-white tabular-nums" data-testid="categorisation-money-out">
                   {flows.holdsForeign ? '≈ ' : ''}{formatCurrency(flows.uncategorizedOut.toNumber())}
                 </p>
@@ -430,17 +430,19 @@ export default function Categorisation(): React.JSX.Element {
               thousands of rows without a decision, filing a payee clears every
               row for that merchant at once, and a search-and-tick is the
               general case. */}
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-2 sm:gap-3 md:grid-cols-3">
             <ActionCard
               icon={<ArrowRightLeftIcon size={22} />}
               title="Match transfers"
               body="Find equal-and-opposite pairs across your accounts and link them in one go. Money moved between your own accounts is neither income nor spending."
+              brief="Link money moved between accounts"
               onClick={() => setShowTransferSweep(true)}
             />
             <ActionCard
               icon={<TagIcon size={22} />}
               title="Categorise by payee"
               body="File a whole merchant at once, and teach future imports to file it for you."
+              brief="File a whole merchant at once"
               onClick={() => setShowBulkCategorize(true)}
             />
             {/* Nothing to file, no card — the third way through is the one
@@ -461,6 +463,7 @@ export default function Categorisation(): React.JSX.Element {
                   ? 'Search the one outstanding transaction, tick it, and file it in one press.'
                   : `Search the ${formatCount(toFile.length)} outstanding transactions, tick them, and file them in one press.`
                 } Rows with no category and the app’s own guesses are both here.`}
+                brief={`Search and tick the ${formatCount(toFile.length)} outstanding`}
                 onClick={() => setFiling(showing => !showing)}
                 expanded={filing}
               />
@@ -619,16 +622,24 @@ export default function Categorisation(): React.JSX.Element {
   );
 }
 
+/** One of the three figures: name then figure on a phone's line, stacked and centred from `sm`. */
+const FIGURE_CLASS = 'flex items-baseline justify-between gap-3 sm:block sm:text-center';
+const FIGURE_LABEL_CLASS = 'text-sm sm:text-xs text-gray-500 dark:text-gray-400 sm:mb-1';
+
 function ActionCard({
   icon,
   title,
   body,
+  brief,
   onClick,
   expanded,
 }: {
   icon: React.ReactNode;
   title: string;
   body: string;
+  /** What a phone says instead of `body`: one line, so all three cards and the
+   *  accounts under them fit on its first screen. */
+  brief: string;
   onClick: () => void;
   /**
    * Set only by the card that reveals something on this page rather than
@@ -642,7 +653,7 @@ function ActionCard({
       type="button"
       onClick={onClick}
       aria-expanded={expanded}
-      className="text-left bg-white dark:bg-gray-800 rounded-xl border-2 border-gray-200 dark:border-gray-700 hover:border-primary hover:shadow-md transition-all p-4 flex flex-col gap-2 min-h-[48px]"
+      className="text-left bg-white dark:bg-gray-800 rounded-xl border-2 border-gray-200 dark:border-gray-700 hover:border-primary hover:shadow-md transition-all px-4 py-3 sm:p-4 flex flex-col items-start justify-start gap-0.5 sm:gap-2 min-h-[48px]"
     >
       <span className="flex items-center gap-2 text-gray-900 dark:text-white font-semibold">
         {/* `text-primary` ALONE, on purpose: index.css gives it a dark
@@ -652,7 +663,8 @@ function ActionCard({
         <span className="text-primary">{icon}</span>
         {title}
       </span>
-      <span className="text-sm text-gray-500 dark:text-gray-400">{body}</span>
+      <span className="sm:hidden text-sm text-gray-500 dark:text-gray-400">{brief}</span>
+      <span className="hidden sm:block text-sm text-gray-500 dark:text-gray-400">{body}</span>
     </button>
   );
 }
@@ -668,6 +680,10 @@ function ActionCard({
  * the reports and confirming only records that they were checked, which
  * makes this optional bookkeeping. A quiet outline is what optional
  * bookkeeping looks like.
+ *
+ * ON A PHONE THE NAME HAS THE ROW and the two buttons share the one beneath.
+ * Beside it they left the name about thirty pixels, so every group read as a
+ * letter and an ellipsis: nobody can agree with a category they cannot read.
  */
 function SuggestedGroupRow({
   label,
@@ -691,29 +707,33 @@ function SuggestedGroupRow({
 }): React.JSX.Element {
   return (
     <div
-      className={`w-full bg-white dark:bg-gray-800 rounded-xl border border-line dark:border-gray-700 p-4 flex items-center gap-3 ${
+      className={`bg-white dark:bg-gray-800 rounded-xl border border-line dark:border-gray-700 p-3 sm:p-4 grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3 ${
         indent ? 'ml-4' : ''
       }`}
     >
-      <div className="p-2 bg-gray-100 dark:bg-gray-700/50 rounded-lg flex-shrink-0">
+      <div className="hidden sm:block p-2 bg-gray-100 dark:bg-gray-700/50 rounded-lg flex-shrink-0">
         <TagIcon size={20} className="text-gray-500 dark:text-gray-400" />
       </div>
       <button
         type="button"
         onClick={onOpen}
-        className="font-medium text-gray-900 dark:text-white truncate min-w-0 flex-1 text-left hover:underline"
+        className="col-span-2 font-medium text-gray-900 dark:text-white min-w-0 flex-1 text-left hover:underline"
         title="Look through these transactions before deciding"
       >
-        {label}
-        <span className="ml-2 text-sm font-normal text-gray-500 dark:text-gray-400">
-          {formatCount(rows.length)} transaction{rows.length === 1 ? '' : 's'}
+        {/* One box inside the button: index.css lays a button out as a flex row
+            on a touch screen, which ran the name and the count together. */}
+        <span className="block w-full min-w-0 sm:truncate">
+          {label}
+          <span className="block sm:inline sm:ml-2 text-sm font-normal text-gray-500 dark:text-gray-400">
+            {formatCount(rows.length)} transaction{rows.length === 1 ? '' : 's'}
+          </span>
         </span>
       </button>
       <button
         type="button"
         onClick={onConfirm}
         disabled={busy}
-        className="px-4 h-[42px] inline-flex items-center justify-center text-sm font-medium rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap flex-shrink-0"
+        className="px-3 sm:px-4 h-11 sm:h-[42px] inline-flex items-center justify-center text-sm font-medium rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap flex-shrink-0"
       >
         {confirming ? 'Confirming…' : 'Confirm these'}
       </button>
@@ -722,7 +742,7 @@ function SuggestedGroupRow({
         onClick={onReject}
         disabled={busy}
         title="Choose which of these are not this category"
-        className="px-4 h-[42px] inline-flex items-center justify-center text-sm font-medium rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap flex-shrink-0"
+        className="px-3 sm:px-4 h-11 sm:h-[42px] inline-flex items-center justify-center text-sm font-medium rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap flex-shrink-0"
       >
         Not these…
       </button>

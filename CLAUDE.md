@@ -1506,6 +1506,14 @@ is which, check every line, save the ones that are ready.
 - The Session Timeout box is a panel of `@service`. The desktop edition drew it over a session it does not have.
 - **Needs iPhone build 18 or later** (uploaded 1 Jan 2027, and working on the owner's phone the same day).
 
+### Categorise and Payees on a phone (2027‑01‑01)
+
+- **Categorise is its three figures, a line each, then three short cards.** A card's `brief` is what a phone says instead of
+  its paragraph. A suggested category has its row to itself, and its two buttons share the one beneath.
+- ⚠️ **A button is a flex row on a touch screen** (`index.css`), so two spans inside one run together. Put them in one box.
+- **Payee cleanup has one column below `md`**, and "Order by" stands in for the headings. ⚠️ A list over 100 rows draws each at
+  exactly `PHONE_ROW_HEIGHT`: a line added to the row raises it, or rows lie over each other.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other

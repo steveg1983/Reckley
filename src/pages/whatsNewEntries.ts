@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
+    area: 'App',
+    title: 'Categorising and tidying payees, on a phone',
+    body: 'Suggested categories are named in full, with Confirm and Not these underneath. Payee cleanup shows each name with its number of transactions and its total, which used to run off the edge.',
+  },
+  {
+    date: '2027-01-01',
     area: 'iPhone app',
     title: 'Open with Face ID or your fingerprint',
     body: 'The iPhone app can now lock when you leave it, and open with Face ID, your fingerprint or your passcode instead of signing you out each time. Choose "Lock when I leave the app" in Security Settings, in the newest version. The iPhone app is in TestFlight.',
