@@ -1333,6 +1333,12 @@ is which, check every line, save the ones that are ready.
   timed ones included. Settings stay. A new copy of a name or a figure in
   `localStorage` must be added there.
 
+### Excel files are written by the library's small build (2027‑01‑01)
+
+- **Import `xlsx/dist/xlsx.mini.min.js`, never `xlsx`**: 77 KB gzipped less, by leaving out old formats nothing here reads or
+  writes. Web JS total 1,588.4 to 1,511.4 KB. `lib/spreadsheetWriter.test.ts` holds the two to the same workbook, part by part.
+- ⚠️ A test that mocks the writer must name that path; a mock of `xlsx` does nothing. Reading .xls would need the full library.
+
 ### Cashflow is about accounts, not categories (2027‑01‑01)
 
 - **The owner's question: "did my real cash go up or down, and why?"** `utils/cashflow` answers it. Money that crosses the

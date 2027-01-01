@@ -50,7 +50,7 @@ export const CAN_EXPORT_SPREADSHEETS: SpreadsheetSupport = true;
  * The dedicated Excel exporter — five sheets, column widths, autofilters.
  *
  * Lazy, as it was on the page it moved off: mounting it is what fetches both
- * this modal and the 488 KiB spreadsheet writer behind it, and neither is worth
+ * this modal and the spreadsheet writer behind it, and neither is worth
  * a byte until somebody presses the button.
  */
 export const SpreadsheetExport: SpreadsheetExportDialog = lazyWithRecovery(
@@ -60,13 +60,17 @@ export const SpreadsheetExport: SpreadsheetExportDialog = lazyWithRecovery(
 /**
  * Rows in, .xlsx out.
  *
+ * SheetJS's own small build, which both Excel exports use: half the size, because
+ * it leaves out the old formats (.xls, .xlsb, .ods) that nothing here reads or
+ * writes. `lib/spreadsheetWriter.test.ts` holds it to writing the same workbook.
+ *
  * SheetJS writes the bytes and `utils/saveFile` hands them over: its own
  * `writeFile` is a download, which the iPhone app does not have. The extension is
  * appended HERE: see the contract's last paragraph, which is a bundle-grep
  * argument rather than a stylistic one.
  */
 export const writeSpreadsheet: WriteSpreadsheet = async ({ stem, sheets }) => {
-  const XLSX = await import('xlsx');
+  const XLSX = await import('xlsx/dist/xlsx.mini.min.js');
   const workbook = XLSX.utils.book_new();
   for (const sheet of sheets) {
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(sheet.rows), sheet.name);

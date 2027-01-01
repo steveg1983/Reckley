@@ -47,7 +47,7 @@ const mockSheetAddJson = vi.fn();
 const mockBookNew = vi.fn(() => ({}));
 const mockBookAppendSheet = vi.fn();
 
-vi.mock('xlsx', () => ({
+vi.mock('xlsx/dist/xlsx.mini.min.js', () => ({
   default: {
     utils: {
       book_new: mockBookNew,
@@ -361,7 +361,7 @@ describe('ExcelExport', () => {
         write: () => new ArrayBuffer(8)
       };
       
-      vi.doMock('xlsx', () => ({ default: mockXLSX }));
+      vi.doMock('xlsx/dist/xlsx.mini.min.js', () => ({ default: mockXLSX }));
       
       fireEvent.click(exportButton);
       
