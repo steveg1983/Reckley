@@ -86,6 +86,7 @@ const LEDGER: Record<string, Partial<Record<(typeof PRIMITIVES)[number], Status>
   'src/hooks/useReportDataset.ts': { computeIncomeExpense: 'converts' },
   'src/components/dashboard/ImprovedDashboard.tsx': { computeIncomeExpense: 'converts' },
   'src/pages/Calendar.tsx': { computeIncomeExpense: 'converts' },
+  'src/pages/Forecast.tsx': { computeIncomeExpense: 'converts' },
   'src/components/ExcelExport.tsx': { computeIncomeExpense: 'converts' },
   'src/components/EnhancedExportManager.tsx': { computeIncomeExpense: 'converts' },
   'src/pages/Categorisation.tsx': { computeIncomeExpense: 'converts' },
