@@ -21,7 +21,8 @@
  * Spending by category goes through `computeIncomeExpense` — the function
  * the reports call — so a figure Claude quotes is the figure the screen
  * shows, and budgets through `evaluateBudgets` — the Budget page's and the
- * Dashboard card's one evaluation. See docs/mcp-connector.md.
+ * Dashboard card's one evaluation. A forecast is the Forecast tab's own
+ * (forecastTools.ts). See docs/mcp-connector.md.
  *
  * ── A FILING BY CLAUDE IS A SUGGESTION ──────────────────────────────────────
  * The owner's ruling (22 Oct 2026): a category Claude writes "stays a
@@ -54,6 +55,10 @@ import { budgetLabel, categoryPath, DISPLAY_CURRENCY_KEY, evaluateRunningBudgets
 import { flowConvertFor, type LoadRates } from '../flow-rates.js';
 import { foreignCurrencyAccountIds } from '../../../src/utils/budgetSpending.js';
 import { balancesAt, netWorthSeriesByCurrency, type SeriesAccount } from './netWorthSeries.js';
+import { FORECAST_TOOL_NAMES, registerForecastTools } from './forecastTools.js';
+import { byCodePoint, CHARACTER_LIMIT, fitPage, money, ResponseFormat, responseFormat } from './toolText.js';
+
+export { CHARACTER_LIMIT, money };
 
 export const READ_SCOPE = 'reckley:read';
 export const WRITE_SCOPE = 'reckley:write';
@@ -69,9 +74,6 @@ export const LISTING_SCOPES: Record<Listing, readonly string[]> = {
 
 export const SERVER_NAME = 'reckley-mcp-server';
 export const SERVER_VERSION = '0.1.0';
-
-/** A tool result longer than this is answered with fewer rows (never a cut row). */
-export const CHARACTER_LIMIT = 25_000;
 
 /** Rows an aggregate will read before it says the answer is partial. */
 const AGGREGATE_ROW_CAP = 20_000;
@@ -114,9 +116,6 @@ const payeeKey = (description: string): string | null => {
   return key === '' || key === FALLBACK_BANK_DESCRIPTION ? null : key;
 };
 
-/** A code-point order for strings a model reads; the app's locale comparer sits behind a browser-only seam. */
-const byCodePoint = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);
-
 export interface ReckleyServerOptions {
   port: ReckleyPort;
   /** The scopes on the caller's token; decides which tools exist. */
@@ -126,16 +125,6 @@ export interface ReckleyServerOptions {
   /** Published exchange rates; tests hand in their own. */
   loadRates?: LoadRates;
 }
-
-const ResponseFormat = {
-  MARKDOWN: 'markdown',
-  JSON: 'json',
-} as const;
-
-const responseFormat = z
-  .enum([ResponseFormat.MARKDOWN, ResponseFormat.JSON])
-  .default(ResponseFormat.MARKDOWN)
-  .describe("'markdown' for readable text, 'json' for structured data");
 
 const isoDay = z
   .string()
@@ -155,27 +144,6 @@ const confirmFlag = z
 
 const dayOf = (date: Date | string): string =>
   (typeof date === 'string' ? new Date(date) : date).toISOString().slice(0, 10);
-
-/** "-12.34 GBP": a signed magnitude and the currency code, nothing a locale could misread. */
-export const money = (amount: number, currency: string): string => {
-  const sign = amount < 0 ? '-' : '';
-  return `${sign}${Math.abs(amount).toFixed(2)} ${currency}`;
-};
-
-/**
- * Stay under CHARACTER_LIMIT by halving the page until the rendered text
- * fits. `next_offset` then names the first row left out, and the JSON text
- * still matches `structuredContent` because both come from the same render.
- */
-function fitPage<T, R extends { text: string }>(items: T[], render: (page: T[]) => R): R {
-  let page = items;
-  let result = render(page);
-  while (page.length > 1 && result.text.length > CHARACTER_LIMIT) {
-    page = page.slice(0, Math.ceil(page.length / 2));
-    result = render(page);
-  }
-  return result;
-}
 
 interface Lookups {
   accounts: Map<string, PortAccount>;
@@ -299,6 +267,8 @@ export function createReckleyServer(options: ReckleyServerOptions): McpServer {
   };
 
   // ── Read tools: every listing ────────────────────────────────────────────
+
+  registerForecastTools(server, port, now);
 
   server.registerTool(
     'reckley_list_accounts',
@@ -1587,6 +1557,7 @@ export const READ_TOOL_NAMES = [
   'reckley_payee_history',
   'reckley_review_queue',
   'reckley_budget_status',
+  ...FORECAST_TOOL_NAMES,
 ] as const;
 
 /** The names only the Complete Access listing registers, and only for a token with the write scope. */

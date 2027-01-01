@@ -41,6 +41,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Budget, Category, Transaction, TransactionSplit } from '../../../src/types/index.js';
 import { normalisePaceShape, normaliseRolloverMode } from '../../../src/utils/budgetPeriods.js';
 import { parsePreferencesDocument } from '../../../src/services/preferences/document.js';
+import { loadForecastLedger, type ForecastLedger } from '../forecast-ledger.js';
 import { readAllPages } from './paging.js';
 
 /** Which rows a search wants with respect to review. */
@@ -96,6 +97,9 @@ export interface PortAccount {
   bankBalance: number | null;
   bankBalanceDate: string | null;
   lastReconciledDate: string | null;
+  /** The balance the person asked to be warned past, when they switched one on. */
+  lowBalanceAlertEnabled: boolean;
+  lowBalanceThreshold: number | null;
 }
 
 export interface TransactionDetail {
@@ -176,6 +180,8 @@ export interface ReckleyPort {
   firstActivityDates(): Promise<Map<string, string> | null>;
   /** Every non-archived row awaiting review (the app's own predicate), oldest first, up to `cap`. */
   reviewQueue(cap: number): Promise<{ rows: Transaction[]; capped: boolean }>;
+  /** What a forecast of these accounts is built from; null when it could not be read whole. */
+  forecastLedger(accountIds: readonly string[]): Promise<ForecastLedger | null>;
 
   // ── Writes: each one register verb, each refusing on the verb's own rules ──
 
@@ -247,6 +253,8 @@ interface AccountRow {
   bank_balance: number | string | null;
   bank_balance_date: string | null;
   last_reconciled_date: string | null;
+  low_balance_alert_enabled: boolean | null;
+  low_balance_threshold: number | string | null;
 }
 
 interface CategoryRow {
@@ -500,7 +508,7 @@ export function createSupabasePort(
     async listAccounts() {
       const { data, error } = await supabase
         .from('accounts')
-        .select('id, name, type, currency, is_active, institution, initial_balance, opening_balance_date, bank_balance, bank_balance_date, last_reconciled_date')
+        .select('id, name, type, currency, is_active, institution, initial_balance, opening_balance_date, bank_balance, bank_balance_date, last_reconciled_date, low_balance_alert_enabled, low_balance_threshold')
         .eq('user_id', userId)
         .order('name');
       if (error) return fail('accounts', error);
@@ -521,6 +529,8 @@ export function createSupabasePort(
         bankBalance: row.bank_balance === null ? null : num(row.bank_balance),
         bankBalanceDate: row.bank_balance_date,
         lastReconciledDate: row.last_reconciled_date,
+        lowBalanceAlertEnabled: row.low_balance_alert_enabled === true,
+        lowBalanceThreshold: row.low_balance_threshold === null ? null : num(row.low_balance_threshold),
       }));
     },
 
@@ -611,6 +621,10 @@ export function createSupabasePort(
         .maybeSingle();
       if (error) return fail('preferences', error);
       return parsePreferencesDocument((data as { prefs: unknown } | null)?.prefs).values;
+    },
+
+    forecastLedger(accountIds) {
+      return loadForecastLedger(supabase, userId, accountIds);
     },
 
     async listBudgets() {

@@ -40,6 +40,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
+    area: 'Claude',
+    title: 'Ask about what is coming up',
+    body: 'Ask, and Claude when you connect it, can now read an account’s forecast, the payments you are expecting and the recurring payments you have confirmed. Try “what bills are due this week?” or “what do my subscriptions cost a year?”. They can only read these, and a forecast does not include everyday spending.',
+  },
+  {
+    date: '2027-01-01',
     area: 'App',
     title: 'Accounts, reconciling and budgets, on an iPad held upright',
     body: 'Accounts shows each account\'s balance again at that size, with its name in full. The reconcile lists have room for whole descriptions and put each figure under its own heading, and a budget\'s buttons are behind its dots.',
