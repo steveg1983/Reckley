@@ -37,7 +37,7 @@ export function NewFeedbackBanner(): React.JSX.Element | null {
     <div
       ref={bannerRef}
       role="status"
-      style={{ paddingTop: 'var(--wt-status-bar-inset, 0px)', ...sidePadding('1rem') }}
+      style={{ paddingTop: 'calc(var(--wt-status-bar-inset, 0px) + 0.5rem)', ...sidePadding('1rem') }}
       className="fixed top-0 left-0 right-0 z-30 bg-secondary text-white border-l-[3px] border-accent text-center py-2"
     >
       <span className="text-sm">

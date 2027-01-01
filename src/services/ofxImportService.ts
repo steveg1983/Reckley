@@ -1,6 +1,6 @@
 import type { Transaction, Account, Category } from '../types';
 import { smartCategorizationService } from './smartCategorizationService';
-import { parseMoneyInput } from '../utils/decimal';
+import { readStatementAmount } from '../utils/statementAmount';
 import { findAccountByOfxIdentifiers } from '../utils/ofxAccountIdentifiers';
 import { isSelfTransferCategory } from '../utils/transferMatch';
 import type { IncomingStatementRow } from '../utils/statementDuplicates';
@@ -285,7 +285,7 @@ export class OFXImportService {
   /**
    * Parse transactions from OFX, and say how many rows were unreadable.
    *
-   * The amount goes through parseMoneyInput for the same reason parseBalance
+   * The amount goes through readStatementAmount for the same reason parseBalance
    * does: `new Decimal('N/A')` THROWS, and a throw here would abort the whole
    * import over one malformed tag — the user would lose an entire statement to
    * a row their bank got wrong. A row whose TRNAMT cannot be read is left out
@@ -323,7 +323,8 @@ export class OFXImportService {
       
       const refNum = this.readTag(transBlock, 'REFNUM');
       
-      const amount = amountStr === null ? null : parseMoneyInput(amountStr);
+      const read = amountStr === null ? null : readStatementAmount(amountStr);
+      const amount = read?.kind === 'amount' ? read.value : null;
 
       if (!datePosted || amount === null || !fitId) {
         unreadableRows++;
@@ -362,7 +363,7 @@ export class OFXImportService {
    * defines it. A file with no closed <LEDGERBAL> has no closing balance to
    * offer, and says so by returning nothing rather than by guessing.
    *
-   * The amount goes through parseMoneyInput, which returns null for anything
+   * The amount goes through readStatementAmount, which returns null for anything
    * that is not a plain signed decimal. `new Decimal('12.34CR')` THROWS, and a
    * throw here would fail the whole import over one unreadable tag.
    */
@@ -402,13 +403,13 @@ export class OFXImportService {
       return undefined;
     }
 
-    const amount = parseMoneyInput(balanceAmount);
-    if (amount === null) {
+    const read = readStatementAmount(balanceAmount);
+    if (read.kind !== 'amount') {
       return undefined;
     }
 
     return {
-      amount,
+      amount: read.value,
       dateAsOf: this.parseOFXDate(balanceDate)
     };
   }

@@ -333,6 +333,12 @@ NEWFILEUID:NONE
       expect(ofxImportService.parseOFX(validOFXContent).unreadableRows).toBe(0);
     });
 
+    it('reads a comma as the decimal point, as the format allows', () => {
+      const european = validOFXContent.replace('<TRNAMT>-25.50', '<TRNAMT>-25,50');
+
+      expect(ofxImportService.parseOFX(european).transactions[0].amount).toBe(-25.5);
+    });
+
     it('survives an unreadable TRNAMT instead of failing the whole import', () => {
       // `new Decimal('N/A')` THROWS, exactly as it does for a BALAMT of
       // '5000.00CR'. Reading TRNAMT straight through Decimal cost the user

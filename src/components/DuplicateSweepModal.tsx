@@ -690,7 +690,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
   };
 
   const renderTable = (rows: DuplicateCandidate[], total: number): React.JSX.Element => (
-    <div className="overflow-x-auto">
+    <div className="sm:overflow-x-auto">
       {/* A table on a desktop, cards on a phone — the house reflow (see
           BulkCategorizeModal, BudgetWizard). At 375pt the five columns
           crushed the Review button half off the glass (owner's screenshot,
@@ -743,7 +743,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
                 {/* The tick, before everything — its cell stops the row's own
                     click so ticking never opens the review. */}
                 <td
-                  className="block sm:table-cell col-start-1 row-start-1 sm:py-2 sm:pr-1 sm:align-top"
+                  className="block sm:table-cell col-start-1 row-start-1 row-span-3 sm:py-2 sm:pr-1 sm:align-top"
                   onClick={e => e.stopPropagation()}
                 >
                   <input
@@ -755,7 +755,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
                     className="mt-0.5"
                   />
                 </td>
-                <td className="block sm:table-cell col-start-2 row-start-2 sm:py-2 text-xs sm:text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                <td className="block sm:table-cell col-span-2 col-start-2 row-start-2 sm:py-2 text-xs sm:text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                   {shortDate(first.date)}
                   {candidate.daysApart > 0 && (
                     <span className="ml-1 text-xs text-gray-400">
@@ -763,17 +763,17 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
                     </span>
                   )}
                 </td>
-                <td className="block sm:table-cell col-start-2 row-start-1 min-w-0 sm:py-2 text-sm text-gray-700 dark:text-gray-300">
-                  <span className="block truncate sm:max-w-[140px]">
+                <td className="block sm:table-cell col-span-2 col-start-2 row-start-3 min-w-0 sm:py-2 text-xs sm:text-sm text-gray-500 dark:text-gray-400 sm:text-gray-700 sm:dark:text-gray-300">
+                  <span className="block sm:truncate sm:max-w-[140px]">
                     {accountName(candidate.a.accountId)}
                   </span>
                 </td>
-                <td className="block sm:table-cell col-span-2 col-start-2 row-start-3 min-w-0 mt-1 sm:mt-0 sm:py-2 text-sm text-gray-600 dark:text-gray-400">
-                  <span className="block truncate sm:max-w-[260px] text-gray-900 dark:text-white">
+                <td className="block sm:table-cell col-start-2 row-start-1 min-w-0 sm:py-2 text-sm text-gray-600 dark:text-gray-400">
+                  <span className="block break-words sm:truncate sm:max-w-[260px] text-gray-900 dark:text-white">
                     {candidate.a.description}
                   </span>
                   {!sameWording && (
-                    <span className="block truncate sm:max-w-[260px] text-xs">
+                    <span className="block break-words sm:truncate sm:max-w-[260px] text-xs">
                       and “{candidate.b.description}”
                     </span>
                   )}
@@ -847,7 +847,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
         )}
 
         <div className="flex flex-wrap items-center gap-3 mb-3">
-          <p className="text-sm text-gray-600 dark:text-gray-400 flex-1 min-w-[16rem]">
+          <p className="text-sm text-gray-600 dark:text-gray-400 basis-full sm:basis-0 sm:flex-1 sm:min-w-[16rem]">
             Every account is swept at once. Rows in the <strong>same account</strong> for the same
             amount, to the penny, a few days apart — what a bank feed and an import of the same
             payment look like. Two matching rows in <em>different</em> accounts are not here: that
@@ -858,43 +858,43 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
             <select
               value={windowDays}
               onChange={e => setWindowDays(Number(e.target.value) as WindowDays)}
-              className="ml-1 px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+              className="ml-1 pl-2 pr-8 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
             >
               {WINDOW_CHOICES.map(days => (
                 <option key={days} value={days}>{windowLabel(days)}</option>
               ))}
             </select>
           </label>
-        </div>
 
-        {/* THE TALLY — how much is left, said where the work starts (owner,
-            1 Sep 2026: "a tally of how many you have left"). It counts what
-            the list below actually shows: the scoped account when one is
-            chosen, with the all-accounts figure beside it so narrowing never
-            hides the size of the job. At zero it says nothing — the empty
-            state below already says it in words, and a zero count renders
-            nothing (house rule). */}
-        {dismissalsChecked && inScope.length > 0 && (
-          <p className="mb-3 text-sm text-right text-gray-600 dark:text-gray-400 tabular-nums">
-            <span className="font-medium text-gray-900 dark:text-white">
-              {formatCount(inScope.length)}
-            </span>{' '}
-            suggestion{inScope.length === 1 ? '' : 's'} left
-            {scopedAccount !== '' && live.length !== inScope.length && (
-              <span> in this account · {formatCount(live.length)} across all accounts</span>
-            )}
-          </p>
-        )}
+          {/* THE TALLY — how much is left, said where the work starts (owner,
+              1 Sep 2026: "a tally of how many you have left"). It counts what
+              the list below actually shows: the scoped account when one is
+              chosen, with the all-accounts figure beside it so narrowing never
+              hides the size of the job. At zero it says nothing — the empty
+              state below already says it in words, and a zero count renders
+              nothing (house rule). */}
+          {dismissalsChecked && inScope.length > 0 && (
+            <p className="ml-auto sm:basis-full text-sm text-right text-gray-600 dark:text-gray-400 tabular-nums">
+              <span className="font-medium text-gray-900 dark:text-white">
+                {formatCount(inScope.length)}
+              </span>{' '}
+              suggestion{inScope.length === 1 ? '' : 's'} left
+              {scopedAccount !== '' && live.length !== inScope.length && (
+                <span> in this account · {formatCount(live.length)} across all accounts</span>
+              )}
+            </p>
+          )}
+        </div>
 
         {/* Only worth a control when there is more than one account to choose
             between — otherwise it is a menu with one thing on it. */}
         {accountsWithWork.length > 1 && (
-          <label className="block mb-3 text-sm text-gray-600 dark:text-gray-400">
+          <label className="flex sm:block items-center gap-1 mb-3 text-sm text-gray-600 dark:text-gray-400">
             Account{' '}
             <select
               value={scopedAccount}
               onChange={e => setAccountFilter(e.target.value)}
-              className="ml-1 px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white max-w-full"
+              className="ml-1 pl-2 pr-8 py-1 flex-1 min-w-0 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white max-w-full"
             >
               <option value="">All accounts</option>
               {/* Banded and alphabetised exactly as every other account
@@ -937,7 +937,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
                       sortBy(chosen);
                     }
                   }}
-                  className="ml-1 px-2 py-1 min-h-[44px] rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                  className="ml-1 pl-2 pr-8 py-1 min-h-[44px] rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
                 >
                   <option value="date">Date</option>
                   <option value="account">Account</option>
@@ -1069,7 +1069,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
           <button
             type="button"
             onClick={onClose}
-            className="ml-auto px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+            className="ml-auto shrink-0 px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
           >
             Close
           </button>

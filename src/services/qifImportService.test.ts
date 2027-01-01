@@ -1066,6 +1066,15 @@ PImpossible (30 Feb)
       expect(result.invalidDateCount).toBe(1);
     });
 
+    it('leaves out and counts a row whose amount cannot be read', () => {
+      const result = qifImportService.parseQIF(
+        '!Type:Bank\nD13/09/2024\nT-10,50\nPCafe\n^\nD14/09/2024\nTabc\nPBroken\n^\nD15/09/2024\nT-3.00\nPShop\n^'
+      );
+
+      expect(result.transactions.map(row => row.amount)).toEqual([-10.5, -3]);
+      expect(result.noAmountCount).toBe(1);
+    });
+
     it('reports invalidDates through importTransactions', async () => {
       const badQIF = `!Type:Bank
 D13/09/2024
