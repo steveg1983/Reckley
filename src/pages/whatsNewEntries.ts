@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
     area: 'App',
+    title: 'Accounts, reconciling and budgets, on an iPad held upright',
+    body: 'Accounts shows each account\'s balance again at that size, with its name in full. The reconcile lists have room for whole descriptions and put each figure under its own heading, and a budget\'s buttons are behind its dots.',
+  },
+  {
+    date: '2027-01-01',
+    area: 'App',
     title: 'Duplicates and bank connections, on a phone',
     body: 'On a phone, Find duplicates opens with the payments, and the explanation, days apart and order are behind More. Each connected bank shows its name in full, with named buttons beneath.',
   },

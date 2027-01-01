@@ -239,12 +239,12 @@ describe('ReconciliationAccountList — one label strip per group', () => {
     renderList();
     const row = rowFor('Everyday Account');
 
-    // Still in the DOM, still announced — visually silent only from `md` up,
-    // where the strip above has taken the job. Below `md` the row's columns
+    // Still in the DOM, still announced — visually silent only from `lg` up,
+    // where the strip above has taken the job. Below `lg` the row's columns
     // wrap under the account name and these are the only labels there are.
     const label = within(row).getByText('Account Balance');
     expect(label).toBeInTheDocument();
-    expect(label.className).toContain('md:sr-only');
+    expect(label.className).toContain('lg:sr-only');
   });
 
   it('does not announce the strip twice over', () => {

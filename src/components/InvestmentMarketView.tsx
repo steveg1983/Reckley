@@ -396,7 +396,7 @@ export default function InvestmentMarketView({
                       <span className="text-gray-400 dark:text-gray-500">—</span>
                     ) : (
                       <>
-                        <span className={`block ${gainTone}`}>
+                        <span className={`block whitespace-nowrap ${gainTone}`}>
                           {gainSign}
                           {formatCurrency(gain, currency)}
                         </span>

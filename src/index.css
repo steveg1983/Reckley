@@ -210,7 +210,13 @@ select {
   background-position: right 12px center;
   /* Room for the chevron so a long option cannot run underneath it — the
      reason `GBP — British Pound` was colliding with the arrow at narrow
-     widths. */
+     widths: see the rule below. */
+}
+
+/* `:not()` is here for its WEIGHT. As a plain `select` rule this lost to every
+   `px-3` in the app, so some forty menus ran their text under the arrow. A
+   menu that names its own right padding still keeps it. */
+select:not([class*='pr-']) {
   padding-right: 2.25rem;
 }
 

@@ -1016,11 +1016,44 @@ describe('Budget page: budgets that could not be read', () => {
   });
 });
 
+/** Every `max-width` question answered for a screen this wide. */
+const screenOf = (px: number, real: typeof window.matchMedia): typeof window.matchMedia => query => ({
+  ...real(query),
+  matches: px <= Number(/max-width: ([\d.]+)px/.exec(query)?.[1] ?? 0)
+});
+
+describe('the Budget page on an iPad held upright', () => {
+  const width = window.matchMedia;
+
+  beforeEach(() => {
+    window.matchMedia = screenOf(820, width);
+    __setAppContextValue({
+      accounts: ACCOUNTS,
+      categories: CATEGORIES,
+      transactions: [],
+      transactionSplits: [],
+      budgets: [budget({ id: 'bud-groceries', categoryId: 'det-groceries', amount: 200 })]
+    });
+  });
+
+  afterEach(() => {
+    window.matchMedia = width;
+    __resetAppContextValue();
+  });
+
+  it('keeps a card\'s buttons behind its dots, and the page\'s own controls in view', () => {
+    renderBudget();
+    expect(screen.getByRole('button', { name: 'Buttons for Groceries' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Set up budgets' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^More/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('the Budget page on a phone', () => {
   const width = window.matchMedia;
 
   beforeEach(() => {
-    window.matchMedia = (query) => ({ ...width(query), matches: query.includes('639.98px') });
+    window.matchMedia = screenOf(375, width);
     __setAppContextValue({
       accounts: ACCOUNTS,
       categories: CATEGORIES,

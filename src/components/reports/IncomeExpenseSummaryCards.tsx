@@ -63,7 +63,7 @@ export default function IncomeExpenseSummaryCards({
 
   return (
     <>
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* flex-col: buttons lay children out in a ROW by default, which would
             put the figure beside the label — every stat card stacks label OVER
             figure, matching the Dashboard. */}

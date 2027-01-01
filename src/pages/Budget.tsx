@@ -113,6 +113,8 @@ function BudgetView() {
       return next;
     });
   const isPhoneWidth = useMediaQuery('(max-width: 639.98px)');
+  /** Two cards a row on an iPad held upright leaves a name no room beside three buttons. */
+  const buttonsBehindDots = useMediaQuery('(max-width: 1023.98px)');
   const [showMoreControls, setShowMoreControls] = useState(false);
   const controlsId = useId();
   const moreControlsId = `${controlsId}-more`;
@@ -720,8 +722,8 @@ function BudgetView() {
               budget.isActive === false ? 'opacity-60' : ''
             }`}
           >
-            <div className="mb-1 flex flex-wrap items-start justify-between sm:mb-4 sm:flex-nowrap">
-              <div className="min-w-0 flex-1 sm:flex-initial">
+            <div className="mb-1 flex flex-wrap items-start justify-between sm:mb-4 lg:flex-nowrap">
+              <div className="min-w-0 flex-1 lg:flex-initial">
                 <h3 className="text-card font-semibold text-gray-900 dark:text-white">
                   {getBudgetCategoryLabel(budget)}
                 </h3>
@@ -740,7 +742,7 @@ function BudgetView() {
                   {budget.isActive === false && ' (Inactive)'}
                 </p>
               </div>
-              {isPhoneWidth && (
+              {buttonsBehindDots && (
                 <button
                   type="button"
                   onClick={() => setBudgetWithActions(open => (open === budget.id ? null : budget.id))}
@@ -754,7 +756,7 @@ function BudgetView() {
               )}
               <div
                 id={`${controlsId}-actions-${budget.id}`}
-                className={`${isPhoneWidth && budgetWithActions !== budget.id ? 'hidden' : 'flex'} w-full items-center justify-end gap-3 sm:w-auto`}
+                className={`${buttonsBehindDots && budgetWithActions !== budget.id ? 'hidden' : 'flex'} w-full items-center justify-end gap-3 lg:w-auto`}
               >
                 <button
                   onClick={() => void handleToggleActive(budget.id, budget.isActive)}

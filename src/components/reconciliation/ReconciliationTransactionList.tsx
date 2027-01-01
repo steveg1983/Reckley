@@ -119,6 +119,13 @@ const CHIP_MARKED =
 const CHIP_RECONCILED =
   'bg-[#e2e6ed] border-[#e2e6ed] text-[#475569] dark:bg-gray-600 dark:border-gray-600 dark:text-gray-100';
 
+/**
+ * The table's columns. Below `lg` the category goes under the description: with
+ * a column of its own there, an iPad held upright left the description 74px.
+ */
+const TABLE_COLUMNS =
+  'grid-cols-[92px_48px_minmax(0,1fr)_112px_112px] lg:grid-cols-[100px_50px_minmax(0,1fr)_180px_120px_120px]';
+
 export default function ReconciliationTransactionList({
   transactions,
   categoryLabel,
@@ -346,11 +353,11 @@ export default function ReconciliationTransactionList({
       <div className="bg-white dark:bg-gray-800 rounded-xl border-2 border-gray-200 dark:border-gray-700 overflow-hidden">
         {/* Header. "C/R" is Money's own column: C is a mark, R is reconciled. */}
         {!isPhone && (
-          <div className="grid grid-cols-[100px_50px_1fr_180px_120px_120px] gap-2 px-4 py-2 bg-secondary dark:bg-gray-700 text-white text-xs font-medium">
+          <div className={`grid ${TABLE_COLUMNS} gap-2 px-4 py-2 bg-secondary dark:bg-gray-700 text-white text-xs font-medium`}>
             <div>Date</div>
             <div className="text-center" title="C = marked in this reconciliation · R = reconciled">C/R</div>
             <div>Description</div>
-            <div>Category</div>
+            <div className="hidden lg:block">Category</div>
             <div className="text-right">Amount</div>
             <div className="text-right">Balance</div>
           </div>
@@ -445,7 +452,7 @@ export default function ReconciliationTransactionList({
                      earned. There is nothing for assistive tech to lose either:
                      this is a generic div with no role and no tab stop, so the
                      attribute was never announced, only drawn. */
-                  className="grid grid-cols-[100px_50px_1fr_180px_120px_120px] gap-2 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-750 items-center text-sm cursor-pointer"
+                  className={`grid ${TABLE_COLUMNS} gap-2 px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-750 items-center text-sm cursor-pointer`}
                 >
                   {/* Date */}
                   <div className="text-gray-700 dark:text-gray-300">
@@ -460,12 +467,13 @@ export default function ReconciliationTransactionList({
                   </div>
 
                   {/* Description */}
-                  <div className="text-gray-900 dark:text-white truncate">
-                    {t.description}
+                  <div className="min-w-0 text-gray-900 dark:text-white">
+                    <p className="truncate">{t.description}</p>
+                    <p className="truncate text-xs text-gray-500 dark:text-gray-400 lg:hidden">{category}</p>
                   </div>
 
                   {/* Category */}
-                  <div className="text-gray-500 dark:text-gray-400 truncate">
+                  <div className="hidden lg:block text-gray-500 dark:text-gray-400 truncate">
                     {category}
                   </div>
 
