@@ -47,3 +47,22 @@ describe('rows with buttons, on a phone', () => {
     expect(source).toMatch(/w-full sm:w-auto|basis-full sm:basis-0/);
   });
 });
+
+describe('an iPad held upright is given every figure', () => {
+  // The balance is beside the name on a phone and in its column above that. One
+  // copy stopped at 640px and the other began at 1024px, so an iPad had neither.
+  it('hands an account balance from its name to its column at one width', () => {
+    const page = readFileSync(join(process.cwd(), 'src/pages/Accounts.tsx'), 'utf8');
+    const columns = readFileSync(join(process.cwd(), 'src/components/AccountRowColumns.tsx'), 'utf8');
+    const besideTheName = [...page.matchAll(/`(\w+):hidden shrink-0 text-(?:base|sm) font-semibold tabular-nums/g)].map(m => m[1]);
+    const inItsColumn = /smOnly \? 'relative hidden (\w+):block/.exec(columns)?.[1];
+
+    expect(besideTheName).toHaveLength(2);
+    expect(new Set([...besideTheName, inItsColumn]).size).toBe(1);
+  });
+
+  it('keeps a menu\'s words clear of its arrow whatever padding it asks for', () => {
+    const css = readFileSync(join(process.cwd(), 'src/index.css'), 'utf8');
+    expect(css).toMatch(/select:not\(\[class\*='pr-'\]\) \{\s*padding-right/);
+  });
+});

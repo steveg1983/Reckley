@@ -1528,6 +1528,16 @@ is which, check every line, save the ones that are ready.
 - **The bank window's buttons carry words on a phone**, and a bank that needs reconnecting shows only Reconnect and Disconnect.
 - To look at the bank window without an account, write its HTML out from a test with made-up banks and lay it over the demo.
 
+### An iPad held upright (2027‑01‑01)
+
+- **It is 744 to 834px wide: past `md`, short of `lg`.** A row whose columns add up to more than about 700px belongs at `lg`.
+  The reconcile list began its columns at `md` and wrapped the Difference under the wrong heading.
+- ⚠️ **Two copies of one figure change over at the SAME width.** The account balance left the name at `sm` and reached its
+  column at `lg`, so no account on an iPad showed a balance from August to January. `listsFitAPhone.test.ts` holds it.
+- ⚠️ **A wrapping row asks for its unwrapped width**, and takes it from the name beside it. Give it a `max-w`.
+- A `select`'s room for its arrow is in `index.css` and outweighs `px-3`; only a `pr-` of its own changes it.
+- To see it: a 768px pane, with the `(pointer: coarse)` rules switched on by setting their `mediaText` to `all`.
+
 ### A statement file's amount (2027‑01‑01)
 
 - **CSV, QIF and OFX read an amount through `utils/statementAmount`**: an amount, blank (a dash in the other

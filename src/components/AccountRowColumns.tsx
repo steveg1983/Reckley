@@ -35,10 +35,12 @@ import { useNegativeTone } from '../contexts/NegativesInRedContext';
  *
  * ─ PHONES, AND WHY THE GRID STARTS AT `lg` AND NOT AT `sm` ─────────────────
  * Below the breakpoint the grid gives way to a wrapping row: the figures take
- * one line and the buttons the next. The balance is shown beside the account
- * NAME at that width instead (where a banking app puts it), which is why
- * AccountBalanceCell can be asked to keep itself off small screens rather than
- * saying it twice.
+ * one line and the buttons the next. On a PHONE (below `sm`) the balance is
+ * shown beside the account NAME instead (where a banking app puts it), which is
+ * why AccountBalanceCell can be asked to keep itself off small screens rather
+ * than saying it twice. ⚠️ The two must change over at the SAME width: from
+ * August 2026 to January 2027 the cell waited for `lg` while the name's copy
+ * stopped at `sm`, and an iPad held upright showed no account's balance at all.
  *
  * That breakpoint was `sm` (640px) until 2026-08-14, and it was too low by a
  * whole class of device. The grid's tracks are FIXED — 104 + 120 + 88 + 88 +
@@ -52,7 +54,7 @@ import { useNegativeTone } from '../contexts/NegativesInRedContext';
  * `lg` (1024px) is the first width where the whole template genuinely fits, so
  * it is where it now begins. Everything that dresses the grid moves with it —
  * the per-row labels that hide when the column strip takes over, the strip
- * itself, the balance cell's small-screen twin, and the empty spacer cells —
+ * itself, and the empty spacer cells —
  * because a grid at one breakpoint and its captions at another is how a row
  * ends up with both, or neither.
  */
@@ -61,9 +63,14 @@ import { useNegativeTone } from '../contexts/NegativesInRedContext';
  * The template itself. Fixed widths, not fractions: a column that sized itself
  * to its content would be a different width on every card, and lining the cards
  * up with each other is the whole point.
+ *
+ * ⚠️ `sm:max-w-[25rem]` is the NAME's room. A wrapping row asks for the width it
+ * would need unwrapped, buttons included, so between `sm` and `lg` it took 590px
+ * to draw 320 and left the account's name 100.
  */
 export const ACCOUNT_ROW_COLUMNS_CLASS =
-  'flex flex-wrap items-center justify-end gap-x-3 max-[359px]:gap-x-2 sm:gap-x-4 gap-y-1 lg:grid ' +
+  'flex flex-wrap items-center justify-end gap-x-3 max-[359px]:gap-x-2 sm:gap-x-4 gap-y-1 ' +
+  'sm:max-w-[25rem] lg:max-w-none lg:grid ' +
   'lg:grid-cols-[6.5rem_7.5rem_5.5rem_5.5rem_repeat(5,3rem)] ' +
   'lg:justify-items-end lg:items-center lg:gap-x-2 lg:gap-y-0';
 
@@ -415,7 +422,7 @@ export function AccountBalanceCell({
 }): React.JSX.Element {
   const negativeTone = useNegativeTone();
   return (
-    <div className={smOnly ? 'relative hidden lg:block text-right' : 'relative text-right'}>
+    <div className={smOnly ? 'relative hidden sm:block text-right' : 'relative text-right'}>
       <p className={ROW_LABEL_CLASS}>{label}</p>
       <p className={`${CELL_FIGURE_LINE_CLASS} ${CELL_FIGURE_CLASS} ${negativeTone(amount, 'text-gray-900 dark:text-white')}`}>
         {value ?? '—'}

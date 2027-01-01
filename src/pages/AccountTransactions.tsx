@@ -3545,8 +3545,8 @@ export default function AccountTransactions() {
 
         {/* One pill per row on a phone, all the same width, label left and
             figure right — they used to wrap into ragged rows of unequal
-            pills. From lg they sit inline beside the title as before. */}
-        <div className="grid grid-cols-1 gap-2 w-full lg:w-auto lg:flex lg:flex-wrap lg:items-center">
+            pills. Two by two on an iPad held upright. From lg they sit inline beside the title as before. */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 w-full lg:w-auto lg:flex lg:flex-wrap lg:items-center">
           {/* Four pills, four <StatPill>s — the register keeps its own
               ARRANGEMENT (a header strip, label beside figure) and shares only
               the pair. The design ruling was explicit that this header must not
