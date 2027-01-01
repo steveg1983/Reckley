@@ -209,53 +209,46 @@ describe('Accounts list — the To Review column', () => {
   });
 });
 
-describe('the phone’s More drawer opens itself over a live warning', () => {
-  // The drawer folds away Refresh feeds, the Bank connections button and the
-  // Review/Reconcile control. Folded is the right default only while none of
-  // them has anything to say — "unless the user does it manually, they could
-  // easily miss that there are things that need their attention" (owner,
-  // 21 Aug). aria-expanded is the state's own voice, so it is what is pinned.
+describe('the phone’s More drawer folds away only what needs no attention', () => {
+  // "They could easily miss that there are things that need their attention"
+  // (owner, 21 Aug): so the buttons that name work are outside the drawer, and
+  // the drawer can stay shut. jsdom has no widths, so what is pinned is the
+  // phone half of each class.
   const moreButton = (): HTMLElement =>
     screen.getByRole('button', { name: /More controls/ });
-
-  it('defaults open while transactions are waiting for review', async () => {
+  const panelHolding = (name: RegExp): HTMLElement => {
+    const panel = screen.getByRole('button', { name }).closest<HTMLElement>('[id]');
+    if (!panel) throw new Error(`No panel holds ${String(name)}`);
+    return panel;
+  };
+  const show = async (needsReview: boolean): Promise<void> => {
     __setAppContextValue({
       accounts: [NATWEST],
-      transactions: [row('t1', NATWEST.id, { needsReview: true })],
+      transactions: [row('t1', NATWEST.id, { needsReview })],
       isLoading: false,
     });
-
     renderAccounts();
     await screen.findByRole('heading', { level: 3, name: 'Synthetic Natwest' });
+  };
 
-    expect(moreButton()).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  it('defaults folded when nothing needs attention', async () => {
-    __setAppContextValue({
-      accounts: [NATWEST],
-      transactions: [row('t1', NATWEST.id, { needsReview: false })],
-      isLoading: false,
-    });
-
-    renderAccounts();
-    await screen.findByRole('heading', { level: 3, name: 'Synthetic Natwest' });
+  it('keeps the review button in view while the drawer is shut', async () => {
+    await show(true);
 
     expect(moreButton()).toHaveAttribute('aria-expanded', 'false');
+    expect(panelHolding(/^Review 1 transaction$/)).not.toHaveClass('hidden');
   });
 
-  it('an explicit fold wins over the warning — the person has seen it', async () => {
-    __setAppContextValue({
-      accounts: [NATWEST],
-      transactions: [row('t1', NATWEST.id, { needsReview: true })],
-      isLoading: false,
-    });
+  it('folds grouping and sorting away until asked', async () => {
+    await show(true);
 
-    renderAccounts();
-    await screen.findByRole('heading', { level: 3, name: 'Synthetic Natwest' });
+    expect(panelHolding(/^Institution$/)).toHaveClass('hidden');
+    expect(panelHolding(/^Name A–Z$/)).toHaveClass('hidden');
 
     fireEvent.click(moreButton());
-    expect(moreButton()).toHaveAttribute('aria-expanded', 'false');
+
+    expect(moreButton()).toHaveAttribute('aria-expanded', 'true');
+    expect(panelHolding(/^Institution$/)).not.toHaveClass('hidden');
+    expect(panelHolding(/^Name A–Z$/)).not.toHaveClass('hidden');
   });
 });
 

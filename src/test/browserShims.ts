@@ -55,10 +55,12 @@ import { vi } from 'vitest';
 // difference between measuring the app and measuring the runner's load average.
 configure({ asyncUtilTimeout: 5000 });
 
-// Mock window.matchMedia
+// A plain function, not a `vi.fn`: a test's own `vi.restoreAllMocks()` would
+// strip the implementation off one, and every later render would read
+// `.matches` of undefined.
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
-  value: vi.fn().mockImplementation(query => ({
+  value: (query: string) => ({
     matches: false,
     media: query,
     onchange: null,
@@ -67,7 +69,7 @@ Object.defineProperty(window, 'matchMedia', {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
     dispatchEvent: vi.fn(),
-  })),
+  }),
 });
 
 // Provide noop scrollTo to silence jsdom warnings during modal transitions
