@@ -41,6 +41,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     date: '2027-01-01',
     area: 'Claude',
+    title: 'Claude’s net worth matches your Dashboard',
+    body: 'Ask, and Claude when you connect it, now count your investments at the last recorded prices when you ask what you are worth, today or over time, and give one figure in your own currency. They used to count investments at what you paid, and each currency apart.',
+  },
+  {
+    date: '2027-01-01',
+    area: 'Claude',
     title: 'Ask about your investments',
     body: 'Ask, and Claude when you connect it, can now read what you hold, what it cost and what it was worth at the last recorded prices, today or on a past day, and your trades with the gain on each sale. Try “which of my holdings has done best?” or “how much did I get in dividends this year?”. They can only read, and they do not give investment advice.',
   },

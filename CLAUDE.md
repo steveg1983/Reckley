@@ -1369,8 +1369,11 @@ is which, check every line, save the ones that are ready.
   a past day, and the trades with the gain on each sale. They run `buildHoldingsAsAt`, `buildInvestmentValuation` and
   `buildSecurityRegister`, so a figure is the Holdings report's or the Investments page's. `api/_lib/investment-ledger` is the
   one reader; null means not read whole, and nothing is given.
-- ⚠️ **The other tools still count investments at cost** (`reckley_net_worth`, `reckley_list_accounts`), so net worth from
-  Claude differs from the Dashboard's. Each says so, and Ask is told to.
+- **Net worth from Claude is the Dashboard's** (`api/_lib/mcp/investmentWorth`): each register plus what the prices have added,
+  then converted. Over time it is the Net Worth report's line, each point at its own day's rate. With a rate missing there is
+  no total and the currency is named; with the investments not read whole they count at cost, and it says so.
+- ⚠️ **An investment account has two figures**, its register (`balance`, holdings at cost) and its `worth`. A tool that quotes
+  one for an investment account gives both.
 - `reckley_spending_by_category` lists income by category too: it is how dividends, interest and rent are asked about.
 - `services/investments` now loads on the server: `.js` on imports, days compared with `compareDays`, and anything in the
   reader's own alphabet (`holdingOrder`) kept apart. `buildHoldingsAsAt` answers in no order; whoever draws it sorts.

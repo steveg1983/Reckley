@@ -120,8 +120,8 @@ tool that does both.
 | `reckley_spending_by_category` | totals per category over a period, refunds netted, and income per category |
 | `reckley_spending_by_payee` | totals per payee over a period |
 | `reckley_income_vs_expenses` | income, expenses, net, month by month over a period |
-| `reckley_net_worth` | assets, liabilities and net worth today, per currency, from the register |
-| `reckley_net_worth_series` | the Net Worth report's points over a period, per currency — the app's cadence (`utils/netWorthCadence`) and opening-date rule (`utils/openingDates`), walked BACKWARDS from today's balances over the rows after the window's first day (`api/_lib/mcp/netWorthSeries.ts`), so a year costs a few thousand rows however long the history; each account's first activity comes from `account_first_activity_for_user` (migration 20261022180000, service role only) |
+| `reckley_net_worth` | assets, liabilities and net worth today as the Dashboard has them, investments at the last recorded prices: one total in the person's currency, and each currency apart |
+| `reckley_net_worth_series` | the Net Worth report's points over a period, in the person's currency at each day's rates (one line per currency when a rate is missing) — the app's cadence (`utils/netWorthCadence`) and opening-date rule (`utils/openingDates`), walked BACKWARDS from today's balances over the rows after the window's first day (`api/_lib/mcp/netWorthSeries.ts`), so a year costs a few thousand rows however long the history; each account's first activity comes from `account_first_activity_for_user` (migration 20261022180000, service role only) |
 | `reckley_budget_status` | each budget over its own period, through `utils/budgetEvaluation` — the Budget page's and the Dashboard card's one evaluation |
 | `reckley_account_activity` | one account between two dates: opening and closing balance (the series' walk, one day each), income and spending by the app's rule, transfers in and out by counterpart, revaluations, uncategorised money |
 | `reckley_payee_history` | one payee's payments in date order collapsed into runs of the same amount — a subscription's steps, a fee's rises |
@@ -136,7 +136,8 @@ The forecast three (1 Jan 2027, `api/_lib/mcp/forecastTools.ts`) read through
 `api/_lib/forecast-ledger.ts`, the phone's forecast warning's own reader. A
 ledger that could not be read whole is refused, never forecast. The investment
 two (`api/_lib/mcp/holdingsTools.ts`) read through `api/_lib/investment-ledger.ts`
-under the same rule. The rest still count an investment account at cost.
+under the same rule. The balance and net worth tools add what investments are
+worth beyond their registers through `api/_lib/mcp/investmentWorth.ts`.
 
 **Write (Complete Access only)** — each calls one existing verb, each
 prompts in Claude (`destructiveHint`), each names up to 50 rows, and each

@@ -18,9 +18,7 @@ import * as z from 'zod/v4';
 import type { InvestmentEvent } from '../../../src/services/investments/events.js';
 import { nameWithSymbol } from '../../../src/services/investments/holdingLabel.js';
 import { buildHoldingsAsAt, type HeldPosition } from '../../../src/services/investments/holdingsAsAt.js';
-import { buildInvestmentValuation, type SymbolPricePoint } from '../../../src/services/investments/investmentValuation.js';
 import { hasLivePrice, outOfDateDays } from '../../../src/services/investments/livePrice.js';
-import { ratesNeeded } from '../../../src/services/investments/priceConversion.js';
 import { buildSecurityRegister } from '../../../src/services/investments/securityRegister.js';
 import { DEVICE_TIME_ZONE_KEY } from '../../../src/services/push/prefs.js';
 import { buildTopLevelIdByAccountId } from '../../../src/utils/accountNesting.js';
@@ -29,9 +27,10 @@ import { toDecimal, type DecimalInstance } from '../../../src/utils/decimal.js';
 import { isoDayIn } from '../../../src/utils/futureDate.js';
 import { sumInOneCurrency } from '../../../src/utils/sumInOneCurrency.js';
 import { DISPLAY_CURRENCY_KEY } from '../budget-status.js';
-import { dayRatesFor, type LoadRates } from '../flow-rates.js';
+import type { LoadRates } from '../flow-rates.js';
 import type { InvestmentLedger } from '../investment-ledger.js';
 import { usableTimeZone } from '../widget-budgets.js';
+import { investmentWorth } from './investmentWorth.js';
 import type { PortAccount, ReckleyPort } from './port.js';
 import { answered, byCodePoint, fitPage, money, READ_ONLY, refuse, responseFormat, withoutText, type Answer } from './toolText.js';
 
@@ -86,21 +85,6 @@ const matches = (text: string | undefined, name: string, symbol: string | null):
   if (text === undefined) return true;
   const wanted = text.toLowerCase();
   return name.toLowerCase().includes(wanted) || (symbol ?? '').toLowerCase().includes(wanted);
-};
-
-/**
- * Each share's newest price on or before the day, one per currency: all that
- * values a day, and it keeps the rates asked for to a few days, not years.
- */
-const newestPrices = (prices: readonly SymbolPricePoint[], until: string): SymbolPricePoint[] => {
-  const newest = new Map<string, SymbolPricePoint>();
-  for (const point of prices) {
-    if (point.date > until) continue;
-    const key = `${point.symbol}|${point.currency}`;
-    const known = newest.get(key);
-    if (known === undefined || point.date >= known.date) newest.set(key, point);
-  }
-  return [...newest.values()];
 };
 
 /** "12.5%" of a whole, or null where there is no whole to be a part of. */
@@ -174,7 +158,7 @@ export function registerHoldingsTools(server: McpServer, port: ReckleyPort, now:
 
 Quote these totals, shares and percentages; never work one out. Largest first. Prices are the last recorded, not live. A gain leaves out dividends and past sales: for sales use reckley_investment_trades, and for income from dividends reckley_spending_by_category, which lists income by category.
 
-The other tools count investment accounts at cost, so reckley_net_worth and reckley_list_accounts can differ from the worth given here, which is what the app's own screens show. Do not recommend buying or selling.`,
+Do not recommend buying or selling.`,
       inputSchema: z.strictObject({
         as_of: day.optional().describe('A past day, YYYY-MM-DD. Leave out for today'),
         account_id: accountArg,
@@ -191,12 +175,9 @@ The other tools count investment accounts at cost, so reckley_net_worth and reck
       if (asAt > today) return refuse(`${asAt} is after today (${today}). Give a day up to today.`);
       const isToday = asAt === today;
 
-      const prices = newestPrices(ledger.prices, asAt);
       const open = [...accounts.values()].filter(account => account.isActive);
-      const needed = ratesNeeded([...ledger.events, ...ledger.holdings], prices);
-      const rates = await dayRatesFor(
-        [display, ...(needed?.currencies ?? []), ...[...ledger.events, ...ledger.holdings, ...open].map(entry => entry.currency)],
-        needed !== null && needed.from < asAt ? needed.from : asAt, asAt, loadRates
+      const { valuation, prices, rates } = await investmentWorth(
+        ledger, [display, ...[...ledger.events, ...ledger.holdings, ...open].map(entry => entry.currency)], asAt, asAt, loadRates
       );
       const rateInto = (target: string): RateOf => currency =>
         currency === target ? toDecimal(1) : rates?.(currency, target, asAt) ?? null;
@@ -266,7 +247,6 @@ The other tools count investment accounts at cost, so reckley_net_worth and reck
       // A whole portfolio is its ledger balance, which carries holdings at
       // cost, and what the prices have added since: the Investments page's sum.
       // Only today's balances are at hand, so a past day goes without.
-      const valuation = buildInvestmentValuation(ledger.events, ledger.holdings, prices, rates);
       const roots = open.filter(account =>
         account.type === 'investment' && portfolioOf.get(account.id) === account.id && (only === null || account.id === only));
       const wholeIn = (rootIds: ReadonlySet<string>, currency: string) => {

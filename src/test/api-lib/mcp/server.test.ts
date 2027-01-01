@@ -383,7 +383,7 @@ describe('reckley_net_worth', () => {
   it('says what the figures are and are not', async () => {
     const text = textOf(await call('reckley_net_worth'));
     expect(text).toContain('- GBP: own 6234.56 GBP, owe 0.00 GBP, net 6234.56 GBP (2 accounts)');
-    expect(text).toContain('investments at their ledger value, no currency conversion, closed accounts excluded');
+    expect(text).toContain('Investments are at the last recorded prices. Closed accounts are left out.');
   });
 });
 
@@ -599,7 +599,7 @@ describe('the three the evaluation asked for and deferred', () => {
 });
 
 describe('reckley_net_worth_series', () => {
-  it('defaults to the twelve whole months to today, month-end points, one line per currency, from the register', async () => {
+  it('defaults to the twelve whole months to today, month-end points, in one line', async () => {
     const result = await call('reckley_net_worth_series', { response_format: 'json' });
     const body = result.structuredContent as {
       from: string; to: string; cadence: string; notes: string[];
@@ -621,7 +621,7 @@ describe('reckley_net_worth_series', () => {
     expect(gbp.points[2].net_worth).toBe('4977.06 GBP');
     expect(gbp.points[10].net_worth).toBe('4917.06 GBP');
     expect(gbp.points[11].net_worth).toBe('6234.56 GBP');
-    expect(body.notes[0]).toMatch(/no currency conversion, closed accounts included/);
+    expect(body.notes[0]).toMatch(/at the last price recorded by each day. Closed accounts are included/);
     expect(body.notes[1]).toMatch(/1 account has an opening balance with no date/);
   });
 
