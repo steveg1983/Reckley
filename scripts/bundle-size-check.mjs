@@ -79,7 +79,10 @@ const isReport = process.argv.includes('--report');
 // Leaving 1620 would have kept that saving as silent permission to grow. The
 // largest chunk is 329.8 KB, so its budget stays at 330.
 const MAX_CHUNK_GZIP_KB = Number(process.env.BUNDLE_MAX_CHUNK_GZIP_KB ?? 330);
-const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1590);
+//
+// LOWERED to 1530 on the owner's word (1 Jan 2027): writing Excel files with
+// the library's small build took the total from 1,588.4 to 1,511.4 KB.
+const MAX_TOTAL_JS_GZIP_KB = Number(process.env.BUNDLE_MAX_TOTAL_JS_GZIP_KB ?? 1530);
 
 function formatKb(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
