@@ -1210,6 +1210,16 @@ is which, check every line, save the ones that are ready.
   own account's currency, closed accounts included. The register and the reconcile list ask
   `matchesFindText`, Find's own rule; a search of payments elsewhere must too.
 
+### Words that fit a desktop window (2027‑01‑02)
+
+- **`CHROME_LEDGER_IS_A_FILE` is what words about "where your data is" ask.** A window has no login and no browser: the
+  restore dialog offered to "erase everything in this device", and meant this ledger.
+- **A window shows no downloads.** `saveFiles` sends `FILES_SAVED_EVENT` and `desktop/FilesSavedNotice` says to look in
+  Downloads. Any new way of saving a file goes through `saveFiles`, or it is silent there.
+- A payment in the search box is its day, account, amount and category: 304 visits to one shop had read the same.
+- "Failed login attempts" and "Last login" are gone from Security: nothing counted the first, and the second was the time of
+  the last key press. Clerk does both properly.
+
 ### Shortcuts on a Mac, and the first day of a window (2026‑12‑30)
 
 - ⚠️ **A shortcut with Alt asks `shortcutKey(event)`, never `event.key`.** Option changes what a Mac key

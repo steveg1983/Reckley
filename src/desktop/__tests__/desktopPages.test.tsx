@@ -43,6 +43,7 @@ import userEvent from '@testing-library/user-event';
 import { DesktopApp } from '../DesktopApp';
 import { AWAITING_THE_MOUNT, DESKTOP_ROUTES, NEVER_ON_A_DESKTOP } from '../routes';
 import type { Invoke } from '../../services/local/coreTransport';
+import { FILES_SAVED_EVENT } from '../../utils/saveFile';
 
 const OWNER = '11111111-1111-1111-1111-111111111111';
 const LEDGER = { path: '/Users/somebody/Household.db', owner: OWNER };
@@ -386,6 +387,21 @@ describe('the desktop window, with a ledger open', () => {
   it('opens the add-a-transaction form from anywhere', async () => {
     await openTheLedger('#/dashboard?action=add-transaction');
     expect(await screen.findByRole('dialog', { name: /add.*transaction/i }, PAGE)).toBeInTheDocument();
+  });
+
+  it('speaks of this ledger, never of a login or a browser it does not have', async () => {
+    await openTheLedger('#/enhanced-import');
+    expect(await screen.findByText('Into an empty ledger only', {}, PAGE)).toBeInTheDocument();
+    window.location.hash = '#/export-manager';
+    expect(await screen.findByText(/Everything in this ledger/, {}, PAGE)).toBeInTheDocument();
+    expect(screen.queryByText(/this browser is holding/)).toBeNull();
+  });
+
+  it('says where a saved file went, because a window shows no download', async () => {
+    await openTheLedger('#/dashboard');
+    await screen.findAllByText('£15,750.25', {}, PAGE);
+    window.dispatchEvent(new CustomEvent(FILES_SAVED_EVENT, { detail: ['reckley-backup.json'] }));
+    expect(await screen.findByText('Look in your Downloads folder for reckley-backup.json.')).toBeInTheDocument();
   });
 
   it('renders ACCOUNTS, with both of the file’s accounts', async () => {

@@ -1,6 +1,6 @@
 /**
- * What is left of SecurityService: settings, session timeout and account
- * lockout. Its own audit log went on 27 December 2026: the Audit Logs page
+ * What is left of SecurityService: settings and session timeout. The
+ * lockout went on 2 January 2027: nothing ever counted a failed sign-in. Its own audit log went on 27 December 2026: the Audit Logs page
  * reads the ledger's real record (types/ledgerHistory). Everything else it used to expose
  * — two-factor, biometrics, encryptData/decryptData — was removed, because
  * the August ruling recorded in `SecuritySettings.tsx` had already found it
@@ -48,8 +48,7 @@ describe('SecurityService', () => {
   it('returns default settings when storage is empty', () => {
     const { service } = buildService();
     expect(service.getSecuritySettings()).toMatchObject({
-      sessionTimeout: 30,
-      failedAttempts: 0
+      sessionTimeout: 30
     });
   });
 
@@ -75,20 +74,6 @@ describe('SecurityService', () => {
       expect.stringContaining('"sessionTimeout":45')
     );
     expect(Object.keys(storage.dump())).toEqual(['security_settings']);
-  });
-
-  it('locks the account after repeated failures and unlocks after timeout', () => {
-    let currentTime = 0;
-    const thirtyMinutes = 30 * 60 * 1000;
-    const { service } = buildService({ now: () => currentTime });
-
-    for (let i = 0; i < 5; i += 1) {
-      service.recordFailedAttempt();
-    }
-    expect(service.isAccountLocked()).toBe(true);
-
-    currentTime += thirtyMinutes + 1000;
-    expect(service.isAccountLocked()).toBe(false);
   });
 });
 

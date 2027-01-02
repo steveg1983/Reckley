@@ -1,4 +1,5 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { CHROME_LEDGER_IS_A_FILE } from '@chrome';
 import { Modal, ModalBody, ModalFooter } from './common/Modal';
 import { useApp } from '../contexts/AppContextSupabase';
 import { dataPort } from '@data';
@@ -9,7 +10,7 @@ import {
 } from '../services/backup/encryption';
 import type { BackupRestoreOutcome } from '@data';
 import { createScopedLogger } from '../loggers/scopedLogger';
-import { formatDateTime, getDateLocale } from '../utils/dateFormatter';
+import { formatDate, formatDateTime, getDateLocale } from '../utils/dateFormatter';
 import { AlertTriangleIcon, CheckCircleIcon, RefreshCwIcon, UploadIcon } from './icons';
 // THE FILE FORMAT, from the module that IS the file format.
 //
@@ -89,7 +90,7 @@ const ENTITY_LABELS: Record<BackupEntity, string> = {
   custom_reports: 'Custom reports',
   forecast_adjustments: 'Forecast adjustments',
   expected_items: 'Expected items',
-  expected_item_says: 'Says about expected items',
+  expected_item_says: 'Changes to expected items',
   investment_events: 'Trades and splits',
   investment_prices: 'Past prices',
 };
@@ -110,6 +111,7 @@ export default function RestoreBackupModal({ isOpen, onClose }: Props): React.JS
 
   const [phase, setPhase] = useState<Phase>('pick');
   const [fileName, setFileName] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileProblem, setFileProblem] = useState('');
   const [locked, setLocked] = useState<EncryptedBackupEnvelope | null>(null);
   const [password, setPassword] = useState('');
@@ -150,7 +152,8 @@ export default function RestoreBackupModal({ isOpen, onClose }: Props): React.JS
    */
   const isCloudRestore = capabilities.backupTarget === 'login';
   const cloudSessionPending = capabilities.session === 'connecting';
-  const targetName = isCloudRestore ? 'login' : 'device';
+  const ledgerName = CHROME_LEDGER_IS_A_FILE ? 'ledger' : 'device';
+  const targetName = isCloudRestore ? 'login' : ledgerName;
 
   const dateRange = useMemo(() => (bundle ? transactionDateRange(bundle) : null), [bundle]);
   const populated = useMemo(
@@ -388,10 +391,18 @@ export default function RestoreBackupModal({ isOpen, onClose }: Props): React.JS
         {/* ── Step 1: pick a file ─────────────────────────────────────── */}
         {(phase === 'pick' || phase === 'ready') && (
           <div className="mb-6">
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Backup file
-            </label>
+            <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Backup file</p>
+            {/* A button of our own: the browser's says "no file selected" beside
+                a file that has just been chosen, because the input is cleared. */}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-[#1a2332] text-white hover:bg-[#1a2332]/90"
+            >
+              {phase === 'ready' ? 'Choose a different file' : 'Choose file'}
+            </button>
             <input
+              ref={fileInputRef}
               type="file"
               accept=".json"
               aria-label="Backup file"
@@ -403,7 +414,7 @@ export default function RestoreBackupModal({ isOpen, onClose }: Props): React.JS
                 e.target.value = '';
                 if (file) void handleFile(file);
               }}
-              className="block w-full text-sm text-gray-700 dark:text-gray-300 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-[#1a2332] file:text-white hover:file:bg-[#1a2332]/90"
+              className="hidden"
             />
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
               The JSON file produced by Manage &rarr; Export &rarr; “Download full backup (JSON)”.
@@ -501,7 +512,7 @@ export default function RestoreBackupModal({ isOpen, onClose }: Props): React.JS
                 {dateRange && (
                   <div className="flex justify-between gap-4">
                     <dt>Transactions span</dt>
-                    <dd className="text-gray-900 dark:text-white">{dateRange.first} to {dateRange.last}</dd>
+                    <dd className="text-gray-900 dark:text-white">{formatDate(dateRange.first)} to {formatDate(dateRange.last)}</dd>
                   </div>
                 )}
               </dl>
@@ -607,7 +618,7 @@ export default function RestoreBackupModal({ isOpen, onClose }: Props): React.JS
             <div className="flex items-center gap-3 mb-4">
               <RefreshCwIcon size={20} className="animate-spin text-[var(--color-primary)]" />
               <p className="text-sm font-medium text-gray-900 dark:text-white">
-                {phase === 'wiping' ? 'Erasing this login…' : progress?.label ?? 'Starting…'}
+                {phase === 'wiping' ? `Erasing this ${targetName}…` : progress?.label ?? 'Starting…'}
               </p>
             </div>
             {phase === 'restoring' && progress && (

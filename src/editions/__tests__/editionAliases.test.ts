@@ -242,9 +242,11 @@ describe('the edition seams', () => {
     // third (3 Dec 2026), CHROME_KEEPS_ATTACHMENTS: whether attached
     // files are with the account or in a folder beside the ledger. And a fourth
     // (27 Dec 2026), CHROME_HAS_LIVE_PRICES: whether share prices can be asked for.
+    // And a fifth (2 Jan 2027), CHROME_LEDGER_IS_A_FILE: what to call the place the data is.
     const chrome = valueExportsOf('src/editions/cloud/chrome.tsx');
-    expect(chrome.length).toBe(10);
+    expect(chrome.length).toBe(11);
     expect(chrome).toContain('CHROME_KEEPS_ATTACHMENTS');
+    expect(chrome).toContain('CHROME_LEDGER_IS_A_FILE');
     expect(chrome).toContain('CHROME_HAS_HOSTED_PAGES');
     expect(chrome).toContain('AskButton');
     expect(chrome).toContain('RealtimeDot');

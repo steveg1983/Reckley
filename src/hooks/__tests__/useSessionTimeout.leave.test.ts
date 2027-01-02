@@ -26,8 +26,7 @@ function setVisibility(state: DocumentVisibilityState): void {
 
 function chooseTimeout(minutes: number): void {
   vi.spyOn(securityService, 'getSecuritySettings').mockReturnValue({
-    sessionTimeout: minutes,
-    failedAttempts: 0
+    sessionTimeout: minutes
   });
 }
 

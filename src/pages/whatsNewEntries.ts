@@ -39,6 +39,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    date: '2027-01-02',
+    area: 'App',
+    title: 'Search says which payment is which',
+    body: 'Each payment in the search box now shows its date and its account as well as the amount, so one visit to a shop can be told from the next. The arrow keys keep the line you are on in view. The Settings page also leads straight to App Settings, Data Management and Security.',
+  },
+  {
     date: '2027-01-01',
     area: 'Claude',
     title: 'Claude’s net worth matches your Dashboard',

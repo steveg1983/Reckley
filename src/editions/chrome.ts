@@ -103,3 +103,11 @@ export type ChromeHasHostedPages = boolean;
  * ledger or save a copy of one ask.
  */
 export type ChromeKeepsAttachments = 'account' | 'folder';
+
+/**
+ * WHETHER THE LEDGER IS A FILE ON THIS COMPUTER: a fact, not furniture.
+ *
+ * A desktop window has no login, so words written for one mislead there: a
+ * restore offered to "erase everything in this device", and meant this ledger.
+ */
+export type ChromeLedgerIsAFile = boolean;

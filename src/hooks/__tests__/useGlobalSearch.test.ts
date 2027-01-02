@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useGlobalSearch } from '../useGlobalSearch';
 import { AllProviders } from '../../test/testUtils';
+import { formatDate } from '../../utils/dateFormatter';
 import type { Account, Transaction, TransactionSplit, Budget, Goal, Category } from '../../types';
 
 // Mock the useApp hook
@@ -246,6 +247,12 @@ describe('useGlobalSearch', () => {
       const row = result.current.results.find(r => r.id === 'tx-usd');
       expect(row?.description).toContain('$1,042.50');
       expect(row?.description).not.toContain('£');
+    });
+
+    it('says which day and which account, so one visit to a shop is not the next', () => {
+      const { result } = renderHook(() => useGlobalSearch('overseas hotel'), { wrapper: AllProviders });
+      const found = result.current.results.find(r => r.id === 'tx-usd');
+      expect(found?.description).toMatch(new RegExp(`^${formatDate(new Date())} · Dollars · `));
     });
 
     it('prints no empty brackets for a payment with no category', () => {

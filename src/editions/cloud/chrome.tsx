@@ -28,6 +28,7 @@ import type {
   ChromeKeepsAttachments,
   ChromeHasHostedPages,
   ChromeHasLivePrices,
+  ChromeLedgerIsAFile,
   ChromeOrnament
 } from '../chrome';
 
@@ -110,3 +111,6 @@ export const CHROME_HAS_HOSTED_PAGES: ChromeHasHostedPages = true;
 
 /** Attachments are kept in the account's storage; /documents lists them. */
 export const CHROME_KEEPS_ATTACHMENTS: ChromeKeepsAttachments = 'account';
+
+/** An account on the server, or a browser's own store. */
+export const CHROME_LEDGER_IS_A_FILE: ChromeLedgerIsAFile = false;

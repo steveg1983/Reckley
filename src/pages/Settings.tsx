@@ -1,13 +1,20 @@
 import PageWrapper from '../components/PageWrapper';
-import PageTip from '../components/PageTip';
 // Through the seam, not by path: the billing card and the sign-out are both
 // about the hosted SERVICE rather than about the ledger, and a device edition
 // has neither. See src/editions/service.ts.
 import { SubscriptionStatus, SignOutPanel } from '@service';
 import { releaseLine } from '../lib/appRelease';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { CHROME_HAS_HOSTED_PAGES } from '@chrome';
 import FeedbackInboxLink from '../components/settings/FeedbackInboxLink';
+import { DatabaseIcon, Settings2Icon, ShieldIcon } from '../components/icons';
+import { preserveDemoParam } from '../utils/navigation';
+
+const SETTINGS_PAGES = [
+  { to: '/settings/app', icon: Settings2Icon, name: 'App Settings', about: 'Currency, theme and warnings' },
+  { to: '/settings/data', icon: DatabaseIcon, name: 'Data Management', about: 'Archive older transactions, or clear everything' },
+  { to: '/settings/security', icon: ShieldIcon, name: 'Security', about: 'The record of every change to your ledger' }
+];
 
 /**
  * Settings — the calmest page in the app, which it was not.
@@ -41,6 +48,7 @@ export default function Settings() {
   // live on App Settings, and the accessibility features themselves are
   // always on rather than optional.
   const release = releaseLine();
+  const { search } = useLocation();
   return (
     <PageWrapper title="Settings">
 
@@ -55,6 +63,24 @@ export default function Settings() {
       <div className="mb-6">
         <SubscriptionStatus />
       </div>
+
+      {/* Until 2 January 2027 this page led nowhere: the three pages it stands
+          for were only in the menu above it. */}
+      <nav aria-label="Settings pages" className="mb-6 grid grid-cols-1 md:grid-cols-3 gap-3">
+        {SETTINGS_PAGES.map(({ to, icon: Icon, name, about }) => (
+          <Link
+            key={to}
+            to={preserveDemoParam(to, search)}
+            className="flex items-start gap-3 rounded-lg border border-line dark:border-gray-700 bg-white dark:bg-gray-800 p-4 hover:bg-gray-50 dark:hover:bg-gray-700/60"
+          >
+            <Icon size={20} className="mt-0.5 shrink-0 text-gray-500 dark:text-gray-400" />
+            <span className="min-w-0">
+              <span className="block text-body font-semibold text-gray-900 dark:text-white">{name}</span>
+              <span className="block text-body text-gray-500 dark:text-gray-400">{about}</span>
+            </span>
+          </Link>
+        ))}
+      </nav>
 
       {/* Above the About card, deliberately. Somebody who opens Settings
           wanting out should not have to read what the app is built for first —
@@ -114,8 +140,8 @@ export default function Settings() {
             itself. */}
         <p className="mt-4 text-body text-gray-500 dark:text-gray-400">
           A ledger for your own money: what you have, what you owe, and where
-          it went. Every figure traces to something you entered or imported —
-          nothing is estimated.
+          it went. Your balances come from what you enter and import. A forecast
+          is always called one, and is never counted in a balance.
         </p>
 
         <h3 className="mt-6 text-card font-semibold text-gray-900 dark:text-white">
@@ -129,20 +155,11 @@ export default function Settings() {
           <li>Transaction recording and categorisation</li>
           <li>Budget planning and monitoring</li>
           <li>Investment portfolio tracking</li>
-          <li>Financial goal setting</li>
-          <li>Analytics and insights</li>
+          <li>Recurring payments and balance forecasts</li>
+          <li>Reports</li>
           <li>Account reconciliation</li>
         </ul>
       </div>
-
-    {/* id bumped again: the copy still promised categories and tags here, and
-        those now live under Manage — a tip that names the wrong door is worse
-        than no tip. */}
-    <PageTip
-      id="settings-intro-3"
-      title="App settings"
-      description="Your name, currency, theme and which pages appear in the sidebar, reached from the Settings menu above. Data Management covers archiving, backups and cleaning up — bringing data in and getting it out lives under Manage, alongside categories and tags."
-    />
     </PageWrapper>
   );
 }

@@ -14,13 +14,9 @@ export interface SecurityServiceOptions {
 export interface SecuritySettings {
   sessionTimeout: number; // minutes
   lastLogin?: Date;
-  failedAttempts: number;
-  lockedUntil?: Date;
 }
 
 const SECURITY_SETTINGS_KEY = 'security_settings';
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCKOUT_DURATION = 30 * 60 * 1000; // 30 minutes
 
 export class SecurityService {
   private settings: SecuritySettings;
@@ -54,9 +50,6 @@ export class SecurityService {
       if (parsed.lastLogin) {
         parsed.lastLogin = new Date(parsed.lastLogin);
       }
-      if (parsed.lockedUntil) {
-        parsed.lockedUntil = new Date(parsed.lockedUntil);
-      }
       return parsed;
     }
 
@@ -65,8 +58,7 @@ export class SecurityService {
 
   private getDefaultSettings(): SecuritySettings {
     return {
-      sessionTimeout: 30,
-      failedAttempts: 0
+      sessionTimeout: 30
     };
   }
 
@@ -101,74 +93,6 @@ export class SecurityService {
   updateLastActivity() {
     this.settings.lastLogin = new Date(this.nowProvider());
     this.saveSettings();
-  }
-
-  // Account Lockout
-  recordFailedAttempt() {
-    this.settings.failedAttempts++;
-    
-    if (this.settings.failedAttempts >= MAX_FAILED_ATTEMPTS) {
-      this.settings.lockedUntil = new Date(this.nowProvider() + LOCKOUT_DURATION);
-    }
-    
-    this.saveSettings();
-  }
-
-  resetFailedAttempts() {
-    this.settings.failedAttempts = 0;
-    this.settings.lockedUntil = undefined;
-    this.saveSettings();
-  }
-
-  isAccountLocked(): boolean {
-    if (!this.settings.lockedUntil) {
-      return false;
-    }
-    
-    if (this.nowProvider() > this.settings.lockedUntil.getTime()) {
-      this.resetFailedAttempts();
-      return false;
-    }
-    
-    return true;
-  }
-
-  // Utility methods
-  private arrayBufferToBase64(buffer: ArrayBuffer): string {
-    const bytes = new Uint8Array(buffer);
-    if (typeof btoa === 'function') {
-      let binary = '';
-      for (let i = 0; i < bytes.byteLength; i++) {
-        binary += String.fromCharCode(bytes[i]);
-      }
-      return btoa(binary);
-    }
-
-    const nodeBuffer = (globalThis as { Buffer?: { from: (input: ArrayBuffer | Uint8Array) => { toString: (encoding: string) => string } } }).Buffer;
-    if (nodeBuffer) {
-      return nodeBuffer.from(bytes).toString('base64');
-    }
-
-    throw new Error('Base64 encoding not supported in this environment');
-  }
-
-  private base64ToArrayBuffer(base64: string): ArrayBuffer {
-    if (typeof atob === 'function') {
-      const binary = atob(base64);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
-      }
-      return bytes.buffer;
-    }
-
-    const nodeBuffer = (globalThis as { Buffer?: { from: (input: string, encoding: string) => Uint8Array } }).Buffer;
-    if (nodeBuffer) {
-      const buffer = nodeBuffer.from(base64, 'base64');
-      return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
-    }
-
-    throw new Error('Base64 decoding not supported in this environment');
   }
 }
 

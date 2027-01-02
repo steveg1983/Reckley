@@ -6,6 +6,8 @@ import { toDecimal } from '../utils/decimal';
 import { useCurrencyDecimal } from './useCurrencyDecimal';
 import { useCategoryLabel } from './useCategoryLabel';
 import { useRowMoney } from './useRowMoney';
+import { useKnownAccountNames } from './useAccountNames';
+import { formatDate } from '../utils/dateFormatter';
 
 export interface SearchResult {
   id: string;
@@ -35,6 +37,7 @@ export function useGlobalSearch(query: string): {
   const { formatCurrency } = useCurrencyDecimal();
   // Closed accounts too: their payments are found, in their own currency.
   const moneyOf = useRowMoney();
+  const accountName = useKnownAccountNames();
   // What the register's Category column reads: a split by its lines, a
   // transfer by its account, and the group a category sits in.
   const { categoryLabel } = useCategoryLabel(transactions);
@@ -139,12 +142,15 @@ export function useGlobalSearch(query: string): {
           const found = [
             notesScore.score > 0 ? transaction.notes : '',
             tagsScore.score > 0 ? tags : ''
-          ].filter(Boolean).map(part => ` · ${part}`).join('');
+          ];
           results.push({
             id: transaction.id,
             type: 'transaction',
             title: transaction.description,
-            description: `${transaction.type} - ${amountFormatted}${category ? ` (${category})` : ''}${found}`,
+            // The day and the account are what tell one visit to a shop from the next.
+            description: [
+              formatDate(transaction.date), accountName(transaction.accountId), amountFormatted, category, ...found
+            ].filter(Boolean).join(' · '),
             data: transaction,
             score: totalScore,
             matches: [...new Set(allMatches)],
@@ -189,7 +195,7 @@ export function useGlobalSearch(query: string): {
       searchLogger.error('Error in global search:', error as Error);
       return [];
     }
-  }, [query, accounts, transactions, budgets, categories, formatCurrency, moneyOf, categoryLabel]);
+  }, [query, accounts, transactions, budgets, categories, formatCurrency, moneyOf, accountName, categoryLabel]);
 
   return {
     results: searchResults,

@@ -19,6 +19,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import { formatCount } from '../utils/localeFormat';
 import { isDemoModeRuntimeAllowed } from '../utils/runtimeMode';
 import { buildTransactionRegisterPath } from '../utils/transactionDeepLink';
+import { focusLeft } from '../utils/focusLeft';
 
 export interface GlobalSearchHandle {
   focusInput: () => void;
@@ -109,7 +110,7 @@ const highlightText = (text: string, matches: string[]): React.ReactNode => {
   // Split on a captured group: every odd piece is a match.
   return text.split(new RegExp(`(${pattern})`, 'gi')).map((piece, index) =>
     index % 2 === 1
-      ? <mark key={index} className="bg-yellow-200/80 dark:bg-yellow-800/70 px-1 rounded">{piece}</mark>
+      ? <mark key={index} className="bg-yellow-200/80 dark:bg-yellow-800/70 text-inherit px-1 rounded">{piece}</mark>
       : piece
   );
 };
@@ -131,6 +132,7 @@ const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(
     const navigate = useNavigate();
     const containerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const listRef = useRef<HTMLUListElement>(null);
 
     const showHelperPanel = isFocused && debouncedQuery.length < 2;
     const showResultsPanel = debouncedQuery.length >= 2 && hasResults && (isFocused || isHoveringResults);
@@ -157,6 +159,11 @@ const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(
       setSelectedIndex(0);
     }, [results]);
 
+    // The list scrolls, and the arrow keys walk past what it shows.
+    useEffect(() => {
+      listRef.current?.children[selectedIndex]?.scrollIntoView?.({ block: 'nearest' });
+    }, [selectedIndex]);
+
     useEffect(() => {
       const handleClickOutside = (event: MouseEvent) => {
         if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
@@ -168,6 +175,13 @@ const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(
       document.addEventListener('mousedown', handleClickOutside);
       return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
+
+    /** Tabbing away closes the panel, as pressing elsewhere does. */
+    const handleBlur = (event: React.FocusEvent<HTMLDivElement>): void => {
+      if (!focusLeft(containerRef.current, event.relatedTarget)) return;
+      setIsFocused(false);
+      setIsHoveringResults(false);
+    };
 
     /** Close up and hand the page back — the tail of choosing anything here. */
     const dismiss = useCallback(() => {
@@ -239,7 +253,7 @@ const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(
     };
 
     return (
-      <div ref={containerRef} className={`relative ${className}`}>
+      <div ref={containerRef} onBlur={handleBlur} className={`relative ${className}`}>
         <div className="relative bg-white dark:bg-gray-700 rounded-lg shadow-sm border border-gray-300/70 dark:border-gray-600 focus-within:border-gray-400 dark:focus-within:border-gray-500 transition-colors">
           <SearchIcon
             size={20}
@@ -266,6 +280,7 @@ const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(
             aria-expanded={shouldShowPanel}
             aria-controls="global-search-results"
             aria-haspopup="listbox"
+            aria-activedescendant={showResultsPanel ? `global-search-option-${selectedIndex}` : undefined}
           />
         </div>
 
@@ -298,12 +313,12 @@ const GlobalSearch = forwardRef<GlobalSearchHandle, GlobalSearchProps>(
                   {formatCount(resultCount)} result{resultCount !== 1 ? 's' : ''}
                   {resultCount > RESULTS_DRAWN && `, best ${RESULTS_DRAWN} shown`}
                 </div>
-                <ul role="listbox" aria-label="Search results" className="max-h-80 overflow-y-auto">
+                <ul ref={listRef} role="listbox" aria-label="Search results" className="max-h-80 overflow-y-auto">
                   {results.map((result, index) => {
                     const Icon = getResultIcon(result.type);
                     const isSelected = index === selectedIndex;
                     return (
-                      <li key={`${result.type}-${result.id}`} role="option" aria-selected={isSelected}>
+                      <li key={`${result.type}-${result.id}`} id={`global-search-option-${index}`} role="option" aria-selected={isSelected}>
                         <button
                           type="button"
                           onClick={() => handleResultNavigate(result)}

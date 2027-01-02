@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
-import { CHROME_KEEPS_ATTACHMENTS } from '@chrome';
+import { CHROME_KEEPS_ATTACHMENTS, CHROME_LEDGER_IS_A_FILE } from '@chrome';
 import { lazyWithRecovery } from '../utils/lazyWithRecovery';
 import { exportService, EXPORT_FORMAT_LABELS } from '../services/exportService';
 import type { ExportFormat, ExportOptions, ExportTemplate } from '../services/exportService';
@@ -581,7 +581,9 @@ export default function ExportManager(): React.JSX.Element {
                 <p className="text-body text-gray-600 dark:text-gray-400 mt-1 mb-4">
                   {capabilities.edition === 'cloud'
                     ? 'Every record we hold for you, straight from the database — accounts, transactions, splits, categories, budgets, goals, investments and the rest.'
-                    : 'Everything this browser is holding — accounts, transactions, splits, categories, budgets and goals. Nothing here has been sent anywhere, so this file is the only copy that exists.'}
+                    : CHROME_LEDGER_IS_A_FILE
+                      ? 'Everything in this ledger: accounts, transactions, splits, categories, budgets, goals, investments and the rest. It is read from the file on this computer and sent nowhere.'
+                      : 'Everything this browser is holding — accounts, transactions, splits, categories, budgets and goals. Nothing here has been sent anywhere, so this file is the only copy that exists.'}
                   {' '}This is the only export that can be restored: Manage &rarr; Import Data
                   &rarr; Full restore reads it back. It also satisfies a data-portability request.
                 </p>

@@ -37,6 +37,7 @@ import type {
   ChromeKeepsAttachments,
   ChromeHasHostedPages,
   ChromeHasLivePrices,
+  ChromeLedgerIsAFile,
   ChromeOrnament
 } from '../../editions/chrome';
 
@@ -108,3 +109,6 @@ export const CHROME_HAS_HOSTED_PAGES: ChromeHasHostedPages = false;
 
 /** Kept in a folder beside the ledger; /documents lists them. */
 export const CHROME_KEEPS_ATTACHMENTS: ChromeKeepsAttachments = 'folder';
+
+/** The file this window has open. */
+export const CHROME_LEDGER_IS_A_FILE: ChromeLedgerIsAFile = true;
