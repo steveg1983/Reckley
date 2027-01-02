@@ -68,6 +68,7 @@ import { normalisePayeeKey } from '../utils/recurringDetection';
 import { readProvenance, returnState } from '../utils/navigationProvenance';
 import { planBulkDelete, type BulkDeletePlan } from '../utils/registerBulkDelete';
 import { DATE_COLUMN_WIDTH_PX } from '../utils/registerDateColumn';
+import { extremes, moneyColumnWidth, NARROW_CATEGORY_WIDTH, NARROW_REGISTER_QUERY } from '../utils/registerNarrowColumns';
 import {
   advanceTypeAheadBuffer,
   claimsSpaceForTypeAhead,
@@ -1179,10 +1180,9 @@ export default function AccountTransactions() {
   }, [transactions, location.search, accountTransactions, reviewOnly, clearAllFilters]);
 
   // Calculate running balance
-  const transactionsWithBalance = useMemo<TransactionWithBalance[]>(() => {
-    if (!account) return [] as TransactionWithBalance[];
-    
-    
+  const runningBalances = useMemo<ReadonlyMap<string, number>>(() => {
+    const balanceMap = new Map<string, number>();
+    if (!account) return balanceMap;
     // Running balance is computed over the FULL account history — every
     // transaction, ignoring the view filters — so hiding rows (archived, date
     // window, search) never corrupts the balance shown against a visible row.
@@ -1199,18 +1199,44 @@ export default function AccountTransactions() {
     // drifts by a fraction of a penny and the register then shows a balance
     // that never quite equals the account's. Amounts are pre-signed.
     let runningBalance = toDecimal(account.openingBalance ?? 0);
-    const balanceMap = new Map<string, number>();
     for (const transaction of sortedForBalance) {
       runningBalance = runningBalance.plus(toDecimal(transaction.amount));
       balanceMap.set(transaction.id, runningBalance.toNumber());
     }
+    return balanceMap;
+  }, [account, fullAccountTransactions]);
 
-    // Display the filtered subset, each carrying its true running balance.
-    return visibleTransactions.map(t => ({
-      ...t,
-      balance: balanceMap.get(t.id) ?? 0
-    }));
-  }, [account, visibleTransactions, fullAccountTransactions]);
+  // Display the filtered subset, each carrying its true running balance.
+  const transactionsWithBalance = useMemo<TransactionWithBalance[]>(
+    () => account
+      ? visibleTransactions.map(t => ({ ...t, balance: runningBalances.get(t.id) ?? 0 }))
+      : [],
+    [account, visibleTransactions, runningBalances]
+  );
+
+  /**
+   * What each column is worth in a window barely wide enough for the table
+   * (utils/registerNarrowColumns). Read from the WHOLE account and not from
+   * what a filter leaves, or the columns would shift with every search.
+   */
+  const isNarrowRegister = useMediaQuery(NARROW_REGISTER_QUERY);
+  const accountHasTags = useMemo(
+    () => fullAccountTransactions.some(t => (t.tags?.length ?? 0) > 0),
+    [fullAccountTransactions]
+  );
+  const narrowWidths = useMemo<Record<string, number | string> | null>(() => {
+    if (!isNarrowRegister) return null;
+    const [paid, received] = extremes(fullAccountTransactions.map(t => t.amount));
+    const [lowest, highest] = extremes([account?.openingBalance ?? 0, ...runningBalances.values()]);
+    const widthOf = (...amounts: number[]): number => moneyColumnWidth(amounts.map(formatRegisterMoney));
+    return {
+      category: NARROW_CATEGORY_WIDTH,
+      payment: widthOf(Math.abs(paid)),
+      deposit: widthOf(received),
+      amount: widthOf(paid, received),
+      balance: widthOf(lowest, highest),
+    };
+  }, [isNarrowRegister, fullAccountTransactions, runningBalances, account?.openingBalance, formatRegisterMoney]);
 
   // Build display rows with virtual Opening Balance as first entry
   const displayRows = useMemo<DisplayRow[]>(() => {
@@ -3172,11 +3198,15 @@ export default function AccountTransactions() {
     const byKey = new Map(baseColumns.map(c => [c.key, c] as const));
     const hidden = new Set(hiddenColumns);
     return orderColumnKeys(baseKeys, columnOrder)
-      .filter(key => !hidden.has(key))
+      .filter(key => !hidden.has(key) && !(key === 'tags' && narrowWidths && !accountHasTags))
       .map(key => byKey.get(key))
       .filter((c): c is Column<DisplayRow> => Boolean(c))
-      .map(c => (columnWidths[c.key] != null ? { ...c, width: columnWidths[c.key] } : c));
-  }, [baseColumns, columnOrder, columnWidths, hiddenColumns]);
+      .map(c => {
+        // A width somebody dragged is theirs, in any window.
+        const width = columnWidths[c.key] ?? narrowWidths?.[c.key];
+        return width != null ? { ...c, width } : c;
+      });
+  }, [baseColumns, columnOrder, columnWidths, hiddenColumns, narrowWidths, accountHasTags]);
 
   const handleColumnReorder = useCallback((fromKey: string, toKey: string) => {
     setColumnOrder(prev => moveColumnKey(orderColumnKeys(baseColumns.map(c => c.key), prev), fromKey, toKey));
@@ -3717,6 +3747,9 @@ export default function AccountTransactions() {
                       className="rounded border-gray-300 dark:border-gray-600"
                     />
                     {COLUMN_LABELS[col.key] ?? col.header}
+                    {col.key === 'tags' && narrowWidths && !accountHasTags && (
+                      <span className="text-xs text-gray-500 dark:text-gray-400">(none in this account)</span>
+                    )}
                   </label>
                 ))}
               </div>

@@ -39,6 +39,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    date: '2027-01-02',
+    area: 'App',
+    title: 'More room for payment names on a small iPad',
+    body: 'On an iPad held sideways, or in a narrow window, an account’s transactions now give more of the line to the description. The Tags column waits until a payment in the account has a tag.',
+  },
+  {
     date: '2027-01-01',
     area: 'Claude',
     title: 'Claude’s net worth matches your Dashboard',
