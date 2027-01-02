@@ -182,7 +182,7 @@ describe('RestoreBackupModal', () => {
       await pickFile(bundleWith());
 
       expect(screen.getByText('backup.json')).toBeInTheDocument();
-      expect(screen.getByText('2026-02-01 to 2026-02-01')).toBeInTheDocument();
+      expect(screen.getByText('01/02/2026 to 01/02/2026')).toBeInTheDocument();
     });
 
     it('refuses a file that is not valid JSON, and asks the store nothing', async () => {

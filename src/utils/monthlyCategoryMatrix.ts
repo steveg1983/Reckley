@@ -95,7 +95,7 @@ function monthLabelOf(key: string): string {
 }
 
 /** The group a category belongs to: its topmost ancestor below the type node. */
-function groupCategoryOf(category: Category, byId: ReadonlyMap<string, Category>): Category {
+export function groupCategoryOf(category: Category, byId: ReadonlyMap<string, Category>): Category {
   let node = category;
   for (let hops = 0; hops < 16; hops++) {
     const parent = node.parentId ? byId.get(node.parentId) : undefined;

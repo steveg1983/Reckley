@@ -54,19 +54,19 @@ const TRANSACTIONS: Transaction[] = [
   txn({ id: 'e3', amount: -30, accountId: 'acc-3', category: 'cat-fuel' }),
 ];
 
-const Harness = (): React.JSX.Element => {
+const Harness = ({ focus }: { focus?: string }): React.JSX.Element => {
   const picker = usePeriod(PERIOD_KEY, 'this-month');
-  return <SpendingByCategoryReport picker={picker} />;
+  return <SpendingByCategoryReport picker={picker} focus={focus} />;
 };
 
-const renderReport = (): void => {
+const renderReport = (focus?: string): void => {
   render(
     /* The review band and the drill-in navigate and toast, exactly as they do
        inside the real provider stack. */
     <MemoryRouter>
       <PreferencesProvider>
         <ToastProvider>
-          <Harness />
+          <Harness focus={focus} />
         </ToastProvider>
       </PreferencesProvider>
     </MemoryRouter>
@@ -119,12 +119,12 @@ describe('SpendingByCategoryReport — the accounts the spending is read over', 
 
     expect(accountTrigger()).toHaveTextContent('All accounts');
     expect(tableLines()).toEqual([
+      ['Food Related Costs', '2', '83.3%', '£150.00'],
       ['Groceries', '2', '83.3%', '£150.00'],
+      ['Travel Costs', '1', '16.7%', '£30.00'],
       ['Fuel', '1', '16.7%', '£30.00'],
-      ['Total listed', '', '', '£180.00'],
+      ['Total', '', '', '£180.00'],
     ]);
-    // Nothing netted away, so the rows ARE the period's spending.
-    expect(screen.queryByText(/Total spending for the period is/)).not.toBeInTheDocument();
   });
 
   it('narrows every figure to the ticked accounts once saved', () => {
@@ -138,9 +138,11 @@ describe('SpendingByCategoryReport — the accounts the spending is read over', 
 
     expect(accountTrigger()).toHaveTextContent('2 accounts');
     expect(tableLines()).toEqual([
+      ['Food Related Costs', '1', '76.9%', '£100.00'],
       ['Groceries', '1', '76.9%', '£100.00'],
+      ['Travel Costs', '1', '23.1%', '£30.00'],
       ['Fuel', '1', '23.1%', '£30.00'],
-      ['Total listed', '', '', '£130.00'],
+      ['Total', '', '', '£130.00'],
     ]);
   });
 
@@ -152,8 +154,9 @@ describe('SpendingByCategoryReport — the accounts the spending is read over', 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(tableLines()).toEqual([
+      ['Food Related Costs', '2', '100.0%', '£150.00'],
       ['Groceries', '2', '100.0%', '£150.00'],
-      ['Total listed', '', '', '£150.00'],
+      ['Total', '', '', '£150.00'],
     ]);
     expect(screen.queryByRole('rowheader', { name: 'Fuel' })).not.toBeInTheDocument();
   });
@@ -184,8 +187,9 @@ describe('SpendingByCategoryReport — the accounts the spending is read over', 
 
     expect(accountTrigger()).toHaveTextContent('Synthetic Current');
     expect(tableLines()).toEqual([
+      ['Food Related Costs', '1', '100.0%', '£100.00'],
       ['Groceries', '1', '100.0%', '£100.00'],
-      ['Total listed', '', '', '£100.00'],
+      ['Total', '', '', '£100.00'],
     ]);
   });
 
@@ -198,6 +202,66 @@ describe('SpendingByCategoryReport — the accounts the spending is read over', 
 
     expect(accountTrigger()).toHaveTextContent('No accounts');
     expect(screen.getAllByText('No categorised spending in this period').length).toBeGreaterThan(0);
+  });
+});
+
+describe('the order of the table', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useMarch2026();
+    __setAppContextValue({
+      accounts: ACCOUNTS,
+      categories: [
+        ...CATEGORIES,
+        { id: 'cat-dining', name: 'Dining', type: 'expense', level: 'detail', parentId: 'grp-food' },
+        { id: 'cat-tolls', name: 'Tolls', type: 'expense', level: 'detail', parentId: 'grp-travel' },
+      ],
+      transactions: [
+        ...TRANSACTIONS,
+        txn({ id: 'e4', amount: -20, category: 'cat-dining' }),
+        txn({ id: 'e5', amount: -400, category: 'cat-fuel' }),
+        txn({ id: 'e6', amount: 5, category: 'cat-tolls' }),
+      ],
+    });
+  });
+  afterEach(() => __resetAppContextValue());
+
+  const names = (): string[] => tableLines().map(line => line[0]);
+  const press = (name: string): void => { fireEvent.click(screen.getByRole('button', { name })); };
+
+  it('opens from A, categories under their own groups, as the monthly report does', () => {
+    renderReport();
+    expect(names()).toEqual(['Food Related Costs', 'Dining', 'Groceries', 'Travel Costs', 'Fuel', 'Tolls', 'Total']);
+    expect(screen.getByRole('columnheader', { name: 'Category' })).toHaveAttribute('aria-sort', 'ascending');
+  });
+
+  it('lists a category refunds outweighed, so the rows come to the total', () => {
+    renderReport();
+    expect(tableLines()).toContainEqual(['Tolls', '1', '-0.8%', '(£5.00)']);
+    expect(tableLines()).toContainEqual(['Travel Costs', '3', '71.4%', '£425.00']);
+    expect(tableLines().at(-1)).toEqual(['Total', '', '', '£595.00']);
+  });
+
+  it('puts the most spent first when Spent is pressed, and turns round when pressed again', () => {
+    renderReport();
+    press('Spent');
+    expect(names()).toEqual(['Travel Costs', 'Fuel', 'Tolls', 'Food Related Costs', 'Groceries', 'Dining', 'Total']);
+    press('Spent');
+    expect(names()).toEqual(['Food Related Costs', 'Dining', 'Groceries', 'Travel Costs', 'Tolls', 'Fuel', 'Total']);
+  });
+
+  it('offers the same orders in a list where the headings are hidden', () => {
+    renderReport();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Order by' }), { target: { value: 'name-desc' } });
+    expect(names()).toEqual(['Travel Costs', 'Tolls', 'Fuel', 'Food Related Costs', 'Groceries', 'Dining', 'Total']);
+  });
+
+  it('folds to the groups, and points at the group holding the category it was sent to', () => {
+    renderReport('cat-fuel');
+    expect(screen.getByRole('button', { name: 'Fuel' }).closest('tr')).toHaveAttribute('aria-current', 'true');
+    press('Subcategories');
+    expect(names()).toEqual(['Food Related Costs', 'Travel Costs', 'Total']);
+    expect(screen.getByRole('button', { name: 'Travel Costs' }).closest('tr')).toHaveAttribute('aria-current', 'true');
   });
 });
 

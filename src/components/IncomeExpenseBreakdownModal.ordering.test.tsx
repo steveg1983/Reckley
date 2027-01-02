@@ -125,3 +125,40 @@ describe('the breakdown drill’s section order', () => {
     ]);
   });
 });
+
+describe('which way the money went', () => {
+  const amountCell = (description: string): HTMLElement => {
+    const row = screen.getByText(description).closest('tr');
+    const cell = row?.querySelector<HTMLElement>('td:last-child');
+    if (!cell) throw new Error('no amount for ' + description);
+    return cell;
+  };
+  const renderRows = (bucket: 'income' | 'expense', rows: SplitExpandedTransaction[]): void => {
+    render(
+      <PreferencesProvider>
+        <IncomeExpenseBreakdownModal
+          isOpen onClose={vi.fn()} title="Drill" bucket={bucket} rows={rows} total={null}
+          categories={CATEGORIES} onEditTransaction={vi.fn()}
+        />
+      </PreferencesProvider>
+    );
+  };
+
+  it('prints a credit among spending green and without brackets', () => {
+    renderRows('expense', [txn('out', 'det-water', -90), txn('back', 'det-water', 12)]);
+    expect(amountCell('Payment out')).toHaveTextContent('£90.00');
+    expect(amountCell('Payment out').className).toContain('text-red-600');
+    expect(amountCell('Payment back').textContent?.trim()).toBe('£12.00');
+    expect(amountCell('Payment back').className).toContain('text-green-600');
+    expect(screen.getByText('(credit)')).toBeInTheDocument();
+    // The credit is still taken off what the category comes to.
+    expect(screen.getByText('£78.00').className).toContain('text-red-600');
+  });
+
+  it('prints money going back out of income red', () => {
+    renderRows('income', [txn('in', 'det-water', 90), txn('undone', 'det-water', -12)]);
+    expect(amountCell('Payment in').className).toContain('text-green-600');
+    expect(amountCell('Payment undone').className).toContain('text-red-600');
+    expect(screen.getByText('(money out)')).toBeInTheDocument();
+  });
+});

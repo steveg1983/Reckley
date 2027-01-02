@@ -135,7 +135,7 @@ describe('the Reports heading is the app’s heading', () => {
     const heading = screen.getByRole('heading', { level: 1, name: 'Spending by category' });
     expect(heading.className).toBe(appHeadingClasses());
     expect(heading.closest('.bg-white')).toBeNull();
-    expect(screen.getByText('What you spent on what, ranked, with the share of the total.'))
+    expect(screen.getByText('What you spent on what, group by group, with the share of the total.'))
       .toBeInTheDocument();
   });
 

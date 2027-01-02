@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
+import { CHROME_LEDGER_IS_A_FILE } from '@chrome';
 import { lazyWithRecovery } from '../utils/lazyWithRecovery';
 import { downloadBackupBundle } from '../services/backup/download';
 import { importRulesService } from '../services/importRulesService';
@@ -44,6 +45,9 @@ const bankFormats = [
   'DBS Bank', 'OCBC Bank', 'Commonwealth Bank', 'ANZ Bank',
   'Coinbase', 'Binance', 'Vanguard', 'Fidelity', 'PayPal'
 ];
+
+/** What a restore goes into, as the restore dialog itself says it. */
+const ledgerName = CHROME_LEDGER_IS_A_FILE ? 'ledger' : 'login';
 
 export default function EnhancedImport(): React.JSX.Element {
   const [showBatchImport, setShowBatchImport] = useState(false);
@@ -170,8 +174,8 @@ export default function EnhancedImport(): React.JSX.Element {
             not a CSV, OFX or QIF import and it cannot read a bank statement.
           </p>
           <p className="text-body text-gray-600 dark:text-gray-400">
-            It only ever writes into an <strong>empty login</strong>. Unlike the Microsoft Money
-            migration above, it will not replace what is already here: if this login holds data the
+            It only ever writes into an <strong>empty {ledgerName}</strong>. Unlike the Microsoft Money
+            migration above, it will not replace what is already here: if this {ledgerName} holds data the
             restore stops and asks you to erase it first, which is a separate confirmation you type
             out yourself.
           </p>
@@ -179,7 +183,7 @@ export default function EnhancedImport(): React.JSX.Element {
             <ActionButton
               icon={UploadIcon}
               title="Restore full backup (JSON)"
-              description="Into an empty login only"
+              description={`Into an empty ${ledgerName} only`}
               onClick={() => setShowRestoreBackup(true)}
             />
           </div>

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CHROME_HAS_BANK_FEEDS } from '@chrome';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Modal, ModalBody, ModalFooter } from './common/Modal';
 import { useApp } from '../contexts/AppContextSupabase';
@@ -864,7 +865,7 @@ export default function DuplicateSweepModal({ isOpen, onClose, resume = null }: 
           </button>
           <p className={`${onPhoneBehindMore} text-sm text-gray-600 dark:text-gray-400 basis-full sm:basis-0 sm:flex-1 sm:min-w-[16rem]`}>
             Every account is swept at once. Rows in the <strong>same account</strong> for the same
-            amount, to the penny, a few days apart — what a bank feed and an import of the same
+            amount, to the penny, a few days apart — what {CHROME_HAS_BANK_FEEDS ? 'a bank feed and an import' : 'two imports'} of the same
             payment look like. Two matching rows in <em>different</em> accounts are not here: that
             is a transfer, and “Match transfers” is where it belongs.
           </p>

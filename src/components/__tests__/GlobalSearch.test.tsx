@@ -1,6 +1,6 @@
 import React, { createRef } from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import GlobalSearch, { type GlobalSearchHandle } from '../GlobalSearch';
@@ -216,6 +216,39 @@ describe('GlobalSearch (inline)', () => {
    * able to go somewhere, and that somewhere is Find, carrying the words the
    * user has already typed.
    */
+  it('closes when focus moves on to something else, and not when it goes nowhere', async () => {
+    renderSearch();
+    const after = document.createElement('button');
+    document.body.appendChild(after);
+    const input = screen.getByRole('combobox');
+    await userEvent.type(input, 'coffee');
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+
+    fireEvent.blur(input, { relatedTarget: null });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+
+    fireEvent.blur(input, { relatedTarget: after });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    after.remove();
+  });
+
+  it('brings the line the arrow keys reach into view, and names it', async () => {
+    const scrolledTo: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element): void { scrolledTo.push(this); };
+    try {
+      renderSearch();
+      const input = screen.getByRole('combobox');
+      await userEvent.type(input, 'coffee');
+      await userEvent.keyboard('{ArrowDown}');
+      const second = screen.getAllByRole('option')[1];
+      expect(scrolledTo.at(-1)).toBe(second);
+      expect(input).toHaveAttribute('aria-activedescendant', second?.id);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('offers a way through to Find, carrying the query', async () => {
     renderSearch({ autoFocus: true });
     const input = screen.getByPlaceholderText('Search transactions, accounts, budgets...');

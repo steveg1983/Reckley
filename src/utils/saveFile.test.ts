@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { saveFile, saveFiles } from './saveFile';
+import { FILES_SAVED_EVENT, saveFile, saveFiles } from './saveFile';
 import { currentQuestion, subscribeToQuestions } from './askUser';
 
 const inTheApp = (share: () => Promise<void>): void => {
@@ -57,5 +57,15 @@ describe('saveFile', () => {
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }));
     await saveFile(new Blob(), 'a.pdf');
     expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it('says which files a browser was handed, for a window that shows no downloads', async () => {
+    const heard: unknown[] = [];
+    const listen = (event: Event): void => { if (event instanceof CustomEvent) heard.push(event.detail); };
+    window.addEventListener(FILES_SAVED_EVENT, listen);
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }));
+    await saveFile(new Blob(['x']), 'backup.json');
+    window.removeEventListener(FILES_SAVED_EVENT, listen);
+    expect(heard).toEqual([['backup.json']]);
   });
 });

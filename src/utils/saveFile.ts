@@ -6,6 +6,9 @@ export interface FileToSave {
   fileName: string;
 }
 
+/** Sent on `window` once files have been handed to the computer, with their names. */
+export const FILES_SAVED_EVENT = 'ledger:files-saved';
+
 /**
  * Give a person their files. A browser saves them. The iPhone app cannot: a
  * WebView has no downloads, and a link to one does nothing at all there, so the
@@ -29,6 +32,7 @@ export async function saveFiles(files: FileToSave[]): Promise<boolean> {
     // Released on a later turn: the click only starts the save.
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
+  window.dispatchEvent(new CustomEvent(FILES_SAVED_EVENT, { detail: files.map(file => file.fileName) }));
   return true;
 }
 

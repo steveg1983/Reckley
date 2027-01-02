@@ -1210,6 +1210,25 @@ is which, check every line, save the ones that are ready.
   own account's currency, closed accounts included. The register and the reconcile list ask
   `matchesFindText`, Find's own rule; a search of payments elsewhere must too.
 
+### Words that fit a desktop window (2027‑01‑02)
+
+- **`CHROME_LEDGER_IS_A_FILE` is what words about "where your data is" ask.** A window has no login and no browser: the
+  restore dialog offered to "erase everything in this device", and meant this ledger.
+- **A window shows no downloads.** `saveFiles` sends `FILES_SAVED_EVENT` and `desktop/FilesSavedNotice` says to look in
+  Downloads. Any new way of saving a file goes through `saveFiles`, or it is silent there.
+- A payment in the search box is its day, account, amount and category: 304 visits to one shop had read the same.
+- "Failed login attempts" and "Last login" are gone from Security: nothing counted the first, and the second was the time of
+  the last key press. Clerk does both properly.
+
+### Spending reports in order (2027‑01‑02)
+
+- **Spending by category is grouped by `groupCategoryOf`, the monthly report's rule** (`utils/spendingByGroup`), so a group has one
+  figure on both. Nothing is dropped: a category refunds outweighed is listed below zero, and the rows come to the total.
+- **`components/reports/ReportSort`** is how a report's table is put in order: pressable headings, and a list where they are
+  hidden. The order is a view choice and follows the account.
+- **In the transactions behind a figure, colour is which way the money went**, not which side of the report it is on. A credit
+  among spending is green, says "(credit)" and has no brackets: brackets mean money out.
+
 ### Shortcuts on a Mac, and the first day of a window (2026‑12‑30)
 
 - ⚠️ **A shortcut with Alt asks `shortcutKey(event)`, never `event.key`.** Option changes what a Mac key

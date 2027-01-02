@@ -156,3 +156,32 @@ export function buildPayeeTotals(
 
   return { rows: out, total: sideTotal };
 }
+
+export const PAYEE_SORTS = [
+  'payee-asc', 'payee-desc', 'filed-asc', 'filed-desc', 'count-asc', 'count-desc',
+  'seen-asc', 'seen-desc', 'share-asc', 'share-desc', 'total-asc', 'total-desc',
+] as const;
+export type PayeeSort = (typeof PAYEE_SORTS)[number];
+
+/** The payees in the order asked for; equals in order of name. */
+export function sortPayeeTotals(rows: readonly PayeeTotalRow[], sort: PayeeSort): PayeeTotalRow[] {
+  const byName = (a: PayeeTotalRow, b: PayeeTotalRow): number => compareNames(a.displayName, b.displayName);
+  const compare = (a: PayeeTotalRow, b: PayeeTotalRow): number => {
+    switch (sort) {
+      case 'payee-asc': return byName(a, b);
+      case 'payee-desc': return byName(b, a);
+      case 'filed-asc': return compareNames(a.topCategoryName, b.topCategoryName) || byName(a, b);
+      case 'filed-desc': return compareNames(b.topCategoryName, a.topCategoryName) || byName(a, b);
+      case 'count-asc': return a.count - b.count || byName(a, b);
+      case 'count-desc': return b.count - a.count || byName(a, b);
+      case 'seen-asc': return a.latest.getTime() - b.latest.getTime() || byName(a, b);
+      case 'seen-desc': return b.latest.getTime() - a.latest.getTime() || byName(a, b);
+      // By the share itself: of a total that came out negative, it runs the other way.
+      case 'share-asc': return a.share - b.share || byName(a, b);
+      case 'share-desc': return b.share - a.share || byName(a, b);
+      case 'total-asc': return a.total - b.total || byName(a, b);
+      case 'total-desc': return b.total - a.total || byName(a, b);
+    }
+  };
+  return [...rows].sort(compare);
+}

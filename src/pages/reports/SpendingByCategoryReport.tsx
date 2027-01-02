@@ -18,9 +18,13 @@ import { legendText } from '../../components/charts/ChartLegendText';
 import { formatCount } from '../../utils/localeFormat';
 import { NarrowLine } from '../../components/reports/NarrowLine';
 import { COLUMN_FROM } from '../../components/reports/narrowColumns';
+import { ReportOrderBy, SortHeading, type SortColumn } from '../../components/reports/ReportSort';
+import { buildSpendingGroups, sortSpendingGroups, type SpendingGroup, type SpendingLine } from '../../utils/spendingByGroup';
+import { useViewChoice, useViewSwitch } from '../../hooks/useViewChoice';
+import { CATEGORY_REPORT_DETAIL, CATEGORY_REPORT_ORDER } from '../../utils/viewChoices';
 
 /**
- * "Spending by category" — where the money went, ranked.
+ * "Spending by category" — where the money went, under the person's own groups.
  *
  * Money's netting semantics throughout (utils/categoryNetting): a row belongs
  * to a category's spend because of the CATEGORY's direction, never the
@@ -28,6 +32,14 @@ import { COLUMN_FROM } from '../../components/reports/narrowColumns';
  * category instead of appearing as income. Every slice and every row clicks
  * through to the transactions behind it.
  */
+
+type CategoryField = 'name' | 'count' | 'share' | 'total';
+const COLUMNS: Readonly<Record<CategoryField, SortColumn<CategoryField>>> = {
+  name: { field: 'name', label: 'Category', first: 'asc', asc: 'Category, A to Z', desc: 'Category, Z to A' },
+  count: { field: 'count', label: 'Transactions', first: 'desc', asc: 'Fewest transactions', desc: 'Most transactions' },
+  share: { field: 'share', label: 'Share', first: 'desc', asc: 'Smallest share', desc: 'Largest share' },
+  total: { field: 'total', label: 'Spent', first: 'desc', asc: 'Least spent', desc: 'Most spent' },
+};
 
 export default function SpendingByCategoryReport({ picker, focus }: ReportViewProps): React.JSX.Element {
   // The shared ramp — five per theme, and the ring draws exactly five slices
@@ -55,18 +67,13 @@ export default function SpendingByCategoryReport({ picker, focus }: ReportViewPr
     [rows, categories, convert]
   );
 
-  const counts = useMemo(() => {
-    const byCategory = new Map<string, number>();
-    for (const row of flows.expenseRows) {
-      byCategory.set(row.category, (byCategory.get(row.category) ?? 0) + 1);
-    }
-    return byCategory;
-  }, [flows.expenseRows]);
-
-  const listedTotal = useMemo(
-    () => totals.reduce((sum, entry) => sum.plus(toDecimal(entry.value)), toDecimal(0)),
-    [totals]
+  const [sort, setSort] = useViewChoice(CATEGORY_REPORT_ORDER);
+  const [showDetail, setShowDetail] = useViewSwitch(CATEGORY_REPORT_DETAIL);
+  const groups = useMemo(
+    () => buildSpendingGroups(flows.expenseRows, categories, convert),
+    [flows.expenseRows, categories, convert]
   );
+  const listed = useMemo(() => sortSpendingGroups(groups, sort), [groups, sort]);
 
   // The datum field is `categoryId`, NOT `key`: recharts spreads datum fields
   // onto React elements and a `key` field collides with React's reserved prop,
@@ -83,11 +90,11 @@ export default function SpendingByCategoryReport({ picker, focus }: ReportViewPr
     [totals]
   );
 
-  const drillIntoCategory = (categoryId: string, name: string, value: number): void => {
+  const drillInto = (categoryIds: readonly string[], name: string, value: number): void => {
     setDrill({
       title: `${name} — ${PERIOD_LABELS[picker.period]}`,
       bucket: 'expense',
-      rows: flows.expenseRows.filter(t => t.category === categoryId),
+      rows: flows.expenseRows.filter(t => categoryIds.includes(t.category)),
       total: value,
     });
   };
@@ -109,12 +116,72 @@ export default function SpendingByCategoryReport({ picker, focus }: ReportViewPr
   };
 
   const shareOf = (value: number): string =>
-    listedTotal.isZero() ? '—' : `${formatDecimal(toDecimal(value).dividedBy(listedTotal).times(100), 1)}%`;
+    flows.expenses.greaterThan(0)
+      ? `${formatDecimal(toDecimal(value).dividedBy(flows.expenses).times(100), 1)}%`
+      : '—';
 
-  // Categories whose refunds cancelled their spending net to zero or less and
-  // cannot be listed — say so rather than let the reader assume the rows add
-  // up to the period's total.
-  const netted = flows.expenses.greaterThan(0) && !listedTotal.equals(flows.expenses);
+  /** One row: a group's heading, or a category inside it. */
+  const renderLine = (
+    line: SpendingLine,
+    look: { heading: boolean; categoryIds: readonly string[]; focused: boolean }
+  ): React.JSX.Element => {
+    const ink = look.heading ? 'font-semibold text-gray-900 dark:text-white' : 'text-gray-700 dark:text-gray-300';
+    const quiet = look.heading ? 'font-semibold text-gray-700 dark:text-gray-200' : 'text-gray-500 dark:text-gray-400';
+    const share = line.share === null ? '—' : `${formatDecimal(line.share, 1)}%`;
+    return (
+      <tr
+        key={`${look.heading ? 'group' : 'line'}-${line.categoryId}`}
+        ref={look.focused ? categoryFocus.focusRef : undefined}
+        aria-current={look.focused ? 'true' : undefined}
+        className={`border-t border-gray-100 dark:border-gray-700 ${
+          look.heading ? 'bg-gray-50 dark:bg-gray-700' : ''
+        } ${look.focused ? ARRIVAL_ROW_CLASS : ''}`}
+      >
+        <th scope="row" className={`py-2 pr-3 text-left font-normal ${look.heading ? 'pl-4 md:pl-6' : 'pl-8 md:pl-12'}`}>
+          <button
+            type="button"
+            onClick={() => drillInto(look.categoryIds, line.name, line.total)}
+            className={`text-left text-sm ${ink} hover:underline rounded`}
+            title={`${line.name} — view these transactions`}
+          >
+            {line.name}
+          </button>
+          <NarrowLine until="md">
+            {formatCount(line.count)} {line.count === 1 ? 'transaction' : 'transactions'}
+          </NarrowLine>
+        </th>
+        <td className={`${COLUMN_FROM.md} px-3 py-2 text-sm text-right tabular-nums ${quiet}`}>
+          {formatCount(line.count)}
+        </td>
+        <td className={`${COLUMN_FROM.md} px-3 py-2 text-sm text-right tabular-nums ${quiet}`}>{share}</td>
+        <td className={`px-4 md:px-6 py-2 text-sm text-right tabular-nums whitespace-nowrap ${ink}`}>
+          {formatCurrency(line.total)}
+          <NarrowLine until="md">{share}</NarrowLine>
+        </td>
+      </tr>
+    );
+  };
+
+  const renderGroup = (group: SpendingGroup): React.JSX.Element => {
+    // A group that only holds its own payments needs no second row saying so.
+    const holdsOnlyItself = group.lines.length === 1 && group.lines[0].categoryId === group.categoryId;
+    const open = showDetail && !holdsOnlyItself;
+    return (
+      <React.Fragment key={group.categoryId}>
+        {renderLine(group, {
+          heading: true,
+          categoryIds: group.lines.map(line => line.categoryId),
+          // With its categories folded away, the heading is where one of them is.
+          focused: !open && group.lines.some(line => categoryFocus.isFocused(line.categoryId)),
+        })}
+        {open && group.lines.map(line => renderLine(line, {
+          heading: false,
+          categoryIds: [line.categoryId],
+          focused: categoryFocus.isFocused(line.categoryId),
+        }))}
+      </React.Fragment>
+    );
+  };
 
   /**
    * When the fold outweighs the largest named slice, the ring is the wrong
@@ -169,7 +236,7 @@ export default function SpendingByCategoryReport({ picker, focus }: ReportViewPr
           <p className="text-body text-gray-600 dark:text-gray-300" data-testid="spending-spread-note">
             Spending is spread across {formatCount(spreadNote.count)} categories — the
             largest, {spreadNote.name}, is {spreadNote.share} of the total. Every category
-            is ranked in the table below.
+            is listed in the table below.
           </p>
         ) : (
           <div className="h-80" ref={chartRef}>
@@ -187,7 +254,7 @@ export default function SpendingByCategoryReport({ picker, focus }: ReportViewPr
                   onClick={(entry) => {
                     const datum = ((entry as { payload?: typeof pieData[number] })?.payload ?? entry) as typeof pieData[number];
                     if (!datum) return;
-                    if (datum.categoryId) drillIntoCategory(datum.categoryId, datum.name, datum.value);
+                    if (datum.categoryId) drillInto([datum.categoryId], datum.name, datum.value);
                     else drillIntoRemainder(datum.name, datum.value);
                   }}
                 >
@@ -218,91 +285,60 @@ export default function SpendingByCategoryReport({ picker, focus }: ReportViewPr
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg border border-line dark:border-gray-700">
-        <div className="p-6 pb-3">
-          <h2 className="text-card font-semibold text-theme-heading dark:text-white">Every category</h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Ranked by spend. Click any category to see its transactions.
-          </p>
+        <div className="p-6 pb-3 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-card font-semibold text-theme-heading dark:text-white">Every category</h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+              Under your own groups. Press a heading to change the order, or a name to see its transactions.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowDetail(!showDetail)}
+            aria-pressed={showDetail}
+            title={showDetail ? 'Show group totals only' : 'Show every category under each group'}
+            className={`px-3 py-1 text-sm font-medium rounded-lg border transition-colors ${
+              showDetail
+                ? 'border-[#1a2332] dark:border-[#2d3a4d] bg-[#1a2332] dark:bg-[#2d3a4d] text-white'
+                : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+            }`}
+          >
+            Subcategories
+          </button>
         </div>
-        {totals.length === 0 ? (
+        {listed.length === 0 ? (
           <p className="text-center py-16 text-gray-400">No categorised spending in this period</p>
         ) : (
-          /* The table scrolls inside its own box; the page never scrolls sideways. */
-          <div className="overflow-x-auto rounded-b-2xl">
-            <table className="min-w-full text-sm">
-              <caption className="sr-only">Spending by category for the selected period</caption>
-              <thead className="bg-gray-50 dark:bg-gray-700/50">
-                <tr>
-                  <th scope="col" className="px-4 md:px-6 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 md:min-w-[220px]">
-                    Category
-                  </th>
-                  <th scope="col" className={`${COLUMN_FROM.md} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
-                    Transactions
-                  </th>
-                  <th scope="col" className={`${COLUMN_FROM.md} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
-                    Share
-                  </th>
-                  <th scope="col" className="px-4 md:px-6 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    Spent
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {totals.map(entry => (
-                  <tr
-                    key={entry.key}
-                    ref={categoryFocus.isFocused(entry.key) ? categoryFocus.focusRef : undefined}
-                    aria-current={categoryFocus.isFocused(entry.key) ? 'true' : undefined}
-                    className={`border-t border-gray-50 dark:border-gray-700/50 ${
-                      categoryFocus.isFocused(entry.key) ? ARRIVAL_ROW_CLASS : ''
-                    }`}
-                  >
-                    <th scope="row" className="px-4 md:px-6 py-2 text-left font-normal">
-                      <button
-                        type="button"
-                        onClick={() => drillIntoCategory(entry.key, entry.name, entry.value)}
-                        className="text-left text-sm text-gray-900 dark:text-white hover:underline rounded"
-                        title={`${entry.name} — view these transactions`}
-                      >
-                        {entry.name}
-                      </button>
-                      <NarrowLine until="md">
-                        {formatCount(counts.get(entry.key) ?? 0)} {counts.get(entry.key) === 1 ? 'transaction' : 'transactions'}
-                      </NarrowLine>
+          <>
+            <ReportOrderBy columns={Object.values(COLUMNS)} sort={sort} onSort={setSort} until="md" />
+            {/* The table scrolls inside its own box; the page never scrolls sideways. */}
+            <div className="overflow-x-auto rounded-b-2xl">
+              <table className="min-w-full text-sm">
+                <caption className="sr-only">Spending by category for the selected period</caption>
+                <thead className="bg-gray-100 dark:bg-gray-900">
+                  <tr>
+                    <SortHeading column={COLUMNS.name} sort={sort} onSort={setSort} align="left" className="px-4 md:px-6" />
+                    <SortHeading column={COLUMNS.count} sort={sort} onSort={setSort} from="md" className="px-3" />
+                    <SortHeading column={COLUMNS.share} sort={sort} onSort={setSort} from="md" className="px-3" />
+                    <SortHeading column={COLUMNS.total} sort={sort} onSort={setSort} className="px-4 md:px-6" />
+                  </tr>
+                </thead>
+                <tbody>{listed.map(renderGroup)}</tbody>
+                <tfoot className="border-t-2 border-gray-200 dark:border-gray-600 bg-gray-100 dark:bg-gray-900">
+                  <tr>
+                    <th scope="row" className="px-4 md:px-6 py-3 text-left text-sm font-semibold text-gray-900 dark:text-white">
+                      Total
                     </th>
-                    <td className={`${COLUMN_FROM.md} px-3 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400`}>
-                      {formatCount(counts.get(entry.key) ?? 0)}
-                    </td>
-                    <td className={`${COLUMN_FROM.md} px-3 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400`}>
-                      {shareOf(entry.value)}
-                    </td>
-                    <td className="px-4 md:px-6 py-2 text-sm text-right font-semibold tabular-nums whitespace-nowrap text-gray-900 dark:text-white">
-                      {formatCurrency(entry.value)}
-                      <NarrowLine until="md">{shareOf(entry.value)}</NarrowLine>
+                    <td className={COLUMN_FROM.md} />
+                    <td className={COLUMN_FROM.md} />
+                    <td className="px-4 md:px-6 py-3 text-sm text-right font-bold tabular-nums whitespace-nowrap text-gray-900 dark:text-white">
+                      {formatCurrency(flows.expenses)}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot className="border-t-2 border-gray-200 dark:border-gray-600">
-                <tr>
-                  <th scope="row" className="px-4 md:px-6 py-3 text-left text-sm font-semibold text-gray-900 dark:text-white">
-                    Total listed
-                  </th>
-                  <td className={COLUMN_FROM.md} />
-                  <td className={COLUMN_FROM.md} />
-                  <td className="px-4 md:px-6 py-3 text-sm text-right font-bold tabular-nums whitespace-nowrap text-gray-900 dark:text-white">
-                    {formatCurrency(listedTotal.toNumber())}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
-        {netted && (
-          <p className="px-6 pb-6 pt-3 text-xs text-gray-500 dark:text-gray-400">
-            Total spending for the period is {formatCurrency(flows.expenses)}. The difference is categories whose
-            refunds cancelled their spending — they net to zero or less, so they are not listed above.
-          </p>
+                </tfoot>
+              </table>
+            </div>
+          </>
         )}
       </div>
 

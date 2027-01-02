@@ -56,6 +56,7 @@ import { CombinedProvider } from '../contexts/CombinedProvider';
 import { ThemeProvider } from '../design-system';
 import { AppProvider, useApp } from '../contexts/AppContextSupabase';
 import { ToastProvider } from '../contexts/ToastContext';
+import FilesSavedNotice from './FilesSavedNotice';
 import { NotificationProvider } from '../contexts/NotificationContext';
 import { ActivityLoggerProvider } from '../components/ActivityLoggerProvider';
 import Layout from '../components/Layout';
@@ -297,6 +298,7 @@ export default function MountedLedger(): ReactElement {
         <ThemeProvider>
           <AppProvider>
             <ToastProvider>
+              <FilesSavedNotice />
               <NotificationProvider>
                 <ActivityLoggerProvider>
                   <LedgerReady>

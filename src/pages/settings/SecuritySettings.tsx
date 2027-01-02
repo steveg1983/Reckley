@@ -1,6 +1,4 @@
-import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { securityService } from '../../services/securityService';
 import {
   ShieldIcon,
   FileTextIcon
@@ -11,17 +9,13 @@ import PageWrapper from '../../components/PageWrapper';
 // wipe is a different act at a different address (/settings/data), and it is
 // mounted in both editions. See src/editions/service.ts.
 import { DangerZone, SessionTimeoutPanel } from '@service';
-import type { SecuritySettings as SecuritySettingsType } from '../../services/securityService';
-import { formatDateTime } from '../../utils/dateFormatter';
+import { CHROME_LEDGER_IS_A_FILE } from '@chrome';
 import { isDemoMode } from '../../utils/demoMode';
 import { preserveDemoParam } from '../../utils/navigation';
 
 export default function SecuritySettings() {
   const navigate = useNavigate();
   const { search } = useLocation();
-  const [settings] = useState<SecuritySettingsType>(
-    securityService.getSecuritySettings()
-  );
 
   return (
     <PageWrapper title="Security Settings">
@@ -32,7 +26,9 @@ export default function SecuritySettings() {
             <div>
               <h1 className="text-page font-semibold mb-2 text-gray-900 dark:text-white">Security Settings</h1>
               <p className="text-body text-gray-500 dark:text-gray-400">
-                Protect your financial data with advanced security features
+                {CHROME_LEDGER_IS_A_FILE
+                  ? 'The record of every change to this ledger'
+                  : 'When you are signed out, and the record of every change to your ledger'}
               </p>
             </div>
             <ShieldIcon size={48} className="text-gray-300 dark:text-gray-600" />
@@ -71,27 +67,18 @@ export default function SecuritySettings() {
 
           <SessionTimeoutPanel />
 
-          {/* Audit Logs */}
+          {/* "Failed login attempts" and "Last login" went on 2 January 2027:
+              nothing ever counted the first, and the second was the time of
+              the last key press. */}
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6">
             <h3 className="text-card font-semibold text-gray-900 dark:text-white flex items-center gap-2 mb-4">
               <FileTextIcon size={20} className="text-gray-600 dark:text-gray-400" />
-              Security Information
+              Audit Logs
             </h3>
             <div className="space-y-3">
-              <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700/50 rounded">
-                <span className="text-sm text-gray-700 dark:text-gray-300">Failed login attempts</span>
-                <span className="font-medium text-gray-900 dark:text-white">
-                  {settings.failedAttempts}
-                </span>
-              </div>
-              {settings.lastLogin && (
-                <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700/50 rounded">
-                  <span className="text-sm text-gray-700 dark:text-gray-300">Last login</span>
-                  <span className="font-medium text-gray-900 dark:text-white">
-                    {formatDateTime(new Date(settings.lastLogin))}
-                  </span>
-                </div>
-              )}
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                Every change made to your ledger, with what it said before and after.
+              </p>
               <button
                 onClick={() => navigate(preserveDemoParam('/settings/security/audit-logs', search))}
                 className="w-full justify-center px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"

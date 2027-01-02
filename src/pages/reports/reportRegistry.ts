@@ -212,7 +212,7 @@ export const REPORTS: ReportDefinition[] = [
   {
     id: 'spending-by-category',
     title: 'Spending by category',
-    description: 'What you spent on what, ranked, with the share of the total.',
+    description: 'What you spent on what, group by group, with the share of the total.',
     group: 'spending',
     icon: PieChartIcon,
     usesPeriod: true,
