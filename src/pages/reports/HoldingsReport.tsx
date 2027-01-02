@@ -33,7 +33,7 @@ import { getDateLocale } from '../../utils/dateFormatter';
 import type { ReportViewProps } from './types';
 import { compareText } from '../../utils/localeFormat';
 import { NarrowLine } from '../../components/reports/NarrowLine';
-import { COLUMN_FROM } from '../../components/reports/narrowColumns';
+import { COLUMN_FROM, NAME_WRAPS } from '../../components/reports/narrowColumns';
 import { usePriceRates } from '../../hooks/usePriceRates';
 import { sumInOneCurrency, useRatesTo } from '../../hooks/useRatesTo';
 import { usePreferences } from '../../contexts/PreferencesContext';
@@ -358,7 +358,7 @@ export default function HoldingsReport({ picker }: ReportViewProps): React.JSX.E
               <tbody>
                 {rows.map(row => (
                   <tr key={row.key} className="border-t border-gray-50 dark:border-gray-700/50">
-                    <th scope="row" className="px-3 py-2 text-left font-normal">
+                    <th scope="row" className={`px-3 py-2 text-left font-normal ${NAME_WRAPS}`}>
                       <button
                         type="button"
                         onClick={() => setOpenPosition(row)}

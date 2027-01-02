@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -64,5 +64,28 @@ describe('an iPad held upright is given every figure', () => {
   it('keeps a menu\'s words clear of its arrow whatever padding it asks for', () => {
     const css = readFileSync(join(process.cwd(), 'src/index.css'), 'utf8');
     expect(css).toMatch(/select:not\(\[class\*='pr-'\]\) \{\s*padding-right/);
+  });
+});
+
+/**
+ * A name with no spaces cannot wrap, so one long category widened the whole
+ * table and took the last digits of every amount off a phone (2 Jan 2027).
+ */
+describe('report tables, on a phone', () => {
+  const folder = join(process.cwd(), 'src/pages/reports');
+  const reports = readdirSync(folder)
+    .filter(file => file.endsWith('.tsx'))
+    .filter(file => {
+      const source = readFileSync(join(folder, file), 'utf8');
+      return source.includes('COLUMN_FROM') && source.includes('scope="row"');
+    });
+
+  it('finds the reports it is about', () => {
+    expect(reports).toContain('SpendingByCategoryReport.tsx');
+    expect(reports.length).toBeGreaterThan(5);
+  });
+
+  it.each(reports)('%s lets a long name wrap', file => {
+    expect(readFileSync(join(folder, file), 'utf8')).toMatch(/<th scope="row"[^>]*\$\{NAME_WRAPS\}/);
   });
 });

@@ -17,7 +17,8 @@ import { capSeriesWithRemainder, categoricalColor, useCategoricalRamp, useChartT
 import { legendText } from '../../components/charts/ChartLegendText';
 import { formatCount } from '../../utils/localeFormat';
 import { NarrowLine } from '../../components/reports/NarrowLine';
-import { COLUMN_FROM } from '../../components/reports/narrowColumns';
+import { BreakableName } from '../../components/common/BreakableName';
+import { COLUMN_FROM, NAME_WRAPS } from '../../components/reports/narrowColumns';
 import { ReportOrderBy, SortHeading, type SortColumn } from '../../components/reports/ReportSort';
 import { buildSpendingGroups, sortSpendingGroups, type SpendingGroup, type SpendingLine } from '../../utils/spendingByGroup';
 import { useViewChoice, useViewSwitch } from '../../hooks/useViewChoice';
@@ -137,14 +138,14 @@ export default function SpendingByCategoryReport({ picker, focus }: ReportViewPr
           look.heading ? 'bg-gray-50 dark:bg-gray-700' : ''
         } ${look.focused ? ARRIVAL_ROW_CLASS : ''}`}
       >
-        <th scope="row" className={`py-2 pr-3 text-left font-normal ${look.heading ? 'pl-4 md:pl-6' : 'pl-8 md:pl-12'}`}>
+        <th scope="row" className={`py-2 pr-3 text-left font-normal ${NAME_WRAPS} ${look.heading ? 'pl-4 md:pl-6' : 'pl-8 md:pl-12'}`}>
           <button
             type="button"
             onClick={() => drillInto(look.categoryIds, line.name, line.total)}
             className={`text-left text-sm ${ink} hover:underline rounded`}
             title={`${line.name} — view these transactions`}
           >
-            {line.name}
+            <span><BreakableName name={line.name} /></span>
           </button>
           <NarrowLine until="md">
             {formatCount(line.count)} {line.count === 1 ? 'transaction' : 'transactions'}

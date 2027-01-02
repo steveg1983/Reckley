@@ -13,7 +13,7 @@ import type { ReportViewProps } from './types';
 import { getDateLocale } from '../../utils/dateFormatter';
 import { formatCount } from '../../utils/localeFormat';
 import { NarrowLine } from '../../components/reports/NarrowLine';
-import { COLUMN_FROM } from '../../components/reports/narrowColumns';
+import { COLUMN_FROM, NAME_WRAPS } from '../../components/reports/narrowColumns';
 
 /**
  * "Account balances" — the Microsoft Money statement: what each account was
@@ -168,7 +168,7 @@ export default function AccountBalancesReport({ picker }: ReportViewProps): Reac
                   </tr>
                   {group.rows.map(row => (
                     <tr key={row.accountId} className="border-t border-gray-50 dark:border-gray-700/50">
-                      <th scope="row" className="px-3 py-2 text-left font-normal">
+                      <th scope="row" className={`px-3 py-2 text-left font-normal ${NAME_WRAPS}`}>
                         {/* The underline is the whole hover (stock-blue ruling,
                             28 Aug 2026, and ACCOUNT_ROW_NAME_LINK_CLASS before
                             it): the row already declares its resting ink, and a

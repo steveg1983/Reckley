@@ -1228,6 +1228,9 @@ is which, check every line, save the ones that are ready.
   hidden. The order is a view choice and follows the account.
 - **In the transactions behind a figure, colour is which way the money went**, not which side of the report it is on. A credit
   among spending is green, says "(credit)" and has no brackets: brackets mean money out.
+- ⚠️ **A name with no spaces cannot wrap, and widens its table**: one long category took the last digits of every amount off a
+  phone. The cell that holds a report row's name takes `NAME_WRAPS` (`components/reports/narrowColumns`), and `BreakableName`
+  lets a name break after a slash. Look at a report over a YEAR: a month had no long name in it, and passed.
 
 ### Another ledger, and no sample data (2027‑01‑02)
 
