@@ -3,7 +3,6 @@
  */
 
 import type { Account, Transaction, Budget, Goal, Category, RecurringTransaction, Investment } from './index.js';
-import type { TestDataProgress, TestDataSeedResult } from './testData.js';
 
 export interface Tag {
   id: string;
@@ -48,13 +47,4 @@ export interface AppState {
    * then call this so the stale snapshot goes with it.
    */
   resetLoadedData: () => Promise<void>;
-  /**
-   * Create the sample dataset in whichever store this session is backed by,
-   * through the ordinary service layer. Resolves with what was actually
-   * written; rejects if a write failed, so the caller can say so rather than
-   * closing on a silent no-op.
-   */
-  loadTestData: (
-    onProgress?: (progress: TestDataProgress) => void
-  ) => Promise<TestDataSeedResult>;
 }

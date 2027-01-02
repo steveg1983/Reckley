@@ -121,6 +121,8 @@ export const localPreferencesTransport = (
   };
 
   return {
+    startsEmpty: true,
+
     async read(userId: string): Promise<PreferencesDocument | null> {
       mine(userId);
       const result = await transport.call('read_preferences', { user_id: owner });

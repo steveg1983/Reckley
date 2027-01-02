@@ -79,6 +79,9 @@ export const WidgetSettings: ServicePanel = settingsPanel('WidgetSettings');
 /** A browser always fetches exchange rates, so there is nothing to choose. */
 export const ExchangeRatesSettings: ServicePanel = () => null;
 
+/** An account is not a file: signing out is how to leave it. */
+export const LedgerFilePanel: ServicePanel = () => null;
+
 /** Delete the whole account — Stripe, rows, and the Clerk identity. */
 export const DangerZone: ServicePanel = settingsPanel('DangerZone');
 

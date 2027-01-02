@@ -13,7 +13,7 @@
  *     @clerk/clerk-react          `useUser()`, at the top of the provider
  *     services/userIdService      the Clerk↔database-uuid translator
  *     services/autoSyncService    a background push to a server
- *     utils/demoData              sample rows written into the browser store
+ *     utils/demoSeed              sample rows written into the browser store
  *
  * All four are in ONE contiguous region of ONE effect — the seventy lines
  * between *"is Clerk loaded?"* and *"read the ledger"*. Nothing else in the file

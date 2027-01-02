@@ -160,6 +160,20 @@ describe('the one-time lift', () => {
     expect(store.row?.values.accountsSortMode).toBe('balance-asc');
   });
 
+  it('lifts nothing into a store that starts empty, whatever the last ledger left here', async () => {
+    const store = { ...transport(null), startsEmpty: true };
+    const service = new PreferencesService({
+      mirror: mirror({ dashboardKeyAccounts: '["another-ledgers-account"]' }),
+      transport: store,
+      ...immediate,
+    });
+
+    await service.attach('user-1');
+
+    expect(service.getItem('dashboardKeyAccounts')).toBeNull();
+    expect(service.getDocument().values).toEqual({});
+  });
+
   it('lifts nothing from an empty browser, and still creates the row', async () => {
     const store = transport(null);
     const service = new PreferencesService({ mirror: mirror(), transport: store, ...immediate });

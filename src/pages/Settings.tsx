@@ -2,7 +2,7 @@ import PageWrapper from '../components/PageWrapper';
 // Through the seam, not by path: the billing card and the sign-out are both
 // about the hosted SERVICE rather than about the ledger, and a device edition
 // has neither. See src/editions/service.ts.
-import { SubscriptionStatus, SignOutPanel } from '@service';
+import { LedgerFilePanel, SubscriptionStatus, SignOutPanel } from '@service';
 import { releaseLine } from '../lib/appRelease';
 import { Link, useLocation } from 'react-router-dom';
 import { CHROME_HAS_HOSTED_PAGES } from '@chrome';
@@ -63,6 +63,9 @@ export default function Settings() {
       <div className="mb-6">
         <SubscriptionStatus />
       </div>
+
+      {/* The desktop's alone: which file this is, and the way to another. */}
+      <LedgerFilePanel />
 
       {/* Until 2 January 2027 this page led nowhere: the three pages it stands
           for were only in the menu above it. */}

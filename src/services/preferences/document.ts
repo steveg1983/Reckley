@@ -112,6 +112,12 @@ export function parsePreferencesDocument(raw: unknown): PreferencesDocument {
  * a stale machine's over a fresh one's.
  */
 export interface PreferencesTransport {
+  /**
+   * True for a store nothing is lifted into: a ledger file. What the window
+   * remembers there is the LAST ledger's tags, typed exchange rates and muted
+   * budgets, and until 2 January 2027 a new ledger was given them.
+   */
+  readonly startsEmpty?: boolean;
   read(userId: string): Promise<PreferencesDocument | null>;
   write(userId: string, document: PreferencesDocument): Promise<void>;
 }

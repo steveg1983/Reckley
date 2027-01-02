@@ -119,6 +119,7 @@ import { deviceAttachmentMarks, deviceAttachmentStore } from '../attachmentFolde
 import { attachEach } from '../../services/attachments/attachmentPlace';
 import { refuseAttachment } from '../../services/attachments/attachmentRules';
 import { ExchangeRatesSettings as ExchangeRatesCard } from '../ExchangeRatesSettings';
+import { LedgerFileCard } from '../SwitchLedger';
 import type { BankConnection } from '../../services/bankConnectionService';
 import type {
   ServiceBankConnections,
@@ -171,6 +172,9 @@ export const WidgetSettings: ServicePanel = () => null;
  * and the ones entered by hand (owner, 30 Dec 2026).
  */
 export const ExchangeRatesSettings: ServicePanel = ExchangeRatesCard;
+
+/** Which file is open, and the way to open another. */
+export const LedgerFilePanel: ServicePanel = LedgerFileCard;
 
 /** No account with anybody to close. See the header for where the wipe lives. */
 export const DangerZone: ServicePanel = () => null;

@@ -584,6 +584,10 @@ describe('the desktop window, with a ledger open', () => {
     // rather than a disabled button or an apology.
     expect(screen.queryByRole('button', { name: /sign out/i })).toBeNull();
     expect(screen.queryByText(/Signed in/i)).toBeNull();
+    // What it has instead: the file that is open, and the way to another.
+    expect(screen.getByRole('heading', { name: 'This ledger' })).toBeInTheDocument();
+    expect(screen.getByText(LEDGER.path)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open another ledger…' })).toBeInTheDocument();
   });
 
   it('says on SETTINGS the version tauri.conf.json names — the number the About box shows', async () => {

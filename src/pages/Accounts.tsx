@@ -1687,8 +1687,7 @@ function AccountsList() {
                             answer, so it gets one instead of a parser artefact.
 
                             `Account.lastUpdated` is typed as a required Date but
-                            is not one at runtime on every path — see the note in
-                            utils/demoData, where the field was simply missing. */}
+                            is not one at runtime on every path. */}
                         {/* DESKTOP ONLY, from `sm` up (owner, 16 August). Two
                             timestamp lines under every account is three lines
                             of chrome per row on a phone, where vertical space

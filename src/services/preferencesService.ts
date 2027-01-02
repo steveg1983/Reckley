@@ -687,7 +687,7 @@ export class PreferencesService implements PreferenceStorage {
       // correct and costs one insert.
       this.document = {
         version: PREFERENCES_DOCUMENT_VERSION,
-        values: { ...this.readMirror(), ...this.document.values },
+        values: { ...(transport.startsEmpty ? {} : this.readMirror()), ...this.document.values },
       };
       this.loaded = true;
       this.scheduleWrite();

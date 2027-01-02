@@ -1699,7 +1699,7 @@ export function ImprovedDashboard() {
                   <span
                     // The fourth rung is a progress fill, not a severity: at
                     // 60–80% used nothing is wrong yet. So it wears the app's
-                    // meter colour (LoadTestDataModal, MsMoneyImportModal,
+                    // meter colour (MsMoneyImportModal,
                     // ImportProgress) rather than a stock blue between the
                     // yellow and the green (ruling, 28 Aug 2026).
                     className={`block h-full transition-all duration-300 ${

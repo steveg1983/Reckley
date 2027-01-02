@@ -3,7 +3,7 @@ import { lazyWithRecovery } from '../../utils/lazyWithRecovery';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { readDuplicateSweepSession, type DuplicateSweepSession } from '../../utils/duplicateSweepSession';
 import { useApp } from '../../contexts/AppContextSupabase';
-import { DeleteIcon, DatabaseIcon, RefreshCwIcon } from '../../components/icons';
+import { DeleteIcon, RefreshCwIcon } from '../../components/icons';
 import { Modal, ModalBody } from '../../components/common/Modal';
 import { LoadingState } from '../../components/loading/LoadingState';
 import { createScopedLogger } from '../../loggers/scopedLogger';
@@ -40,7 +40,6 @@ const DuplicateSweepModal = lazyWithRecovery(() => import('../../components/Dupl
 // Backups", on by default, generated a key, encrypted with it and threw it
 // away, making its own output unreadable by anyone, forever. What replaces it
 // is a real export (Manage → Export) and a real restore (below).
-const LoadTestDataModal = lazyWithRecovery(() => import('../../components/LoadTestDataModal'));
 const dataManagementLogger = createScopedLogger('DataManagementPage');
 
 /**
@@ -83,7 +82,6 @@ export default function DataManagementSettings() {
     []
   );
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [showTestDataConfirm, setShowTestDataConfirm] = useState(false);
   const [showDuplicateSweep, setShowDuplicateSweep] = useState(false);
   const [showBankConnections, setShowBankConnections] = useState(initialBankingOpsUrlState.modalOpen);
   const [showBankConnectionsWithCriticalFilter, setShowBankConnectionsWithCriticalFilter] = useState(initialBankingOpsUrlState.onlyAboveThreshold);
@@ -225,14 +223,6 @@ export default function DataManagementSettings() {
         <h1 className="text-page font-semibold text-gray-900 dark:text-white">Data Management</h1>
       </div>
 
-      {/* Retired 2026-08-07: the orange "Test Data Active" banner and the
-          "Reload Test Data" button label. Both read a `hasTestData` flag that
-          nothing could keep true to reality — delete the seeded accounts by
-          hand, restore a backup over the top, or clear data on another device
-          and a stored boolean still claims sample data is present. The seeded
-          rows are ordinary rows; the app cannot tell them apart, so it should
-          not claim to. */}
-
       {/* Bank connection MANAGEMENT lives on the Accounts page now; this page
           keeps only the URL-driven modal below so ops alert deep links
           (banking incident emails) keep working. */}
@@ -256,28 +246,16 @@ export default function DataManagementSettings() {
       <div className="rounded-2xl border border-red-200 dark:border-red-900/50 bg-white dark:bg-gray-800 shadow-sm p-6 mb-6">
         <h3 className="text-card font-semibold text-red-700 dark:text-red-400 mb-1">Danger Zone</h3>
         <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">Irreversible actions — handle with care.</p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <button
-            onClick={() => setShowTestDataConfirm(true)}
-            className="text-left rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors p-3 flex items-center gap-3"
-          >
-            <span className="shrink-0 grid place-items-center h-9 w-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300"><DatabaseIcon size={18} /></span>
-            <span className="min-w-0">
-              <span className="block text-sm font-medium text-gray-900 dark:text-white">Load Test Data</span>
-              <span className="block text-xs text-gray-500 dark:text-gray-400">Adds sample data to explore features</span>
-            </span>
-          </button>
-          <button
-            onClick={() => setShowDeleteConfirm(true)}
-            className="text-left rounded-xl border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors p-3 flex items-center gap-3"
-          >
-            <span className="shrink-0 grid place-items-center h-9 w-9 rounded-lg bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400"><DeleteIcon size={18} /></span>
-            <span className="min-w-0">
-              <span className="block text-sm font-medium text-red-700 dark:text-red-400">Clear All Data</span>
-              <span className="block text-xs text-gray-500 dark:text-gray-400">Permanently delete everything</span>
-            </span>
-          </button>
-        </div>
+        <button
+          onClick={() => setShowDeleteConfirm(true)}
+          className="w-full md:w-1/2 text-left rounded-xl border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors p-3 flex items-center gap-3"
+        >
+          <span className="shrink-0 grid place-items-center h-9 w-9 rounded-lg bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400"><DeleteIcon size={18} /></span>
+          <span className="min-w-0">
+            <span className="block text-sm font-medium text-red-700 dark:text-red-400">Clear All Data</span>
+            <span className="block text-xs text-gray-500 dark:text-gray-400">Permanently delete everything</span>
+          </span>
+        </button>
       </div>
 
       {/* Delete Confirmation Dialog: nothing closes it while it is deleting. */}
@@ -385,17 +363,6 @@ export default function DataManagementSettings() {
             </div>
         </ModalBody>
       </Modal>
-
-      {/* Load test data — the dialog owns the whole run (confirm → progress →
-          what was actually created), so it is mounted only while open. */}
-      {showTestDataConfirm && (
-        <Suspense fallback={<LoadingState />}>
-          <LoadTestDataModal
-            isOpen={showTestDataConfirm}
-            onClose={() => setShowTestDataConfirm(false)}
-          />
-        </Suspense>
-      )}
 
       {/* Tool modals — mounted ONLY while open. Rendering a React.lazy
           component (even closed, returning null) forces its chunk to download

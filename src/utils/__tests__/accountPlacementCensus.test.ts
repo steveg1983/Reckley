@@ -107,7 +107,6 @@ const LEDGER: Record<string, Status> = {
   // places nothing.
   'src/services/import/msMoney/mnyReader.ts': 'not-a-placement',
   'src/data/defaultTestData.ts': 'not-a-placement',
-  'src/utils/testDataset.ts': 'not-a-placement',
   'src/services/api/accountMapping.ts': 'not-a-placement', // DB row → Account
 };
 

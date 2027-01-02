@@ -297,6 +297,7 @@ describe('the edition seams', () => {
       'SpreadsheetExport',
       'writeSpreadsheet'
     ]);
+    // Nineteen since 2 Jan 2027: which ledger file is open, the device's own card.
     // Eighteen since 1 Jan 2027: the Session Timeout box, which this edition drew
     // over a guard it does not have. Seventeen since 31 Dec 2026: this edition keeps attached files, in a
     // folder beside the ledger, and three members came with adding one while a
@@ -311,6 +312,7 @@ describe('the edition seams', () => {
       'BankingCriticalIncidentBadge',
       'DangerZone',
       'ExchangeRatesSettings',
+      'LedgerFilePanel',
       'NewTransactionAttachments',
       'PhoneNotificationSettings',
       'SessionGuard',

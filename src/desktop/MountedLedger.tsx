@@ -68,6 +68,7 @@ import { currentDeviceIdentity } from '../services/local/deviceIdentity';
 import { DESKTOP_ROUTES, type DesktopPath } from './routes';
 import { LicenceStatusLine } from './LicenceScreen';
 import { useShellInvoke } from './shellInvoke';
+import { SwitchLedger } from './SwitchLedger';
 import { formatCount } from '../utils/localeFormat';
 
 const Dashboard = lazyWithPreload(() => import(/* webpackChunkName: "dashboard" */ '../pages/Dashboard'));
@@ -202,6 +203,7 @@ function OpenLedgerScreen(): ReactElement {
           : 'A copy of these rows is held by your account as well as by this file.'}{' '}
         {capabilities.edition === 'device' ? 'Local edition.' : 'Cloud edition.'}
       </p>
+      <SwitchLedger />
       {/* THE WINDOW'S SETTINGS SURFACE, and the reason the licence line is here
           rather than on the shared Settings page: `pages/Settings` is the same
           module the cloud edition serves, and a licence is a thing only this
