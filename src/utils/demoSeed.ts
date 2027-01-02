@@ -1,10 +1,8 @@
 /**
  * Seeding the demo's ledger into the store the app reads.
  *
- * Split out of `utils/demoData.ts` in the mount slice's second half. That file
- * is the sample finances and is now edition-blind object literals; this is the
- * one function that wrote them somewhere, and where it writes them is a browser.
- * `demoData.ts`'s header carries the measurement that asked for the split.
+ * The finances themselves are `demo/showcaseLedger.ts`; this is the one function
+ * that writes them somewhere, and where it writes them is a browser.
  *
  * There is no device half of this and there will not be one. Demo mode is
  * `?demo=true` on a hosted app — a way of showing a stranger the product without

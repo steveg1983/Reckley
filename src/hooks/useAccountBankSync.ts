@@ -13,7 +13,7 @@ import { createScopedLogger } from '../loggers/scopedLogger';
 // `hooks/accountBankLinks.ts` in the mount slice's second half, and are
 // re-exported here so nothing that already imported one of them changed.
 //
-// The reason is the one `utils/demoData.ts` has: a pure helper sharing a module
+// A pure helper sharing a module
 // with a cloud hook is a pure helper nothing cloud-free can use.
 // `components/dashboard/ImprovedDashboard.tsx` and `pages/AccountTransactions.tsx`
 // import `buildAccountBankLinks` and nothing else from here, and that one import

@@ -100,16 +100,6 @@ export const CLOUD_ALIAS: Readonly<Record<string, string>> = {
  * Nothing was lost by the removal, which is the test of whether it should go: if
  * any of those four ever comes back to that file, four other entries fail.
  *
- * ── WHY THE DEMO BAN MOVED TO `utils/demoSeed.ts` ───────────────────────────
- *
- * The same shape of correction, one layer down. `utils/demoData.ts` was banned
- * for *"sample data written into the browser store"*, and that was two things in
- * one file: object literals, which are edition-blind, and the one function that
- * writes them into `services/storageAdapter`. `utils/testDataset.ts` — Settings
- * → "Load Test Data" — imports five of the literals, so the ban made a perfectly
- * local feature unreachable on a device. The seeding is `demoSeed.ts` now and
- * the ban is on that.
- *
  * ── WHY `loggers/scopedLogger.ts` IS NO LONGER ON THIS LIST ─────────────────
  *
  * It was, from slice 27 until the mount slice, and it was always a stand-in: the

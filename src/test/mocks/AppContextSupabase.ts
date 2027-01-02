@@ -12,7 +12,6 @@ import type { Category, DismissalKind, SuggestionDismissal, Transaction } from '
 // borrowing it here is what keeps the two from drifting apart.
 import type { TransactionDescription } from '../../contexts/AppContextSupabase';
 import type { DataPortCapabilities } from '../../services/port';
-import type { TestDataSeedResult } from '../../utils/testDataset';
 import { NO_SURVIVORS, type DeleteTransactionOutcome } from '../../utils/transferSurvivorRelease';
 import type {
   DecimalAccount,
@@ -88,15 +87,6 @@ const baseValue = {
   refreshFailed: false,
   capabilities: deviceCapabilities,
   resetLoadedData: asyncNoop,
-  // Async and counting, like the real thing: callers await it and read the
-  // result to report what was created.
-  loadTestData: async (): Promise<TestDataSeedResult> => ({
-    categoriesCreated: 0,
-    accounts: 0,
-    transactions: 0,
-    budgets: 0,
-    goals: 0
-  }),
   saveCustomReport: async () => { throw new Error('not available in mock'); },
   deleteCustomReport: asyncNoop,
   addAccount: noop,

@@ -1229,6 +1229,15 @@ is which, check every line, save the ones that are ready.
 - **In the transactions behind a figure, colour is which way the money went**, not which side of the report it is on. A credit
   among spending is green, says "(credit)" and has no brackets: brackets mean money out.
 
+### Another ledger, and no sample data (2027‑01‑02)
+
+- **`desktop/SwitchLedger` closes the open file and goes back to the chooser**, from the ledger's own screen and from Settings
+  (`LedgerFilePanel`, the device's own member of `@service`). ⚠️ It reloads the window, always: `@data` is bound to one file when
+  the app loads, so swapping files under a mounted page would write one ledger's rows into another.
+- ⚠️ **A store that `startsEmpty` is given nothing from the window.** A new ledger used to take the last one's settings: its tags,
+  typed exchange rates, watchlist and muted budgets.
+- **"Load Test Data" is gone** (owner): it put sample accounts into a real ledger, and the demo does that job.
+
 ### Shortcuts on a Mac, and the first day of a window (2026‑12‑30)
 
 - ⚠️ **A shortcut with Alt asks `shortcutKey(event)`, never `event.key`.** Option changes what a Mac key

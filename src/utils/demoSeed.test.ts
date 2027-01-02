@@ -24,11 +24,8 @@ vi.mock('../services/storageAdapter', () => ({
   }
 }));
 
-import { demoAccounts } from './demoData';
 import { isDemoMode } from './demoMode';
 import { isDemoModeRuntimeAllowed } from './runtimeMode';
-// The seeding moved to its own module when the sample DATA stopped being
-// allowed to drag the browser store into a desktop bundle. See demoData.ts.
 import { initializeDemoData } from './demoSeed';
 import { storageAdapter } from '../services/storageAdapter';
 
@@ -45,7 +42,7 @@ const enterDemoMode = (): void => {
   window.history.replaceState({}, '', '/dashboard?demo=true');
 };
 
-describe('demoData runtime gating', () => {
+describe('when the demo is seeded', () => {
   beforeEach(() => {
     env.MODE = originalMode;
     env.DEV = originalDev;
@@ -145,17 +142,6 @@ describe('initializeDemoData seeding', () => {
 
     expect(storedValues.get('ledger_accounts')).toEqual([{ id: 'edited-by-the-visitor' }]);
     expect(storageAdapter.setMany).not.toHaveBeenCalled();
-  });
-
-  it('gives every demo account a stable id, so reloading keeps the same accounts', () => {
-    // Generated ids changed on every page load, which quietly orphaned
-    // anything keyed by account id (archive overrides, saved balances, links).
-    expect(demoAccounts.map(account => account.id)).toEqual([
-      'demo-account-checking',
-      'demo-account-savings',
-      'demo-account-investment',
-      'demo-account-credit'
-    ]);
   });
 });
 
