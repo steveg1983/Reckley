@@ -51,6 +51,12 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
     body: 'Each payment in the search box now shows its date and its account as well as the amount, so one visit to a shop can be told from the next. The arrow keys keep the line you are on in view. The Settings page also leads straight to App Settings, Data Management and Security.',
   },
   {
+    date: '2027-01-02',
+    area: 'App',
+    title: 'More room for payment names on a small iPad',
+    body: 'On an iPad held sideways, or in a narrow window, an account’s transactions now give more of the line to the description. The Tags column waits until a payment in the account has a tag.',
+  },
+  {
     date: '2027-01-01',
     area: 'Claude',
     title: 'Claude’s net worth matches your Dashboard',

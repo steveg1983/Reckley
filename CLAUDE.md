@@ -1610,6 +1610,14 @@ is which, check every line, save the ones that are ready.
 - A `select`'s room for its arrow is in `index.css` and outweighs `px-3`; only a `pr-` of its own changes it.
 - To see it: a 768px pane, with the `(pointer: coarse)` rules switched on by setting their `mediaText` to `all`.
 
+### The register in a window barely wide enough (2027‑01‑02)
+
+- **Between 1024 and 1280px** (an iPad on its side, a narrow laptop window) `utils/registerNarrowColumns` sets the columns: money
+  is as wide as the account's own longest figure, Category takes a share, and Tags is left out while no payment in the account
+  has one (the View menu says so). Description gets the rest: 234px at 1024 and about 320 at 1133, where it had 180.
+- ⚠️ The widths come from the WHOLE account, never the filtered rows, or the columns shift with every search. A width somebody
+  dragged is used as it is.
+
 ### An opening balance moves the balance (2027‑01‑01)
 
 - **A balance is the opening balance plus the rows.** Account Settings wrote the opening balance alone, so a correction left the
