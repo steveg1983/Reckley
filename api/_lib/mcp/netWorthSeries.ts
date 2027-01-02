@@ -27,13 +27,15 @@
  * which the opening-date rule needs) comes from the database as one minimum
  * per account rather than from the rows themselves.
  *
- * ── PER CURRENCY, NO CONVERSION ─────────────────────────────────────────────
- * The report converts every account into the display currency at each day's
- * rates. This server holds no rate table, so like `reckley_net_worth` it
- * reports one series per currency and says so. For a ledger in one currency
- * the two are the same line.
+ * ── THE REPORT'S LINE, OR ONE PER CURRENCY ──────────────────────────────────
+ * Given the investment valuation and the day's rates, each balance is valued
+ * and then converted at that day's rate before it is summed, as the report
+ * does. With a currency nobody publishes a rate for, there is one line per
+ * currency instead: nothing is added in as it stands.
  */
 
+import type { DayRates } from '../../../src/services/investments/priceConversion.js';
+import { dayOf } from '../../../src/utils/dayKey.js';
 import { toDecimal, type DecimalInstance } from '../../../src/utils/decimal.js';
 import { endOfPoint, netWorthPoints } from '../../../src/utils/netWorthCadence.js';
 import { resolveEffectiveOpeningDatesFromFirstActivity, type OpeningDateAccount } from '../../../src/utils/openingDates.js';
@@ -49,6 +51,14 @@ export interface SeriesRow {
   accountId: string;
   date: Date;
   amount: number;
+}
+
+/** What the report adds to the register: what investments are worth, and the day's rates. */
+export interface SeriesValuing {
+  /** Worth beyond the register on a day, in the account's own currency. */
+  deltaAt: (accountId: string, day: string) => DecimalInstance;
+  /** Everything in this currency, when every account has a rate into it on every point. */
+  into: { currency: string; rates: DayRates | null };
 }
 
 export interface SeriesPoint {
@@ -160,20 +170,34 @@ export function balancesAt(input: BalanceWalkInput, day: Date): BalanceWalk & { 
   return { ...walk, balances: walk.atPoints[0] ?? new Map() };
 }
 
-export function netWorthSeriesByCurrency(input: NetWorthSeriesInput): NetWorthSeriesResult {
+export function netWorthSeriesByCurrency(input: NetWorthSeriesInput, valuing?: SeriesValuing): NetWorthSeriesResult {
   const { accounts, from, to } = input;
   const { points, monthly } = netWorthPoints(from, to);
   if (accounts.length === 0 || points.length === 0) return { series: [], monthly, undatedOpenings: 0 };
 
   const walk = walkBalances(input, points);
-  const currencyOf = new Map(accounts.map(account => [account.id, account.currency]));
-  const currencies = [...new Set(accounts.map(account => account.currency))].sort(byCodePoint);
+  const days = points.map(point => dayOf(point));
+  const rateOn = (currency: string, day: string): DecimalInstance | null =>
+    valuing === undefined ? null
+      : currency === valuing.into.currency ? toDecimal(1)
+        : valuing.into.rates?.(currency, valuing.into.currency, day) ?? null;
+  const target = valuing?.into.currency;
+  const nativeOf = new Map(accounts.map(account => [account.id, account.currency]));
+  const worthAt = walk.atPoints.map((registers, p) => new Map([...registers].map(([accountId, register]) =>
+    [accountId, valuing === undefined ? register : register.plus(valuing.deltaAt(accountId, days[p]))])));
+  // Only money needs a rate: an empty account in a currency nobody publishes
+  // must not cost everybody else their one line.
+  const together = target !== undefined && worthAt.every((worths, p) => [...worths].every(([accountId, worth]) =>
+    worth.isZero() || rateOn(nativeOf.get(accountId)!, days[p]) !== null));
+  const currencyOf = together ? new Map(accounts.map(account => [account.id, target])) : nativeOf;
+  const currencies = [...new Set(currencyOf.values())].sort(byCodePoint);
   const perCurrency = new Map<string, SeriesPoint[]>(currencies.map(currency => [currency, []]));
 
   points.forEach((point, p) => {
     const sides = new Map<string, { assets: DecimalInstance; liabilities: DecimalInstance }>();
-    for (const [accountId, balance] of walk.atPoints[p]) {
+    for (const [accountId, worth] of worthAt[p]) {
       const currency = currencyOf.get(accountId)!;
+      const balance = together && !worth.isZero() ? worth.times(rateOn(nativeOf.get(accountId)!, days[p])!) : worth;
       const side = sides.get(currency) ?? { assets: toDecimal(0), liabilities: toDecimal(0) };
       if (balance.greaterThan(0)) side.assets = side.assets.plus(balance);
       else side.liabilities = side.liabilities.plus(balance.abs());
@@ -191,7 +215,7 @@ export function netWorthSeriesByCurrency(input: NetWorthSeriesInput): NetWorthSe
   });
 
   const counts = new Map<string, number>();
-  for (const account of accounts) counts.set(account.currency, (counts.get(account.currency) ?? 0) + 1);
+  for (const currency of currencyOf.values()) counts.set(currency, (counts.get(currency) ?? 0) + 1);
   return {
     series: currencies.map(currency => ({
       currency,

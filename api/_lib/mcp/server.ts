@@ -57,6 +57,7 @@ import { foreignCurrencyAccountIds } from '../../../src/utils/budgetSpending.js'
 import { balancesAt, netWorthSeriesByCurrency, type SeriesAccount } from './netWorthSeries.js';
 import { FORECAST_TOOL_NAMES, registerForecastTools } from './forecastTools.js';
 import { HOLDINGS_TOOL_NAMES, registerHoldingsTools } from './holdingsTools.js';
+import { INVESTMENTS_AT_COST, investmentWorth } from './investmentWorth.js';
 import { byCodePoint, CHARACTER_LIMIT, fitPage, money, ResponseFormat, responseFormat } from './toolText.js';
 
 export { CHARACTER_LIMIT, money };
@@ -101,6 +102,12 @@ const toSeriesAccount = (account: PortAccount): SeriesAccount => ({
   openingBalanceDate: account.openingBalanceDate === null ? undefined : new Date(`${account.openingBalanceDate}T00:00:00.000Z`),
   balance: account.balance,
 });
+
+/** What an account is worth, where its investments make that more or less than its register. */
+const worthOf = (balance: number, delta: ReturnType<typeof toDecimal>, currency: string): { worth?: string } =>
+  delta.isZero() ? {} : { worth: money(toDecimal(balance).plus(delta).toNumber(), currency) };
+
+const worthWords = ({ worth }: { worth?: string }): string => (worth === undefined ? '' : ` in its register, worth ${worth}`);
 
 /** Rows the payee history will read before it says the answer is partial. */
 const PAYEE_HISTORY_CAP = 2_000;
@@ -267,6 +274,21 @@ export function createReckleyServer(options: ReckleyServerOptions): McpServer {
     return { rows, currency, other_currencies: leftOut > 0 ? 'left_out' : 'converted', leftOut };
   };
 
+  /**
+   * What investments add to the registers over some days, and the person's own
+   * currency with rates into it. At cost, with a sentence saying so, when the
+   * investments could not be read whole.
+   */
+  const worthOver = async (accounts: readonly PortAccount[], from: string, to: string) => {
+    const [ledger, preferences] = await Promise.all([port.investmentLedger(), port.preferenceValues?.() ?? {}]);
+    const values: Record<string, string> = preferences;
+    const display = values[DISPLAY_CURRENCY_KEY] || 'GBP';
+    const { valuation, rates } = await investmentWorth(
+      ledger ?? { holdings: [], events: [], prices: [] }, [display, ...accounts.map(account => account.currency)], from, to, options.loadRates
+    );
+    return { display, rates, deltaAt: valuation.deltaAt, atCost: ledger === null ? INVESTMENTS_AT_COST : null };
+  };
+
   // ── Read tools: every listing ────────────────────────────────────────────
 
   registerForecastTools(server, port, now);
@@ -278,7 +300,7 @@ export function createReckleyServer(options: ReckleyServerOptions): McpServer {
       title: 'List accounts',
       description: `List the person's accounts with today's balance, or with the balance at the end of a past day.
 
-Returns each account's id, name, kind (checking, savings, credit, cash, investment, loan, assets, other), currency, the balance the register shows (opening balance plus every transaction), and what the bank last reported where a feed or statement said. Closed accounts are left out unless include_closed is true.
+Returns each account's id, name, kind (checking, savings, credit, cash, investment, loan, assets, other), currency, the balance the register shows (opening balance plus every transaction), and what the bank last reported where a feed or statement said. An investment account also has its worth: its register counts holdings at what was paid for them, and its worth is at the last recorded prices, which is what the app's Accounts page shows. Closed accounts are left out unless include_closed is true.
 
 With as_of (YYYY-MM-DD), every balance is what the register held at the end of that day — the same figures the net-worth series is built from — and a closed account that still held money then is listed too; the bank's figures are omitted, since they are today's.
 
@@ -308,6 +330,7 @@ Use this first to learn account ids for reckley_search_transactions.`,
           },
           localDate(as_of)
         );
+        const worth = await worthOver(all, as_of, as_of);
         const then = all
           .map(account => ({ account, balance: walk.balances.get(account.id)?.toNumber() ?? account.openingBalance }))
           .filter(({ account, balance }) => include_closed || account.isActive || balance !== 0)
@@ -317,32 +340,37 @@ Use this first to learn account ids for reckley_search_transactions.`,
             type: account.type,
             currency: account.currency,
             balance: money(balance, account.currency),
+            ...worthOf(balance, worth.deltaAt(account.id, as_of), account.currency),
             institution: account.institution,
             closed: !account.isActive,
           }));
-        const body = { as_of, count: then.length, accounts: then };
+        const body = { as_of, count: then.length, accounts: then, ...(worth.atCost === null ? {} : { note: worth.atCost }) };
         if (response_format === ResponseFormat.JSON) {
           return { content: [{ type: 'text', text: JSON.stringify(body, null, 2) }], structuredContent: body };
         }
         const lines = [`# Accounts at the end of ${as_of}`, ''];
-        lines.push(...then.map(account => `- ${account.name} (${account.type}${account.closed ? ', closed' : ''}) · ${account.balance} · id ${account.id}`));
+        lines.push(...then.map(account => `- ${account.name} (${account.type}${account.closed ? ', closed' : ''}) · ${account.balance}${worthWords(account)} · id ${account.id}`));
         if (then.length === 0) lines.push('No accounts held money on that day.');
+        if (worth.atCost !== null) lines.push('', worth.atCost);
         return { content: [{ type: 'text', text: lines.join('\n') }] };
       }
       const accounts = all.filter(account => include_closed || account.isActive);
+      const today = localDay(now());
+      const worth = await worthOver(accounts, today, today);
       const described = accounts.map(account => ({
         id: account.id,
         name: account.name,
         type: account.type,
         currency: account.currency,
         balance: money(account.balance, account.currency),
+        ...worthOf(account.balance, worth.deltaAt(account.id, today), account.currency),
         bank_balance: account.bankBalance === null ? null : money(account.bankBalance, account.currency),
         bank_balance_date: account.bankBalanceDate,
         last_reconciled: account.lastReconciledDate,
         institution: account.institution,
         closed: !account.isActive,
       }));
-      const page = { count: described.length, accounts: described };
+      const page = { count: described.length, accounts: described, ...(worth.atCost === null ? {} : { note: worth.atCost }) };
       if (response_format === ResponseFormat.JSON) {
         return { content: [{ type: 'text', text: JSON.stringify(page, null, 2) }], structuredContent: page };
       }
@@ -352,11 +380,12 @@ Use this first to learn account ids for reckley_search_transactions.`,
       const lines = ['# Accounts', ''];
       for (const account of described) {
         lines.push(
-          `- ${account.name} (${account.type}${account.closed ? ', closed' : ''}) · ${account.balance}` +
+          `- ${account.name} (${account.type}${account.closed ? ', closed' : ''}) · ${account.balance}${worthWords(account)}` +
             (account.bank_balance ? ` · bank says ${account.bank_balance} as of ${account.bank_balance_date ?? 'an unknown date'}` : '') +
             ` · id ${account.id}`
         );
       }
+      if (worth.atCost !== null) lines.push('', worth.atCost);
       return { content: [{ type: 'text', text: lines.join('\n') }] };
     }
   );
@@ -787,9 +816,9 @@ Give from and to as YYYY-MM-DD, inclusive.`,
     'reckley_net_worth',
     {
       title: 'Net worth today',
-      description: `What the person owns and owes today, from the register: assets are the accounts with a positive balance, liabilities the size of the negative ones, net worth the difference — the Dashboard's rule — reported per currency, since this tool converts nothing.
+      description: `What the person owns and owes today, as the app's Dashboard has it: assets are the accounts worth more than nothing, liabilities the size of those below it, net worth the difference. Investments count at the last recorded prices, and closed accounts are left out.
 
-Ledger figures only: an investment account counts at the value its register carries, not at today's prices, and closed accounts are left out. For the balances behind these totals use reckley_list_accounts; for how it has changed, reckley_net_worth_series.`,
+Where accounts are in more than one currency, "total" is everything in the person's own at the published rates, and each currency is given apart as well. Quote the total; never add the currencies up. For the balances behind these totals use reckley_list_accounts; for how it has changed, reckley_net_worth_series.`,
       inputSchema: z.strictObject({
         response_format: responseFormat,
       }),
@@ -798,31 +827,53 @@ Ledger figures only: an investment account counts at the value its register carr
     async ({ response_format }) => {
       const accounts = (await port.listAccounts()).filter(account => account.isActive);
       interface Side { assets: ReturnType<typeof toDecimal>; liabilities: ReturnType<typeof toDecimal>; counted: number }
+      const today = localDay(now());
+      const worth = await worthOver(accounts, today, today);
       const byCurrency = new Map<string, Side>();
-      for (const account of accounts) {
-        const amount = toDecimal(account.balance);
-        if (amount.isZero()) continue;
-        const side = byCurrency.get(account.currency) ?? { assets: toDecimal(0), liabilities: toDecimal(0), counted: 0 };
+      const nothing = (): Side => ({ assets: toDecimal(0), liabilities: toDecimal(0), counted: 0 });
+      const everything = nothing();
+      const noRate = new Set<string>();
+      const count = (side: Side, amount: ReturnType<typeof toDecimal>): void => {
         if (amount.isNegative()) side.liabilities = side.liabilities.plus(amount.abs());
         else side.assets = side.assets.plus(amount);
         side.counted += 1;
-        byCurrency.set(account.currency, side);
+      };
+      for (const { id, balance, currency } of accounts) {
+        const amount = toDecimal(balance).plus(worth.deltaAt(id, today));
+        if (amount.isZero()) continue;
+        const side = byCurrency.get(currency) ?? nothing();
+        count(side, amount);
+        byCurrency.set(currency, side);
+        const rate = currency === worth.display ? toDecimal(1) : worth.rates?.(currency, worth.display, today) ?? null;
+        if (rate === null) noRate.add(currency);
+        else count(everything, amount.times(rate));
       }
-      const currencies = Array.from(byCurrency.entries()).sort(([a], [b]) => byCodePoint(a, b)).map(([currency, side]) => ({
+      const figures = (side: Side, currency: string) => ({
         currency,
         assets: money(side.assets.toNumber(), currency),
         liabilities: money(side.liabilities.toNumber(), currency),
         net_worth: money(side.assets.minus(side.liabilities).toNumber(), currency),
         accounts_counted: side.counted,
-      }));
-      const body = { as_of: dayOf(new Date()), open_accounts: accounts.length, currencies };
+      });
+      const currencies = Array.from(byCurrency.entries()).sort(([a], [b]) => byCodePoint(a, b)).map(([currency, side]) => figures(side, currency));
+      const converted = currencies.some(({ currency }) => currency !== worth.display);
+      const total = converted && noRate.size === 0 ? figures(everything, worth.display) : null;
+      const notes = [
+        'Investments are at the last recorded prices. Closed accounts are left out.',
+        ...(total === null ? [] : [`The total is in ${worth.display} at the published rates, which can be a little different from the live ones on the Dashboard.`]),
+        ...(noRate.size > 0 ? [`There is no total: no exchange rate for ${[...noRate].sort(byCodePoint).join(', ')}.`] : []),
+        ...(worth.atCost === null ? [] : [worth.atCost]),
+      ];
+      const body = { as_of: today, open_accounts: accounts.length, ...(total === null ? {} : { total }), currencies, notes };
       if (response_format === ResponseFormat.JSON) {
         return { content: [{ type: 'text', text: JSON.stringify(body, null, 2) }], structuredContent: body };
       }
       const lines = [`# Net worth as of ${body.as_of}`, ''];
-      lines.push(...currencies.map(c => `- ${c.currency}: own ${c.assets}, owe ${c.liabilities}, net ${c.net_worth} (${c.accounts_counted} accounts)`));
+      const line = (c: ReturnType<typeof figures>): string => `own ${c.assets}, owe ${c.liabilities}, net ${c.net_worth} (${c.accounts_counted} accounts)`;
+      if (total !== null) lines.push(`Everything in ${total.currency}: ${line(total)}`, '');
+      lines.push(...currencies.map(c => `- ${c.currency}: ${line(c)}`));
       if (currencies.length === 0) lines.push('No open accounts with a balance.');
-      lines.push('', 'Register figures: investments at their ledger value, no currency conversion, closed accounts excluded.');
+      lines.push('', ...notes);
       return { content: [{ type: 'text', text: lines.join('\n') }] };
     }
   );
@@ -831,9 +882,9 @@ Ledger figures only: an investment account counts at the value its register carr
     'reckley_net_worth_series',
     {
       title: 'Net worth over time',
-      description: `What the person was worth on each day or month-end across a period, from the register: the same points and the same figures as the app's Net Worth report, one line per currency. Daily points for a window of about three months or less, month-end points beyond that, always ending on the last day asked for.
+      description: `What the person was worth on each day or month-end across a period, with the same points and the same figures as the app's Net Worth report, in the person's own currency. Daily points for a window of about three months or less, month-end points beyond that, always ending on the last day asked for.
 
-Every account that has ever held money is counted, closed ones included, so a point in the past carries what was open then. An opening balance counts from the day the account opened, as the report dates it. Ledger figures only: investments at their register value, no currency conversion. Defaults to the twelve whole months ending today.
+Every account that has ever held money is counted, closed ones included, so a point in the past carries what was open then. An opening balance counts from the day the account opened, as the report dates it. Investments count at the last price recorded by each day, and other currencies at each day's published rate. With no rate for one of them there is a line for each currency instead, and they are not to be added up. Defaults to the twelve whole months ending today.
 
 For today's figure alone use reckley_net_worth; for the balances behind a point use reckley_list_accounts.`,
       inputSchema: z.strictObject({
@@ -866,6 +917,7 @@ For today's figure alone use reckley_net_worth; for the balances behind a point 
       const activity = firstActivity === null
         ? null
         : new Map(Array.from(firstActivity, ([id, day]) => [id, new Date(`${day}T00:00:00.000Z`).getTime()]));
+      const worth = await worthOver(accounts, from, to);
       const result = netWorthSeriesByCurrency({
         accounts: accounts.map(account => ({
           id: account.id,
@@ -879,9 +931,13 @@ For today's figure alone use reckley_net_worth; for the balances behind a point 
         rows: range.rows.map(row => ({ accountId: row.accountId, date: row.date, amount: row.amount })),
         from: localDate(from),
         to: localDate(to),
-      });
+      }, { deltaAt: worth.deltaAt, into: { currency: worth.display, rates: worth.rates } });
       const notes = [
-        'Register figures: investments at their ledger value, no currency conversion, closed accounts included for the days they held money.',
+        'Investments are at the last price recorded by each day. Closed accounts are included for the days they held money.',
+        ...(result.series.length > 1
+          ? ['One line for each currency, because there is no exchange rate for at least one of them.']
+          : accounts.some(account => account.currency !== worth.display) ? [`Everything is in ${worth.display} at each day's published rates.`] : []),
+        ...(worth.atCost === null ? [] : [worth.atCost]),
         ...(result.undatedOpenings > 0
           ? [`${result.undatedOpenings} ${result.undatedOpenings === 1 ? 'account has' : 'accounts have'} an opening balance with no date, counted from the start of the period.`]
           : []),
@@ -928,7 +984,7 @@ For today's figure alone use reckley_net_worth; for the balances behind a point 
       title: 'One account over a period',
       description: `What happened in one account between two dates: the balance at the start and the end, and the movement between them split into income, spending, transfers in and out (by the other account), revaluations, and money with no category.
 
-Income and spending follow the app's own rule (a refund to a spending category nets spending down; revaluations are neither). Transfers are bookkeeping between the person's own accounts and are totalled by counterpart, so "how much went into the ISA this tax year" is one call with the ISA's id. Dates are YYYY-MM-DD, inclusive.`,
+Income and spending follow the app's own rule (a refund to a spending category nets spending down; revaluations are neither). For an account that holds investments it also gives what it was worth at the start and the end, at the last recorded prices, since its balances count holdings at what was paid. Transfers are bookkeeping between the person's own accounts and are totalled by counterpart, so "how much went into the ISA this tax year" is one call with the ISA's id. Dates are YYYY-MM-DD, inclusive.`,
       inputSchema: z.strictObject({
         account_id: z.string().min(1).describe('The account, from reckley_list_accounts'),
         from: isoDay,
@@ -977,6 +1033,11 @@ Income and spending follow the app's own rule (a refund to a spending category n
       const opening = after.capped ? null : (balancesAt(walkInput, localDate(dayBefore(from))).balances.get(account_id)?.toNumber() ?? account.openingBalance);
       const closing = after.capped ? null : (balancesAt(walkInput, localDate(to)).balances.get(account_id)?.toNumber() ?? account.openingBalance);
       const currency = account.currency;
+      const before = dayBefore(from);
+      const worth = await worthOver([account], before, to);
+      const [gainBefore, gainAfter] = [worth.deltaAt(account_id, before), worth.deltaAt(account_id, to)];
+      const held = opening !== null && closing !== null && !(gainBefore.isZero() && gainAfter.isZero())
+        ? { start: toDecimal(opening).plus(gainBefore), end: toDecimal(closing).plus(gainAfter) } : null;
       const body = {
         account: account.name,
         account_id,
@@ -986,6 +1047,12 @@ Income and spending follow the app's own rule (a refund to a spending category n
         opening_balance: opening === null ? null : money(opening, currency),
         closing_balance: closing === null ? null : money(closing, currency),
         change: opening === null || closing === null ? null : money(closing - opening, currency),
+        ...(held === null ? {} : {
+          worth_at_start: money(held.start.toNumber(), currency),
+          worth_at_end: money(held.end.toNumber(), currency),
+          change_in_worth: money(held.end.minus(held.start).toNumber(), currency),
+        }),
+        ...(worth.atCost === null ? {} : { note: worth.atCost }),
         income: money(flows.income.toNumber(), currency),
         spending: money(flows.expenses.toNumber(), currency),
         revaluation: money(flows.revaluation.toNumber(), currency),
@@ -1005,6 +1072,8 @@ Income and spending follow the app's own rule (a refund to a spending category n
       const lines = [
         `# ${body.account} ${from} to ${to}`,
         `Balance ${body.opening_balance ?? 'unknown'} → ${body.closing_balance ?? 'unknown'}${body.change ? ` (${body.change})` : ''}`,
+        ...(body.worth_at_start ? [`Worth ${body.worth_at_start} → ${body.worth_at_end} (${body.change_in_worth})`] : []),
+        ...(body.note ? [body.note] : []),
         '',
         `- Income ${body.income} · spending ${body.spending} · revaluation ${body.revaluation}`,
         `- Transfers in ${body.transfers_in} · out ${body.transfers_out}`,
