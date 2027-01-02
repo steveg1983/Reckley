@@ -6,6 +6,8 @@ import { sumInOneCurrency, useRatesTo } from '../hooks/useRatesTo';
 import { toDecimal, type DecimalInstance } from '../utils/decimal';
 import { formatDecimal } from '../utils/decimal-format';
 import { RefreshCwIcon, AlertCircleIcon, InfoIcon } from './icons';
+import { NarrowLine } from './reports/NarrowLine';
+import { COLUMN_FROM, NAME_WRAPS } from './reports/narrowColumns';
 // Type-only, so this one costs a bundle nothing either way — and it is moved
 // with its neighbour anyway, because the next person to need a VALUE from this
 // module should find the lifted path already in front of them.
@@ -301,11 +303,11 @@ export default function InvestmentMarketView({
           <thead>
             <tr className="text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
               <th scope="col" className="py-2 pr-3 font-medium">Holding</th>
-              <th scope="col" className="py-2 px-3 font-medium text-right">Units</th>
-              <th scope="col" className="py-2 px-3 font-medium text-right">Avg cost</th>
-              <th scope="col" className="py-2 px-3 font-medium text-right">Price</th>
+              <th scope="col" className={`${COLUMN_FROM.md} py-2 px-3 font-medium text-right`}>Units</th>
+              <th scope="col" className={`${COLUMN_FROM.md} py-2 px-3 font-medium text-right`}>Avg cost</th>
+              <th scope="col" className={`${COLUMN_FROM.md} py-2 px-3 font-medium text-right`}>Price</th>
               <th scope="col" className="py-2 px-3 font-medium text-right">Market value</th>
-              <th scope="col" className="py-2 pl-3 font-medium text-right">Gain / loss</th>
+              <th scope="col" className={`${COLUMN_FROM.md} py-2 pl-3 font-medium text-right`}>Gain / loss</th>
             </tr>
           </thead>
           <tbody>
@@ -329,6 +331,26 @@ export default function InvestmentMarketView({
               const failure = symbolErrors?.get(holding.symbol);
               const daysOld = outOfDate.get(holding.id);
               const label = holdingLabel(holding);
+              // How old the price is and whose it is, under the price.
+              const priceNotes = (
+                <>
+                  {holding.lastUpdated && (
+                    <span className="block text-xs text-gray-500 dark:text-gray-400">
+                      {formatShortDate(holding.lastUpdated)}
+                    </span>
+                  )}
+                  {daysOld !== undefined && (
+                    <span className="block text-xs font-medium text-amber-700 dark:text-amber-300">
+                      {formatCount(daysOld)} days old
+                    </span>
+                  )}
+                  {!isFetched(holding.symbol) && (
+                    <span className="block text-xs text-gray-500 dark:text-gray-400">
+                      You set this price
+                    </span>
+                  )}
+                </>
+              );
 
               return (
                 <tr
@@ -338,12 +360,12 @@ export default function InvestmentMarketView({
                     onOpenRegister ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50' : ''
                   }`}
                 >
-                  <td className="py-3 pr-3">
+                  <td className={`py-3 pr-3 ${NAME_WRAPS}`}>
                     <span className="block font-medium text-gray-900 dark:text-white">
                       {label.title}
                     </span>
                     {label.detail !== null && (
-                      <span className="block text-xs text-gray-500 dark:text-gray-400 truncate max-w-[16rem]">
+                      <span className="block text-xs text-gray-500 dark:text-gray-400 md:truncate md:max-w-[16rem]">
                         {label.detail}
                       </span>
                     )}
@@ -353,14 +375,25 @@ export default function InvestmentMarketView({
                         {failure}.{holding.currentPrice === null ? '' : ' The last price is still used.'}
                       </span>
                     )}
+                    <NarrowLine until="md">
+                      {formatDecimal(holding.quantity, 4)} units, average cost {formatUnitPrice(holding.averageCost, currency)}
+                    </NarrowLine>
+                    <NarrowLine until="md">
+                      {holding.currentPrice === null ? 'Not priced' : (
+                        <>
+                          Price {formatCurrency(holding.currentPrice, currency)}
+                          {priceNotes}
+                        </>
+                      )}
+                    </NarrowLine>
                   </td>
-                  <td className="py-3 px-3 text-right tabular-nums text-gray-900 dark:text-white">
+                  <td className={`${COLUMN_FROM.md} py-3 px-3 text-right tabular-nums text-gray-900 dark:text-white`}>
                     {formatDecimal(holding.quantity, 4)}
                   </td>
-                  <td className="py-3 px-3 text-right tabular-nums text-gray-900 dark:text-white">
+                  <td className={`${COLUMN_FROM.md} py-3 px-3 text-right tabular-nums text-gray-900 dark:text-white`}>
                     {formatUnitPrice(holding.averageCost, currency)}
                   </td>
-                  <td className="py-3 px-3 text-right tabular-nums">
+                  <td className={`${COLUMN_FROM.md} py-3 px-3 text-right tabular-nums`}>
                     {holding.currentPrice === null ? (
                       <span className="text-gray-400 dark:text-gray-500">Not priced</span>
                     ) : (
@@ -368,31 +401,23 @@ export default function InvestmentMarketView({
                         <span className="block text-gray-900 dark:text-white">
                           {formatCurrency(holding.currentPrice, currency)}
                         </span>
-                        {holding.lastUpdated && (
-                          <span className="block text-xs text-gray-500 dark:text-gray-400">
-                            {formatShortDate(holding.lastUpdated)}
-                          </span>
-                        )}
-                        {daysOld !== undefined && (
-                          <span className="block text-xs font-medium text-amber-700 dark:text-amber-300">
-                            {formatCount(daysOld)} days old
-                          </span>
-                        )}
-                        {!isFetched(holding.symbol) && (
-                          <span className="block text-xs text-gray-500 dark:text-gray-400">
-                            You set this price
-                          </span>
-                        )}
+                        {priceNotes}
                       </>
                     )}
                   </td>
-                  <td className="py-3 px-3 text-right tabular-nums text-gray-900 dark:text-white">
+                  <td className="py-3 pl-3 md:pr-3 text-right align-top md:align-middle whitespace-nowrap tabular-nums text-gray-900 dark:text-white">
                     {/* Never £0.00 for "we do not know" — that reads as worthless. */}
                     {holding.marketValue === null
                       ? <span className="text-gray-400 dark:text-gray-500">—</span>
                       : formatCurrency(holding.marketValue, currency)}
+                    {gain !== null && (
+                      <NarrowLine until="md" className={gainTone}>
+                        {gainSign}{formatCurrency(gain, currency)}
+                        {gainPercent && <span className="block">{gainSign}{formatDecimal(gainPercent, 2)}%</span>}
+                      </NarrowLine>
+                    )}
                   </td>
-                  <td className="py-3 pl-3 text-right tabular-nums">
+                  <td className={`${COLUMN_FROM.md} py-3 pl-3 text-right tabular-nums`}>
                     {gain === null ? (
                       <span className="text-gray-400 dark:text-gray-500">—</span>
                     ) : (

@@ -1232,6 +1232,15 @@ is which, check every line, save the ones that are ready.
   phone. The cell that holds a report row's name takes `NAME_WRAPS` (`components/reports/narrowColumns`), and `BreakableName`
   lets a name break after a slash. Look at a report over a YEAR: a month had no long name in it, and passed.
 
+### Long names, and the Portfolio tab on a phone (2027‑01‑02)
+
+- **Every screen was measured with the demo's names joined into one word each.** Names now wrap on the Dashboard's account
+  cards, in Find and in the window behind every figure; a chart's axis shortens them (`utils/chartAxisName`).
+- **The Portfolio tab had its price, value and gain off the edge of every phone**, whatever the names. Two columns there, the
+  rest in `NarrowLine`.
+- ⚠️ **A page fades in, so a measurement that skips what is invisible skips the whole page** and passes. Count what was
+  measured, and plant a fault to see it caught.
+
 ### Another ledger, and no sample data (2027‑01‑02)
 
 - **`desktop/SwitchLedger` closes the open file and goes back to the chooser**, from the ledger's own screen and from Settings

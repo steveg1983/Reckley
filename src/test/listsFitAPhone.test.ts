@@ -89,3 +89,44 @@ describe('report tables, on a phone', () => {
     expect(readFileSync(join(folder, file), 'utf8')).toMatch(/<th scope="row"[^>]*\$\{NAME_WRAPS\}/);
   });
 });
+
+/**
+ * The same name, where it is not a report (2 Jan 2027): Find's account and
+ * category columns took the amounts off an upright iPad, an account's name was
+ * printed over its own balance on the Dashboard, and two charts drew their
+ * longest names off the left-hand edge.
+ */
+describe('a long name with no spaces, elsewhere', () => {
+  const source = (file: string): string => readFileSync(join(process.cwd(), file), 'utf8');
+
+  it('wraps in every column of Find that holds one', () => {
+    const find = source('src/pages/Find.tsx');
+    for (const column of ['accountName(transaction.accountId)', 'categoryLabel(transaction) ||']) {
+      const cell = find.split('<td ').find(part => part.includes('table-cell') && part.includes(`{${column}`));
+      expect(cell).toContain('NAME_WRAPS');
+    }
+  });
+
+  it('wraps on the Dashboard account cards', () => {
+    expect(source('src/components/dashboard/ImprovedDashboard.tsx')).toMatch(/break-words">\s*<p className="[^"]*">\s*\{account\.name\}/);
+  });
+
+  it('wraps in the window behind every figure, whose own width never grows', () => {
+    const cells = source('src/components/IncomeExpenseBreakdownModal.tsx').match(/<td [^>]*\$\{WRAPS\}/g);
+    expect(cells).toHaveLength(3);
+  });
+
+  it.each(['SpendingByPayeeReport.tsx', 'PeriodComparisonReport.tsx'])('is shortened on the axis of %s', file => {
+    expect(source(`src/pages/reports/${file}`)).toContain('chartAxisName(name, ');
+  });
+});
+
+describe('the Portfolio tab, on a phone', () => {
+  // Price, value and gain were all off the right-hand edge, with any name.
+  it('draws two columns, and says the rest beneath them', () => {
+    const view = readFileSync(join(process.cwd(), 'src/components/InvestmentMarketView.tsx'), 'utf8');
+    expect(view.match(/<th scope="col" className="/g)).toHaveLength(2);
+    expect(view.match(/<th scope="col" className=\{`\$\{COLUMN_FROM\.md\}/g)).toHaveLength(4);
+    expect(view.match(/<NarrowLine until="md"/g)).toHaveLength(3);
+  });
+});

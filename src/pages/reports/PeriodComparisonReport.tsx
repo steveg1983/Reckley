@@ -25,6 +25,7 @@ import { getDateLocale } from '../../utils/dateFormatter';
 import { NarrowLine } from '../../components/reports/NarrowLine';
 import { BreakableName } from '../../components/common/BreakableName';
 import { COLUMN_FROM, NAME_WRAPS } from '../../components/reports/narrowColumns';
+import { chartAxisName } from '../../utils/chartAxisName';
 
 /**
  * "This period vs last" — Money's comparison report.
@@ -407,6 +408,7 @@ export default function PeriodComparisonReport({ picker }: ReportViewProps): Rea
                       type="category"
                       dataKey="name"
                       width={170}
+                      tickFormatter={(name: string) => chartAxisName(name, 20)}
                       tick={{ fill: '#6B7280', fontSize: 12 }}
                       interval={0}
                     />
