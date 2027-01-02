@@ -19,8 +19,9 @@ import { formatCount, compareNames } from '../utils/localeFormat';
  *
  * Steve's spec: show the CATEGORY alongside the description and amount,
  * grouped in category sections (with subtotals), and let the user re-sort by
- * clicking any column heading. Rows open the Edit Transaction modal; credits
- * display negative so the list visibly sums to its total.
+ * clicking any column heading. Rows open the Edit Transaction modal. Money in
+ * is green and money out red; a credit among spending is marked "(credit)" and
+ * is taken off the total.
  */
 
 /**
@@ -273,16 +274,16 @@ export default function IncomeExpenseBreakdownModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibleRows, sortKey, sortDir, categoryName, bucket, convert]);
 
-  const colourClass = bucket === 'income'
-    ? 'text-green-600 dark:text-green-400'
-    : bucket === 'expense'
-      ? 'text-red-600 dark:text-red-400'
-      : '';
-
-  // Money in reads green, money out reads red — used for rows, section subtotals
-  // and the footer total, so a section can never disagree with the rows inside it.
-  const signedColour = (amount: number): string =>
-    amount >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400';
+  /**
+   * Money in reads green and money out reads red, on rows, subtotals and the
+   * total alike, whichever side of the report the list came from (owner, 2 Jan
+   * 2027: a credit inside spending was red like the payments round it). On the
+   * spending side a payment out is the positive figure, so it is the other way.
+   */
+  const moneyColour = (value: number): string =>
+    (bucket === 'expense' ? value < 0 : value >= 0)
+      ? 'text-green-600 dark:text-green-400'
+      : 'text-red-600 dark:text-red-400';
 
   const arrow = (key: SortKey): string => (sortKey === key ? (sortDir === 1 ? ' ↑' : ' ↓') : '');
 
@@ -302,7 +303,8 @@ export default function IncomeExpenseBreakdownModal({
 
   const renderRow = (t: SplitExpandedTransaction) => {
     const value = valueOf(t);
-    const rowColour = colourClass || signedColour(value);
+    // Against the grain of its list: a credit in spending, a payment back out of income.
+    const against = (bucket === 'income' || bucket === 'expense') && value < 0;
     return (
       <tr
         key={t.id}
@@ -315,8 +317,8 @@ export default function IncomeExpenseBreakdownModal({
         </td>
         <td className="block sm:table-cell min-w-0 py-2 pr-0 sm:pr-3 text-sm text-gray-900 dark:text-white">
           {t.description}
-          {(bucket === 'income' || bucket === 'expense') && value < 0 && (
-            <span className="ml-2 text-xs text-gray-400 dark:text-gray-500">(credit)</span>
+          {against && (
+            <span className="ml-2 text-xs text-gray-400 dark:text-gray-500">{bucket === 'expense' ? '(credit)' : '(money out)'}</span>
           )}
         </td>
         {inlineFiling && !t.isSplitLine ? (
@@ -363,8 +365,9 @@ export default function IncomeExpenseBreakdownModal({
             {categoryName(t.category)}
           </td>
         )}
-        <td className={`block sm:table-cell py-2 text-sm font-medium text-right whitespace-nowrap tabular-nums ${rowColour}`}>
-          {formatCurrency(value, currencyOf(t.accountId))}
+        <td className={`block sm:table-cell py-2 text-sm font-medium text-right whitespace-nowrap tabular-nums ${moneyColour(value)}`}>
+          {/* Brackets mean money out everywhere else, so a credit has none: its colour and its word say it. */}
+          {formatCurrency(against && bucket === 'expense' ? -value : value, currencyOf(t.accountId))}
         </td>
       </tr>
     );
@@ -419,7 +422,7 @@ export default function IncomeExpenseBreakdownModal({
                           ({section.rows.length})
                         </span>
                       </td>
-                      <td className={`block sm:table-cell py-1.5 text-xs font-semibold text-right tabular-nums ${colourClass || signedColour(section.subtotal)}`}>
+                      <td className={`block sm:table-cell py-1.5 text-xs font-semibold text-right tabular-nums ${moneyColour(section.subtotal)}`}>
                         {formatCurrency(section.subtotal)}
                       </td>
                     </tr>
@@ -446,7 +449,7 @@ export default function IncomeExpenseBreakdownModal({
               ) : (
                 <tr className="flex items-center justify-between sm:table-row border-t-2 border-gray-200 dark:border-gray-600">
                   <td colSpan={3} className="block sm:table-cell pt-3 text-sm font-semibold text-gray-900 dark:text-white">Total</td>
-                  <td className={`block sm:table-cell pt-3 text-sm font-bold text-right tabular-nums ${colourClass || (total !== null ? signedColour(total) : '')}`}>
+                  <td className={`block sm:table-cell pt-3 text-sm font-bold text-right tabular-nums ${total !== null ? moneyColour(total) : ''}`}>
                     {total !== null ? formatCurrency(total) : ''}
                   </td>
                 </tr>

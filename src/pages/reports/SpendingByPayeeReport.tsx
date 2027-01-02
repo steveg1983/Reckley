@@ -7,7 +7,7 @@ import ReportAccountMultiSelect from '../../components/reports/ReportAccountMult
 import ReportDrillModal, { type ReportDrillTarget } from '../../components/reports/ReportDrillModal';
 import ReportExportBar from '../../components/reports/ReportExportBar';
 import UncategorisedReviewBand from '../../components/reports/UncategorisedReviewBand';
-import { buildPayeeTotals, payeeKeyOf, NO_PAYEE_KEY, type PayeeTotalRow } from '../../utils/spendingByPayee';
+import { buildPayeeTotals, payeeKeyOf, sortPayeeTotals, NO_PAYEE_KEY, type PayeeTotalRow } from '../../utils/spendingByPayee';
 import { formatDecimal } from '../../utils/decimal-format';
 import { PERIOD_LABELS } from '../../hooks/usePeriod';
 import type { ReportViewProps } from './types';
@@ -17,6 +17,9 @@ import { getDateLocale } from '../../utils/dateFormatter';
 import { formatCount } from '../../utils/localeFormat';
 import { NarrowLine } from '../../components/reports/NarrowLine';
 import { COLUMN_FROM } from '../../components/reports/narrowColumns';
+import { ReportOrderBy, SortHeading, type SortColumn } from '../../components/reports/ReportSort';
+import { useViewChoice } from '../../hooks/useViewChoice';
+import { PAYEE_REPORT_ORDER } from '../../utils/viewChoices';
 
 /**
  * "Spending by payee" — who the money actually went to.
@@ -34,6 +37,16 @@ import { COLUMN_FROM } from '../../components/reports/narrowColumns';
 const CHART_ROWS = 12;
 
 const SIDE_KEY = 'reportsPayeeSide';
+
+type PayeeField = 'payee' | 'filed' | 'count' | 'seen' | 'share' | 'total';
+const COLUMNS: Readonly<Record<PayeeField, SortColumn<PayeeField>>> = {
+  payee: { field: 'payee', label: 'Payee', first: 'asc', asc: 'Payee, A to Z', desc: 'Payee, Z to A' },
+  filed: { field: 'filed', label: 'Usually filed as', first: 'asc', asc: 'Category, A to Z', desc: 'Category, Z to A' },
+  count: { field: 'count', label: 'Transactions', first: 'desc', asc: 'Fewest transactions', desc: 'Most transactions' },
+  seen: { field: 'seen', label: 'Last seen', first: 'desc', asc: 'Last seen, oldest first', desc: 'Last seen, newest first' },
+  share: { field: 'share', label: 'Share', first: 'desc', asc: 'Smallest share', desc: 'Largest share' },
+  total: { field: 'total', label: 'Total', first: 'desc', asc: 'Lowest total', desc: 'Highest total' },
+};
 
 export default function SpendingByPayeeReport({ picker }: ReportViewProps): React.JSX.Element {
   // The shared ramp. CHART_ROWS is twelve, so colours repeat past the fifth
@@ -61,6 +74,9 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
     () => buildPayeeTotals(sideRows, side, categories, convert),
     [sideRows, side, categories, convert]
   );
+
+  const [sort, setSort] = useViewChoice(PAYEE_REPORT_ORDER);
+  const listed = useMemo(() => sortPayeeTotals(totals.rows, sort), [totals.rows, sort]);
 
   // The datum fields are `payee`/`name`, never `key`: recharts spreads datum
   // fields onto React elements and a `key` field collides with React's
@@ -158,7 +174,7 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
                 <XAxis
                   type="number"
                   tick={{ fill: '#6B7280', fontSize: 12 }}
-                  tickFormatter={(value: number) => formatDecimal(value, 0)}
+                  tickFormatter={(value: number) => formatCount(value)}
                 />
                 <YAxis
                   type="category"
@@ -198,7 +214,7 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
         <div className="p-6 pb-3">
           <h2 className="text-card font-semibold text-theme-heading dark:text-white">Every payee</h2>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Ranked by value, with the category each payee is usually filed under.
+            With the category each payee is usually filed under. Press a heading to change the order.
           </p>
         </div>
         {totals.rows.length === 0 ? (
@@ -206,7 +222,9 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
             No categorised {side === 'income' ? 'income' : 'spending'} in this period
           </p>
         ) : (
-          /* The table scrolls inside its own box; the page never scrolls sideways. */
+          <>
+          <ReportOrderBy columns={Object.values(COLUMNS)} sort={sort} onSort={setSort} until="lg" />
+          {/* The table scrolls inside its own box; the page never scrolls sideways. */}
           <div className="overflow-x-auto rounded-b-2xl">
             <table className="min-w-full text-sm">
               <caption className="sr-only">
@@ -214,28 +232,16 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
               </caption>
               <thead className="bg-gray-50 dark:bg-gray-700/50">
                 <tr>
-                  <th scope="col" className="px-4 lg:px-6 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 lg:min-w-[200px]">
-                    Payee
-                  </th>
-                  <th scope="col" className={`${COLUMN_FROM.lg} px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 min-w-[180px]`}>
-                    Usually filed as
-                  </th>
-                  <th scope="col" className={`${COLUMN_FROM.lg} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
-                    Transactions
-                  </th>
-                  <th scope="col" className={`${COLUMN_FROM.lg} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
-                    Last seen
-                  </th>
-                  <th scope="col" className={`${COLUMN_FROM.lg} px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400`}>
-                    Share
-                  </th>
-                  <th scope="col" className="px-4 lg:px-6 py-2 text-right text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    Total
-                  </th>
+                  <SortHeading column={COLUMNS.payee} sort={sort} onSort={setSort} align="left" className="px-4 lg:px-6" />
+                  <SortHeading column={COLUMNS.filed} sort={sort} onSort={setSort} align="left" from="lg" className="px-3" />
+                  <SortHeading column={COLUMNS.count} sort={sort} onSort={setSort} from="lg" className="px-3" />
+                  <SortHeading column={COLUMNS.seen} sort={sort} onSort={setSort} from="lg" className="px-3" />
+                  <SortHeading column={COLUMNS.share} sort={sort} onSort={setSort} from="lg" className="px-3" />
+                  <SortHeading column={COLUMNS.total} sort={sort} onSort={setSort} className="px-4 lg:px-6" />
                 </tr>
               </thead>
               <tbody>
-                {totals.rows.map(row => (
+                {listed.map(row => (
                   <tr key={row.payee} className="border-t border-gray-50 dark:border-gray-700/50">
                     <th scope="row" className="px-4 lg:px-6 py-2 text-left font-normal">
                       <button
@@ -282,6 +288,7 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
               </tfoot>
             </table>
           </div>
+          </>
         )}
         {totals.rows.some(row => row.payee === NO_PAYEE_KEY) && (
           <p className="px-6 pb-6 pt-3 text-xs text-gray-500 dark:text-gray-400">

@@ -1,3 +1,6 @@
+import { SPENDING_SORTS, type SpendingSort } from './spendingByGroup';
+import { PAYEE_SORTS, type PayeeSort } from './spendingByPayee';
+
 /**
  * How a person likes a page arranged, as kept with their account.
  *
@@ -51,3 +54,12 @@ export const ACCOUNT_ROW_BUTTONS = onOff('accounts.rowButtons.v1', 'wt_accounts_
 /** Phones have an answer of their own: there, hidden unless asked for (owner, 1 Jan 2027). */
 export const ACCOUNT_ROW_BUTTONS_ON_PHONE = onOff('accounts.rowButtonsOnPhone.v1', null, 'false');
 export const CALENDAR_NET_WORTH = onOff('calendar.dailyNetWorth.v1', 'calendar-show-net-worth', 'false');
+
+/** The order of two reports' tables. Categories open from A, as the monthly report's do. */
+export const CATEGORY_REPORT_ORDER: ViewChoice<SpendingSort> = {
+  key: 'reports.categoryOrder.v1', deviceKey: null, values: SPENDING_SORTS, fallback: 'name-asc',
+};
+export const PAYEE_REPORT_ORDER: ViewChoice<PayeeSort> = {
+  key: 'reports.payeeOrder.v1', deviceKey: null, values: PAYEE_SORTS, fallback: 'total-desc',
+};
+export const CATEGORY_REPORT_DETAIL = onOff('reports.categoryDetail.v1', null, 'true');
