@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../contexts/AppContextSupabase';
 import { ChevronDownIcon } from '../../components/icons';
 import { NarrowLine } from '../../components/reports/NarrowLine';
-import { COLUMN_FROM } from '../../components/reports/narrowColumns';
+import { COLUMN_FROM, NAME_WRAPS } from '../../components/reports/narrowColumns';
 import ReportAccountMultiSelect from '../../components/reports/ReportAccountMultiSelect';
 import ReportDrillModal, { type ReportDrillTarget } from '../../components/reports/ReportDrillModal';
 import { useCashAccountSelection } from '../../hooks/useCashAccountSelection';
@@ -152,7 +152,7 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
 
   const lineRow = (line: CashflowLine): React.ReactNode => (
     <tr key={line.key} className="border-t border-gray-50 dark:border-gray-700/50">
-      <th scope="row" aria-label={line.label} className="pl-9 pr-3 py-2 text-left text-sm font-normal text-gray-700 dark:text-gray-300">
+      <th scope="row" aria-label={line.label} className={`pl-9 pr-3 py-2 text-left text-sm font-normal text-gray-700 dark:text-gray-300 ${NAME_WRAPS}`}>
         {line.kind === 'money' ? line.label : (
           <span className="flex items-center gap-2">
             <CountBox label={line.label} lines={[line]} counts={counts} onChange={on => choice.setItem(line, on)} />
@@ -179,7 +179,7 @@ export default function CashflowReport({ picker }: ReportViewProps): React.JSX.E
     return (
       <React.Fragment key={group.key}>
         <tr className="border-t border-gray-100 dark:border-gray-700">
-          <th scope="row" aria-label={group.label} className="px-3 py-2 text-left text-sm font-medium text-gray-900 dark:text-white">
+          <th scope="row" aria-label={group.label} className={`px-3 py-2 text-left text-sm font-medium text-gray-900 dark:text-white ${NAME_WRAPS}`}>
             <span className="flex items-center gap-2">
               <CountBox label={group.label} lines={group.lines} counts={counts}
                 onChange={on => (isKind ? choice.setKind(group.side, group.kind, on, flow.groups) : choice.setItem(group.lines[0], on))} />

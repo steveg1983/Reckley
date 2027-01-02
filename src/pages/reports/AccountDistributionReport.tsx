@@ -17,7 +17,7 @@ import { formatDecimal } from '../../utils/decimal-format';
 import { preserveDemoParam } from '../../utils/navigation';
 import { formatCount } from '../../utils/localeFormat';
 import { NarrowLine } from '../../components/reports/NarrowLine';
-import { COLUMN_FROM } from '../../components/reports/narrowColumns';
+import { COLUMN_FROM, NAME_WRAPS } from '../../components/reports/narrowColumns';
 
 /**
  * "Account distribution" — where the money actually sits, account by account.
@@ -251,7 +251,7 @@ export default function AccountDistributionReport(): React.JSX.Element {
                     </tr>
                   )}
                   <tr className="border-t border-gray-50 dark:border-gray-700/50">
-                    <th scope="row" className="px-4 py-2 text-left font-normal">
+                    <th scope="row" className={`px-4 py-2 text-left font-normal ${NAME_WRAPS}`}>
                       <span className="flex items-center gap-2">
                         {/* Only the NAMED slices carry a colour. The folded
                             accounts are in the ring collectively, but ninety

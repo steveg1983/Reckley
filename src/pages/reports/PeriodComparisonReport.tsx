@@ -23,7 +23,8 @@ import type { ReportViewProps } from './types';
 import { preferences } from '../../services/preferencesService';
 import { getDateLocale } from '../../utils/dateFormatter';
 import { NarrowLine } from '../../components/reports/NarrowLine';
-import { COLUMN_FROM } from '../../components/reports/narrowColumns';
+import { BreakableName } from '../../components/common/BreakableName';
+import { COLUMN_FROM, NAME_WRAPS } from '../../components/reports/narrowColumns';
 
 /**
  * "This period vs last" — Money's comparison report.
@@ -487,8 +488,8 @@ export default function PeriodComparisonReport({ picker }: ReportViewProps): Rea
                       /* A category filed BOTH ways has a row per side, so the
                          side is part of what identifies the row. */
                       <tr key={row.rowId} className="border-t border-gray-50 dark:border-gray-700/50">
-                        <th scope="row" className="px-4 lg:px-6 py-2 text-left font-normal">
-                          <span className="text-sm text-gray-900 dark:text-white">{row.name}</span>
+                        <th scope="row" className={`px-4 lg:px-6 py-2 text-left font-normal ${NAME_WRAPS}`}>
+                          <span className="text-sm text-gray-900 dark:text-white"><BreakableName name={row.name} /></span>
                           <span className="ml-2 text-xs text-gray-400 dark:text-gray-500">
                             {row.bucket === 'income' ? 'income' : 'expense'}
                           </span>

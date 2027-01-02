@@ -14,7 +14,7 @@ import type { ReportViewProps } from './types';
 import { getDateLocale } from '../../utils/dateFormatter';
 import { compareNames } from '../../utils/localeFormat';
 import { NarrowLine } from '../../components/reports/NarrowLine';
-import { COLUMN_FROM } from '../../components/reports/narrowColumns';
+import { COLUMN_FROM, NAME_WRAPS } from '../../components/reports/narrowColumns';
 
 /**
  * "Net worth" — the Microsoft Money statement: everything you own set
@@ -138,7 +138,7 @@ export default function NetWorthStatementReport({ picker }: ReportViewProps): Re
             <tbody>
               {rows.map(row => (
                 <tr key={row.accountId} className="border-t border-gray-50 dark:border-gray-700/50">
-                  <th scope="row" className="px-4 md:px-6 py-2.5 text-left font-normal">
+                  <th scope="row" className={`px-4 md:px-6 py-2.5 text-left font-normal ${NAME_WRAPS}`}>
                     {/* flex-col items-start: index.css sets `button { display:
                         inline-flex; align-items: center }` globally, which
                         turns the two block spans below into flex items laid

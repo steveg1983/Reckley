@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { XIcon } from '../icons';
 import { sidePadding } from '../layout/chromeOffsets';
 import { openWindow } from './openWindows';
+import { BreakableName } from './BreakableName';
 
 interface ModalProps {
   isOpen: boolean;
@@ -241,14 +242,14 @@ export function Modal({
             {title ? (
               <h2
                 id={titleId}
-                className="text-xl font-bold text-gray-900 dark:text-white"
+                className="min-w-0 text-xl font-bold text-gray-900 dark:text-white [overflow-wrap:anywhere]"
               >
-                {title}
+                <BreakableName name={title} />
               </h2>
             ) : (
               <span aria-hidden="true" />
             )}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-shrink-0">
             {headerActions}
             {showCloseButton && (
               <button

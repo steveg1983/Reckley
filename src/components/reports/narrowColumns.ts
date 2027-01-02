@@ -16,3 +16,11 @@ export const COLUMN_FROM: Readonly<Record<NarrowUntil, string>> = {
   md: 'hidden md:table-cell',
   lg: 'hidden lg:table-cell',
 };
+
+/**
+ * For the cell that holds a row's name. A name with no spaces in it, such as
+ * "Telephone/Broadband/Sky", cannot wrap: it widened the table, and every
+ * figure lost its last digits off the edge of a phone (2 Jan 2027). Not from
+ * `lg` up, where a full set of columns would squeeze ordinary names apart.
+ */
+export const NAME_WRAPS = 'max-lg:[overflow-wrap:anywhere]';

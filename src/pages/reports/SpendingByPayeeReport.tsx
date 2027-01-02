@@ -16,7 +16,8 @@ import { categoricalColor, useCategoricalRamp, useChartTooltipStyle, useChartToo
 import { getDateLocale } from '../../utils/dateFormatter';
 import { formatCount } from '../../utils/localeFormat';
 import { NarrowLine } from '../../components/reports/NarrowLine';
-import { COLUMN_FROM } from '../../components/reports/narrowColumns';
+import { useIsMobileViewport } from '../../hooks/useMediaQuery';
+import { COLUMN_FROM, NAME_WRAPS } from '../../components/reports/narrowColumns';
 import { ReportOrderBy, SortHeading, type SortColumn } from '../../components/reports/ReportSort';
 import { useViewChoice } from '../../hooks/useViewChoice';
 import { PAYEE_REPORT_ORDER } from '../../utils/viewChoices';
@@ -59,6 +60,8 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
   // Recharts' default tooltip is black-on-white whatever the mode.
   const chartTooltipStyle = useChartTooltipStyle();
   const chartTooltipItemStyle = useChartTooltipItemStyle();
+  // A phone's chart is about 290px wide: names at full width leave no room for bars.
+  const onPhone = useIsMobileViewport();
   const [drill, setDrill] = useState<ReportDrillTarget | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState<'expense' | 'income'>(() =>
@@ -179,8 +182,8 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
                 <YAxis
                   type="category"
                   dataKey="name"
-                  width={170}
-                  tick={{ fill: '#6B7280', fontSize: 12 }}
+                  width={onPhone ? 130 : 170}
+                  tick={{ fill: '#6B7280', fontSize: onPhone ? 11 : 12 }}
                   interval={0}
                 />
                 <Tooltip
@@ -243,7 +246,7 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
               <tbody>
                 {listed.map(row => (
                   <tr key={row.payee} className="border-t border-gray-50 dark:border-gray-700/50">
-                    <th scope="row" className="px-4 lg:px-6 py-2 text-left font-normal">
+                    <th scope="row" className={`px-4 lg:px-6 py-2 text-left font-normal ${NAME_WRAPS}`}>
                       <button
                         type="button"
                         onClick={() => drillIntoPayee(row)}
