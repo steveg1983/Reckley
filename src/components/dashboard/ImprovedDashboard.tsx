@@ -1878,7 +1878,7 @@ export function ImprovedDashboard() {
                 }}
                 aria-label={`View ${account.name} account details. Balance: ${formatCurrencyWithSymbol(getAccountBalance(account), account.currency)}. Hold Alt and press an arrow key to move this card.`}
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 pr-3 break-words">
                   <p className="font-medium text-gray-900 dark:text-white">
                     {account.name}
                   </p>

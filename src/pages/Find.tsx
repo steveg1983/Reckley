@@ -26,6 +26,7 @@ import {
   type FindCriteria,
 } from '../utils/findTransactions';
 import type { Transaction } from '../types';
+import { NAME_WRAPS } from '../components/reports/narrowColumns';
 import { formatShortDate, getDateLocale } from '../utils/dateFormatter';
 import { ledgerDate } from '../utils/dayKey';
 
@@ -538,7 +539,7 @@ export default function Find(): React.JSX.Element {
                           </span>
                         ) : null}
                       </td>
-                      <td className="py-2 px-3 text-sm text-gray-700 dark:text-gray-300 hidden sm:table-cell">
+                      <td className={`py-2 px-3 text-sm text-gray-700 dark:text-gray-300 hidden sm:table-cell ${NAME_WRAPS}`}>
                         {accountName(transaction.accountId)}
                       </td>
                       <td className={`py-2 px-2 sm:px-3 text-sm [overflow-wrap:anywhere] text-gray-900 dark:text-gray-100 ${awaitingReview ? 'font-semibold' : ''}`}>
@@ -559,7 +560,7 @@ export default function Find(): React.JSX.Element {
                           {categoryLabel(transaction) || UNCATEGORISED_LABEL}
                         </span>
                       </td>
-                      <td className="py-2 px-3 text-sm text-gray-600 dark:text-gray-400 hidden md:table-cell">
+                      <td className={`py-2 px-3 text-sm text-gray-600 dark:text-gray-400 hidden md:table-cell ${NAME_WRAPS}`}>
                         {categoryLabel(transaction) || <span className="italic text-gray-400">{UNCATEGORISED_LABEL}</span>}
                       </td>
                       <td className={`py-2 pl-2 pr-3 sm:pl-3 sm:pr-4 text-sm text-right font-medium whitespace-nowrap ${isExpense ? 'text-red-600' : 'text-green-600'}`}>

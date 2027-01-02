@@ -13,6 +13,9 @@ import { useAccountCurrencies } from '../hooks/useAccountNames';
 import { useLedgerFlowConvert } from '../hooks/useLedgerFlowConvert';
 import { formatCount, compareNames } from '../utils/localeFormat';
 
+/** At every width: the window stays narrow on a desktop too, and a long name pushed the amounts out of it. */
+const WRAPS = '[overflow-wrap:anywhere]';
+
 /**
  * The income/expense breakdown pop-up, shared by the Dashboard and Reports —
  * one implementation so the two can never drift.
@@ -315,7 +318,7 @@ export default function IncomeExpenseBreakdownModal({
         <td className="block sm:table-cell py-2 pr-0 sm:pr-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
           {new Date(t.date).toLocaleDateString(getDateLocale(), { day: '2-digit', month: 'short', year: '2-digit' })}
         </td>
-        <td className="block sm:table-cell min-w-0 py-2 pr-0 sm:pr-3 text-sm text-gray-900 dark:text-white">
+        <td className={`block sm:table-cell min-w-0 py-2 pr-0 sm:pr-3 text-sm text-gray-900 dark:text-white ${WRAPS}`}>
           {t.description}
           {against && (
             <span className="ml-2 text-xs text-gray-400 dark:text-gray-500">{bucket === 'expense' ? '(credit)' : '(money out)'}</span>
@@ -361,7 +364,7 @@ export default function IncomeExpenseBreakdownModal({
             </span>
           </td>
         ) : (
-          <td className="block sm:table-cell order-last col-span-3 sm:col-auto pb-1 sm:py-2 pr-0 sm:pr-3 text-sm text-gray-500 dark:text-gray-400">
+          <td className={`block sm:table-cell order-last col-span-3 sm:col-auto pb-1 sm:py-2 pr-0 sm:pr-3 text-sm text-gray-500 dark:text-gray-400 ${WRAPS}`}>
             {categoryName(t.category)}
           </td>
         )}
@@ -416,13 +419,13 @@ export default function IncomeExpenseBreakdownModal({
                 <React.Fragment key={section.name ?? `flat-${i}`}>
                   {section.name !== null && (
                     <tr className="flex items-center justify-between sm:table-row bg-gray-100 dark:bg-gray-700/70 border-y border-gray-300 dark:border-gray-500">
-                      <td colSpan={3} className="block sm:table-cell py-2 pr-3 text-xs font-semibold uppercase tracking-wide text-gray-700 dark:text-gray-200">
+                      <td colSpan={3} className={`block sm:table-cell py-2 pr-3 text-xs font-semibold uppercase tracking-wide text-gray-700 dark:text-gray-200 ${WRAPS}`}>
                         {section.name}
                         <span className="ml-2 font-normal normal-case text-gray-400 dark:text-gray-500">
                           ({section.rows.length})
                         </span>
                       </td>
-                      <td className={`block sm:table-cell py-1.5 text-xs font-semibold text-right tabular-nums ${moneyColour(section.subtotal)}`}>
+                      <td className={`block sm:table-cell py-1.5 text-xs font-semibold text-right whitespace-nowrap tabular-nums ${moneyColour(section.subtotal)}`}>
                         {formatCurrency(section.subtotal)}
                       </td>
                     </tr>

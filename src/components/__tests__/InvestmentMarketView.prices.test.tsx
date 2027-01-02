@@ -58,19 +58,20 @@ describe('InvestmentMarketView prices', () => {
   it('names a live price more than a week old, above the table and on its row', () => {
     show([holding(), holding({ id: 'h-3', symbol: 'OLD.AS', lastUpdated: new Date(2026, 11, 6) })]);
     expect(screen.getByText('1 price is out of date').closest('p')).toHaveTextContent(/OLD\.AS.*net worth may be wrong/);
-    expect(screen.getByText('20 days old')).toBeInTheDocument();
+    // Once in the price column and once in the line a phone has instead of it.
+    expect(screen.getAllByText('20 days old')).toHaveLength(2);
   });
 
   it('colours no gain as neither good nor bad', () => {
     show([holding({ currentPrice: toDecimal(10), marketValue: toDecimal(1000) })]);
-    for (const figure of [screen.getByText('£0.00'), screen.getByText('0.00%')]) {
+    for (const figure of [...screen.getAllByText('£0.00'), ...screen.getAllByText('0.00%')]) {
       expect(figure.className).not.toMatch(/green|red/);
     }
   });
 
   it('gives no percentage on a cost of pennies', () => {
     show([holding({ costBasis: toDecimal('0.01') })]);
-    expect(screen.getByText('+£1099.99')).toBeInTheDocument();
+    expect(screen.getAllByText('+£1099.99')).toHaveLength(2);
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();
   });
 
@@ -81,7 +82,7 @@ describe('InvestmentMarketView prices', () => {
 
   it('says the person sets a price that has no ticker, and never calls it out of date', () => {
     show([holding(), NOTE]);
-    expect(screen.getByText('You set this price')).toBeInTheDocument();
+    expect(screen.getAllByText('You set this price')).toHaveLength(2);
     expect(screen.queryByText(/out of date|days old/)).not.toBeInTheDocument();
   });
 
@@ -101,8 +102,15 @@ describe('InvestmentMarketView prices', () => {
     );
     expect(screen.queryByRole('button', { name: /update quotes/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/out of date|days old/)).not.toBeInTheDocument();
-    expect(screen.getByText('You set this price')).toBeInTheDocument();
+    expect(screen.getAllByText('You set this price')).toHaveLength(2);
     expect(screen.queryByText(/last fetched price/)).not.toBeInTheDocument();
+  });
+
+  it('says under the name what a phone has no columns for', () => {
+    show([holding()]);
+    const row = screen.getByRole('row', { name: /Alphabet Soup|ABC/ });
+    const onPhone = [...row.querySelectorAll('.md\\:hidden')].map(line => line.textContent).join(' | ');
+    expect(onPhone).toMatch(/100\.0000 units, average cost £10.*Price £11\.00.*\+£100\.00/);
   });
 
   it('prints a failure once, and says the last price is still used', () => {

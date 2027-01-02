@@ -18,6 +18,7 @@ import { formatCount } from '../../utils/localeFormat';
 import { NarrowLine } from '../../components/reports/NarrowLine';
 import { useIsMobileViewport } from '../../hooks/useMediaQuery';
 import { COLUMN_FROM, NAME_WRAPS } from '../../components/reports/narrowColumns';
+import { chartAxisName } from '../../utils/chartAxisName';
 import { ReportOrderBy, SortHeading, type SortColumn } from '../../components/reports/ReportSort';
 import { useViewChoice } from '../../hooks/useViewChoice';
 import { PAYEE_REPORT_ORDER } from '../../utils/viewChoices';
@@ -183,6 +184,7 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
                   type="category"
                   dataKey="name"
                   width={onPhone ? 130 : 170}
+                  tickFormatter={(name: string) => chartAxisName(name, onPhone ? 16 : 20)}
                   tick={{ fill: '#6B7280', fontSize: onPhone ? 11 : 12 }}
                   interval={0}
                 />
@@ -246,7 +248,7 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
               <tbody>
                 {listed.map(row => (
                   <tr key={row.payee} className="border-t border-gray-50 dark:border-gray-700/50">
-                    <th scope="row" className={`px-4 lg:px-6 py-2 text-left font-normal ${NAME_WRAPS}`}>
+                    <th scope="row" className={`px-4 lg:px-6 py-2 text-left font-normal ${NAME_WRAPS} max-xl:[overflow-wrap:anywhere]`}>
                       <button
                         type="button"
                         onClick={() => drillIntoPayee(row)}
@@ -259,7 +261,7 @@ export default function SpendingByPayeeReport({ picker }: ReportViewProps): Reac
                         {row.topCategoryName} · {formatCount(row.count)} {row.count === 1 ? 'transaction' : 'transactions'}, last {lastSeen(row.latest)}
                       </NarrowLine>
                     </th>
-                    <td className={`${COLUMN_FROM.lg} px-3 py-2 text-sm text-gray-500 dark:text-gray-400`}>
+                    <td className={`${COLUMN_FROM.lg} max-xl:[overflow-wrap:anywhere] px-3 py-2 text-sm text-gray-500 dark:text-gray-400`}>
                       {row.topCategoryName}
                     </td>
                     <td className={`${COLUMN_FROM.lg} px-3 py-2 text-sm text-right tabular-nums text-gray-500 dark:text-gray-400`}>
